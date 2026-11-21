@@ -323,6 +323,15 @@ function ClusterBubble({
 
   const reduceMotion = useReduceMotion();
 
+  // Which press owns the pulse right now. pulse.setValue(0) below stops any
+  // animation still running, and a stopped animation still fires its completion
+  // callback (with finished: false). On a second tap inside the ~500ms pulse,
+  // that stale callback used to run setAnimating(false) AFTER the new press had
+  // set it true, switching tracking off mid-pulse: the marker bitmap froze at
+  // whatever scale it had reached -- a bubble stuck shrunk or overshot. Only the
+  // newest press may end the tracking window, and only if it ran to completion.
+  const pressId = useRef(0);
+
   const handlePress = useCallback(() => {
     haptics.tap();
     // Reduce Motion: no press pulse. The tap still does its job.
@@ -330,6 +339,7 @@ function ClusterBubble({
       onPress();
       return;
     }
+    const myPress = ++pressId.current;
     setAnimating(true);
     pulse.setValue(0);
     Animated.sequence([
@@ -345,7 +355,9 @@ function ClusterBubble({
         tension: 140,
         useNativeDriver: false,
       }),
-    ]).start(() => setAnimating(false));
+    ]).start(({ finished }) => {
+      if (finished && pressId.current === myPress) setAnimating(false);
+    });
 
     onPress();
   }, [onPress, pulse, reduceMotion]);
