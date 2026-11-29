@@ -37,7 +37,12 @@ export interface ScraperEntry {
 }
 
 export const SCRAPERS: ScraperEntry[] = [
-  // disabled to remove noisy events
+  // Disabled to remove noisy events. THIS ALSO TURNS OFF ORG PAGES (LOOP-310):
+  // hornslink is the only scraper that sets organization.sourceOrgId, so it is
+  // the only source of events.host_organization_id. With it off, no scraped
+  // event has a host org, and GET /orgs/:orgId/events, org profile events and
+  // org avatars on event cards come up empty for every scraped org. Re-enabling
+  // it, or resolving hosts some other way, is the open decision on LOOP-310.
   // { name: 'hornslink', run: runHornsLink, manual: scrapeHornsLink },
   { name: 'texasToday', run: runTexasToday },
   { name: 'mccombs', run: runMccombs, manual: scrapeMccombs },

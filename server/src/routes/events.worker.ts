@@ -1605,8 +1605,19 @@ eventRoutes.get('/', async (c) => {
   const category = c.req.query('category');
   const benefit = c.req.query('benefit');
   const theme = c.req.query('theme');
-  const orgId = c.req.query('orgId');
+  const orgIdParam = c.req.query('orgId');
   const source = c.req.query('source');
+
+  // Validate before use (LOOP-310). parseInt('abc') is NaN, and binding NaN
+  // made the filter match nothing without saying why -- indistinguishable
+  // from an org that has no events, which every org looked like anyway.
+  let orgId: number | null = null;
+  if (orgIdParam) {
+    orgId = /^\d+$/.test(orgIdParam) ? Number(orgIdParam) : NaN;
+    if (!Number.isSafeInteger(orgId) || orgId <= 0) {
+      return c.json({ error: 'INVALID_ORG_ID' }, 400);
+    }
+  }
 
   // If the caller is signed in, also hide events they've already reported.
   // Anonymous callers only get the global threshold filter.
@@ -1631,9 +1642,9 @@ eventRoutes.get('/', async (c) => {
     params.push(theme);
   }
 
-  if (orgId) {
+  if (orgId !== null) {
     query += ` AND e.host_organization_id = ?`;
-    params.push(parseInt(orgId));
+    params.push(orgId);
   }
 
   if (source) {
