@@ -50,6 +50,7 @@ export const EXPECTED_MIGRATIONS: readonly string[] = [
   '0020_add_event_announcements.sql',
   '0021_add_org_meetings.sql',
   '0022_normalize_event_datetimes.sql',
+  '0023_add_org_posts.sql',
 ];
 
 export type MigrationStatus =
