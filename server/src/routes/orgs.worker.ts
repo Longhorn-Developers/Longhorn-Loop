@@ -62,6 +62,12 @@ import {
   updateMeeting,
 } from '../lib/orgMeetings';
 import { MAX_MEETINGS_PER_ORG, validateMeeting } from '../../../shared/orgMeetings';
+import { createOrgPost, deleteOrgPost, listOrgPosts, updateOrgPost } from '../lib/orgPosts';
+import {
+  ORG_POSTS_MAX_PAGE_SIZE,
+  ORG_POSTS_PAGE_SIZE,
+  validateOrgPost,
+} from '../../../shared/orgPosts';
 
 export const orgRoutes = new Hono<{ Bindings: Env }>();
 
@@ -1773,6 +1779,84 @@ orgRoutes.delete('/:orgId/meetings/:meetingId', async (c) => {
 
   if (!(await deleteMeeting(c.env.DB, member.orgId, meetingId))) {
     return c.json({ error: 'MEETING_NOT_FOUND' }, 404);
+  }
+  return c.json({ ok: true });
+});
+
+// Updates posts (LOOP-338).
+//
+//   GET    /orgs/:orgId/posts?limit=&before=   anyone, signed in or not
+//   POST   /orgs/:orgId/posts                  admins and editors
+//   PATCH  /orgs/:orgId/posts/:postId          admins and editors
+//   DELETE /orgs/:orgId/posts/:postId          admins and editors
+//
+// READ IS PUBLIC, unlike meetings: an org's updates are announcements, as
+// public as its events, and the org page they sit on is public. WRITE is the
+// whole management team, not admins only -- posting an update is the same
+// kind of work as managing events, which editors already do.
+//
+// Posting notifies no one yet. Followers hearing about new posts belongs with
+// the rest of org notifications (LOOP-344's new-event fan-out is the model).
+orgRoutes.get('/:orgId/posts', async (c) => {
+  const orgId = parseInt(c.req.param('orgId'), 10);
+  if (Number.isNaN(orgId)) return c.json({ error: 'INVALID_ORG_ID' }, 400);
+
+  const org = await c.env.DB.prepare('SELECT id FROM organizations WHERE id = ?')
+    .bind(orgId)
+    .first();
+  if (!org) return c.json({ error: 'ORG_NOT_FOUND' }, 404);
+
+  const rawLimit = parseInt(c.req.query('limit') ?? '', 10);
+  const limit = Number.isNaN(rawLimit)
+    ? ORG_POSTS_PAGE_SIZE
+    : Math.min(Math.max(rawLimit, 1), ORG_POSTS_MAX_PAGE_SIZE);
+  const rawBefore = c.req.query('before');
+  const beforeId = rawBefore ? parseInt(rawBefore, 10) : null;
+  if (beforeId !== null && Number.isNaN(beforeId)) {
+    return c.json({ error: 'INVALID_CURSOR' }, 400);
+  }
+
+  return c.json(await listOrgPosts(c.env.DB, orgId, { limit, beforeId }));
+});
+
+orgRoutes.post('/:orgId/posts', async (c) => {
+  const member = await resolveMembership(c);
+  if (!member.ok) return c.json({ error: member.error }, member.status);
+
+  const parsed = validateOrgPost(await c.req.json().catch(() => null), true);
+  if (!parsed.ok) return c.json({ error: 'INVALID_POST', errors: parsed.errors }, 400);
+
+  const post = await createOrgPost(c.env.DB, member.orgId, member.userId, {
+    body: parsed.value.body!,
+    pinned: parsed.value.pinned ?? false,
+  });
+  return c.json({ post }, 201);
+});
+
+orgRoutes.patch('/:orgId/posts/:postId', async (c) => {
+  const member = await resolveMembership(c);
+  if (!member.ok) return c.json({ error: member.error }, member.status);
+
+  const postId = parseInt(c.req.param('postId'), 10);
+  if (Number.isNaN(postId)) return c.json({ error: 'INVALID_POST_ID' }, 400);
+
+  const parsed = validateOrgPost(await c.req.json().catch(() => null), false);
+  if (!parsed.ok) return c.json({ error: 'INVALID_POST', errors: parsed.errors }, 400);
+
+  const post = await updateOrgPost(c.env.DB, member.orgId, postId, parsed.value);
+  if (!post) return c.json({ error: 'POST_NOT_FOUND' }, 404);
+  return c.json({ post });
+});
+
+orgRoutes.delete('/:orgId/posts/:postId', async (c) => {
+  const member = await resolveMembership(c);
+  if (!member.ok) return c.json({ error: member.error }, member.status);
+
+  const postId = parseInt(c.req.param('postId'), 10);
+  if (Number.isNaN(postId)) return c.json({ error: 'INVALID_POST_ID' }, 400);
+
+  if (!(await deleteOrgPost(c.env.DB, member.orgId, postId))) {
+    return c.json({ error: 'POST_NOT_FOUND' }, 404);
   }
   return c.json({ ok: true });
 });

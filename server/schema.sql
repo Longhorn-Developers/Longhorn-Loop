@@ -304,6 +304,20 @@ CREATE TABLE IF NOT EXISTS org_meetings (
 
 CREATE INDEX IF NOT EXISTS idx_org_meetings_org ON org_meetings(org_id, day_of_week, start_time);
 
+-- Org Updates posts (LOOP-338, migration 0023). One pinned post per org at
+-- most, enforced by the route. ISO timestamps: see the migration.
+CREATE TABLE IF NOT EXISTS org_posts (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  org_id INTEGER NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  author_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  body TEXT NOT NULL,
+  pinned_at TEXT,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_org_posts_org ON org_posts(org_id, id DESC);
+
 -- Per-org notification toggles (Figma Frame 470). One row per org; defaults
 -- match the design's on-by-default state.
 CREATE TABLE IF NOT EXISTS org_notification_settings (
