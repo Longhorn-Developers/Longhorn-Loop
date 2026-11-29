@@ -62,6 +62,7 @@ import {
   updateMeeting,
 } from '../lib/orgMeetings';
 import { MAX_MEETINGS_PER_ORG, validateMeeting } from '../../../shared/orgMeetings';
+import { SQL_NOW_ISO } from '../lib/eventDatetime';
 
 export const orgRoutes = new Hono<{ Bindings: Env }>();
 
@@ -467,7 +468,7 @@ orgRoutes.get('/search', async (c) => {
       `EXISTS (SELECT 1 FROM events e
                 WHERE e.host_organization_id = o.id
                   AND e.status = 'active'
-                  AND e.start_datetime > datetime('now'))`,
+                  AND e.start_datetime > ${SQL_NOW_ISO})`,
     );
   }
 

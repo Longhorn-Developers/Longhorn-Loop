@@ -22,6 +22,7 @@ import { isCronAuthorized } from '../lib/cronAuth';
 import { isNonPhysicalLocation, resolveBuilding } from '../lib/utBuildings';
 import { getManualScraper, SCRAPERS } from '../scrapers/registry';
 import type { Env } from '../worker';
+import { SQL_NOW_ISO } from '../lib/eventDatetime';
 
 export const eventRoutes = new Hono<{ Bindings: Env }>();
 
@@ -215,6 +216,8 @@ function parseIsoDatetime(
     errors[field] = 'Must be a valid datetime';
     return null;
   }
+  // toISOString is the stored format for every event datetime (LOOP-296,
+  // lib/eventDatetime.ts): fixed-width UTC, so TEXT order is time order.
   return parsed.toISOString();
 }
 
@@ -1621,7 +1624,7 @@ eventRoutes.get('/', async (c) => {
     WHERE e.status = 'active'
       AND e.is_archived = 0
       -- Nullable end_datetime: see the same filter in feed.worker.ts.
-      AND COALESCE(e.end_datetime, e.start_datetime) > datetime('now')
+      AND COALESCE(e.end_datetime, e.start_datetime) > ${SQL_NOW_ISO}
       ${visibility.sql}
   `;
   const params: any[] = [...visibility.params];
