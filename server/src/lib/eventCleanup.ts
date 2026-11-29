@@ -1,4 +1,5 @@
 // Expired-event cleanup (LOOP-150, reopened 2026-08-26 — never actually
+import { SQL_NOW_ISO } from './eventDatetime';
 // shipped despite being marked Done).
 //
 // Runs daily on its own cron, separate from the 6-hour scrape (LOOP-149) and
@@ -30,7 +31,10 @@ export interface CleanupCounts {
  * for a row written before migration 0002 backfilled the column.
  */
 export const EXPIRED_CONDITION = `
-  COALESCE(e.expires_at, datetime(COALESCE(e.end_datetime, e.start_datetime), '+7 days')) < datetime('now')
+  COALESCE(
+    e.expires_at,
+    strftime('%Y-%m-%dT%H:%M:%fZ', COALESCE(e.end_datetime, e.start_datetime), '+7 days')
+  ) < ${SQL_NOW_ISO}
 `;
 
 /**
