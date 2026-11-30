@@ -9,6 +9,7 @@
 // NOTE: Manual is used for testing and shold not be called in production
 
 import type { Env } from '../worker';
+import { run as runArchitecture, scrapeArchitecture } from './architecture';
 import { run as runCivicLeadership, scrapeCivicLeadership } from './civicLeadership';
 import { run as runCockrell, scrapeCockrell } from './cockrell';
 import { run as runCs, scrapeCs } from './cs';
@@ -58,6 +59,7 @@ export const SCRAPERS: ScraperEntry[] = [
   { name: 'nursing', run: runNursing, manual: scrapeNursing },
   { name: 'civicLeadership', run: runCivicLeadership, manual: scrapeCivicLeadership },
   { name: 'lbj', run: runLbj, manual: scrapeLbj },
+  { name: 'soa', run: runArchitecture, manual: scrapeArchitecture },
   { name: 'cs', run: runCs, manual: scrapeCs },
   // cns and pharmacy are retired from the cron (LOOP-309), not deleted. Both
   // read calendar.utexas.edu scoped by group_id, and both groups are EMPTY:
