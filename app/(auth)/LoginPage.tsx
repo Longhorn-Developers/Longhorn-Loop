@@ -3,6 +3,7 @@ import PrimaryButton from '@/app/components/buttons/PrimaryButton';
 import TextInputField from '@/app/components/inputs/TextInputField';
 import FlowLayout from '@/app/components/layouts/FlowLayout';
 import { API_BASE_URL } from '@/app/config/api';
+import { EMAIL_INPUT } from '@/app/lib/inputPresets';
 import { useOnboarding } from '@/app/context/OnboardingContext';
 import { UT_EMAIL_ERROR, isAllowedUTEmail } from '@/shared/utEmail';
 import { RESEND_COOLDOWN_MS } from '@/shared/verificationCode';
@@ -105,9 +106,13 @@ export default function LoginPage() {
 
       <View className="mt-[42px]">
         <TextInputField
+          {...EMAIL_INPUT}
           label="UT Email"
           placeholder="Enter your UT Email"
           clearable={true}
+          returnKeyType="go"
+          // handleSubmit returns early on an invalid email, like the button.
+          onSubmitEditing={handleSubmit}
           value={fieldEmail}
           onChangeText={(text) => {
             setFieldEmail(text);
