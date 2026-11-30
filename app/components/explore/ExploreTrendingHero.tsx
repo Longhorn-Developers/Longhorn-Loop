@@ -100,7 +100,7 @@ export default function ExploreTrendingHero({ event, now, onSeeAll }: Props) {
           style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}
         >
           <Text style={[TYPE.sectionLink, { color: colors.accent }]}>See all</Text>
-          <CaretRightIcon size={14} color={colors.brand} weight="bold" />
+          <CaretRightIcon size={14} color={colors.accent} weight="bold" />
         </Pressable>
       </View>
 

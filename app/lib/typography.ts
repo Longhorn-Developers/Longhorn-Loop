@@ -13,7 +13,8 @@
 // ~3.4:1, below AA (server/test/test_theme_tokens.ts enforces this for the
 // lhlBurntOrange class). In light the two are the same burnt orange
 // (#9D4B06), so this costs nothing visually. Orange ICONS beside that text
-// (the "See all" caret) use brand, as Home does.
+// (the "See all" caret, the greeting icon) use accent too, so icon and words
+// are one colour in both themes; in dark, brand and accent differ.
 //
 // Every role names a Roboto Flex family. A bare `fontWeight: '700'` with no
 // `fontFamily` renders in the SYSTEM font (SF Pro / Roboto-on-Android), not ours,

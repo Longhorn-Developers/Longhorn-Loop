@@ -132,7 +132,12 @@
   --lhl-border-soft: 51 57 66; /* #333942 */
 
   --lhl-brand: 189 85 0; /* #BD5500  unchanged; white text still clears AA */
-  --lhl-accent: 240 151 92; /* #F0975C */
+  /* Orange TEXT and the icons beside it ("See all ›", eyebrows). A burnt
+     orange, not the old peach #F0975C, so it reads as the same orange as the
+     buttons. Not brand itself: #BD5500 is 3.4:1 on a card. #F27D24 is the
+     deepest orange in that hue clearing 4.5:1 on the page, card, muted card
+     and the brand-tint / brand-soft chips (worst case 4.6:1, on brand-tint). */
+  --lhl-accent: 242 125 36; /* #F27D24 */
   --lhl-brand-soft: 58 38 18; /* #3A2612 */
 
   --lhl-destructive: 255 107 99; /* #FF6B63 */
@@ -157,7 +162,7 @@
   --lhl-cover: 92 54 28; /* #5C361C */
 
   /* A step warmer and lighter than --lhl-brand-soft so the tint still reads as
-     a chip on the dark surface (#1D2128); --lhl-accent text on it clears 4.5:1 (~5.8:1). */
+     a chip on the dark surface (#1D2128); --lhl-accent text on it clears 4.5:1 (~4.6:1). */
   --lhl-brand-tint: 72 46 24; /* #482E18 */
   /* The salmon taken down to a muted brick, same reasoning as --lhl-cover. */
   --lhl-org-cover: 110 52 38; /* #6E3426 */
