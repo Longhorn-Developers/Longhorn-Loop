@@ -47,6 +47,7 @@ import {
   isBlockedBetween,
 } from '../lib/blocks';
 import type { Env } from '../worker';
+import { SQL_NOW_ISO } from '../lib/eventDatetime';
 
 export const userRoutes = new Hono<{ Bindings: Env }>();
 
@@ -703,7 +704,7 @@ type MyEventTab = keyof typeof MY_EVENT_TABS;
  * end_datetime fallback below is exactly the kind of detail one side would
  * quietly get wrong. The SQL assumes the events table is aliased `e`.
  */
-export const UPCOMING_CONDITION = `(e.is_archived = 0 AND COALESCE(e.end_datetime, e.start_datetime) >= datetime('now'))`;
+export const UPCOMING_CONDITION = `(e.is_archived = 0 AND COALESCE(e.end_datetime, e.start_datetime) >= ${SQL_NOW_ISO})`;
 
 /**
  * Posted's window: everything you have hosted that you have not deleted.
@@ -801,8 +802,8 @@ userRoutes.get('/me/events', async (c) => {
   // so the first term is constant there and this collapses to what it was.
   const dateOrder = MY_EVENT_TABS[tab].upcomingOnly
     ? 'COALESCE(e.start_datetime, e.end_datetime) ASC'
-    : `CASE WHEN COALESCE(e.end_datetime, e.start_datetime) >= datetime('now') THEN 0 ELSE 1 END,
-       CASE WHEN COALESCE(e.end_datetime, e.start_datetime) >= datetime('now')
+    : `CASE WHEN COALESCE(e.end_datetime, e.start_datetime) >= ${SQL_NOW_ISO} THEN 0 ELSE 1 END,
+       CASE WHEN COALESCE(e.end_datetime, e.start_datetime) >= ${SQL_NOW_ISO}
             THEN COALESCE(e.start_datetime, e.end_datetime) END ASC,
        COALESCE(e.start_datetime, e.end_datetime) DESC`;
 
@@ -988,7 +989,7 @@ userRoutes.delete('/:userId/follow', async (c) => {
  * archived rows — the org console does — gets "has ended" out of this and
  * loses nothing. The SQL assumes the events table is aliased `e`.
  */
-export const PAST_EVENT_CONDITION = `(e.is_archived = 1 OR COALESCE(e.end_datetime, e.start_datetime) < datetime('now'))`;
+export const PAST_EVENT_CONDITION = `(e.is_archived = 1 OR COALESCE(e.end_datetime, e.start_datetime) < ${SQL_NOW_ISO})`;
 
 /**
  * The three relationships that make an event part of a user's history. Each

@@ -261,6 +261,6 @@ const makeStyles = (c: ThemeColors) =>
     followText: {
       fontFamily: 'Roboto-Flex-SemiBold',
       fontSize: 14,
-      color: c.brand,
+      color: c.accent,
     },
   });

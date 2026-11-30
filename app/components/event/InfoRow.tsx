@@ -304,6 +304,6 @@ const makeStyles = (c: ThemeColors) =>
     buttonText: {
       fontFamily: 'Roboto-Flex-SemiBold',
       fontSize: 13,
-      color: c.brand,
+      color: c.accent,
     },
   });

@@ -139,7 +139,7 @@ export default function ExpandableText({
     [inlineToggle, lines, clamped, containerWidth, collapsedLines, moreLabel],
   );
 
-  const inlineToggleStyle = { fontWeight: '600', color: colors.brand } as const;
+  const inlineToggleStyle = { fontWeight: '600', color: colors.accent } as const;
 
   return (
     <View onLayout={handleLayout}>
@@ -199,7 +199,7 @@ export default function ExpandableText({
             paddingTop: 6,
           }}
         >
-          <Text style={{ fontSize: 14, fontWeight: '600', color: colors.brand }}>
+          <Text style={{ fontSize: 14, fontWeight: '600', color: colors.accent }}>
             {expanded ? lessLabel : moreLabel}
           </Text>
           {/* One asset, flipped. A separate up-chevron is a second file to keep

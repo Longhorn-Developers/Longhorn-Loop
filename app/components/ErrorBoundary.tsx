@@ -83,7 +83,7 @@ export default class ErrorBoundary extends React.Component<Props, State> {
           hitSlop={8}
           style={{ marginTop: 16 }}
         >
-          <Text className="font-roboto-semibold text-lhlBurntOrange" style={{ fontSize: 15 }}>
+          <Text className="font-roboto-semibold text-lhlAccent" style={{ fontSize: 15 }}>
             Try again
           </Text>
         </TouchableOpacity>

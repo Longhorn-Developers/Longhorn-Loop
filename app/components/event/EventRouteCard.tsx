@@ -98,7 +98,7 @@ export default function EventRouteCard({ event, location }: EventRouteCardProps)
               disabled={locating || !coord}
               hitSlop={6}
             >
-              <Text style={[styles.detail, { color: colors.brand }]}>
+              <Text style={[styles.detail, { color: colors.accent }]}>
                 {locating ? 'Finding you…' : 'Show walking time'}
               </Text>
             </Pressable>

@@ -3,11 +3,13 @@ import PrimaryButton from '@/app/components/buttons/PrimaryButton';
 import TextInputField from '@/app/components/inputs/TextInputField';
 import FlowLayout from '@/app/components/layouts/FlowLayout';
 import { API_BASE_URL } from '@/app/config/api';
+import { EMAIL_INPUT, FAMILY_NAME_INPUT, GIVEN_NAME_INPUT } from '@/app/lib/inputPresets';
 import { useOnboarding } from '@/app/context/OnboardingContext';
 import { UT_EMAIL_ERROR, isAllowedUTEmail } from '@/shared/utEmail';
 import { RESEND_COOLDOWN_MS } from '@/shared/verificationCode';
 import { useRouter } from 'expo-router';
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
+import type { TextInputInstance } from 'react-native';
 import { View } from 'react-native';
 
 export default function RegisterPage() {
@@ -19,6 +21,9 @@ export default function RegisterPage() {
   const [fieldEmail, setFieldEmail] = useState('');
   const [alertMessage, setAlertMessage] = useState('');
   const [loading, setLoading] = useState(false);
+  // Return on the keyboard walks first name -> last name -> email.
+  const lastNameRef = useRef<TextInputInstance>(null);
+  const emailRef = useRef<TextInputInstance>(null);
 
   // LOOP-255: the same allow-list the Worker enforces.
   const isEmailValid = isAllowedUTEmail(fieldEmail);
@@ -109,9 +114,13 @@ export default function RegisterPage() {
 
       <View className="mt-[42px]">
         <TextInputField
+          {...GIVEN_NAME_INPUT}
           label="First Name"
           placeholder="Enter your first name"
           clearable={true}
+          returnKeyType="next"
+          submitBehavior="submit"
+          onSubmitEditing={() => lastNameRef.current?.focus()}
           value={fieldFirstName}
           onChangeText={(text) => {
             setFieldFirstName(text);
@@ -122,9 +131,14 @@ export default function RegisterPage() {
 
       <View className="mt-4">
         <TextInputField
+          {...FAMILY_NAME_INPUT}
+          ref={lastNameRef}
           label="Last Name"
           placeholder="Enter your last name"
           clearable={true}
+          returnKeyType="next"
+          submitBehavior="submit"
+          onSubmitEditing={() => emailRef.current?.focus()}
           value={fieldLastName}
           onChangeText={(text) => {
             setFieldLastName(text);
@@ -135,9 +149,17 @@ export default function RegisterPage() {
 
       <View className="mt-4">
         <TextInputField
+          {...EMAIL_INPUT}
+          ref={emailRef}
           label="UT Email"
           placeholder="Enter your UT email address"
           clearable={true}
+          returnKeyType="go"
+          // Same path as the button: validates and shows the same alert, and
+          // does nothing while a request is in flight.
+          onSubmitEditing={() => {
+            if (!loading) void handleSubmit();
+          }}
           value={fieldEmail}
           onChangeText={(text) => {
             setFieldEmail(text);

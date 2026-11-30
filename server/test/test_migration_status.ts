@@ -60,9 +60,11 @@ describe('compareMigrations', () => {
   });
 
   // Prod's exact state before the fix: 0000-0019 applied, 0020 and 0021 not.
+  // Pinned to the list as it stood then, so later migrations don't move it.
   it('lists what is pending, in apply order', () => {
+    const expected = EXPECTED_MIGRATIONS.slice(0, 22);
     const applied = EXPECTED_MIGRATIONS.slice(0, 20);
-    const result = compareMigrations(applied);
+    const result = compareMigrations(applied, expected);
     expect(result.status).toBe('behind');
     expect(result.status === 'behind' && result.pending).toEqual([
       '0020_add_event_announcements.sql',
@@ -105,12 +107,13 @@ describe('GET /health/schema', () => {
     expect(await res.json()).toMatchObject({ status: 'ok' });
   });
 
+  // The newest two left unapplied, whatever they are by now.
   it('is 503 with the pending names when prod is behind', async () => {
-    const res = await get(fakeDb(EXPECTED_MIGRATIONS.slice(0, 20)));
+    const res = await get(fakeDb(EXPECTED_MIGRATIONS.slice(0, -2)));
     expect(res.status).toBe(503);
     expect(await res.json()).toMatchObject({
       status: 'behind',
-      pending: ['0020_add_event_announcements.sql', '0021_add_org_meetings.sql'],
+      pending: EXPECTED_MIGRATIONS.slice(-2),
     });
   });
 
@@ -147,11 +150,11 @@ describe('cron alert', () => {
 
   it('logs the pending migrations while prod is behind', async () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
-    await tick(fakeDb(EXPECTED_MIGRATIONS.slice(0, 21)));
+    await tick(fakeDb(EXPECTED_MIGRATIONS.slice(0, -1)));
     const lines = migrationLines(error);
     expect(lines).toHaveLength(1);
     expect(lines[0]).toContain('database is behind the code: 1 migration(s) not applied');
-    expect(lines[0]).toContain('0021_add_org_meetings.sql');
+    expect(lines[0]).toContain(EXPECTED_MIGRATIONS[EXPECTED_MIGRATIONS.length - 1]);
   });
 
   it('stays quiet when up to date, or when there is nothing to read', async () => {

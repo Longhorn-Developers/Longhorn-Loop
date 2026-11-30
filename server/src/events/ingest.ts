@@ -3,6 +3,7 @@
 import { eventIdSql, eventTagStatements, type ClassifierMatch } from '../lib/classifier';
 import { isNonPhysicalLocation, resolveBuilding } from '../lib/utBuildings';
 import { classifyEventsBatch } from '../lib/semanticTags';
+import { toStoredEventTiming } from '../lib/eventDatetime';
 import type { Env } from '../worker';
 import type { IngestResult, NormalizedEvent } from './types';
 
@@ -350,9 +351,25 @@ function attachBuildingCoordinates(events: NormalizedEvent[]): void {
 // Per-event errors are isolated so one bad row doesn't sink the others (see the
 // BULK INGEST note above for how that survives batching). Takes the whole env
 // (not just db) because tagging needs Workers AI.
-export async function ingestEvents(env: Env, events: NormalizedEvent[]): Promise<IngestResult> {
+export async function ingestEvents(env: Env, incoming: NormalizedEvent[]): Promise<IngestResult> {
   const db = env.DB;
   const result: IngestResult = { inserted: 0, updated: 0, errors: [] };
+
+  // One datetime format in the table, whatever each scraper produced
+  // (LOOP-296, lib/eventDatetime.ts). Here rather than in fourteen scrapers:
+  // every new source would be another chance at another format. An event
+  // whose start can't be read is reported and skipped -- stored, it would be a
+  // string that fails every comparison and sorts wherever its bytes land.
+  const events: NormalizedEvent[] = [];
+  for (const event of incoming) {
+    try {
+      events.push({ ...event, ...toStoredEventTiming(event.startDatetime, event.endDatetime) });
+    } catch (err) {
+      const msg = `Skipped event ${event.source}:${event.sourceEventId} ("${event.title}"): ${err}`;
+      console.error(`[ingest] ${msg}`);
+      result.errors.push(msg);
+    }
+  }
   if (events.length === 0) return result;
 
   attachBuildingCoordinates(events);
