@@ -69,6 +69,18 @@ import {
   ORG_POSTS_PAGE_SIZE,
   validateOrgPost,
 } from '../../../shared/orgPosts';
+import {
+  MAX_ORG_SOCIALS,
+  validateContactEmail,
+  validateOfficerTitle,
+} from '../../../shared/orgContact';
+import { getSocialPlatform } from '../../../shared/socialPlatforms';
+import {
+  isSocialPlatformId,
+  probeSocialUrl,
+  socialUrlErrorMessage,
+  validateSocialUrl,
+} from '../lib/socialLinks';
 
 export const orgRoutes = new Hono<{ Bindings: Env }>();
 
@@ -1089,7 +1101,7 @@ orgRoutes.get('/:orgId/members', async (c) => {
   const { results: members } = await c.env.DB.prepare(
     `SELECT u.id, u.first_name, u.last_name, u.email, u.avatar, u.year_classification,
             (SELECT major FROM user_majors WHERE user_id = u.id ORDER BY id ASC LIMIT 1) AS major,
-            m.role, m.created_at
+            m.role, m.title, m.created_at
      FROM org_members m
      JOIN users u ON u.id = m.user_id
      WHERE m.org_id = ?
@@ -1644,7 +1656,7 @@ orgRoutes.get('/:orgId/profile', async (c) => {
   if (Number.isNaN(orgId)) return c.json({ error: 'INVALID_ORG_ID' }, 400);
 
   const org = await c.env.DB.prepare(
-    `SELECT id, name, slug, profile_picture, verified, category, bio
+    `SELECT id, name, slug, profile_picture, verified, category, bio, contact_email
        FROM organizations WHERE id = ?`,
   )
     .bind(orgId)
@@ -1684,7 +1696,7 @@ orgRoutes.get('/:orgId/profile', async (c) => {
   // carries those and stays members-only, while this page is readable by any
   // signed-in student, and "who are the officers" is the public half of that.
   const { results: leaders } = await c.env.DB.prepare(
-    `SELECT u.first_name, u.last_name, m.role
+    `SELECT u.first_name, u.last_name, m.role, m.title
        FROM org_members m
        JOIN users u ON u.id = m.user_id
       WHERE m.org_id = ?
@@ -1693,7 +1705,15 @@ orgRoutes.get('/:orgId/profile', async (c) => {
     .bind(orgId)
     .all();
 
+  // The social squares under the bio (LOOP-337). Public, like the bio.
+  const { results: socials } = await c.env.DB.prepare(
+    'SELECT platform, url FROM org_socials WHERE org_id = ? ORDER BY created_at ASC, platform ASC',
+  )
+    .bind(orgId)
+    .all();
+
   return c.json({
+    socials,
     org: {
       ...org,
       verified: Number(org.verified) === 1,
@@ -1705,11 +1725,136 @@ orgRoutes.get('/:orgId/profile', async (c) => {
       first_name: String(l.first_name ?? ''),
       last_name: String(l.last_name ?? ''),
       role: l.role as OrgRole,
+      // "President" where the org has set one; the client falls back to the role.
+      title: (l.title as string | null) ?? null,
     })),
     is_following: !!isFollowing,
     is_member: !!membership,
     role: (membership?.role as string) ?? null,
   });
+});
+
+// Socials, public contact email, officer titles (LOOP-337). Admin-only
+// writes, like the bio. The reads ride on GET /orgs/:orgId/profile.
+//
+//   POST   /orgs/:orgId/socials                  { platform, url }
+//   DELETE /orgs/:orgId/socials/:platform
+//   PUT    /orgs/:orgId/contact-email            { contact_email: string | null }
+//   PUT    /orgs/:orgId/members/:userId/title    { title: string | null }
+//
+// Separate small routes rather than more keys on PATCH /orgs/:orgId and the
+// role PATCH: both of those treat a missing key as a malformed request
+// (test_org_bio_sql.ts pins it for bio), and widening them would change that.
+//
+// Not here: "Ask a question", the relay that keeps the asker's email private.
+// It needs abuse limits and an officer notification path decided first.
+orgRoutes.post('/:orgId/socials', async (c) => {
+  const member = await resolveMembership(c);
+  if (!member.ok) return c.json({ error: member.error }, member.status);
+  if (member.role !== 'admin') return c.json({ error: 'FORBIDDEN' }, 403);
+
+  const body = await c.req.json().catch(() => null);
+  const platform = body && typeof body.platform === 'string' ? body.platform : '';
+  const rawUrl = body && typeof body.url === 'string' ? body.url : '';
+  if (!isSocialPlatformId(platform)) return c.json({ error: 'UNKNOWN_PLATFORM' }, 400);
+  const label = getSocialPlatform(platform)?.label ?? platform;
+
+  const validated = validateSocialUrl(platform, rawUrl);
+  if (!validated.ok) {
+    return c.json(
+      { error: validated.error, message: socialUrlErrorMessage(validated.error, label) },
+      400,
+    );
+  }
+
+  // Same ordering as /users/me/socials: the more specific ALREADY_LINKED wins
+  // over the cap.
+  const { results: existing } = await c.env.DB.prepare(
+    'SELECT platform FROM org_socials WHERE org_id = ?',
+  )
+    .bind(member.orgId)
+    .all();
+  if (existing.some((r) => r.platform === platform)) {
+    return c.json({ error: 'ALREADY_LINKED', message: `${label} has already been linked` }, 409);
+  }
+  if (existing.length >= MAX_ORG_SOCIALS) {
+    return c.json(
+      { error: 'MAX_SOCIALS', message: `An organization can link ${MAX_ORG_SOCIALS} apps.` },
+      409,
+    );
+  }
+
+  // Only a definitive 404/410 blocks the save; see probeSocialUrl.
+  if ((await probeSocialUrl(validated.url)) === 'not_found') {
+    return c.json({ error: 'LINK_NOT_FOUND', message: `${label} link was not found` }, 422);
+  }
+
+  await c.env.DB.prepare('INSERT INTO org_socials (org_id, platform, url) VALUES (?, ?, ?)')
+    .bind(member.orgId, platform, validated.url)
+    .run();
+  return c.json({ social: { platform, url: validated.url } }, 201);
+});
+
+orgRoutes.delete('/:orgId/socials/:platform', async (c) => {
+  const member = await resolveMembership(c);
+  if (!member.ok) return c.json({ error: member.error }, member.status);
+  if (member.role !== 'admin') return c.json({ error: 'FORBIDDEN' }, 403);
+
+  const platform = c.req.param('platform');
+  if (!isSocialPlatformId(platform)) return c.json({ error: 'UNKNOWN_PLATFORM' }, 400);
+
+  await c.env.DB.prepare('DELETE FROM org_socials WHERE org_id = ? AND platform = ?')
+    .bind(member.orgId, platform)
+    .run();
+  // Idempotent, like the user version.
+  return c.json({ removed: true });
+});
+
+orgRoutes.put('/:orgId/contact-email', async (c) => {
+  const member = await resolveMembership(c);
+  if (!member.ok) return c.json({ error: member.error }, member.status);
+  if (member.role !== 'admin') return c.json({ error: 'FORBIDDEN' }, 403);
+
+  const body = await c.req.json().catch(() => null);
+  if (!body || typeof body !== 'object' || !('contact_email' in body)) {
+    return c.json({ error: 'INVALID_BODY' }, 400);
+  }
+  const parsed = validateContactEmail((body as { contact_email: unknown }).contact_email);
+  if (!parsed.ok) {
+    return c.json({ error: 'VALIDATION_ERROR', fields: { contact_email: parsed.error } }, 400);
+  }
+
+  await c.env.DB.prepare('UPDATE organizations SET contact_email = ? WHERE id = ?')
+    .bind(parsed.value, member.orgId)
+    .run();
+  return c.json({ org: { id: member.orgId, contact_email: parsed.value } });
+});
+
+orgRoutes.put('/:orgId/members/:userId/title', async (c) => {
+  const member = await resolveMembership(c);
+  if (!member.ok) return c.json({ error: member.error }, member.status);
+  if (member.role !== 'admin') return c.json({ error: 'FORBIDDEN' }, 403);
+
+  const targetId = parseInt(c.req.param('userId'), 10);
+  if (Number.isNaN(targetId)) return c.json({ error: 'INVALID_USER_ID' }, 400);
+
+  const body = await c.req.json().catch(() => null);
+  if (!body || typeof body !== 'object' || !('title' in body)) {
+    return c.json({ error: 'INVALID_BODY' }, 400);
+  }
+  const parsed = validateOfficerTitle((body as { title: unknown }).title);
+  if (!parsed.ok)
+    return c.json({ error: 'VALIDATION_ERROR', fields: { title: parsed.error } }, 400);
+
+  const result = await c.env.DB.prepare(
+    'UPDATE org_members SET title = ? WHERE org_id = ? AND user_id = ?',
+  )
+    .bind(parsed.value, member.orgId, targetId)
+    .run();
+  if ((result.meta as { changes?: number }).changes === 0) {
+    return c.json({ error: 'MEMBER_NOT_FOUND' }, 404);
+  }
+  return c.json({ user_id: targetId, title: parsed.value });
 });
 
 // Meeting times (LOOP-319).
