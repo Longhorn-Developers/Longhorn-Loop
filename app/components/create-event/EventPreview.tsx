@@ -226,7 +226,7 @@ const makeStyles = (c: ThemeColors) =>
     previewPillText: {
       fontSize: 12,
       fontWeight: '700' as const,
-      color: c.brand,
+      color: c.accent,
       letterSpacing: 0.5,
     },
     poster: {

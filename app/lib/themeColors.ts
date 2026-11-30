@@ -78,7 +78,7 @@ export const LIGHT_COLORS: ThemeColors = {
   segmentTrack: '#E8E3DC',
   borderSoft: '#E8E3DC',
   brand: '#9D4B06',
-  accent: '#A84B00',
+  accent: '#9D4B06',
   brandSoft: '#FFF5E5',
   destructive: '#B30404',
   destructiveFill: '#B30404',

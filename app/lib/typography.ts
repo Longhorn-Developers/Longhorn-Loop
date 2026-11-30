@@ -11,8 +11,8 @@
 // Orange TEXT is `accent`, never `brand`. brand is the button fill and stays
 // #BD5500 in dark so white labels on it pass; as text on a dark card that is
 // ~3.4:1, below AA (server/test/test_theme_tokens.ts enforces this for the
-// lhlBurntOrange class). In light the two are a shade apart (#A84B00 vs
-// #9D4B06), so this costs nothing visually. Orange ICONS beside that text
+// lhlBurntOrange class). In light the two are the same burnt orange
+// (#9D4B06), so this costs nothing visually. Orange ICONS beside that text
 // (the "See all" caret) use brand, as Home does.
 //
 // Every role names a Roboto Flex family. A bare `fontWeight: '700'` with no

@@ -1004,7 +1004,7 @@ const makeStyles = (c: ThemeColors) => ({
     fontFamily: 'Roboto-Flex-SemiBold',
     fontSize: 12,
     letterSpacing: 0.5,
-    color: c.brand,
+    color: c.accent,
     marginBottom: 8,
   },
   actionBarWrapper: {
