@@ -5,6 +5,7 @@ import CelebrationIcon from '@/assets/images/celebration.svg';
 import XCloseIcon from '@/assets/images/x-close.svg';
 import type { ThemeColors } from '@/app/lib/themeColors';
 import { useThemeColors } from '@/app/lib/themeColors';
+import { FONT } from '@/app/lib/typography';
 import { useAnimatedValue } from '@/app/lib/useAnimatedValue';
 import React, { useEffect, useMemo } from 'react';
 import { Animated, Easing, Pressable, Text, View } from 'react-native';
@@ -101,7 +102,9 @@ const makeStyles = (c: ThemeColors) => ({
     zIndex: 100,
   },
   card: {
-    backgroundColor: c.brandSoft,
+    // The card surface, not the brandSoft orange tint: the Figma toast is
+    // white (LOOP-270 bug bash). Follows dark mode like every other card.
+    backgroundColor: c.surface,
     borderRadius: 14,
     borderWidth: 1,
     borderColor: c.border,
@@ -130,17 +133,21 @@ const makeStyles = (c: ThemeColors) => ({
     paddingRight: 28,
   },
   headline: {
+    // A family, not fontWeight: a bare weight renders in the system font
+    // (see typography.ts).
+    fontFamily: FONT.bold,
     fontSize: 20,
-    fontWeight: '800' as const,
     color: c.ink,
   },
   body: {
+    fontFamily: FONT.regular,
     fontSize: 16,
     color: c.ink,
     lineHeight: 22,
     marginBottom: 12,
   },
   subtext: {
+    fontFamily: FONT.regular,
     fontSize: 13,
     color: c.inkSecondary,
     lineHeight: 18,

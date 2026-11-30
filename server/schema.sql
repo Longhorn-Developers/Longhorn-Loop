@@ -119,6 +119,9 @@ CREATE TABLE IF NOT EXISTS organizations (
   -- NULL on every row today: nothing writes it yet -- the org console has no
   -- edit-profile screen -- so this is the read side only.
   bio TEXT,
+  -- Public "Email the org" address the org chooses (LOOP-337, migration
+  -- 0024). Never president_email, which is the private claim address.
+  contact_email TEXT,
   source TEXT NOT NULL DEFAULT 'hornslink',
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
   updated_at TEXT NOT NULL DEFAULT (datetime('now'))
@@ -231,7 +234,20 @@ CREATE TABLE IF NOT EXISTS org_members (
   user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   role       TEXT    NOT NULL CHECK(role IN ('admin', 'editor')),
   created_at TEXT    NOT NULL DEFAULT (datetime('now')),
+  -- Officer title shown on the People tab ("President"); role still decides
+  -- permissions (LOOP-337, migration 0024).
+  title      TEXT,
   PRIMARY KEY (org_id, user_id)
+);
+
+-- An org's linked socials (LOOP-337). Same platform ids and URL rules as
+-- user_socials.
+CREATE TABLE IF NOT EXISTS org_socials (
+  org_id     INTEGER NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  platform   TEXT    NOT NULL,  -- see shared/socialPlatforms.ts
+  url        TEXT    NOT NULL,  -- normalized absolute https URL
+  created_at TEXT    NOT NULL DEFAULT (datetime('now')),
+  PRIMARY KEY (org_id, platform)
 );
 
 CREATE INDEX IF NOT EXISTS idx_org_members_user ON org_members(user_id);
@@ -303,6 +319,20 @@ CREATE TABLE IF NOT EXISTS org_meetings (
 );
 
 CREATE INDEX IF NOT EXISTS idx_org_meetings_org ON org_meetings(org_id, day_of_week, start_time);
+
+-- Org Updates posts (LOOP-338, migration 0023). One pinned post per org at
+-- most, enforced by the route. ISO timestamps: see the migration.
+CREATE TABLE IF NOT EXISTS org_posts (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  org_id INTEGER NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  author_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  body TEXT NOT NULL,
+  pinned_at TEXT,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_org_posts_org ON org_posts(org_id, id DESC);
 
 -- Per-org notification toggles (Figma Frame 470). One row per org; defaults
 -- match the design's on-by-default state.

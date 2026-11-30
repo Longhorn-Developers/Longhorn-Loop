@@ -171,9 +171,15 @@ export function rankEvents<T extends ScorableEvent>(
     .map((event) => ({ event, score: scoreEvent(event, user, nowMs) }))
     .sort((a, b) => {
       if (b.score !== a.score) return b.score - a.score;
+      // NaN !== NaN, so two unreadable dates used to return NaN here, and a
+      // comparator that returns a non-number makes sort order undefined.
+      // Unreadable sorts last; ingest rejects them now (LOOP-296), but rows
+      // written before that still exist.
       const aStart = new Date(a.event.start_datetime).getTime();
       const bStart = new Date(b.event.start_datetime).getTime();
-      if (aStart !== bStart) return aStart - bStart;
+      const aKey = Number.isNaN(aStart) ? Infinity : aStart;
+      const bKey = Number.isNaN(bStart) ? Infinity : bStart;
+      if (aKey !== bKey) return aKey < bKey ? -1 : 1;
       return a.event.id - b.event.id;
     })
     .map((entry) => entry.event);

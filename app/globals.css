@@ -62,9 +62,11 @@
 
   /* Filled buttons. White text sits on this, so it can't lighten in dark. */
   --lhl-brand: 157 75 6; /* #9D4B06 */
-  /* Accent TEXT (links, "Edit"/"Done"). Darker than brand in light so it
-     clears 4.5:1 on the page; much lighter in dark for the same reason. */
-  --lhl-accent: 168 75 0; /* #A84B00 */
+  /* Orange TEXT: section eyebrows ("You Might Like", "GOOD EVENING"), the
+     event category line, links, "See all". The same burnt orange as brand in
+     light, so every orange word in the app is one colour (6.4:1 on white).
+     Much lighter in dark, where brand as text is only ~3.4:1. */
+  --lhl-accent: 157 75 6; /* #9D4B06 */
   /* Tinted fill behind a selected card / saved state. */
   --lhl-brand-soft: 255 245 229; /* #FFF5E5 */
 

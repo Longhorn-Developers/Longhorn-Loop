@@ -15,6 +15,7 @@ import {
 } from '../lib/scoring';
 import { getAuthUser, getUserId } from '../lib/utils';
 import type { Env } from '../worker';
+import { SQL_NOW_ISO } from '../lib/eventDatetime';
 
 export const feedRoutes = new Hono<{ Bindings: Env }>();
 
@@ -116,7 +117,7 @@ async function loadCandidates(db: D1Database, userId: number | null): Promise<Fe
          -- NULL, so every event a scraper could not find an end time for was
          -- silently dropped from all three feeds -- while still appearing under
          -- Profile > My Events, which already coalesces.
-         AND COALESCE(e.end_datetime, e.start_datetime) > datetime('now')
+         AND COALESCE(e.end_datetime, e.start_datetime) > ${SQL_NOW_ISO}
          ${visibilitySql}
        ORDER BY e.start_datetime ASC
        LIMIT ?`,

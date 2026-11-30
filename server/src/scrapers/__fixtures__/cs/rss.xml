@@ -1,0 +1,63 @@
+<!-- Trimmed copy of https://apps.cs.utexas.edu/calendar/events/rss as of 2026-11-29; booker names replaced. -->
+<?xml version="1.0" encoding="utf-8" ?><rss version="2.0" xml:base="https://apps.cs.utexas.edu/calendar/events/month" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:foaf="http://xmlns.com/foaf/0.1/" xmlns:og="http://ogp.me/ns#" xmlns:rdfs="http://www.w3.org/2000/01/rdf-schema#" xmlns:sioc="http://rdfs.org/sioc/ns#" xmlns:sioct="http://rdfs.org/sioc/types#" xmlns:skos="http://www.w3.org/2004/02/skos/core#" xmlns:xsd="http://www.w3.org/2001/XMLSchema#">
+  <channel>
+    <title>Events</title>
+    <link>https://apps.cs.utexas.edu/calendar/events/month</link>
+    <description></description>
+    <language>en</language>
+     <atom:link href="https://apps.cs.utexas.edu/calendar/events/rss" rel="self" type="application/rss+xml" />
+      <item>
+    <title>CS 376 OH</title>
+    <link>https://apps.cs.utexas.edu/calendar/rooms/332630</link>
+    <description>&lt;p&gt;I will be conducting the office hours of CS 376 at this location twice per week.&lt;/p&gt;
+</description>
+     <pubDate>Tue, 01 Dec 2026 11:00 CST</pubDate>
+ <dc:creator>Booker Name</dc:creator>
+ <guid isPermaLink="false">332630</guid>
+  </item>
+<item>
+    <title>LARG Meeting</title>
+    <link>https://apps.cs.utexas.edu/calendar/rooms/332509</link>
+    <description>&lt;p&gt;LARG Meeting held by Dr. Peter Stone&lt;/p&gt;
+</description>
+     <pubDate>Wed, 02 Dec 2026 13:00 CST</pubDate>
+ <dc:creator>Booker Name</dc:creator>
+ <guid isPermaLink="false">332509</guid>
+  </item>
+<item>
+    <title>LLM Reasoning Reading Group</title>
+    <link>https://apps.cs.utexas.edu/calendar/rooms/334198</link>
+    <description>&lt;p&gt;Directed Reading Program (DiRP) group on LLM Reasoning: LLMs may just be stochastic parrots using next-token prediction, but they are somehow able to perform shockingly well in a variety of tasks and demonstrate complex reasoning. In this group we will read some landmark papers that have brought us from mere text auto-complete bots to powerful AI agents. We may potentially explore reasoning epistemically and advancements of AI reasoning beyond just text.&lt;/p&gt;
+</description>
+     <pubDate>Wed, 02 Dec 2026 19:00 CST</pubDate>
+ <dc:creator>Booker Name</dc:creator>
+ <guid isPermaLink="false">334198</guid>
+  </item>
+<item>
+    <title>Computing &amp;amp; Canines</title>
+    <link>https://apps.cs.utexas.edu/calendar/events/334976</link>
+    <description>&lt;p&gt;Computing &amp;amp; Canines: Take a break, relax with therapy dogs and connect with fellow School of Computing students. &lt;/p&gt;
+</description>
+     <pubDate>Fri, 04 Dec 2026 11:00 CST</pubDate>
+ <dc:creator>Booker Name</dc:creator>
+ <guid isPermaLink="false">334976</guid>
+  </item>
+<item>
+    <title>Distinguished Lecture - Thomas Ball</title>
+    <link>https://apps.cs.utexas.edu/calendar/events/335010</link>
+    <description>&lt;p&gt;&lt;strong&gt;Title: &lt;/strong&gt;The Micro:bit Innovation and Research Lab (&lt;a href=&quot;https://lancaster.ac.uk/mirl&quot;&gt;https://lancaster.ac.uk/mirl&lt;/a&gt;)&lt;/p&gt;
+&lt;p&gt;&lt;strong&gt;Speaker: &lt;/strong&gt;Thomas Ball&lt;/p&gt;
+&lt;p&gt;&lt;strong&gt;Affiliations: &lt;/strong&gt;Honorary Professor, Lancaster University; Affiliate Faculty, University of Washington&lt;/p&gt;
+&lt;p&gt;&lt;strong&gt;Abstract:&lt;/strong&gt;&lt;/p&gt;
+&lt;p&gt;In 2015, I led the team at Microsoft that worked with the BBC and technical partners, including ARM, Nordic, Lancaster University, and Farnell, to deploy one million BBC micro:bits to all 5th graders in the UK.  This effort was successful and led in 2016 to the creation of the non-profit Micro:bit Educational Foundation (&lt;a href=&quot;https://microbit.org&quot;&gt;https://microbit.org&lt;/a&gt;) as well as Microsoft MakeCode (&lt;a href=&quot;https://www.makecode.com&quot;&gt;https://www.makecode.com&lt;/a&gt;).  Today, through our joint efforts, over 12 million micro:bits have been distributed to over 85 countries, reaching over 70 million children. The micro:bit ecosystem that makes this possible consists of hardware, open-source software, accessory vendors, content providers, and more.&lt;/p&gt;
+&lt;p&gt;The Foundation’s charter is to “inspire every child to create their best digital future”.  The recently announced Micro:bit Research and Innovation Lab (MIRL) complements the Foundation work via its three “pillars”: (1) expanding the micro:bit community outside of computing education; (2) performing studies to better understand how people use the micro:bit; (3) forwarding the state of the art in the platform, both the hardware and software stack.  The MEF and MIRL’s work focuses on physical computing projects that connect computing to the real world, showing how computing concepts integrate into the many systems that humanity depends on.&lt;/p&gt;
+&lt;p&gt;In this talk, I&#039;ll briefly review the last 10 years of the BBC micro:bit and then look ahead to the next 10 years. One of the aspects of the micro:bit platform that I am most excited about is that it enables students to experience computing systems and the many foundational concepts associated with them “in miniature”, that is, in an environment that is designed to be low-cost, reliable, modular, safe, and simple to use, but with many progression pathways. I&#039;ll review two exciting projects: micro:bit apps (&lt;a href=&quot;https://microbit-apps.org&quot;&gt;https://microbit-apps.org&lt;/a&gt;), which makes use of display shields and MakeCode to enable the creation of apps for cross-curricular activities, and MakeCorrect, a new initiative to bring together AI-driven coding, formal methods, and reactive systems in the context of the micro:bit.&lt;/p&gt;
+&lt;p&gt;&lt;strong&gt;Bio: &lt;/strong&gt;Thomas (Tom) Ball is a co-founder of the influential SLAM software model-checking project and creation of the Static Driver Verifier tool for finding defects in Windows device drivers. Tom is a 2011 ACM Fellow for ‘contributions to software analysis and defect detection’. As a manager, he nurtured research areas such as automated theorem proving, program testing/verification and empirical software engineering, and their application to industrial scale software engineering problems. Since 2015, he worked to bring the BBC micro:bit to market and establish the Microsoft MakeCode platform to support CS education efforts.&lt;/p&gt;
+&lt;p&gt; &lt;/p&gt;
+</description>
+     <pubDate>Wed, 09 Dec 2026 16:00 CST</pubDate>
+ <dc:creator>Booker Name</dc:creator>
+ <guid isPermaLink="false">335010</guid>
+  </item>
+  </channel>
+</rss>
