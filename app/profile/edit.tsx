@@ -33,7 +33,7 @@ import { AvatarDisplay } from '@/app/components/profile/AvatarDisplay';
 import { useOnboarding } from '@/app/context/OnboardingContext';
 import { ApiError, api } from '@/app/lib/api';
 import { ALL_INTEREST_TAGS, INTEREST_CATEGORIES } from '@/app/lib/interestCategories';
-import { MAJORS } from '@/app/lib/majors';
+import { majorsForYear, normalizeMajors, partitionMajorsForYear } from '@/app/lib/majors';
 import { user as userKeys } from '@/app/lib/queryKeys';
 import { YEAR_OPTIONS, normalizeYear } from '@/app/lib/yearOptions';
 import type { LinkedSocial, SocialPlatformId } from '@/app/lib/socialPlatforms';
@@ -121,6 +121,8 @@ export default function EditProfileScreen() {
   const [year, setYear] = useState('');
   const [bio, setBio] = useState('');
   const [majors, setMajors] = useState<string[]>([]);
+  // Majors the last classification change dropped, shown under the field.
+  const [droppedMajors, setDroppedMajors] = useState<string[]>([]);
   const [uniqueClass, setUniqueClass] = useState<string[]>([]);
   const [tags, setTags] = useState<string[]>([]);
   const [isEditingInterests, setIsEditingInterests] = useState(false);
@@ -147,7 +149,10 @@ export default function EditProfileScreen() {
     // spelling was corrected has to still light its pill. See app/lib/yearOptions.ts.
     setYear(normalizeYear(loaded.year_classification));
     setBio(loaded.bio ?? '');
-    setMajors(loaded.majors ?? []);
+    // normalizeMajors maps renamed programs forward (e.g. Information
+    // Technology and Management -> Business Technology and AI), like
+    // normalizeYear above. See app/lib/majors.ts.
+    setMajors(normalizeMajors(loaded.majors));
     setUniqueClass(loaded.unique_classification ?? []);
     setTags(loaded.tags ?? []);
   }, [loaded]);
@@ -172,7 +177,9 @@ export default function EditProfileScreen() {
       // the way out. The correction still gets written on the next real save.
       year !== normalizeYear(loaded.year_classification) ||
       (normalizeBio(bio) ?? '') !== (loaded.bio ?? '') ||
-      !sameSet(majors, loaded.majors ?? []) ||
+      // Normalized for the same reason as year: a renamed major must not open
+      // the screen already dirty.
+      !sameSet(majors, normalizeMajors(loaded.majors)) ||
       !sameSet(uniqueClass, loaded.unique_classification ?? []) ||
       !sameSet(tags, loaded.tags ?? [])
     );
@@ -479,20 +486,9 @@ export default function EditProfileScreen() {
               </View>
             </View>
 
-            {/* Majors */}
-            <View className="mt-[18px]">
-              <SearchablePillDropdownField
-                label="Whats your major(s)?"
-                leftIcon={<LhlSearchIcon size={14} color={colors.inkSecondary} />}
-                placeholder="Search for your major..."
-                options={MAJORS}
-                selectedValues={majors}
-                onSelect={setMajors}
-                borderRadius={6}
-              />
-            </View>
-
-            {/* Classification — pills, kept over the frame's dropdown */}
+            {/* Classification before majors, as in onboarding: it decides
+                which major list is offered (LOOP-299). Pills, kept over the
+                frame's dropdown. */}
             <View className="mt-[18px]">
               <FieldLabel>Classification</FieldLabel>
               <View className="flex-row flex-wrap gap-[8px]">
@@ -503,7 +499,14 @@ export default function EditProfileScreen() {
                       key={option}
                       accessibilityRole="button"
                       accessibilityState={{ selected: isSelected }}
-                      onPress={() => setYear(isSelected ? '' : option)}
+                      onPress={() => {
+                        const next = isSelected ? '' : option;
+                        setYear(next);
+                        // Drop majors the new level doesn't offer, and say so.
+                        const { kept, removed } = partitionMajorsForYear(majors, next);
+                        setMajors(kept);
+                        setDroppedMajors(removed);
+                      }}
                       className={`rounded-full border px-[14px] py-[7px] ${
                         isSelected
                           ? 'border-lhlBurntOrange bg-lhlBurntOrange'
@@ -521,6 +524,27 @@ export default function EditProfileScreen() {
                   );
                 })}
               </View>
+            </View>
+
+            {/* Majors. No year (an older profile) offers both lists. */}
+            <View className="mt-[18px]">
+              <SearchablePillDropdownField
+                label="Whats your major(s)?"
+                leftIcon={<LhlSearchIcon size={14} color={colors.inkSecondary} />}
+                placeholder="Search for your major..."
+                options={[...majorsForYear(year)]}
+                selectedValues={majors}
+                onSelect={(values) => {
+                  setMajors(values);
+                  setDroppedMajors([]);
+                }}
+                borderRadius={6}
+              />
+              {droppedMajors.length > 0 ? (
+                <Text className="mt-[6px] font-['Roboto-Flex'] text-[12px] text-lhlSecondaryTextGrey">
+                  {`Removed ${droppedMajors.join(', ')}: not offered for ${year} students.`}
+                </Text>
+              ) : null}
             </View>
 
             {/* Unique Classification — onboarding collects this and nothing

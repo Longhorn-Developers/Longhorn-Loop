@@ -9,7 +9,7 @@ import PrimaryButton from '../components/buttons/PrimaryButton';
 import DropdownMultiSelectField from '../components/inputs/DropdownMultiSelectField';
 import DropdownSelectField from '../components/inputs/DropdownSelectField';
 import SearchablePillDropdownField from '../components/inputs/SearchablePillDropdownField';
-import { MAJORS } from '@/app/lib/majors';
+import { majorsForYear, partitionMajorsForYear } from '@/app/lib/majors';
 import { YEAR_OPTIONS } from '@/app/lib/yearOptions';
 import FlowLayout from '../components/layouts/FlowLayout';
 
@@ -41,6 +41,19 @@ export default function CreateAccount() {
   const [uniqueOpen, setUniqueOpen] = useState(false);
   const [selectedUnique, setSelectedUnique] = useState<string[]>([]);
 
+  // Majors the last year change dropped, so the screen can say so (LOOP-299).
+  const [droppedMajors, setDroppedMajors] = useState<string[]>([]);
+
+  // Year decides which major list is offered, so it is asked first. Switching
+  // between undergraduate and graduate drops the picks the new list doesn't
+  // have, and says which, instead of keeping a value that can't be re-picked.
+  const handleYearSelect = (year: string) => {
+    setSelectedYear(year);
+    const { kept, removed } = partitionMajorsForYear(selectedMajors, year);
+    setSelectedMajors(kept);
+    setDroppedMajors(removed);
+  };
+
   // The alert names one specific field, so it has to go the moment that field is
   // filled in — not on the next Next press. Bug bash: "after selecting a major,
   // 'Please select at least one major' error should disappear but stays
@@ -58,13 +71,14 @@ export default function CreateAccount() {
   }, [errorField, selectedMajors, selectedYear, selectedUnique]);
 
   const handleSubmit = () => {
-    if (selectedMajors.length === 0) {
-      setErrorField('majors');
+    // Same order as the fields on screen: year, then majors.
+    if (selectedYear === '') {
+      setErrorField('year');
       return;
     }
 
-    if (selectedYear === '') {
-      setErrorField('year');
+    if (selectedMajors.length === 0) {
+      setErrorField('majors');
       return;
     }
 
@@ -121,30 +135,43 @@ export default function CreateAccount() {
         </View>
       ) : null}
 
+      {/* Year first: it decides whether the major list is undergraduate or
+          graduate (LOOP-299). */}
       <View className="mt-[42px]">
-        <SearchablePillDropdownField
-          label="Major(s)"
-          // The icon's own default is '#000', which vanished in dark mode.
-          leftIcon={<LhlSearchIcon color={colors.ink} />}
-          placeholder="Search for your major..."
-          options={MAJORS}
-          selectedValues={selectedMajors}
-          onSelect={setSelectedMajors}
-        />
-      </View>
-
-      <View className="mt-[16px]">
         <DropdownSelectField
           label="Year Classification"
           placeholder="Select year"
           options={YEAR_OPTIONS}
           selectedValue={selectedYear}
-          onSelect={setSelectedYear}
+          onSelect={handleYearSelect}
           isOpen={yearOpen}
           onToggle={() => {
             setYearOpen(!yearOpen);
           }}
         />
+      </View>
+
+      <View className="mt-[16px]">
+        <SearchablePillDropdownField
+          label="Major(s)"
+          // The icon's own default is '#000', which vanished in dark mode.
+          leftIcon={<LhlSearchIcon color={colors.ink} />}
+          placeholder={selectedYear ? 'Search for your major...' : 'Select your year first'}
+          disabled={!selectedYear}
+          options={[...majorsForYear(selectedYear)]}
+          selectedValues={selectedMajors}
+          onSelect={(values) => {
+            setSelectedMajors(values);
+            setDroppedMajors([]);
+          }}
+        />
+        {droppedMajors.length > 0 ? (
+          <View className="mt-2">
+            <InlineAlert
+              message={`Removed ${droppedMajors.join(', ')}: not offered for ${selectedYear} students. Pick again below.`}
+            />
+          </View>
+        ) : null}
       </View>
 
       <View className="mt-[16px]">

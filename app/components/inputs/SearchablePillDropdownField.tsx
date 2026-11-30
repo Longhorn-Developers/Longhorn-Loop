@@ -12,6 +12,12 @@ interface SearchablePillDropdownFieldProps {
   onSelect: (values: string[]) => void;
   borderRadius?: number;
   maxPillTextLength?: number;
+  /**
+   * Not searchable yet (onboarding waits for the year, which decides the
+   * list -- LOOP-299). Put the reason in `placeholder`. Selected pills still
+   * show and can still be removed.
+   */
+  disabled?: boolean;
 }
 
 export default function SearchablePillDropdownField({
@@ -23,6 +29,7 @@ export default function SearchablePillDropdownField({
   onSelect,
   borderRadius = 4,
   maxPillTextLength = 50,
+  disabled = false,
 }: SearchablePillDropdownFieldProps) {
   const [searchQuery, setSearchQuery] = useState('');
   const [isFocused, setIsFocused] = useState(false);
@@ -59,6 +66,9 @@ export default function SearchablePillDropdownField({
         label={label}
         leftIcon={leftIcon}
         placeholder={placeholder}
+        editable={!disabled}
+        accessibilityState={{ disabled }}
+        style={disabled ? { opacity: 0.5 } : undefined}
         value={searchQuery}
         onChangeText={setSearchQuery}
         onFocus={() => setIsFocused(true)}
