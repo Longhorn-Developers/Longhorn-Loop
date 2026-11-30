@@ -186,9 +186,10 @@ describeOrSkip('Orgs tab server additions (LOOP-331/332/334)', () => {
     expect(res.status).toBe(200);
     const body = (await res.json()) as any;
     expect(body.org.member_count).toBe(2);
+    // title is the public officer title (LOOP-337); still no email, no user id.
     expect(body.leadership).toEqual([
-      { first_name: 'Priya', last_name: 'Shah', role: 'admin' },
-      { first_name: 'Jordan', last_name: 'Lee', role: 'editor' },
+      { first_name: 'Priya', last_name: 'Shah', role: 'admin', title: null },
+      { first_name: 'Jordan', last_name: 'Lee', role: 'editor', title: null },
     ]);
     // The viewer is not on the team: the page is still readable.
     expect(body.is_member).toBe(false);
