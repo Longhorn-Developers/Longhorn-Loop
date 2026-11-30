@@ -229,7 +229,7 @@ export default function HomeScreen() {
                 as in the redesign. (The Hook 'em hand that used to sit after the
                 name is not in the new frame and has been dropped.) */}
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-              <greeting.Icon width={16} height={16} color={colors.brand} />
+              <greeting.Icon width={16} height={16} color={colors.accent} />
               <Text style={[TYPE.pageEyebrow, { color: colors.accent }]}>
                 {greeting.text.toUpperCase()}
               </Text>

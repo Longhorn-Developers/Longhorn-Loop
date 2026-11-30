@@ -207,7 +207,7 @@ export default function ExpandableText({
           <ChevronDownIcon
             width={16}
             height={16}
-            color={colors.brand}
+            color={colors.accent}
             style={{ transform: [{ rotate: expanded ? '180deg' : '0deg' }] }}
           />
         </TouchableOpacity>

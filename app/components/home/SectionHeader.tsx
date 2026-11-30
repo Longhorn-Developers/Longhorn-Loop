@@ -85,7 +85,7 @@ export default function SectionHeader({ eyebrow, title, onViewAll, style }: Sect
           <ChevronIcon
             width={16}
             height={16}
-            color={colors.brand}
+            color={colors.accent}
             style={{ transform: [{ rotate: '-90deg' }] }}
           />
         </Pressable>

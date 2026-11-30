@@ -64,7 +64,7 @@ export default function ExploreSortControl({ count, sort, categoryLabel, onChang
         <Text style={[TYPE.sectionLink, { color: colors.accent }]}>
           {count} · {triggerLabel}
         </Text>
-        <CaretDownIcon size={14} color={colors.brand} weight="bold" />
+        <CaretDownIcon size={14} color={colors.accent} weight="bold" />
       </Pressable>
 
       {/* statusBarTranslucent keeps measureInWindow's y in the same coordinate

@@ -104,7 +104,7 @@ export const DARK_COLORS: ThemeColors = {
   segmentTrack: '#262B33',
   borderSoft: '#333942',
   brand: '#BD5500',
-  accent: '#F0975C',
+  accent: '#F27D24',
   brandSoft: '#3A2612',
   destructive: '#FF6B63',
   // Lightened far less than `destructive`, and for the opposite reason: this is

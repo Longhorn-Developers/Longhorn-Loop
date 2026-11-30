@@ -148,7 +148,7 @@ export function SectionHeading({
           <Text style={TYPE.sectionLink} className="text-lhlAccent">
             See all
           </Text>
-          <ChevronRightIcon size={14} color={colors.brand} />
+          <ChevronRightIcon size={14} color={colors.accent} />
         </Pressable>
       ) : null}
     </View>
