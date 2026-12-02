@@ -4,6 +4,7 @@ import { useAnimatedValue } from '@/app/lib/useAnimatedValue';
 import { useThemeColors } from '@/app/lib/themeColors';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Easing, Platform, Text, View } from 'react-native';
+import { useTabBarOverlap } from '@/app/lib/glassTabBar';
 import MapView, { Marker } from 'react-native-maps';
 
 const BURNT_ORANGE = '#BF5700'; // theme-exempt: map marker pin, drawn over Google's tiles
@@ -99,6 +100,9 @@ export default function MapViewWrapper({
   getInitialRegion,
   onRegionSettled,
 }: MapViewWrapperProps) {
+  // The map draws under a floating glass tab bar (LOOP-328); its padding keeps
+  // Apple's Legal link and the camera's centre above the bar.
+  const tabBarOverlap = useTabBarOverlap();
   // Hook must be called before any conditional return to satisfy the
   // rules of hooks.
   const pinJustPressed = useRef(false);
@@ -169,6 +173,7 @@ export default function MapViewWrapper({
     <View style={{ flex: 1 }}>
       <MapView
         style={{ flex: 1 }}
+        mapPadding={{ top: 0, right: 0, bottom: tabBarOverlap, left: 0 }}
         // The map is uncontrolled, so initialRegion is read once, at mount --
         // and any REMOUNT therefore snaps the camera back to it. body() in
         // explore.tsx swaps this whole subtree out for a spinner whenever the
