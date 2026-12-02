@@ -172,6 +172,13 @@ CREATE TABLE IF NOT EXISTS events (
   save_count INTEGER NOT NULL DEFAULT 0,
   rsvp_count INTEGER NOT NULL DEFAULT 0,
   view_count INTEGER NOT NULL DEFAULT 0,
+  -- Headcount notifications to org officers (LOOP-345, migration 0025). The
+  -- highest RSVP milestone already sent (only ever raised, so a dip and
+  -- re-cross doesn't repeat it), when it was sent (one per event per hour),
+  -- and when the day-of summary went out (once per event).
+  headcount_milestone_notified INTEGER NOT NULL DEFAULT 0,
+  headcount_notified_at TEXT,
+  headcount_summary_sent_at TEXT,
   UNIQUE(source, source_event_id)
 );
 

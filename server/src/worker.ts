@@ -13,6 +13,7 @@ import { settingsRoutes } from './routes/settings.worker';
 import { userRoutes } from './routes/users.worker';
 import { hasCronSecret } from './lib/cronAuth';
 import { getMigrationStatus } from './lib/migrationStatus';
+import { sendHeadcountSummaries } from './lib/orgHeadcountNotifications';
 import { jobsDue } from './lib/schedule';
 import { ORG_DIRECTORY_SCRAPER, SCRAPERS } from './scrapers/registry';
 
@@ -279,6 +280,19 @@ export default {
           break;
         case 'scrape':
           dispatchScrapers(env, ctx);
+          break;
+        case 'headcountSummary':
+          // 08:00 Austin: "N going today" to the officers of each org-hosted
+          // event happening today (LOOP-345).
+          ctx.waitUntil(
+            sendHeadcountSummaries(env.DB, event.scheduledTime).then(
+              (r) =>
+                console.log(
+                  `[cron] headcount summary: ${r.events} event(s), ${r.notifications} notification(s)`,
+                ),
+              (err) => console.error('[cron] headcount summary failed:', err),
+            ),
+          );
           break;
       }
     }

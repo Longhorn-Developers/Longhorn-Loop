@@ -48,7 +48,23 @@ describe('jobsDue', () => {
     for (let i = 0; i < 96; i++) {
       for (const job of jobsDue(start + i * 15 * 60 * 1000)) counts[job] = (counts[job] ?? 0) + 1;
     }
-    expect(counts).toEqual({ reminders: 96, scrape: 4, orgDirectory: 1, eventCleanup: 1 });
+    expect(counts).toEqual({
+      reminders: 96,
+      scrape: 4,
+      orgDirectory: 1,
+      eventCleanup: 1,
+      headcountSummary: 1,
+    });
+  });
+
+  it('runs the headcount summary at 08:00 in Austin, across DST (LOOP-345)', () => {
+    // CDT (UTC-5) in summer, CST (UTC-6) in winter.
+    expect(jobsDue(at('2026-07-15T13:00:00Z'))).toEqual(['reminders', 'headcountSummary']);
+    expect(jobsDue(at('2026-11-10T14:00:00Z'))).toEqual(['reminders', 'headcountSummary']);
+    // The other hour is 07:00 or 09:00 in Austin, and does not fire.
+    expect(jobsDue(at('2026-07-15T14:00:00Z'))).toEqual(['reminders']);
+    expect(jobsDue(at('2026-11-10T13:00:00Z'))).toEqual(['reminders']);
+    expect(jobsDue(at('2026-11-10T14:15:00Z'))).toEqual(['reminders']);
   });
 
   it('is UTC, so a DST change in Austin moves nothing', () => {

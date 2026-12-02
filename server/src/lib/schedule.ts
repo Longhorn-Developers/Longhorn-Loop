@@ -28,10 +28,31 @@
 // old comment said that was so they didn't share a cron string; that reason is
 // gone, but keeping them apart avoids two heavy D1 jobs in the same tick.
 
-export type ScheduledJob = 'reminders' | 'scrape' | 'orgDirectory' | 'eventCleanup';
+export type ScheduledJob =
+  'reminders' | 'scrape' | 'orgDirectory' | 'eventCleanup' | 'headcountSummary';
 
 /** The one cron expression in wrangler.toml [triggers]. */
 export const CRON_TICK = '*/15 * * * *';
+
+// THE ONE AUSTIN-TIME JOB (LOOP-345). The day-of headcount summary tells org
+// officers how many are going "this morning", so it has to follow Austin's
+// clock, not UTC's: 08:00 Chicago is 13:00Z in summer and 14:00Z in winter.
+// Every other job is UTC on purpose (see above) because nobody reads the time
+// it ran; this one is a message a person reads at breakfast.
+export const HEADCOUNT_SUMMARY_HOUR_CHICAGO = 8;
+
+const chicagoClock = new Intl.DateTimeFormat('en-US', {
+  timeZone: 'America/Chicago',
+  hourCycle: 'h23',
+  hour: '2-digit',
+  minute: '2-digit',
+});
+
+function chicagoHourMinute(t: Date): { hour: number; minute: number } {
+  const parts = chicagoClock.formatToParts(t);
+  const get = (type: string) => Number(parts.find((p) => p.type === type)?.value ?? NaN);
+  return { hour: get('hour'), minute: get('minute') };
+}
 
 export function jobsDue(scheduledTime: number): ScheduledJob[] {
   const t = new Date(scheduledTime);
@@ -42,5 +63,10 @@ export function jobsDue(scheduledTime: number): ScheduledJob[] {
   if (minute === 0 && hour % 6 === 0) jobs.push('scrape');
   if (minute === 0 && hour === 8) jobs.push('orgDirectory');
   if (minute === 0 && hour === 9) jobs.push('eventCleanup');
+
+  const austin = chicagoHourMinute(t);
+  if (austin.minute === 0 && austin.hour === HEADCOUNT_SUMMARY_HOUR_CHICAGO) {
+    jobs.push('headcountSummary');
+  }
   return jobs;
 }
