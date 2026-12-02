@@ -137,6 +137,10 @@ export const api = {
   post: <T>(path: string, opts?: RequestOptions) => request<T>('POST', path, opts),
   postForm: <T>(path: string, form: FormData, opts?: FormRequestOptions) =>
     requestForm<T>('POST', path, form, opts),
+  // Edit Profile Picture's upload (LOOP-253): PATCH /users/me/profile with a
+  // single `photo` part.
+  patchForm: <T>(path: string, form: FormData, opts?: FormRequestOptions) =>
+    requestForm<T>('PATCH', path, form, opts),
   put: <T>(path: string, opts?: RequestOptions) => request<T>('PUT', path, opts),
   patch: <T>(path: string, opts?: RequestOptions) => request<T>('PATCH', path, opts),
   delete: <T>(path: string, opts?: RequestOptions) => request<T>('DELETE', path, opts),

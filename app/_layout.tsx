@@ -73,6 +73,8 @@ function ThemedStack() {
 
         {/* Edit Profile + Past Events, pushed from the Profile tab */}
         <Stack.Screen name="profile/edit" />
+        {/* Edit Profile Picture (LOOP-253), pushed from Edit Profile */}
+        <Stack.Screen name="profile/edit-picture" />
         <Stack.Screen name="profile/past" />
 
         {/* Org Management console + registration */}

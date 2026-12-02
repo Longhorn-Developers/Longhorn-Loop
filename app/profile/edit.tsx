@@ -17,7 +17,9 @@
 //      server-validated action that can fail on its own terms ("link was not
 //      found"), so it can't sit in local form state waiting for a Save that
 //      might never come. That's also why removing a social doesn't mark the
-//      form dirty — it's already persisted. The avatar behaves the same way.
+//      form dirty — it's already persisted. The picture is the same idea one
+//      step further: it has its own screen (profile/edit-picture.tsx) that
+//      saves on its own, so this form's Save never sends it.
 //   2. Everything else is deferred and diffed against the loaded profile, so
 //      Save only lights up on a real change and backing out with edits
 //      pending raises LeaveWithoutSavingModal (LOOP-182).
@@ -28,7 +30,6 @@ import LeaveWithoutSavingModal from '@/app/components/modals/LeaveWithoutSavingM
 import OpenLinkModal, { useOpenLinkGuard } from '@/app/components/modals/OpenLinkModal';
 import PillDropdownField from '@/app/components/inputs/PillDropdownField';
 import SearchablePillDropdownField from '@/app/components/inputs/SearchablePillDropdownField';
-import AvatarPickerModal from '@/app/components/profile/AvatarPickerModal';
 import { AvatarDisplay } from '@/app/components/profile/AvatarDisplay';
 import { useOnboarding } from '@/app/context/OnboardingContext';
 import { ApiError, api } from '@/app/lib/api';
@@ -63,12 +64,6 @@ import { BIO_WARN_REMAINING, MAX_BIO, normalizeBio } from '@/shared/bio';
 const UNIQUE_CLASS_OPTIONS = ['First Generation', 'International', 'Transfer', 'Not Applicable'];
 const MAX_NAME = 50;
 const MAX_SOCIALS = 3;
-
-// Kamsi's profile-customization-bugbash branch replaces this preset picker
-// with a full Bevo customize screen and isn't merged yet. Rest of Edit
-// Profile stays live; only the "Edit photo" -> avatar grid path is switched
-// off here so it's a one-line flip back on once that work lands.
-const AVATAR_PICKER_ENABLED = false;
 
 interface MeResponse {
   user: {
@@ -131,7 +126,6 @@ export default function EditProfileScreen() {
 
   // --- Modal state ---------------------------------------------------------
   const [showPicker, setShowPicker] = useState(false);
-  const [showAvatarPicker, setShowAvatarPicker] = useState(false);
   const [pendingPlatform, setPendingPlatform] = useState<SocialPlatformId | null>(null);
   const [showLeaveModal, setShowLeaveModal] = useState(false);
 
@@ -200,11 +194,6 @@ export default function EditProfileScreen() {
           tags,
         },
       }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: userKeys.me() }),
-  });
-
-  const saveAvatar = useMutation({
-    mutationFn: (avatar: number) => api.patch('/users/me/profile', { token, body: { avatar } }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: userKeys.me() }),
   });
 
@@ -346,18 +335,18 @@ export default function EditProfileScreen() {
               <View className="h-[92px] w-[92px] overflow-hidden rounded-full border-2 border-lhlInk bg-lhlPlaceholderGrey">
                 {loaded ? <AvatarDisplay user={loaded} size={92} /> : null}
               </View>
-              {AVATAR_PICKER_ENABLED ? (
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Edit photo"
-                  onPress={() => setShowAvatarPicker(true)}
-                  className="mt-[10px] rounded-full border border-lhlInk bg-lhlSurface px-[16px] py-[5px]"
-                >
-                  <Text className="font-['Roboto-Flex'] text-[12px] font-medium text-lhlInk">
-                    Edit photo
-                  </Text>
-                </Pressable>
-              ) : null}
+              {/* Opens Edit Profile Picture (LOOP-253), which replaced the
+                  six-preset grid that used to sit behind this button. */}
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Edit photo"
+                onPress={() => router.push('/profile/edit-picture')}
+                className="mt-[10px] rounded-full border border-lhlInk bg-lhlSurface px-[16px] py-[5px]"
+              >
+                <Text className="font-['Roboto-Flex'] text-[12px] font-medium text-lhlInk">
+                  Edit photo
+                </Text>
+              </Pressable>
             </View>
 
             {/* First / Last name */}
@@ -672,13 +661,6 @@ export default function EditProfileScreen() {
       </KeyboardAvoidingView>
 
       {/* --- Modals --- */}
-      <AvatarPickerModal
-        visible={showAvatarPicker}
-        value={loaded?.avatar ?? null}
-        onSelect={(id) => saveAvatar.mutate(id)}
-        onClose={() => setShowAvatarPicker(false)}
-      />
-
       <ChooseApplicationModal
         visible={showPicker}
         connected={connected}
