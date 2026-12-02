@@ -18,6 +18,7 @@ import React from 'react';
 import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useThemeColors } from '@/app/lib/themeColors';
+import { useTabBarOverlap } from '@/app/lib/glassTabBar';
 
 interface MyOrg {
   id: number;
@@ -43,6 +44,9 @@ export interface SettingsEntryScreenProps {
 
 export default function SettingsEntryScreen({ onBack }: SettingsEntryScreenProps = {}) {
   const colors = useThemeColors();
+  // 0 on the standalone /settings route; the floating bar's height when this
+  // hub is opened as Profile's drawer, inside the tabs (LOOP-328).
+  const tabBarOverlap = useTabBarOverlap();
   const router = useRouter();
   const { data: onboarding } = useOnboarding();
   const token = onboarding.token || null;
@@ -70,7 +74,7 @@ export default function SettingsEntryScreen({ onBack }: SettingsEntryScreenProps
 
       <ScrollView
         className="flex-1 px-[20px] bg-lhlBackgroundColor"
-        contentContainerStyle={{ paddingBottom: 40 }}
+        contentContainerStyle={{ paddingBottom: 40 + tabBarOverlap }}
       >
         <Pressable
           accessibilityRole="button"

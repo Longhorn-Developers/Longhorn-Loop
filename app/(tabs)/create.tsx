@@ -155,7 +155,9 @@ export default function CreateEventTab() {
   return (
     // The step screens end in fixed buttons, so they stop above a floating
     // glass tab bar rather than scrolling under it (LOOP-328).
-    <GestureHandlerRootView style={[styles.fill, { paddingBottom: tabBarOverlap }]}>
+    <GestureHandlerRootView
+      style={[styles.fill, { paddingBottom: tabBarOverlap, backgroundColor: colors.background }]}
+    >
       <GestureDetector gesture={edgeSwipe}>
         <View style={styles.fill}>
           {dragging && PreviousScreen ? (

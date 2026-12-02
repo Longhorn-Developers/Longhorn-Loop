@@ -1211,7 +1211,7 @@ export default function ExploreScreen() {
         {/* One pin: the mini card, unchanged. */}
         {selectedEvent != null && (
           <View
-            style={{ position: 'absolute', bottom: 0, left: 0, right: 0 }}
+            style={{ position: 'absolute', bottom: tabBarOverlap, left: 0, right: 0 }}
             pointerEvents="box-none"
           >
             <EventMiniCard
