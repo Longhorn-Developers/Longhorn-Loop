@@ -74,6 +74,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 import { useThemeColors } from '@/app/lib/themeColors';
+import { useTabBarOverlap } from '@/app/lib/glassTabBar';
 
 interface MeResponse {
   user: {
@@ -149,6 +150,7 @@ function SortGlyph({ color }: { color: string }) {
 
 export default function ProfileScreen() {
   const colors = useThemeColors();
+  const tabBarOverlap = useTabBarOverlap();
   const router = useRouter();
   const { data: onboarding } = useOnboarding();
   const token = onboarding.token || null;
@@ -371,7 +373,7 @@ export default function ProfileScreen() {
         ) : (
           <ScrollView
             className="flex-1 bg-lhlBackgroundColor"
-            contentContainerStyle={{ paddingBottom: 32 }}
+            contentContainerStyle={{ paddingBottom: 32 + tabBarOverlap }}
             keyboardShouldPersistTaps="handled"
             refreshControl={
               <RefreshControl

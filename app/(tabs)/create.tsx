@@ -11,6 +11,7 @@ import {
   type CreateEventStep,
 } from '@/app/context/CreateEventContext';
 import { useThemeColors } from '@/app/lib/themeColors';
+import { useTabBarOverlap } from '@/app/lib/glassTabBar';
 import React, { useCallback, useState } from 'react';
 import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -48,6 +49,7 @@ function resist(overshoot: number, dimension: number): number {
 // tab bar stays mounted, and the step index lives in CreateEventContext, so
 // switching tabs and coming back lands on the same step with data intact.
 export default function CreateEventTab() {
+  const tabBarOverlap = useTabBarOverlap();
   const { step, stepIndex, goBack, previewing } = useCreateEvent();
   const colors = useThemeColors();
   const { width } = useWindowDimensions();
@@ -151,7 +153,9 @@ export default function CreateEventTab() {
   const PreviousScreen = stepIndex > 0 ? STEP_SCREENS[CREATE_EVENT_STEPS[stepIndex - 1]] : null;
 
   return (
-    <GestureHandlerRootView style={styles.fill}>
+    // The step screens end in fixed buttons, so they stop above a floating
+    // glass tab bar rather than scrolling under it (LOOP-328).
+    <GestureHandlerRootView style={[styles.fill, { paddingBottom: tabBarOverlap }]}>
       <GestureDetector gesture={edgeSwipe}>
         <View style={styles.fill}>
           {dragging && PreviousScreen ? (

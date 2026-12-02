@@ -33,6 +33,7 @@ import {
 } from '@/app/lib/orgFilters';
 import { feed as feedKeys, org as orgKeys, user as userKeys } from '@/app/lib/queryKeys';
 import { useThemeColors } from '@/app/lib/themeColors';
+import { useTabBarOverlap } from '@/app/lib/glassTabBar';
 import { TYPE } from '@/app/lib/typography';
 import { useDebounced } from '@/app/lib/useDebounced';
 import { useSavedEvents } from '@/app/lib/useSavedEvents';
@@ -218,6 +219,7 @@ const COLUMN_GAP = 18;
 
 export default function ExploreScreen() {
   const colors = useThemeColors();
+  const tabBarOverlap = useTabBarOverlap();
   const router = useRouter();
   const { data } = useOnboarding();
   const token = data.token || null;
@@ -1041,7 +1043,7 @@ export default function ExploreScreen() {
       data={orgsQuery.isPending ? [] : orgResults}
       keyExtractor={(org) => String(org.id)}
       renderItem={({ item }) => <OrgResultRow org={item} />}
-      contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 32, gap: 12 }}
+      contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 32 + tabBarOverlap, gap: 12 }}
       showsVerticalScrollIndicator={false}
       keyboardShouldPersistTaps="handled"
       keyboardDismissMode="on-drag"
@@ -1117,7 +1119,11 @@ export default function ExploreScreen() {
           keyExtractor={keyExtractor}
           numColumns={2}
           columnWrapperStyle={{ gap: COLUMN_GAP }}
-          contentContainerStyle={{ paddingHorizontal: GUTTER, paddingBottom: 32, gap: 14 }} // persistTaps "handled": a tap on dead space in the list dismisses
+          contentContainerStyle={{
+            paddingHorizontal: GUTTER,
+            paddingBottom: 32 + tabBarOverlap,
+            gap: 14,
+          }} // persistTaps "handled": a tap on dead space in the list dismisses
           showsVerticalScrollIndicator={false}
           // the keyboard, but a tap on a card still opens the card instead of
           // being eaten as a dismiss. dismissMode "on-drag": starting a scroll
