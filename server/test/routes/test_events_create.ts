@@ -65,6 +65,7 @@ class FakeD1Database {
     source: string;
     score: number | null;
   }[] = [];
+  readonly followerLookups: unknown[][] = [];
 
   constructor(
     private readonly users: UserRow[] = [
@@ -122,6 +123,14 @@ class FakeD1Database {
     }
 
     if (sql.includes('FROM event_benefits WHERE event_id = ?')) {
+      return [];
+    }
+
+    // The follower fan-out (LOOP-344). The skip rules are tested against real
+    // SQL in test_org_follower_notifications.ts; here we only record that the
+    // create path asked, and for which org. No followers, so nothing is sent.
+    if (sql.includes('FROM org_followers f')) {
+      this.followerLookups.push(params);
       return [];
     }
 
@@ -557,6 +566,27 @@ describe('POST /events/create', () => {
       const json = (await res.json()) as { event: EventRow };
       expect(json.event.host_organization_id).toBeNull();
       expect(json.event.host_organization_name).toBe('Bevo Student');
+    });
+
+    it("asks for the org's followers after posting as the org (LOOP-344)", async () => {
+      const db = withOrg();
+      const res = await postCreate(
+        makeEnv(db),
+        { ...baseBody, host_organization_id: ORG },
+        await signJwt(USER_EMAIL),
+      );
+
+      expect(res.status).toBe(201);
+      // [orgId, creator, creator, creator] -- the org's followers, minus the poster.
+      expect(db.followerLookups).toEqual([[ORG, 1, 1, 1]]);
+    });
+
+    it('does not look for followers on a personal post (LOOP-344)', async () => {
+      const db = withOrg();
+      const res = await postCreate(makeEnv(db), baseBody, await signJwt(USER_EMAIL));
+
+      expect(res.status).toBe(201);
+      expect(db.followerLookups).toEqual([]);
     });
   });
 });

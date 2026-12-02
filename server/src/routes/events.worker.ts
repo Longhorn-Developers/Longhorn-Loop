@@ -19,6 +19,7 @@ import {
 } from '../lib/images';
 import { getAuthUser, getUserId } from '../lib/utils';
 import { isCronAuthorized } from '../lib/cronAuth';
+import { notifyFollowersOfNewEvent } from '../lib/orgFollowerNotifications';
 import { isNonPhysicalLocation, resolveBuilding } from '../lib/utBuildings';
 import { getManualScraper, SCRAPERS } from '../scrapers/registry';
 import type { Env } from '../worker';
@@ -1043,6 +1044,21 @@ eventRoutes.post('/create', async (c) => {
     if (matches.length > 0) {
       const { writeEventTags } = await import('../lib/classifier');
       await writeEventTags(c.env.DB, eventId, matches);
+    }
+  }
+
+  // Tell the org's followers (LOOP-344). Only when posting as an org -- a
+  // personal post has no followers in this sense -- and only here, on create:
+  // an edit is LOOP-320's change notification, not a new post.
+  //
+  // Awaited, but it can never fail the request. The event is already written;
+  // a 500 now would tell the poster their post failed, they would post it
+  // again, and the followers who did get notified would get it twice.
+  if (hostOrg) {
+    try {
+      await notifyFollowersOfNewEvent(c.env.DB, eventId);
+    } catch (err) {
+      console.error(`[events] follower notifications failed for event ${eventId}:`, err);
     }
   }
 
