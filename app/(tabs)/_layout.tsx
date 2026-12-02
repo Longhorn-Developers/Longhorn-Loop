@@ -46,17 +46,20 @@ const MIN_BOTTOM_PADDING = 10;
 export default function TabsLayout() {
   const colors = useThemeColors();
   const insets = useSafeAreaInsets();
-  const active = colors.accent;
-  const inactive = colors.inkMuted;
-
-  const bottomPadding = Math.max(insets.bottom, MIN_BOTTOM_PADDING);
-  const barHeight = TAB_BAR_CONTENT_HEIGHT + bottomPadding;
-
   // Liquid Glass on iOS 26+ (LOOP-328). The glass bar floats over the screen
   // so content scrolls under it; the solid bar below is untouched, so older
   // iOS, Android, web and Reduce Transparency get exactly what they had.
   const glass = useGlassTabBar();
   const { isDark } = useAppTheme();
+
+  const active = colors.accent;
+  // Over glass the bar shows whatever is scrolling underneath, and inkMuted's
+  // outlines disappear over a bright flyer; inkSecondary keeps them readable.
+  // The solid bar keeps inkMuted.
+  const inactive = glass ? colors.inkSecondary : colors.inkMuted;
+
+  const bottomPadding = Math.max(insets.bottom, MIN_BOTTOM_PADDING);
+  const barHeight = TAB_BAR_CONTENT_HEIGHT + bottomPadding;
 
   // "See all" (/view-all) is a buttonless tab so the bar stays on screen, but it
   // is not one of the items, so no icon would otherwise be lit. It is mostly
