@@ -441,6 +441,31 @@ userRoutes.patch('/me/profile', async (c) => {
   const userId = await getUserId(c.env.DB, user.email);
   if (!userId) return c.json({ error: 'USER_NOT_FOUND' }, 404);
 
+  // Edit Profile Picture's upload (LOOP-253). A photo can't ride in JSON, so a
+  // multipart PATCH carries exactly one thing — the `photo` part — and nothing
+  // else on the profile is read from it. The picture screen saves on its own,
+  // separately from the Edit Profile form, so there is never a bio or a major
+  // that needs to travel with it.
+  //
+  // The Bevo in `avatar_config` is left alone: a photo outranks it on display
+  // (AvatarDisplay), and keeping it means removing the photo later can fall
+  // back to the Bevo the user built rather than to nothing.
+  if ((c.req.header('Content-Type') ?? '').includes('multipart/form-data')) {
+    const form = await c.req.raw.formData().catch(() => null);
+    const photo = form?.get('photo');
+    if (!photo || !isFileLike(photo) || photo.size === 0) {
+      return c.json({ error: 'INVALID_PHOTO', message: 'Attach a photo to upload' }, 400);
+    }
+    const stored = await storeAvatarPhoto(c.env, userId, photo);
+    if ('error' in stored) {
+      return c.json({ error: 'INVALID_PHOTO', message: stored.error }, 400);
+    }
+    await c.env.DB.prepare('UPDATE users SET profile_photo_url = ? WHERE id = ?')
+      .bind(stored.url, userId)
+      .run();
+    return c.json({ message: 'PROFILE_UPDATED', profile_photo_url: stored.url });
+  }
+
   const body = await c.req.json().catch(() => null);
   if (!body || typeof body !== 'object') return c.json({ error: 'INVALID_BODY' }, 400);
 
@@ -448,12 +473,22 @@ userRoutes.patch('/me/profile', async (c) => {
     first_name,
     last_name,
     avatar,
+    avatar_config,
+    profile_photo_url,
     year_classification,
     unique_classification,
     bio,
     majors,
     tags,
   } = body as Record<string, unknown>;
+
+  // The photo URL is only ever CLEARED through JSON. Setting one is the upload
+  // above, which is the only path that knows the URL points at our own bucket;
+  // accepting a string here would let any client put an arbitrary third-party
+  // image on their profile without it ever passing the type and size checks.
+  if (profile_photo_url !== undefined && profile_photo_url !== null) {
+    return c.json({ error: 'INVALID_PROFILE_PHOTO_URL' }, 400);
+  }
 
   // Figma shows a red asterisk on the name field when it's empty or too long.
   // Enforce the same rule here so a crafted request can't bypass it.
@@ -491,6 +526,17 @@ userRoutes.patch('/me/profile', async (c) => {
   if (avatar !== undefined) {
     sets.push('avatar = ?');
     binds.push(avatar);
+  }
+  // null clears the Bevo ("Remove current picture"); anything else is
+  // normalized, so a malformed config lands as the default Bevo rather than as
+  // JSON the renderer can't draw.
+  if (avatar_config !== undefined) {
+    sets.push('avatar_config = ?');
+    binds.push(avatar_config === null ? null : serializeAvatarConfig(avatar_config));
+  }
+  if (profile_photo_url !== undefined) {
+    sets.push('profile_photo_url = ?');
+    binds.push(null);
   }
   if (year_classification !== undefined) {
     sets.push('year_classification = ?');

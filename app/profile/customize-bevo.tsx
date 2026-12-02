@@ -1,5 +1,7 @@
 // Customize Bevo — Figma "Customize Bevo" (node 3998:6927), reached from the
-// "Customize Bevo Avatar" row on Add a Profile Picture (app/(onboarding)/Avatar.tsx).
+// "Customize Bevo Avatar" row on Add a Profile Picture (app/(onboarding)/Avatar.tsx)
+// and on its post-onboarding twin, Edit Profile Picture (profile/edit-picture.tsx,
+// LOOP-253). Both read the result back the same way, described below.
 //
 // This screen has no return-value mechanism back to Avatar.tsx (expo-router
 // doesn't have one), so "Done" hands its result off through
