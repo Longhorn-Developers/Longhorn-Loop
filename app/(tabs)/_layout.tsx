@@ -47,14 +47,19 @@ export default function TabsLayout() {
 
   const bottomPadding = Math.max(insets.bottom, MIN_BOTTOM_PADDING);
 
-  // "See all" (/view-all) is a hidden tab so the bar stays on screen, but it is
-  // not one of the four items, so no icon would otherwise be lit. It is reached
-  // from Home, so Home is the one that reads as "you are here".
+  // "See all" (/view-all) is a buttonless tab so the bar stays on screen, but it
+  // is not one of the items, so no icon would otherwise be lit. It is mostly
+  // reached from Home, so Home is the one that reads as "you are here".
   const onViewAll = usePathname() === '/view-all';
 
   return (
     <CreateEventProvider>
       <Tabs
+        // See all opens from both Home and Explore, and its back arrow is
+        // router.back(). The default ('firstRoute') sends every back to Home,
+        // so leaving Explore's "Trending this week" grid dumped you on the wrong
+        // tab; 'history' returns to whichever tab opened it.
+        backBehavior="history"
         screenOptions={{
           headerShown: false,
           tabBarShowLabel: false,
@@ -137,10 +142,22 @@ export default function TabsLayout() {
           }}
         />
 
-        {/* The See all grid. In the tabs so the bar stays visible, hidden from
-            them with href: null so it doesn't become a fifth item. Its URL is
-            still /view-all — the (tabs) group is not part of the path. */}
-        <Tabs.Screen name="view-all" options={{ href: null }} />
+        {/* The See all grid. In the tabs so the bar stays visible. Its URL is
+            still /view-all — the (tabs) group is not part of the path.
+
+            NOT `href: null`. Since expo-router 58 that marks the tab `hidden`,
+            and focusing a hidden tab immediately `replace`s to the first visible
+            one (useVisibleTabsWithRedirect) — so every "See all" tap opened the
+            grid for a frame and bounced back to Home. Instead the route stays a
+            visible tab as far as the router is concerned, and simply draws no
+            button and takes no room in the bar. */}
+        <Tabs.Screen
+          name="view-all"
+          options={{
+            tabBarButton: () => null,
+            tabBarItemStyle: { display: 'none' },
+          }}
+        />
       </Tabs>
     </CreateEventProvider>
   );

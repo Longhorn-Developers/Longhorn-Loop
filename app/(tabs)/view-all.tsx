@@ -125,6 +125,12 @@ export default function ViewAllScreen() {
   // wide instead of stretching across the page.
   const cardWidth = Math.floor((screenWidth - GUTTER * 2 - COLUMN_GAP) / 2);
 
+  // A tab screen stays mounted between visits, so the list would otherwise keep
+  // the last section's scroll offset — open Career's See all after scrolling
+  // Upcoming's and it starts halfway down. Keying the list on what was asked for
+  // remounts it per section, so every open starts at the top.
+  const openKey = [section, bucketId, search, title].join('|');
+
   // Back, with somewhere to go if this was opened without history (a deep link).
   const goBack = () => (router.canGoBack() ? router.back() : router.replace('/(tabs)/home'));
 
@@ -152,7 +158,10 @@ export default function ViewAllScreen() {
       </View>
 
       {interests ? (
-        <ScrollView contentContainerStyle={{ paddingHorizontal: GUTTER, paddingBottom: 32 }}>
+        <ScrollView
+          key={openKey}
+          contentContainerStyle={{ paddingHorizontal: GUTTER, paddingBottom: 32 }}
+        >
           <Text
             accessibilityRole="header"
             style={{
@@ -206,6 +215,7 @@ export default function ViewAllScreen() {
         </View>
       ) : (
         <FlatList
+          key={openKey}
           data={events}
           // Redraw cells when saved state changes, or a bookmark tap never
           // fills the icon (see the same line in home.tsx).
