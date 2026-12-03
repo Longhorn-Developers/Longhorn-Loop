@@ -20,6 +20,7 @@ import {
 import { getAuthUser, getUserId } from '../lib/utils';
 import { isCronAuthorized } from '../lib/cronAuth';
 import { notifyFollowersOfNewEvent } from '../lib/orgFollowerNotifications';
+import { notifyHeadcountMilestone } from '../lib/orgHeadcountNotifications';
 import { isNonPhysicalLocation, resolveBuilding } from '../lib/utBuildings';
 import { getManualScraper, SCRAPERS } from '../scrapers/registry';
 import type { Env } from '../worker';
@@ -1874,6 +1875,16 @@ eventRoutes.post('/:id/rsvp', async (c) => {
     await c.env.DB.prepare(`UPDATE events SET rsvp_count = rsvp_count + 1 WHERE id = ?`)
       .bind(eventId)
       .run();
+
+    // Headcount milestones for the hosting org's officers (LOOP-345). Here,
+    // where rsvp_count was just raised, and only when it was -- a repeat RSVP
+    // changes nothing an officer needs to hear. Never fails the RSVP: the
+    // RSVP is already recorded, and a 500 would make the app show it as not.
+    try {
+      await notifyHeadcountMilestone(c.env.DB, eventId);
+    } catch (err) {
+      console.error(`[events] headcount notification failed for event ${eventId}:`, err);
+    }
   }
 
   return c.json({ ok: true });
