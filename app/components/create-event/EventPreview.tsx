@@ -34,6 +34,7 @@ import { useCreateEvent } from '@/app/context/CreateEventContext';
 import { formatShortDate, formatShortTime } from '@/app/lib/eventDateTime';
 import type { ThemeColors } from '@/app/lib/themeColors';
 import { useThemeColors } from '@/app/lib/themeColors';
+import { useTabBarOverlap } from '@/app/lib/glassTabBar';
 import { LOCATION_PLACEHOLDER, VENUE_TYPE_LABELS } from '@/shared/venueType';
 import { LinearGradient } from 'expo-linear-gradient';
 import React, { useMemo } from 'react';
@@ -47,6 +48,7 @@ export default function EventPreview() {
   const colors = useThemeColors();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const { data, setPreviewing } = useCreateEvent();
+  const tabBarOverlap = useTabBarOverlap();
 
   const close = () => setPreviewing(false);
 
@@ -68,7 +70,7 @@ export default function EventPreview() {
     <View style={{ flex: 1, backgroundColor: colors.surface }}>
       <ScrollView
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingBottom: 32 }}
+        contentContainerStyle={{ paddingBottom: 32 + tabBarOverlap }}
       >
         <SafeAreaView edges={['top']} style={{ backgroundColor: colors.background }}>
           <View style={{ position: 'relative' }}>

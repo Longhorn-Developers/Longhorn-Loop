@@ -11,6 +11,7 @@
 // My Orgs. My Orgs is cheap to re-render from cache, so it isn't kept alive.
 
 import ProfileTabRow from '@/app/components/profile/ProfileTabRow';
+import { useTabBarOverlap } from '@/app/lib/glassTabBar';
 import DiscoverPanel from '@/app/components/orgs/DiscoverPanel';
 import MyOrgsPanel, { useMyOrgs } from '@/app/components/orgs/MyOrgsPanel';
 import { useOnboarding } from '@/app/context/OnboardingContext';
@@ -29,6 +30,7 @@ export default function OrgsScreen() {
   // Same hook (and therefore the same cache entries) the panel reads, so the
   // tab count costs no extra request.
   const { rows } = useMyOrgs(token);
+  const tabBarOverlap = useTabBarOverlap();
 
   const select = (next: OrgsTab) => {
     if (next === 'discover') setDiscoverVisited(true);
@@ -39,7 +41,7 @@ export default function OrgsScreen() {
     <SafeAreaView className="flex-1 bg-lhlBackgroundColor" edges={['top']}>
       <ScrollView
         className="flex-1"
-        contentContainerStyle={{ paddingBottom: 32 }}
+        contentContainerStyle={{ paddingBottom: 32 + tabBarOverlap }}
         keyboardShouldPersistTaps="handled"
       >
         <View className="px-[20px]">

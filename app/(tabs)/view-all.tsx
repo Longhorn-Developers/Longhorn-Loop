@@ -9,6 +9,7 @@ import { api } from '@/app/lib/api';
 import { INTEREST_CATEGORIES } from '@/app/lib/interestCategories';
 import { events as eventsKeys, feed as feedKeys } from '@/app/lib/queryKeys';
 import { useThemeColors } from '@/app/lib/themeColors';
+import { useTabBarOverlap } from '@/app/lib/glassTabBar';
 import { useSavedEvents } from '@/app/lib/useSavedEvents';
 import ArrowLeftIcon from '@/assets/images/arrow-left.svg';
 import { useQuery } from '@tanstack/react-query';
@@ -56,6 +57,7 @@ function readInterestTiles(rawCounts?: string): InterestTile[] {
 
 export default function ViewAllScreen() {
   const colors = useThemeColors();
+  const tabBarOverlap = useTabBarOverlap();
   const router = useRouter();
   const { width: screenWidth } = useWindowDimensions();
   // Home carousels pass `bucketId` (ranked feed). A legacy `search` param is
@@ -160,7 +162,7 @@ export default function ViewAllScreen() {
       {interests ? (
         <ScrollView
           key={openKey}
-          contentContainerStyle={{ paddingHorizontal: GUTTER, paddingBottom: 32 }}
+          contentContainerStyle={{ paddingHorizontal: GUTTER, paddingBottom: 32 + tabBarOverlap }}
         >
           <Text
             accessibilityRole="header"
@@ -224,7 +226,7 @@ export default function ViewAllScreen() {
           showsVerticalScrollIndicator={false}
           contentContainerStyle={{
             paddingHorizontal: GUTTER,
-            paddingBottom: 32,
+            paddingBottom: 32 + tabBarOverlap,
             gap: COLUMN_GAP,
           }}
           columnWrapperStyle={{ gap: COLUMN_GAP }}

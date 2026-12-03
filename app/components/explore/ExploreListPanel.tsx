@@ -33,6 +33,7 @@ import type { ApiEvent } from '@/app/components/EventCard';
 import { formatEventDate } from '@/app/components/EventCard';
 import EventFlyerPlaceholder from '@/app/components/EventFlyerPlaceholder';
 import { useThemeColors } from '@/app/lib/themeColors';
+import { useTabBarOverlap } from '@/app/lib/glassTabBar';
 import { FONT, TYPE } from '@/app/lib/typography';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
@@ -109,6 +110,7 @@ export default function ExploreListPanel({
   onSelectEvent,
 }: ExploreListPanelProps) {
   const colors = useThemeColors();
+  const tabBarOverlap = useTabBarOverlap();
   const { height: windowHeight } = useWindowDimensions();
 
   const [availableHeight, setAvailableHeight] = useState(0);
@@ -303,7 +305,9 @@ export default function ExploreListPanel({
        every touch it doesn't own to the map — `box-none` means "I am not a
        target, my children might be". */
     <View
-      style={StyleSheet.absoluteFill}
+      // Ends above a floating glass tab bar (LOOP-328), so the detents are
+      // measured from the bar's top edge and peek is never hidden under it.
+      style={[StyleSheet.absoluteFill, { bottom: tabBarOverlap }]}
       pointerEvents="box-none"
       onLayout={(e) => setAvailableHeight(e.nativeEvent.layout.height)}
     >

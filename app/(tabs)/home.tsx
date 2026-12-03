@@ -28,6 +28,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useThemeColors } from '@/app/lib/themeColors';
+import { useTabBarOverlap } from '@/app/lib/glassTabBar';
 import { TYPE } from '@/app/lib/typography';
 
 // Time-of-day greeting and the glyph that goes with it. Read from the DEVICE
@@ -137,6 +138,7 @@ function variantFor(section: FeedSection, sections: FeedSection[]): SectionVaria
 
 export default function HomeScreen() {
   const colors = useThemeColors();
+  const tabBarOverlap = useTabBarOverlap();
   const router = useRouter();
   const { data } = useOnboarding();
   const token = data.token || null;
@@ -359,7 +361,7 @@ export default function HomeScreen() {
           ))
         )}
 
-        <View style={{ height: 32 }} />
+        <View style={{ height: 32 + tabBarOverlap }} />
       </ScrollView>
     </SafeAreaView>
   );

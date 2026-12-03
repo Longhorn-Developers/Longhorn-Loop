@@ -7,8 +7,12 @@ import TabHomeIcon from '@/assets/images/tab-home.svg';
 import OrgsTabIcon from '@/app/components/OrgsTabIcon';
 import ProfileTabIcon from '@/app/components/ProfileTabIcon';
 import { CreateEventProvider } from '@/app/context/CreateEventContext';
+import { useAppTheme } from '@/app/context/ThemeContext';
+import { TabBarOverlapProvider, useGlassTabBar } from '@/app/lib/glassTabBar';
 import { useThemeColors } from '@/app/lib/themeColors';
+import { GlassView } from 'expo-glass-effect';
 import { Tabs, usePathname } from 'expo-router';
+import { StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 /**
@@ -42,10 +46,20 @@ const MIN_BOTTOM_PADDING = 10;
 export default function TabsLayout() {
   const colors = useThemeColors();
   const insets = useSafeAreaInsets();
+  // Liquid Glass on iOS 26+ (LOOP-328). The glass bar floats over the screen
+  // so content scrolls under it; the solid bar below is untouched, so older
+  // iOS, Android, web and Reduce Transparency get exactly what they had.
+  const glass = useGlassTabBar();
+  const { isDark } = useAppTheme();
+
   const active = colors.accent;
-  const inactive = colors.inkMuted;
+  // Over glass the bar shows whatever is scrolling underneath, and inkMuted's
+  // outlines disappear over a bright flyer; inkSecondary keeps them readable.
+  // The solid bar keeps inkMuted.
+  const inactive = glass ? colors.inkSecondary : colors.inkMuted;
 
   const bottomPadding = Math.max(insets.bottom, MIN_BOTTOM_PADDING);
+  const barHeight = TAB_BAR_CONTENT_HEIGHT + bottomPadding;
 
   // "See all" (/view-all) is a buttonless tab so the bar stays on screen, but it
   // is not one of the items, so no icon would otherwise be lit. It is mostly
@@ -54,95 +68,120 @@ export default function TabsLayout() {
 
   return (
     <CreateEventProvider>
-      <Tabs
-        // See all opens from both Home and Explore, and its back arrow is
-        // router.back(). The default ('firstRoute') sends every back to Home,
-        // so leaving Explore's "Trending this week" grid dumped you on the wrong
-        // tab; 'history' returns to whichever tab opened it.
-        backBehavior="history"
-        screenOptions={{
-          headerShown: false,
-          tabBarShowLabel: false,
-          tabBarActiveTintColor: 'transparent',
-          tabBarInactiveTintColor: 'transparent',
-          tabBarStyle: {
-            // Surface, not background: the bar is raised off the page in both
-            // themes, and in dark that separation is the only thing giving it
-            // an edge beyond the hairline.
-            backgroundColor: colors.surface,
-            borderTopColor: colors.divider,
-            height: TAB_BAR_CONTENT_HEIGHT + bottomPadding,
-            paddingTop: 6,
-            // The inset, as padding rather than height, is what lifts the icons
-            // out of the gesture strip instead of just making the bar bigger.
-            paddingBottom: bottomPadding,
-          },
-          tabBarItemStyle: {
-            paddingVertical: 0,
-          },
-          tabBarIconStyle: {
-            width: 42,
-            height: 42,
-          },
-        }}
-      >
-        <Tabs.Screen
-          name="home"
-          options={{
-            tabBarIcon: ({ focused }) =>
-              focused || onViewAll ? (
-                <TabHomeActiveIcon width={42} height={39} color={active} />
-              ) : (
-                <TabHomeIcon width={42} height={39} color={inactive} />
-              ),
+      <TabBarOverlapProvider value={glass ? barHeight : 0}>
+        <Tabs
+          // See all opens from both Home and Explore, and its back arrow is
+          // router.back(). The default ('firstRoute') sends every back to Home,
+          // so leaving Explore's "Trending this week" grid dumped you on the wrong
+          // tab; 'history' returns to whichever tab opened it.
+          backBehavior="history"
+          screenOptions={{
+            headerShown: false,
+            tabBarShowLabel: false,
+            tabBarActiveTintColor: 'transparent',
+            tabBarInactiveTintColor: 'transparent',
+            tabBarStyle: glass
+              ? {
+                  // Floats, so screens scroll under the glass. Each tab screen
+                  // adds useTabBarOverlap() to its bottom padding to keep its
+                  // last items clear of the bar.
+                  position: 'absolute',
+                  backgroundColor: 'transparent',
+                  borderTopWidth: 0,
+                  elevation: 0,
+                  height: barHeight,
+                  paddingTop: 6,
+                  paddingBottom: bottomPadding,
+                }
+              : {
+                  // Surface, not background: the bar is raised off the page in both
+                  // themes, and in dark that separation is the only thing giving it
+                  // an edge beyond the hairline.
+                  backgroundColor: colors.surface,
+                  borderTopColor: colors.divider,
+                  height: barHeight,
+                  paddingTop: 6,
+                  // The inset, as padding rather than height, is what lifts the icons
+                  // out of the gesture strip instead of just making the bar bigger.
+                  paddingBottom: bottomPadding,
+                },
+            // The app's own theme, not 'auto': someone who picked Light in
+            // Settings on a phone in dark mode gets light glass.
+            tabBarBackground: glass
+              ? () => (
+                  <GlassView
+                    style={StyleSheet.absoluteFill}
+                    glassEffectStyle="regular"
+                    colorScheme={isDark ? 'dark' : 'light'}
+                  />
+                )
+              : undefined,
+            tabBarItemStyle: {
+              paddingVertical: 0,
+            },
+            tabBarIconStyle: {
+              width: 42,
+              height: 42,
+            },
           }}
-        />
+        >
+          <Tabs.Screen
+            name="home"
+            options={{
+              tabBarIcon: ({ focused }) =>
+                focused || onViewAll ? (
+                  <TabHomeActiveIcon width={42} height={39} color={active} />
+                ) : (
+                  <TabHomeIcon width={42} height={39} color={inactive} />
+                ),
+            }}
+          />
 
-        <Tabs.Screen
-          name="explore"
-          options={{
-            tabBarIcon: ({ focused }) =>
-              focused ? (
-                <TabExploreActiveIcon width={42} height={38} color={active} />
-              ) : (
-                <TabExploreIcon width={42} height={38} color={inactive} />
-              ),
-          }}
-        />
+          <Tabs.Screen
+            name="explore"
+            options={{
+              tabBarIcon: ({ focused }) =>
+                focused ? (
+                  <TabExploreActiveIcon width={42} height={38} color={active} />
+                ) : (
+                  <TabExploreIcon width={42} height={38} color={inactive} />
+                ),
+            }}
+          />
 
-        {/* Orgs (LOOP-330), between Explore and Create per the design's
+          {/* Orgs (LOOP-330), between Explore and Create per the design's
             Home · Explore · Orgs · Create · Profile order. */}
-        <Tabs.Screen
-          name="orgs"
-          options={{
-            tabBarIcon: ({ focused }) => (
-              <OrgsTabIcon focused={focused} color={focused ? active : inactive} />
-            ),
-          }}
-        />
-
-        <Tabs.Screen
-          name="create"
-          options={{
-            tabBarIcon: ({ focused }) =>
-              focused ? (
-                <TabCreateActiveIcon width={42} height={38} color={active} />
-              ) : (
-                <TabCreateIcon width={42} height={38} color={inactive} />
+          <Tabs.Screen
+            name="orgs"
+            options={{
+              tabBarIcon: ({ focused }) => (
+                <OrgsTabIcon focused={focused} color={focused ? active : inactive} />
               ),
-          }}
-        />
+            }}
+          />
 
-        <Tabs.Screen
-          name="profile"
-          options={{
-            tabBarIcon: ({ focused }) => (
-              <ProfileTabIcon focused={focused} activeColor={active} inactiveColor={inactive} />
-            ),
-          }}
-        />
+          <Tabs.Screen
+            name="create"
+            options={{
+              tabBarIcon: ({ focused }) =>
+                focused ? (
+                  <TabCreateActiveIcon width={42} height={38} color={active} />
+                ) : (
+                  <TabCreateIcon width={42} height={38} color={inactive} />
+                ),
+            }}
+          />
 
-        {/* The See all grid. In the tabs so the bar stays visible. Its URL is
+          <Tabs.Screen
+            name="profile"
+            options={{
+              tabBarIcon: ({ focused }) => (
+                <ProfileTabIcon focused={focused} activeColor={active} inactiveColor={inactive} />
+              ),
+            }}
+          />
+
+          {/* The See all grid. In the tabs so the bar stays visible. Its URL is
             still /view-all — the (tabs) group is not part of the path.
 
             NOT `href: null`. Since expo-router 58 that marks the tab `hidden`,
@@ -151,14 +190,15 @@ export default function TabsLayout() {
             grid for a frame and bounced back to Home. Instead the route stays a
             visible tab as far as the router is concerned, and simply draws no
             button and takes no room in the bar. */}
-        <Tabs.Screen
-          name="view-all"
-          options={{
-            tabBarButton: () => null,
-            tabBarItemStyle: { display: 'none' },
-          }}
-        />
-      </Tabs>
+          <Tabs.Screen
+            name="view-all"
+            options={{
+              tabBarButton: () => null,
+              tabBarItemStyle: { display: 'none' },
+            }}
+          />
+        </Tabs>
+      </TabBarOverlapProvider>
     </CreateEventProvider>
   );
 }
