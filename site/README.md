@@ -20,16 +20,23 @@ Proofpoint gateway already rejected our previous domain — see
 
 ## Deploying
 
-Cloudflare Pages, from this directory:
+A Cloudflare Worker with static assets only (no script) — see `wrangler.jsonc`.
+The pages live in `public/`; everything else in this directory is never
+uploaded. From this directory:
 
-    npx wrangler pages deploy site --project-name=longhorn-loop-site
+    npx wrangler deploy
 
-Then in the Cloudflare dashboard, Workers & Pages → the project → Custom
-domains → add `longhorndevelopers.org`. That replaces the placeholder A record
-with the Pages route.
+That publishes to `longhorn-loop-site.<account>.workers.dev`. To serve it on
+`longhorndevelopers.org`: in the Cloudflare dashboard, remove the custom domain
+from the old `longhorn-loop-site` **Pages** project, then Workers & Pages → the
+`longhorn-loop-site` **Worker** → Settings → Domains & Routes → add
+`longhorndevelopers.org` as a custom domain. Once the domain answers from the
+Worker, the Pages project can be deleted — its `pages.dev` URL goes with it, so
+check nothing submitted to the stores points there first.
 
-`/privacy.html` is served at both `/privacy.html` and `/privacy` — Pages
-resolves extensionless paths — so either URL is safe to submit to the stores.
+`/privacy.html` is served at both `/privacy.html` and `/privacy`
+(`html_handling: auto-trailing-slash`), so either URL is safe to submit to the
+stores.
 
 ## Before you submit to the stores
 
