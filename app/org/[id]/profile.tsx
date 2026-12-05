@@ -24,8 +24,10 @@
 //   * "Request To Join" / "Join" and the "Open to new members" chip: there is
 //     no regular membership, only the admin/editor team (LOOP-336). The
 //     primary slot is Follow for visitors and Manage for the team.
-//   * LinkedIn / Instagram / email squares, "Ask a question", "Email the org",
-//     officer titles: no org socials or contact channel (LOOP-337).
+//   * "Ask a question" on the People tab: a relay that keeps the asker's email
+//     private needs abuse limits and an officer delivery path decided first
+//     (LOOP-337). The social squares, "Email the org" and officer titles from
+//     the same ticket ARE built -- see SocialSquares and OrgPeopleTab.
 //   * Hide / Report / Block in the ••• sheet (LOOP-339; Mute is built, see
 //     OrgActionSheet).
 //   * The meeting card's "Add" (to calendar): see OrgMeetingsSection.
@@ -66,6 +68,9 @@ import { useGoingEventIds } from '@/app/lib/useGoingEventIds';
 import { useOrgFollow } from '@/app/lib/useOrgFollow';
 import { useThemeColors } from '@/app/lib/themeColors';
 import { DotsIcon } from '@/assets/icons/LhlOrgsIcons';
+import { MailIcon } from '@/assets/icons/LhlOrgIcons';
+import OpenLinkModal, { useOpenLinkGuard } from '@/app/components/modals/OpenLinkModal';
+import { getSocialPlatformUI, type LinkedSocial } from '@/app/lib/socialPlatforms';
 import ArrowLeftIcon from '@/assets/images/arrow-left.svg';
 import VerifiedIcon from '@/assets/images/verified.svg';
 import type { PublicProfileTab } from '@/shared/profileEventFilters';
@@ -74,6 +79,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useState } from 'react';
 import {
   ActivityIndicator,
+  Linking,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
   Pressable,
@@ -105,9 +111,13 @@ interface OrgProfileResponse {
     following_count: number;
     /** New with LOOP-333; absent from an older deployed Worker. */
     member_count?: number;
+    /** The org's PUBLIC address (LOOP-337), never the private president email. */
+    contact_email?: string | null;
   };
   /** New with LOOP-334; absent from an older deployed Worker. */
   leadership?: OrgLeader[];
+  /** New with LOOP-337; absent from an older deployed Worker. */
+  socials?: LinkedSocial[];
   is_following: boolean;
   /** "Mute updates" (LOOP-339); absent from an older deployed Worker. */
   is_muted?: boolean;
@@ -190,6 +200,65 @@ function RoundButton({
   );
 }
 
+/**
+ * The social squares under the bio (LOOP-337; Figma "Org Page"): one filled
+ * brand square per linked app, then an envelope when the org published a
+ * contact email. Links go through the Open Link warning like a person's
+ * socials do; the envelope opens the mail app directly, since it leaves for
+ * the user's own mail client rather than an outside website.
+ */
+function SocialSquares({
+  socials,
+  email,
+  onOpenLink,
+  onEmail,
+}: {
+  socials: LinkedSocial[];
+  email: string | null;
+  onOpenLink: (url: string) => void;
+  onEmail: () => void;
+}) {
+  if (socials.length === 0 && !email) return null;
+  return (
+    <View className="mt-[12px] flex-row flex-wrap gap-[8px]">
+      {socials.map((social) => {
+        const meta = getSocialPlatformUI(social.platform);
+        if (!meta) return null;
+        const Icon = meta.icon;
+        return (
+          <Pressable
+            key={social.platform}
+            accessibilityRole="link"
+            accessibilityLabel={`Open ${meta.label}`}
+            onPress={() => onOpenLink(social.url)}
+            className="items-center justify-center"
+            style={{ width: MIN_TAP_TARGET, height: MIN_TAP_TARGET }}
+          >
+            <View className="h-[36px] w-[36px] items-center justify-center rounded-[8px] bg-lhlBurntOrange">
+              {/* theme-exempt: white glyph on the filled brand square */}
+              <Icon size={18} color="#FFFFFF" />
+            </View>
+          </Pressable>
+        );
+      })}
+      {email ? (
+        <Pressable
+          accessibilityRole="link"
+          accessibilityLabel={`Email ${email}`}
+          onPress={onEmail}
+          className="items-center justify-center"
+          style={{ width: MIN_TAP_TARGET, height: MIN_TAP_TARGET }}
+        >
+          <View className="h-[36px] w-[36px] items-center justify-center rounded-[8px] bg-lhlBurntOrange">
+            {/* theme-exempt: white glyph on the filled brand square */}
+            <MailIcon size={18} color="#FFFFFF" />
+          </View>
+        </Pressable>
+      ) : null}
+    </View>
+  );
+}
+
 export default function PublicOrgProfileScreen() {
   const colors = useThemeColors();
   const router = useRouter();
@@ -255,6 +324,18 @@ export default function PublicOrgProfileScreen() {
   const toggleFollow = () => {
     setActionError(null);
     follow.mutate(!isFollowing);
+  };
+
+  const openLink = useOpenLinkGuard();
+  const contactEmail = org?.contact_email?.trim() || null;
+  // No warning dialog: mailto: hands off to the user's own mail app, not an
+  // outside site. If there is no mail app (common on web and simulators),
+  // say the address instead of failing silently.
+  const emailOrg = () => {
+    if (!contactEmail) return;
+    Linking.openURL(`mailto:${contactEmail}`).catch(() =>
+      setActionError(`Couldn’t open a mail app. The org’s address is ${contactEmail}.`),
+    );
   };
 
   // "Mute updates" (LOOP-339). Refetches the profile rather than patching the
@@ -490,6 +571,13 @@ export default function PublicOrgProfileScreen() {
               </Text>
             ) : null}
 
+            <SocialSquares
+              socials={data?.socials ?? []}
+              email={contactEmail}
+              onOpenLink={openLink.request}
+              onEmail={emailOrg}
+            />
+
             {/* --- Tabs --- */}
             <View className="mt-[16px]">
               <ProfileTabRow<PageTab>
@@ -549,7 +637,11 @@ export default function PublicOrgProfileScreen() {
                 query={postsQuery}
               />
             ) : (
-              <OrgPeopleTab leadership={data?.leadership} memberCount={org?.member_count} />
+              <OrgPeopleTab
+                leadership={data?.leadership}
+                memberCount={org?.member_count}
+                onEmailOrg={contactEmail ? emailOrg : undefined}
+              />
             )}
           </View>
         </ScrollView>
@@ -603,6 +695,8 @@ export default function PublicOrgProfileScreen() {
           onOpenNotifications={() => setNotificationsOpen(true)}
           mute={muteControl}
         />
+
+        <OpenLinkModal {...openLink.modalProps} />
 
         {org ? (
           <FollowListSheet

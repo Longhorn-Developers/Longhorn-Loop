@@ -26,6 +26,11 @@ export interface ChooseApplicationModalProps {
   /** Called with the chosen platform; the caller then opens the add-URL step. */
   onSelect: (platform: SocialPlatformId) => void;
   onClose: () => void;
+  /**
+   * The cap shown in the "(2/3)" count. A person links 3; an org links
+   * MAX_ORG_SOCIALS (LOOP-337), and the count has to say which.
+   */
+  max?: number;
 }
 
 export default function ChooseApplicationModal({
@@ -33,6 +38,7 @@ export default function ChooseApplicationModal({
   connected,
   onSelect,
   onClose,
+  max = MAX_LINKED_SOCIALS,
 }: ChooseApplicationModalProps) {
   const colors = useThemeColors();
   const [error, setError] = useState<string | null>(null);
@@ -58,9 +64,7 @@ export default function ChooseApplicationModal({
   // The count only appears once something is connected, matching the frame:
   // "Choose Application" on first open, "Choose Application (2/3)" after.
   const title =
-    connected.length > 0
-      ? `Choose Application (${connected.length}/${MAX_LINKED_SOCIALS})`
-      : 'Choose Application';
+    connected.length > 0 ? `Choose Application (${connected.length}/${max})` : 'Choose Application';
 
   return (
     <Modal
