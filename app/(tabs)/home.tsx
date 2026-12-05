@@ -51,7 +51,9 @@ type FeedSection = {
   bucketId?: string;
   events: ApiEvent[];
 };
-type FeedHomeResponse = { sections: FeedSection[] };
+// weeklyTop is the Spotlight source (LOOP-273): featured, then most popular,
+// this week. Optional so the screen still works against a Worker from before it.
+type FeedHomeResponse = { sections: FeedSection[]; weeklyTop?: ApiEvent[] };
 
 // Only the field the bell badge needs. The notifications screen has the full
 // shape (app/notifications.tsx).
@@ -199,7 +201,14 @@ export default function HomeScreen() {
     ...feedSections.filter((s) => s.bucketId),
     ...feedSections.filter((s) => !s.bucketId),
   ];
-  const spotlightEvents = sections.find((s) => s.key === 'upcoming')?.events.slice(0, 3) ?? [];
+  // The week's top events (LOOP-273). Falls back to the first three Upcoming
+  // when the week has fewer than three events, or when the Worker predates
+  // weeklyTop, so the slot behaves as it did before rather than vanishing.
+  const weeklyTop = feedQuery.data?.weeklyTop ?? [];
+  const spotlightEvents =
+    weeklyTop.length >= 3
+      ? weeklyTop.slice(0, 3)
+      : (sections.find((s) => s.key === 'upcoming')?.events.slice(0, 3) ?? []);
 
   return (
     <SafeAreaView className="flex-1 bg-lhlBackgroundColor" edges={['left', 'right']}>
@@ -312,12 +321,10 @@ export default function HomeScreen() {
 
         {/* Spotlight: a fixed three-slot mosaic (tall card + two stacked).
 
-            PLACEHOLDER SOURCE: the first three Upcoming events. Which events
-            belong here — the "weekly top" ranking — is undecided (LOOP-273), so
-            this is deliberately the dumbest thing that fills the slots and is
-            the one line to replace once that lands. Until then these three also
-            appear in the Upcoming carousel below. Renders nothing with fewer
-            than three events. */}
+            Source: the server's weeklyTop (LOOP-273). Hand-featured events
+            first, then the most popular this week; the rules are in
+            server/src/lib/homeSelection.ts. The same event can also appear in
+            a carousel below. Renders nothing with fewer than three events. */}
         {spotlightEvents.length >= 3 ? (
           <View style={{ paddingHorizontal: 20, marginBottom: SECTION_GAP }}>
             <SectionHeader

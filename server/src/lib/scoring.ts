@@ -71,6 +71,15 @@ const CONFIDENCE_TOP = 0.72;
 // Keyword-fallback tags have no score; treat as moderately confident.
 const KEYWORD_CONFIDENCE = 0.6;
 
+// Interest credit for an event that shares only a BUCKET with the user, no tag.
+// Was 0.3, nearly half of one exact match (0.7). LOOP-273: "ranking surfaces
+// events on tags only distantly related". A bucket is broad. Picking "AI &
+// Machine Learning" puts you in Technology, and every hackathon and IT
+// workshop then got close to half the credit of what you actually asked for.
+// At 0.15 a bucket-only match still beats no match at all, but it is no longer
+// enough to carry an event past better-timed or more popular ones.
+const BUCKET_ONLY_INTEREST = 0.15;
+
 function tagConfidence(score: number | null): number {
   const s = score ?? KEYWORD_CONFIDENCE;
   const ramp = (s - CONFIDENCE_FLOOR) / (CONFIDENCE_TOP - CONFIDENCE_FLOOR);
@@ -98,7 +107,7 @@ export function interestScore(event: ScorableEvent, user: UserInterest): number 
 
   const bucketMatches = event.bucketIds.filter((b) => user.bucketIds.has(b)).length;
   // Bucket-only affinity (no exact tag hit) is a weaker signal.
-  const bucketTerm = tagTerm === 0 && bucketMatches > 0 ? 0.3 : 0;
+  const bucketTerm = tagTerm === 0 && bucketMatches > 0 ? BUCKET_ONLY_INTEREST : 0;
 
   return Math.min(1, tagTerm + bucketTerm);
 }
