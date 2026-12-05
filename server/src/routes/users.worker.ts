@@ -35,7 +35,6 @@ import {
   PROFILE_EVENT_FILTERS,
   PROFILE_EVENT_TABS,
   PUBLIC_PROFILE_TABS,
-  bucketsForFilter,
   isProfileEventFilter,
   isProfileEventTab,
   isPublicProfileTab,
@@ -48,6 +47,7 @@ import {
 } from '../lib/blocks';
 import type { Env } from '../worker';
 import { SQL_NOW_ISO } from '../lib/eventDatetime';
+import { profileEventFilterClause } from '../lib/profileEventFilter';
 
 export const userRoutes = new Hono<{ Bindings: Env }>();
 
@@ -803,7 +803,8 @@ userRoutes.get('/me/events', async (c) => {
 
   // Binds are positional, so they must be pushed in the order the placeholders
   // appear in the SQL below: is_saved subquery (SELECT), then the tab's own
-  // user_id (JOIN for going/saved, WHERE for posted), then search, then buckets.
+  // user_id (JOIN for going/saved, WHERE for posted), then search, then the
+  // chip filter's event types and buckets.
   const binds: unknown[] = [userId, userId];
 
   let searchClause = '';
@@ -817,16 +818,10 @@ userRoutes.get('/me/events', async (c) => {
     binds.push(`%${escaped}%`, `%${escaped}%`, `%${escaped}%`);
   }
 
-  const buckets = bucketsForFilter(rawFilter);
-  let bucketClause = '';
-  if (buckets.length > 0) {
-    bucketClause = ` AND EXISTS (
-                       SELECT 1 FROM event_tags t
-                       WHERE t.event_id = e.id
-                         AND t.bucket_id IN (${buckets.map(() => '?').join(', ')})
-                     )`;
-    binds.push(...buckets);
-  }
+  // Chip filter: the creator's event_type when set, interest-bucket tags
+  // otherwise. Shared with the other chip row so the two can't drift (LOOP-274).
+  const category = profileEventFilterClause(rawFilter);
+  binds.push(...category.params);
 
   // Blocking (LOOP-180). Your OWN collections are filtered too, which is worth
   // spelling out because it is the least obvious of the block's read paths:
@@ -868,7 +863,7 @@ userRoutes.get('/me/events', async (c) => {
      WHERE ${where}
        AND ${windowFor(tab)}
        ${searchClause}
-       ${bucketClause}
+       ${category.sql}
        ${blocked.sql}
      ORDER BY ${orderBy}
      LIMIT 100`,

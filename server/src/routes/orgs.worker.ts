@@ -18,7 +18,6 @@
 
 import { Hono } from 'hono';
 import {
-  bucketsForFilter,
   isProfileEventFilter,
   isPublicProfileTab,
   PROFILE_EVENT_FILTERS,
@@ -63,6 +62,7 @@ import {
 } from '../lib/orgMeetings';
 import { MAX_MEETINGS_PER_ORG, validateMeeting } from '../../../shared/orgMeetings';
 import { SQL_NOW_ISO } from '../lib/eventDatetime';
+import { profileEventFilterClause } from '../lib/profileEventFilter';
 import { createOrgPost, deleteOrgPost, listOrgPosts, updateOrgPost } from '../lib/orgPosts';
 import { notifyFollowersOfNewPost } from '../lib/orgFollowerNotifications';
 import {
@@ -1396,16 +1396,10 @@ orgRoutes.get('/:orgId/events', async (c) => {
     binds.push(`%${escaped}%`, `%${escaped}%`, `%${escaped}%`);
   }
 
-  const buckets = bucketsForFilter(rawFilter);
-  let bucketClause = '';
-  if (buckets.length > 0) {
-    bucketClause = ` AND EXISTS (
-                       SELECT 1 FROM event_tags t
-                       WHERE t.event_id = e.id
-                         AND t.bucket_id IN (${buckets.map(() => '?').join(', ')})
-                     )`;
-    binds.push(...buckets);
-  }
+  // Chip filter: the creator's event_type when set, interest-bucket tags
+  // otherwise. Shared with the other chip row so the two can't drift (LOOP-274).
+  const category = profileEventFilterClause(rawFilter);
+  binds.push(...category.params);
 
   // A-Z is a flat ordering on purpose: the client still splits the result into
   // Upcoming and Past, so each section reads alphabetically. Sorting upcoming
@@ -1428,6 +1422,10 @@ orgRoutes.get('/:orgId/events', async (c) => {
             -- The edit overlay prefills from this row (LOOP-282); without it
             -- the RSVP field opens blank on an event that has a link.
             e.rsvp_url,
+            -- The creator's wizard answer (LOOP-274). Named explicitly because
+            -- this SELECT lists its columns; the profile's SELECT e.* gets it
+            -- for free.
+            e.event_type,
             e.view_count, e.rsvp_count, e.save_count,
             CASE WHEN ${PAST_EVENT_CONDITION} THEN 1 ELSE 0 END AS is_past,
             -- The bucket the edit overlay's tag picker should open on. A
@@ -1446,7 +1444,7 @@ orgRoutes.get('/:orgId/events', async (c) => {
       WHERE e.host_organization_id = ?
         AND e.is_archived = 0
         ${searchClause}
-        ${bucketClause}
+        ${category.sql}
       ORDER BY ${orderBy}
       LIMIT 100`,
   )

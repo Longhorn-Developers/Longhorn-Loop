@@ -1,3 +1,4 @@
+import type { EventTypeId } from '@/shared/eventTypes';
 import { DEFAULT_VENUE_TYPE, type VenueType } from '@/shared/venueType';
 import React, { createContext, useContext, useRef, useState } from 'react';
 
@@ -33,15 +34,10 @@ export type DiscoveryBucketId =
 
 export const MAX_INTEREST_TAGS = 5;
 
-export type EventTypeId =
-  | 'general_meeting'
-  | 'social'
-  | 'career'
-  | 'workshop'
-  | 'performance'
-  | 'fundraiser'
-  | 'sports'
-  | 'other';
+// Re-exported from shared/ (LOOP-274): the Worker validates event_type against
+// the same list, so a type added on one side only is a compile error, not a
+// 400 at submit time.
+export type { EventTypeId };
 
 export type DateMode = 'single' | 'range';
 

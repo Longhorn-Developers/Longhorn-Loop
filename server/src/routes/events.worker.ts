@@ -6,6 +6,7 @@ import {
   MAX_BENEFIT_NAME_LENGTH,
   normalizeBenefitName,
 } from '../../../shared/eventBenefits';
+import { EVENT_TYPE_IDS, isEventType, type EventTypeId } from '../../../shared/eventTypes';
 import { checkExternalUrlInput } from '../../../shared/externalUrl';
 import { BUCKET_ID_SET, TAXONOMY_BUCKETS } from '../../../shared/taxonomy';
 import { classifyAspectRatio, parseImageDimensions } from '../events/normalize';
@@ -138,6 +139,38 @@ function readStringField(body: CreateEventBody, keys: string[]): string | null {
  */
 function hasField(body: CreateEventBody, keys: string[]): boolean {
   return keys.some((key) => Object.prototype.hasOwnProperty.call(body, key));
+}
+
+/** Request keys for the wizard's event type (LOOP-274). */
+const EVENT_TYPE_KEYS = ['event_type', 'eventType'];
+
+/**
+ * The Create Event wizard's "Event type" answer (LOOP-274).
+ *
+ * Absent, null or "" all mean "no type", which is NULL in the column and
+ * sends the profile chip filter back to event_tags -- the same state every
+ * scraped event is in. Anything else must be an id from shared/eventTypes.ts:
+ * an unknown value is rejected rather than stored, because a stray string in
+ * event_type would hide the event from every chip but All (it is non-NULL, so
+ * the tag fallback no longer applies, and it matches no type list).
+ */
+function parseEventType(body: CreateEventBody, errors: ValidationErrors): EventTypeId | null {
+  const raw = readStringField(body, EVENT_TYPE_KEYS);
+  if (raw === null) {
+    // readStringField skips non-strings, which would quietly turn
+    // `event_type: 3` into "no type". Say so instead.
+    const junk = EVENT_TYPE_KEYS.some((key) => {
+      const value = body[key];
+      return value !== undefined && value !== null && typeof value !== 'string';
+    });
+    if (junk) errors.event_type = `Must be one of: ${EVENT_TYPE_IDS.join(', ')}`;
+    return null;
+  }
+  if (!isEventType(raw)) {
+    errors.event_type = `Must be one of: ${EVENT_TYPE_IDS.join(', ')}`;
+    return null;
+  }
+  return raw;
 }
 
 function readIntegerField(body: CreateEventBody, keys: string[]): number | null {
@@ -934,6 +967,9 @@ eventRoutes.post('/create', async (c) => {
     })();
   const latitude = readNumberField(body, ['latitude', 'lat']);
   const longitude = readNumberField(body, ['longitude', 'lng', 'lon']);
+  // The wizard has sent this since the first create flow; until LOOP-274 it
+  // was read by nothing and dropped on the floor.
+  const eventType = parseEventType(body, errors);
   const categories = normalizeCategories(body, errors);
   const benefits = normalizeBenefits(body, errors);
   const hostOrg = await resolveHostOrganization(c.env.DB, body, user.id, errors);
@@ -968,7 +1004,7 @@ eventRoutes.post('/create', async (c) => {
        image_url, image_width, image_height,
        image_aspect_ratio, image_mime_type, image_alt_text,
        theme, visibility, rsvp_total, expires_at,
-       created_by_user_id
+       created_by_user_id, event_type
      ) VALUES (
        ?, ?, ?, ?,
        ?, ?, ?, ?, ?,
@@ -977,7 +1013,7 @@ eventRoutes.post('/create', async (c) => {
        ?, ?, ?,
        ?, ?, ?,
        ?, 'Public', 0, ?,
-       ?
+       ?, ?
      )`,
   )
     .bind(
@@ -1005,6 +1041,7 @@ eventRoutes.post('/create', async (c) => {
       theme,
       expiresAt,
       user.id,
+      eventType,
     )
     .run();
 
@@ -1098,6 +1135,8 @@ eventRoutes.post('/create', async (c) => {
 //                    (LOOP-282, also rsvpUrl)
 //   discovery_bucket taxonomy bucket id; rewrites event_tags when sent
 //                    alongside categories
+//   event_type       id from shared/eventTypes.ts; null / "" clears it
+//                    (LOOP-274, also eventType)
 //
 // Responses:
 //   200 { event }                        the updated row, shaped like create's
@@ -1302,6 +1341,13 @@ eventRoutes.patch('/:id', async (c) => {
   // "" clears it -- an event can stop taking external RSVPs.
   if (hasField(body, RSVP_URL_KEYS)) {
     updates.rsvp_url = validateUrl(readStringField(body, RSVP_URL_KEYS), 'rsvp_url', errors);
+  }
+
+  // Event type (LOOP-274). Same parser as create. An explicit null or "" clears
+  // it, matching rsvp_url and description, which hands the event back to the
+  // tag-based chip filter; omitting the key leaves it alone.
+  if (hasField(body, EVENT_TYPE_KEYS)) {
+    updates.event_type = parseEventType(body, errors);
   }
 
   const patchesCategories = hasField(body, CATEGORY_KEYS);

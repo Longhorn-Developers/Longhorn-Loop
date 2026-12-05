@@ -175,6 +175,9 @@ class FakeD1Database {
         created_by_user_id: params[23] as number,
         is_archived: 0,
         archived_at: null,
+        // Appended after created_by_user_id so the indices above didn't move
+        // (LOOP-274).
+        event_type: params[24] as string | null,
       };
       this.events.push(event);
       return { meta: { last_row_id: id } };
@@ -587,6 +590,71 @@ describe('POST /events/create', () => {
 
       expect(res.status).toBe(201);
       expect(db.followerLookups).toEqual([]);
+    });
+  });
+
+  // LOOP-274: the wizard always sent event_type; nothing stored it.
+  describe('event_type', () => {
+    const baseBody = {
+      title: 'Resume Workshop',
+      start_datetime: '2026-07-07T19:00:00-05:00',
+    };
+
+    it('stores a known event type', async () => {
+      const db = new FakeD1Database();
+      const res = await postCreate(
+        makeEnv(db),
+        { ...baseBody, event_type: 'workshop' },
+        await signJwt(USER_EMAIL),
+      );
+
+      expect(res.status).toBe(201);
+      expect(db.events[0].event_type).toBe('workshop');
+    });
+
+    it('reads it from multipart, which is how the wizard actually posts', async () => {
+      const db = new FakeD1Database();
+      const form = new FormData();
+      form.append('title', baseBody.title);
+      form.append('start_datetime', baseBody.start_datetime);
+      form.append('event_type', 'career');
+      const res = await eventRoutes.request(
+        'http://longhorn-loop.test/create',
+        {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${await signJwt(USER_EMAIL)}` },
+          body: form,
+        },
+        makeEnv(db),
+      );
+
+      expect(res.status).toBe(201);
+      expect(db.events[0].event_type).toBe('career');
+    });
+
+    it('stores NULL when no type is sent, so the chip filter falls back to tags', async () => {
+      const db = new FakeD1Database();
+      const res = await postCreate(makeEnv(db), baseBody, await signJwt(USER_EMAIL));
+
+      expect(res.status).toBe(201);
+      expect(db.events[0].event_type).toBeNull();
+    });
+
+    it('rejects an unknown type instead of storing it', async () => {
+      // A stray non-NULL value would hide the event from every chip but All.
+      const db = new FakeD1Database();
+      for (const bad of ['party', 'Workshop', 3]) {
+        const res = await postCreate(
+          makeEnv(db),
+          { ...baseBody, event_type: bad },
+          await signJwt(USER_EMAIL),
+        );
+        expect(res.status).toBe(400);
+        const json = (await res.json()) as { error: string; fields: Record<string, string> };
+        expect(json.error).toBe('VALIDATION_ERROR');
+        expect(json.fields.event_type).toBeTruthy();
+      }
+      expect(db.events).toHaveLength(0);
     });
   });
 });

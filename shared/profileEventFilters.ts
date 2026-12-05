@@ -7,10 +7,19 @@
  * chip maps to a set of bucket ids, so the filter is expressed against the
  * classifier's existing event_tags rows rather than needing new data.
  *
+ * Since LOOP-274 an event can also carry the creator's own event_type (the
+ * Create Event wizard's picker, shared/eventTypes.ts), and that wins when it
+ * is set: the person who posted a workshop knows it is a workshop better than
+ * a keyword match on its description does. The bucket mapping below is the
+ * fallback for every event without one -- all scraped events, and anything
+ * created before migration 0027. The four chips themselves are unchanged;
+ * design has not yet confirmed whether a real event type should reshape them.
+ *
  * Dependency-free so both the client (chip state) and the Worker (the SQL
  * filter) derive from the same mapping and can't drift.
  */
 
+import { EVENT_TYPE_IDS, PROFILE_FILTER_BY_EVENT_TYPE, type EventTypeId } from './eventTypes';
 import { TAXONOMY_BUCKETS } from './taxonomy';
 
 export type ProfileEventFilter = 'all' | 'general' | 'academic' | 'social';
@@ -24,8 +33,16 @@ export const PROFILE_EVENT_FILTER_LABELS: Record<ProfileEventFilter, string> = {
   social: 'Social',
 };
 
-/** Buckets that read as "academic" to a student browsing their own events. */
-const ACADEMIC_BUCKETS = ['science', 'education', 'tech', 'business'];
+/**
+ * Buckets that read as "academic" to a student browsing their own events.
+ *
+ * Only ids that exist in shared/taxonomy.ts. This list used to also name
+ * 'science' and 'business', which are not buckets and so never appear in
+ * event_tags.bucket_id: they matched nothing while reading like coverage
+ * (fixed in LOOP-274). Science and business events land under education /
+ * tech, which are still here.
+ */
+const ACADEMIC_BUCKETS = ['education', 'tech'];
 
 /** Buckets that read as "social". */
 const SOCIAL_BUCKETS = ['social', 'nightlife', 'food', 'gaming'];
@@ -51,6 +68,18 @@ export function bucketsForFilter(filter: ProfileEventFilter): string[] {
     default:
       return [];
   }
+}
+
+/**
+ * Event types (shared/eventTypes.ts) a filter matches (LOOP-274).
+ *
+ * Empty for `all`, same as bucketsForFilter. Every type maps to exactly one
+ * chip, so -- unlike buckets -- `general` needs no complement trick: the
+ * Record in eventTypes.ts refuses to compile with a type left out.
+ */
+export function eventTypesForFilter(filter: ProfileEventFilter): EventTypeId[] {
+  if (filter === 'all') return [];
+  return EVENT_TYPE_IDS.filter((id) => PROFILE_FILTER_BY_EVENT_TYPE[id] === filter);
 }
 
 export function isProfileEventFilter(value: string): value is ProfileEventFilter {
