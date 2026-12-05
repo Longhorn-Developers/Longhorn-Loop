@@ -26,10 +26,13 @@
 //     primary slot is Follow for visitors and Manage for the team.
 //   * LinkedIn / Instagram / email squares, "Ask a question", "Email the org",
 //     officer titles: no org socials or contact channel (LOOP-337).
-//   * The Updates tab: no org-level posts (LOOP-338). Hidden, not stubbed.
 //   * Hide / Report / Block in the ••• sheet (LOOP-339; Mute is built, see
 //     OrgActionSheet).
 //   * The meeting card's "Add" (to calendar): see OrgMeetingsSection.
+//
+// The Updates tab (LOOP-338) is built: OrgUpdatesTab. It shows only once
+// GET /orgs/:id/posts answers, so against an older Worker without the route
+// (or a database without migration 0023) the tab is absent, not broken.
 //
 // Meeting times stay MEMBERS-ONLY even though the frame shows the card to a
 // visitor: GET /orgs/:id/meetings 403s non-members on purpose (LOOP-319 --
@@ -41,6 +44,7 @@ import SettingsDrawer from '@/app/components/SettingsDrawer';
 import OrgActionSheet from '@/app/components/org/OrgActionSheet';
 import OrgMeetingsSection from '@/app/components/org/OrgMeetingsSection';
 import OrgPeopleTab, { type OrgLeader } from '@/app/components/org/OrgPeopleTab';
+import OrgUpdatesTab, { useOrgPosts } from '@/app/components/org/OrgUpdatesTab';
 import {
   Chip,
   OrgLogo,
@@ -86,7 +90,7 @@ const AVATAR_SIZE = 88;
 /** How far the picture rides up into the cover (frame: top 102 of 165). */
 const AVATAR_OVERLAP = COVER_HEIGHT - 102;
 
-type PageTab = 'events' | 'people';
+type PageTab = 'events' | 'updates' | 'people';
 
 interface OrgProfileResponse {
   org: {
@@ -220,6 +224,12 @@ export default function PublicOrgProfileScreen() {
       api.get<OrgEventsResponse>(`/orgs/${orgId}/profile/events?tab=${eventTab}`, { token }),
     enabled: enabled && !!profileQuery.data,
   });
+
+  // Fetched with the page, not when the tab opens: the tab label carries the
+  // "Updates N" count, and whether the tab shows at all depends on the answer.
+  const postsQuery = useOrgPosts(orgId, token, enabled && !!profileQuery.data);
+  const postsTotal = postsQuery.data?.pages[0]?.total;
+  const showUpdates = postsQuery.isSuccess;
 
   const going = useGoingEventIds(token);
 
@@ -485,6 +495,9 @@ export default function PublicOrgProfileScreen() {
               <ProfileTabRow<PageTab>
                 tabs={[
                   { key: 'events', label: 'Events', count: totalEvents },
+                  ...(showUpdates
+                    ? [{ key: 'updates' as const, label: 'Updates', count: postsTotal }]
+                    : []),
                   { key: 'people', label: 'People' },
                 ]}
                 value={pageTab}
@@ -526,6 +539,15 @@ export default function PublicOrgProfileScreen() {
                   )
                 )}
               </View>
+            ) : pageTab === 'updates' && showUpdates && org ? (
+              <OrgUpdatesTab
+                orgId={orgId}
+                orgName={org.name}
+                orgPicture={org.profile_picture}
+                canPost={isTeam}
+                token={token}
+                query={postsQuery}
+              />
             ) : (
               <OrgPeopleTab leadership={data?.leadership} memberCount={org?.member_count} />
             )}

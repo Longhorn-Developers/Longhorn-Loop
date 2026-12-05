@@ -17,21 +17,35 @@
 // NOT YET: collapsing several posts within an hour into one "posted 3 new
 // events" notification (LOOP-344 step 5, which the ticket allows to follow
 // separately). Each post is one notification for now.
+//
+// UPDATES POSTS (LOOP-338) use the same fan-out. A post on the org's Updates
+// tab is the org talking to its followers, so the audience is the same people
+// minus the two EVENT-specific toggles -- see findOrgFollowerRecipients.
 
+import type { OrgPost } from '../../../shared/orgPosts';
 import { formatEventDateForNotification, insertNotifications } from './notifications';
 
 export const ORG_NEW_EVENT_NOTIFICATION = 'org_new_event';
+export const ORG_NEW_POST_NOTIFICATION = 'org_new_post';
+
+/** What the org just published. Decides which per-type toggles apply. */
+export type OrgFollowerNotificationKind = 'event' | 'post';
 
 /**
- * Followers of `orgId` who should hear about a new event `creatorUserId` just
- * posted. Every skip rule is in the WHERE clause, so the rule and the query
- * cannot disagree:
+ * Followers of `orgId` who should hear about something `creatorUserId` just
+ * published for it. Every skip rule is in the WHERE clause, so the rule and the
+ * query cannot disagree:
  *
- *   - paused, or "New event posts" off (followed_org_notification_settings);
- *   - "New events" off in their own notification settings (user_settings);
- *   - muted THIS org (org_followers.muted_at, LOOP-339): "stop notifications,
- *     keep following". The pause above is the all-orgs switch; this is the
- *     per-org one, and either is enough to skip;
+ *   - paused (followed_org_notification_settings), for every kind;
+ *   - muted THIS org (org_followers.muted_at, LOOP-339), for every kind:
+ *     "stop notifications, keep following". Pause is the all-orgs switch;
+ *     this is the per-org one, and either is enough to skip;
+ *   - EVENTS ONLY: "New event posts" off (followed_org_notification_settings)
+ *     or "New events" off in their own notification settings (user_settings).
+ *     Both toggles are labelled as being about events, and someone who turned
+ *     off event alerts did not thereby say "and nothing else from orgs I
+ *     follow" -- pausing is that switch. An Updates post (LOOP-338) is gated by
+ *     pause (and mute) alone until a toggle of its own exists;
  *   - the poster themself, and any member of the org -- they already know;
  *   - a block in either direction between the follower and the poster or any
  *     member of the org. Blocks are mutual invisibility (lib/blocks.ts): a
@@ -43,11 +57,20 @@ export const ORG_NEW_EVENT_NOTIFICATION = 'org_new_event';
  * the COALESCEs -- and the defaults are "send", because following an org is
  * asking to hear from it.
  */
-export async function findNewEventRecipients(
+export async function findOrgFollowerRecipients(
   db: D1Database,
   orgId: number,
   creatorUserId: number,
+  kind: OrgFollowerNotificationKind,
 ): Promise<number[]> {
+  // A fixed fragment picked by an enum, never user input, so splicing it into
+  // the SQL is safe -- and it keeps ONE query, so the shared rules (follow,
+  // poster, members, blocks) cannot drift apart between the two kinds.
+  const eventToggles =
+    kind === 'event'
+      ? `AND COALESCE(fs.new_event_posts, 1) = 1
+          AND COALESCE(us.new_events, 1) = 1`
+      : '';
   const { results } = await db
     .prepare(
       `SELECT f.user_id
@@ -58,8 +81,7 @@ export async function findNewEventRecipients(
           AND f.user_id <> ?
           AND f.muted_at IS NULL
           AND COALESCE(fs.paused, 0) = 0
-          AND COALESCE(fs.new_event_posts, 1) = 1
-          AND COALESCE(us.new_events, 1) = 1
+          ${eventToggles}
           AND NOT EXISTS (
                 SELECT 1 FROM org_members m
                  WHERE m.org_id = f.org_id AND m.user_id = f.user_id
@@ -81,6 +103,15 @@ export async function findNewEventRecipients(
     .all<{ user_id: number }>();
 
   return (results ?? []).map((r) => Number(r.user_id));
+}
+
+/** Followers who should hear about a new EVENT. See findOrgFollowerRecipients. */
+export function findNewEventRecipients(
+  db: D1Database,
+  orgId: number,
+  creatorUserId: number,
+): Promise<number[]> {
+  return findOrgFollowerRecipients(db, orgId, creatorUserId, 'event');
 }
 
 /**
@@ -141,6 +172,68 @@ export async function notifyFollowersOfNewEvent(db: D1Database, eventId: number)
       avatarUrl: event.org_picture,
       thumbnailUrl: event.image_url,
       eventId: event.id,
+    })),
+  );
+}
+
+/**
+ * Longest post excerpt a notification carries. The activity row shows two
+ * lines at most; this keeps the stored subtitle near that instead of copying
+ * a 1,000-character post into a row per follower.
+ */
+export const POST_NOTIFICATION_EXCERPT = 140;
+
+/**
+ * The post as one line for a notification subtitle: whitespace collapsed (a
+ * row is not a paragraph) and cut at a word boundary with an ellipsis.
+ */
+export function postExcerpt(body: string, max = POST_NOTIFICATION_EXCERPT): string {
+  const flat = body.replace(/\s+/g, ' ').trim();
+  if (flat.length <= max) return flat;
+  const cut = flat.slice(0, max - 1);
+  const space = cut.lastIndexOf(' ');
+  // Back up to a space only if that keeps most of the excerpt; one very long
+  // word (a pasted URL) is cut mid-word instead of dropped.
+  return `${(space > max / 2 ? cut.slice(0, space) : cut).trimEnd()}…`;
+}
+
+/**
+ * Fan a new Updates post (LOOP-338) out to the org's followers. Returns how
+ * many notifications were written.
+ *
+ * CREATION ONLY, like events: pinning, unpinning or editing a post is not news
+ * to someone who already heard about it.
+ *
+ * Takes the post the create handler got back from INSERT ... RETURNING, so the
+ * body is the normalized one that was stored, and reads only the org.
+ * event_id stays NULL -- a post belongs to no event -- which the notifications
+ * list already handles for invites and other non-event rows.
+ */
+export async function notifyFollowersOfNewPost(
+  db: D1Database,
+  post: Pick<OrgPost, 'org_id' | 'body'>,
+  authorUserId: number,
+): Promise<number> {
+  const org = await db
+    .prepare('SELECT name, profile_picture FROM organizations WHERE id = ?')
+    .bind(post.org_id)
+    .first<{ name: string; profile_picture: string | null }>();
+  if (!org) return 0;
+
+  const recipients = await findOrgFollowerRecipients(db, post.org_id, authorUserId, 'post');
+  if (recipients.length === 0) return 0;
+
+  const subtitle = postExcerpt(post.body);
+  return insertNotifications(
+    db,
+    recipients.map((userId) => ({
+      userId,
+      type: ORG_NEW_POST_NOTIFICATION,
+      title: org.name,
+      subtitle,
+      avatarUrl: org.profile_picture,
+      thumbnailUrl: null,
+      eventId: null,
     })),
   );
 }
