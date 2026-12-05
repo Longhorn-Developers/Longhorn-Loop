@@ -64,6 +64,7 @@ import {
 import { MAX_MEETINGS_PER_ORG, validateMeeting } from '../../../shared/orgMeetings';
 import { SQL_NOW_ISO } from '../lib/eventDatetime';
 import { createOrgPost, deleteOrgPost, listOrgPosts, updateOrgPost } from '../lib/orgPosts';
+import { notifyFollowersOfNewPost } from '../lib/orgFollowerNotifications';
 import {
   ORG_POSTS_MAX_PAGE_SIZE,
   ORG_POSTS_PAGE_SIZE,
@@ -1941,8 +1942,8 @@ orgRoutes.delete('/:orgId/meetings/:meetingId', async (c) => {
 // whole management team, not admins only -- posting an update is the same
 // kind of work as managing events, which editors already do.
 //
-// Posting notifies no one yet. Followers hearing about new posts belongs with
-// the rest of org notifications (LOOP-344's new-event fan-out is the model).
+// Creating a post notifies the org's followers (lib/orgFollowerNotifications,
+// the fan-out LOOP-344 built for new events). Pin, unpin and edit do not.
 orgRoutes.get('/:orgId/posts', async (c) => {
   const orgId = parseInt(c.req.param('orgId'), 10);
   if (Number.isNaN(orgId)) return c.json({ error: 'INVALID_ORG_ID' }, 400);
@@ -1976,6 +1977,17 @@ orgRoutes.post('/:orgId/posts', async (c) => {
     body: parsed.value.body!,
     pinned: parsed.value.pinned ?? false,
   });
+
+  // Awaited but never allowed to fail the request, for the reason the event
+  // create handler gives: the post is already written, and a 500 here would
+  // make the officer post it again and double-notify whoever did hear.
+  if (post) {
+    try {
+      await notifyFollowersOfNewPost(c.env.DB, post, member.userId);
+    } catch (err) {
+      console.error(`[orgs] follower notifications failed for post ${post.id}:`, err);
+    }
+  }
   return c.json({ post }, 201);
 });
 
