@@ -63,6 +63,12 @@ class SqliteD1 {
   prepare(sql: string): SqliteD1Statement {
     return new SqliteD1Statement(this.db, sql);
   }
+  // Creating a post fans out follower notifications through db.batch.
+  async batch(statements: SqliteD1Statement[]) {
+    const out: unknown[] = [];
+    for (const s of statements) out.push(await s.run());
+    return out;
+  }
 }
 
 async function signJwt(email: string): Promise<string> {
@@ -212,6 +218,37 @@ describeOrSkip('org posts (LOOP-338)', () => {
 
     expect((await call('editor', 'DELETE', `/${ORG}/posts/${id}`)).status).toBe(200);
     expect((await feed()).total).toBe(0);
+  });
+
+  it('notifies followers of a new post, once, and not on pin or edit', async () => {
+    db.prepare('INSERT INTO org_followers (org_id, user_id) VALUES (?, ?), (?, ?)').run(
+      ORG,
+      USERS.stranger.id,
+      ORG,
+      USERS.editor.id,
+    );
+    const notifications = () =>
+      db
+        .prepare('SELECT user_id, type, title, subtitle, event_id FROM notifications')
+        .all() as any[];
+
+    const res = await post('admin', { body: 'Applications\n\nclose Sep 15' });
+    expect(res.status).toBe(201);
+    // The follower hears; the editor follows too but is on the team, so doesn't.
+    expect(notifications()).toEqual([
+      {
+        user_id: USERS.stranger.id,
+        type: 'org_new_post',
+        title: 'Robotics Club',
+        subtitle: 'Applications close Sep 15',
+        event_id: null,
+      },
+    ]);
+
+    const id = ((await res.json()) as any).post.id;
+    await call('admin', 'PATCH', `/${ORG}/posts/${id}`, { pinned: true });
+    await call('admin', 'PATCH', `/${ORG}/posts/${id}`, { body: 'Edited' });
+    expect(notifications()).toHaveLength(1);
   });
 
   it('404s an unknown org on read', async () => {

@@ -16,8 +16,12 @@ import {
 } from '../src/lib/notifications';
 import {
   findNewEventRecipients,
+  findOrgFollowerRecipients,
   notifyFollowersOfNewEvent,
+  notifyFollowersOfNewPost,
   ORG_NEW_EVENT_NOTIFICATION,
+  ORG_NEW_POST_NOTIFICATION,
+  postExcerpt,
 } from '../src/lib/orgFollowerNotifications';
 
 let DatabaseSync: (new (path: string) => any) | null = null;
@@ -243,6 +247,57 @@ describeOrSkip('org new-event notifications', () => {
     expect(shim.batches).toEqual([Math.ceil((followers + 1) / NOTIFICATION_ROWS_PER_STATEMENT)]);
   });
 
+  describe('Updates posts (LOOP-338)', () => {
+    const postRecipients = () => findOrgFollowerRecipients(db, ORG, POSTER, 'post');
+
+    it('ignores the two event-only toggles', async () => {
+      // "New event posts" and "New events" are about events; turning them off
+      // is not unsubscribing from everything the org says.
+      raw.exec(
+        `INSERT INTO followed_org_notification_settings (user_id, new_event_posts)
+         VALUES (${FOLLOWER}, 0)`,
+      );
+      raw.exec(`INSERT INTO user_settings (user_id, new_events) VALUES (${FOLLOWER}, 0)`);
+      expect(await postRecipients()).toEqual([FOLLOWER]);
+      expect(await recipients()).toEqual([]);
+    });
+
+    it('still honours pause, the poster, members and blocks', async () => {
+      follow(POSTER);
+      follow(OTHER_MEMBER);
+      follow(STRANGER);
+      raw.exec(
+        `INSERT INTO user_blocks (blocker_user_id, blocked_user_id) VALUES (${STRANGER}, ${POSTER})`,
+      );
+      raw.exec(
+        `INSERT INTO followed_org_notification_settings (user_id, paused) VALUES (${FOLLOWER}, 1)`,
+      );
+      expect(await postRecipients()).toEqual([]);
+    });
+
+    it('writes one row per follower, titled with the org, with no event', async () => {
+      const sent = await notifyFollowersOfNewPost(
+        db,
+        { org_id: ORG, body: 'Spring cohort\n\napplications close Sep 15' },
+        POSTER,
+      );
+      expect(sent).toBe(1);
+      expect(notifications()).toEqual([
+        {
+          user_id: FOLLOWER,
+          type: ORG_NEW_POST_NOTIFICATION,
+          title: 'Texas Robotics',
+          subtitle: 'Spring cohort applications close Sep 15',
+          event_id: null,
+        },
+      ]);
+    });
+
+    it('sends nothing for an org that does not exist', async () => {
+      expect(await notifyFollowersOfNewPost(db, { org_id: 123456, body: 'hi' }, POSTER)).toBe(0);
+    });
+  });
+
   it('insertNotifications does nothing for no rows', async () => {
     expect(await insertNotifications(db, [])).toBe(0);
     expect(shim.batches).toEqual([]);
@@ -258,5 +313,23 @@ describe('formatEventDateForNotification', () => {
   it('returns null for missing or unparseable input', () => {
     expect(formatEventDateForNotification(null)).toBeNull();
     expect(formatEventDateForNotification('not a date')).toBeNull();
+  });
+});
+
+describe('postExcerpt', () => {
+  it('keeps a short post whole, on one line', () => {
+    expect(postExcerpt('Line one\n\nline   two')).toBe('Line one line two');
+  });
+
+  it('cuts a long post at a word boundary with an ellipsis', () => {
+    const out = postExcerpt('word '.repeat(60), 40);
+    expect(out.length).toBeLessThanOrEqual(40);
+    expect(out.endsWith('word…')).toBe(true);
+  });
+
+  it('cuts one very long word mid-word rather than dropping it', () => {
+    const out = postExcerpt(`see ${'x'.repeat(200)}`, 40);
+    expect(out).toHaveLength(40);
+    expect(out.startsWith('see xxx')).toBe(true);
   });
 });
