@@ -112,3 +112,23 @@ export function InvitePlusIcon({ size = 14, color = '#FFFFFF' }: OrgIconProps) {
     </Svg>
   );
 }
+
+/**
+ * An envelope -- the org page's email square and "Email the org" (LOOP-337).
+ * Stroke-only like the rest of this file, so it takes white on the orange
+ * square and ink on an outlined button without a second asset.
+ */
+export function MailIcon({ size = 14, color = '#485656' }: OrgIconProps) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 16 16" fill="none">
+      <Rect x={1.9} y={3.4} width={12.2} height={9.2} rx={1.6} stroke={color} strokeWidth={1.3} />
+      <Path
+        d="M2.4 4.4 8 8.6l5.6-4.2"
+        stroke={color}
+        strokeWidth={1.3}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </Svg>
+  );
+}
