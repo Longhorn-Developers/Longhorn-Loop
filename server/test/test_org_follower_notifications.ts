@@ -156,6 +156,21 @@ describeOrSkip('org new-event notifications', () => {
     expect(await recipients()).toEqual([FOLLOWER]);
   });
 
+  it('skips a follower who muted this org, and only this org (LOOP-339)', async () => {
+    follow(STRANGER);
+    follow(STRANGER, OTHER_ORG);
+    raw.exec(
+      `UPDATE org_followers SET muted_at = '2026-12-05T00:00:00.000Z'
+        WHERE org_id = ${ORG} AND user_id = ${FOLLOWER}`,
+    );
+    raw.exec(
+      `UPDATE org_followers SET muted_at = '2026-12-05T00:00:00.000Z'
+        WHERE org_id = ${OTHER_ORG} AND user_id = ${STRANGER}`,
+    );
+    // FOLLOWER muted ORG; STRANGER muted a different org and still hears ORG.
+    expect(await recipients()).toEqual([STRANGER]);
+  });
+
   it('skips a follower who paused followed-org notifications', async () => {
     raw.exec(
       `INSERT INTO followed_org_notification_settings (user_id, paused) VALUES (${FOLLOWER}, 1)`,
