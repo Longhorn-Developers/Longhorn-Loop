@@ -1,0 +1,21 @@
+// Static-assets-only Worker for longhorndevelopers.org (privacy policy + landing page).
+//
+// Was a Cloudflare Pages project; moved to Workers because Workers static assets cover everything
+// Pages did and Cloudflare is steering new work there. No `main` script: requests are answered
+// straight from the asset store, so this never bills CPU time.
+//
+// Assets live in ./public rather than this directory so wrangler.jsonc and README.md are not
+// uploaded and served as public files.
+{
+  "name": "longhorn-loop-site",
+  "compatibility_date": "2025-09-01",
+  "assets": {
+    "directory": "./public",
+    // Serves /privacy.html at /privacy too, so the store-submitted URL works with or without the
+    // extension — same behaviour Pages gave us for free.
+    "html_handling": "auto-trailing-slash",
+  },
+  // The custom domain is deliberately not declared here: longhorndevelopers.org is still attached
+  // to the old Pages project, and a `custom_domain` route would fail (or fight it) on first deploy.
+  // Attach it in the dashboard after detaching it from Pages — see README.md.
+}
