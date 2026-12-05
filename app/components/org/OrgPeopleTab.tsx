@@ -9,11 +9,17 @@
 // here honestly means "people running this org on Loop", and the copy says so
 // rather than borrowing the frame's "1,280 members".
 //
-// Left out, each for a missing backend:
-//   * The "Questions about joining?" card (Ask a question / Email the org):
-//     no org contact channel exists (LOOP-337).
-//   * Officer titles ("President", "Events"): org_members stores a role, not a
-//     title (LOOP-337). Rows say Admin / Editor until it does.
+// LOOP-337 added two things from the frame:
+//   * Officer titles ("President", "Events"): a row reads its title when an
+//     admin has set one in the console, and falls back to Admin / Editor.
+//   * The "Questions about joining?" card, with "Email the org" only. It shows
+//     when the org published a contact email; "Ask a question" -- the relay
+//     that keeps the asker's address private -- is not built (it needs abuse
+//     limits and an officer delivery path decided first), so the card does not
+//     promise "your email stays private" either: mailing the org directly
+//     shares your address, and the copy says nothing to the contrary.
+//
+// Left out, for a missing backend:
 //   * "Maya, Sam + 4 friends" and the "Members only" lock: there is no member
 //     list to intersect with your follows, and nothing is members-only yet.
 //
@@ -21,13 +27,18 @@
 // that case, and the tab says it can't show the team rather than claiming the
 // org has none.
 
+import { MIN_TAP_TARGET } from '@/app/lib/tapTarget';
+import { useThemeColors } from '@/app/lib/themeColors';
+import { MailIcon } from '@/assets/icons/LhlOrgIcons';
 import React from 'react';
-import { Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 
 export interface OrgLeader {
   first_name: string;
   last_name: string;
   role: 'admin' | 'editor';
+  /** "President" (LOOP-337); null or absent means show the role. */
+  title?: string | null;
 }
 
 /**
@@ -65,7 +76,7 @@ function LeaderRow({ leader, index, last }: { leader: OrgLeader; index: number; 
           {`${leader.first_name} ${leader.last_name}`.trim()}
         </Text>
         <Text className="font-roboto text-[12px] leading-[15px] text-lhlSecondaryTextGrey">
-          {leader.role === 'admin' ? 'Admin' : 'Editor'}
+          {leader.title?.trim() || (leader.role === 'admin' ? 'Admin' : 'Editor')}
         </Text>
       </View>
     </View>
@@ -75,10 +86,14 @@ function LeaderRow({ leader, index, last }: { leader: OrgLeader; index: number; 
 export default function OrgPeopleTab({
   leadership,
   memberCount,
+  onEmailOrg,
 }: {
   leadership: OrgLeader[] | undefined;
   memberCount: number | undefined;
+  /** Present only when the org published a contact email. */
+  onEmailOrg?: () => void;
 }) {
+  const colors = useThemeColors();
   if (leadership === undefined) {
     return (
       <Text className="font-roboto mt-[16px] text-[13px] text-lhlSecondaryTextGrey">
@@ -134,6 +149,27 @@ export default function OrgPeopleTab({
           </Text>
         </View>
       </View>
+
+      {onEmailOrg ? (
+        <View className="gap-[10px] rounded-[16px] border border-lhlBorderSoft bg-lhlSurface p-[12px]">
+          <Text className="font-roboto-semibold text-[14px] text-lhlInk">
+            Questions about joining?
+          </Text>
+          <Text className="font-roboto text-[12px] leading-[16px] text-lhlSecondaryTextGrey">
+            Email the officers directly from your mail app.
+          </Text>
+          <Pressable
+            accessibilityRole="link"
+            accessibilityLabel="Email the org"
+            onPress={onEmailOrg}
+            className="flex-row items-center justify-center gap-[8px] rounded-[8px] border border-lhlDivider bg-lhlSurface"
+            style={{ height: MIN_TAP_TARGET }}
+          >
+            <MailIcon size={16} color={colors.ink} />
+            <Text className="font-roboto-semibold text-[12px] text-lhlInk">Email the org</Text>
+          </Pressable>
+        </View>
+      ) : null}
     </View>
   );
 }

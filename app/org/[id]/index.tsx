@@ -55,6 +55,8 @@ import EngagementChart, {
   type WeeklyRow,
 } from '@/app/components/org/EngagementChart';
 import EditOrgProfileModal from '@/app/components/org/EditOrgProfileModal';
+import OrgLinksEditor from '@/app/components/org/OrgLinksEditor';
+import { MAX_OFFICER_TITLE, validateOfficerTitle } from '@/shared/orgContact';
 import OrgEventsTab from '@/app/components/org/OrgEventsTab';
 import InviteEditorModal from '@/app/components/modals/InviteEditorModal';
 import ProfileModal, { ModalAction } from '@/app/components/modals/ProfileModal';
@@ -129,6 +131,11 @@ interface Member {
   year_classification: string | null;
   major: string | null;
   role: 'admin' | 'editor';
+  /**
+   * Officer title ("President"), LOOP-337. Null until an admin sets one;
+   * absent from a Worker older than migration 0024.
+   */
+  title?: string | null;
 }
 
 interface MembersResponse {
@@ -242,6 +249,86 @@ function memberSubtitle(member: Member): string {
   return parts.length > 0 ? parts.join(' · ') : member.email;
 }
 
+/**
+ * The officer-title dialog (LOOP-337). One field; blank clears it, which puts
+ * the public People tab back to reading "Admin" / "Editor" for that person.
+ * The cap and the whitespace rule are shared/orgContact's, the same ones
+ * PUT /orgs/:id/members/:userId/title applies.
+ */
+function OfficerTitleModal({
+  member,
+  saving,
+  error,
+  onSave,
+  onClose,
+}: {
+  member: Member | null;
+  saving: boolean;
+  error: string | null;
+  onSave: (title: string | null) => void;
+  onClose: () => void;
+}) {
+  const [value, setValue] = useState('');
+  const [localError, setLocalError] = useState<string | null>(null);
+  // Seed on open, during render (React's pattern for state that follows a
+  // prop), so the first frame already shows the current title.
+  const [seededFor, setSeededFor] = useState<number | null>(null);
+  if (member && seededFor !== member.id) {
+    setSeededFor(member.id);
+    setValue(member.title ?? '');
+    setLocalError(null);
+  }
+  if (!member && seededFor !== null) setSeededFor(null);
+
+  const submit = () => {
+    const parsed = validateOfficerTitle(value);
+    if (!parsed.ok) {
+      setLocalError(parsed.error);
+      return;
+    }
+    onSave(parsed.value);
+  };
+
+  return (
+    <ProfileModal
+      visible={member !== null}
+      onDismiss={onClose}
+      wide
+      title={member ? `${member.first_name}’s title` : 'Title'}
+      body="Shown on your org page’s People tab, like “President” or “Events Chair”. Leave blank to show their role instead."
+      actions={
+        <>
+          <ModalAction label="Cancel" variant="outline" onPress={onClose} />
+          <ModalAction
+            label={saving ? 'Saving…' : 'Save'}
+            variant="brand"
+            disabled={saving}
+            onPress={submit}
+          />
+        </>
+      }
+    >
+      <TextInputField
+        value={value}
+        onChangeText={(v) => {
+          setValue(v);
+          setLocalError(null);
+        }}
+        placeholder="President"
+        maxLength={MAX_OFFICER_TITLE}
+        height={44}
+        borderRadius={8}
+        accessibilityLabel="Officer title"
+      />
+      {localError || error ? (
+        <Text className="font-roboto mt-[6px] text-[12px] text-lhlDestructiveRed">
+          {localError ?? error}
+        </Text>
+      ) : null}
+    </ProfileModal>
+  );
+}
+
 function RoleBadge({ role }: { role: 'admin' | 'editor' }) {
   const isAdmin = role === 'admin';
   return (
@@ -277,6 +364,8 @@ export default function OrgConsoleScreen() {
   const [analyticsSearch, setAnalyticsSearch] = useState('');
   const [confirmLeave, setConfirmLeave] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [titling, setTitling] = useState<Member | null>(null);
+  const [titleError, setTitleError] = useState<string | null>(null);
 
   const header = useQuery({
     queryKey: orgKeys.detail(orgId),
@@ -325,6 +414,24 @@ export default function OrgConsoleScreen() {
       api.patch(`/orgs/${orgId}/members/${userId}`, { token, body: { role } }),
     onSuccess: invalidateOrg,
     onError: (err) => setActionError(describeError(err, 'Could not change that role.')),
+  });
+
+  // Officer title (LOOP-337). Also drops the public profile, whose People tab
+  // reads the title.
+  const setTitle = useMutation({
+    mutationFn: ({ userId, title }: { userId: number; title: string | null }) =>
+      api.put(`/orgs/${orgId}/members/${userId}/title`, { token, body: { title } }),
+    onSuccess: () => {
+      setTitling(null);
+      setTitleError(null);
+      invalidateOrg();
+      queryClient.invalidateQueries({ queryKey: orgKeys.publicProfile(orgId) });
+    },
+    onError: (err) => {
+      const body = err instanceof ApiError ? (err.body as Record<string, unknown> | null) : null;
+      const fields = body?.fields as Record<string, string> | undefined;
+      setTitleError(fields?.title ?? describeError(err, 'Could not save that title.'));
+    },
   });
 
   const removeMember = useMutation({
@@ -548,6 +655,10 @@ export default function OrgConsoleScreen() {
                 </Text>
               </Pressable>
             ) : null}
+
+            {/* Socials and public contact email (LOOP-337). Admin-only, like
+                the description above. */}
+            {header.data?.role === 'admin' ? <OrgLinksEditor orgId={orgId} token={token} /> : null}
           </View>
 
           <View className="mt-[14px] flex-row gap-[8px]">
@@ -652,6 +763,39 @@ export default function OrgConsoleScreen() {
                         >
                           {memberSubtitle(m)}
                         </Text>
+                        {/* Officer title (LOOP-337). Admins tap it to edit;
+                            editors see it read-only. The "Add title" prompt
+                            is admin-only, since nobody else can act on it. */}
+                        {canManage ? (
+                          <Pressable
+                            accessibilityRole="button"
+                            accessibilityLabel={
+                              m.title
+                                ? `Edit ${m.first_name}’s title, ${m.title}`
+                                : `Add a title for ${m.first_name}`
+                            }
+                            onPress={() => {
+                              setTitleError(null);
+                              setTitling(m);
+                            }}
+                            hitSlop={8}
+                            className="mt-[2px] self-start"
+                          >
+                            <Text
+                              numberOfLines={1}
+                              className="font-roboto-medium text-[11px] text-lhlAccent"
+                            >
+                              {m.title ? m.title : '+ Add title'}
+                            </Text>
+                          </Pressable>
+                        ) : m.title ? (
+                          <Text
+                            numberOfLines={1}
+                            className="font-roboto-medium mt-[2px] text-[11px] text-lhlInk"
+                          >
+                            {m.title}
+                          </Text>
+                        ) : null}
                       </View>
 
                       <View className="flex-row items-center gap-[8px]">
@@ -879,6 +1023,16 @@ export default function OrgConsoleScreen() {
         token={token}
         bio={org?.bio ?? null}
         onClose={() => setEditingProfile(false)}
+      />
+
+      <OfficerTitleModal
+        member={titling}
+        saving={setTitle.isPending}
+        error={titleError}
+        onSave={(title) => {
+          if (titling) setTitle.mutate({ userId: titling.id, title });
+        }}
+        onClose={() => setTitling(null)}
       />
 
       {/* Invite Editor (LOOP-182) wired to its real endpoint. */}
