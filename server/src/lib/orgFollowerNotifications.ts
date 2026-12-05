@@ -29,12 +29,15 @@ export const ORG_NEW_EVENT_NOTIFICATION = 'org_new_event';
  *
  *   - paused, or "New event posts" off (followed_org_notification_settings);
  *   - "New events" off in their own notification settings (user_settings);
+ *   - muted THIS org (org_followers.muted_at, LOOP-339): "stop notifications,
+ *     keep following". The pause above is the all-orgs switch; this is the
+ *     per-org one, and either is enough to skip;
  *   - the poster themself, and any member of the org -- they already know;
  *   - a block in either direction between the follower and the poster or any
  *     member of the org. Blocks are mutual invisibility (lib/blocks.ts): a
  *     notification naming an event someone you blocked is running is exactly
- *     the contact a block exists to stop. Org-level blocking is LOOP-339 and
- *     does not exist yet; when it does, it belongs here too.
+ *     the contact a block exists to stop. Blocking an ORG (the rest of
+ *     LOOP-339) does not exist yet; when it does, it belongs here too.
  *
  * Missing settings rows mean defaults (both tables are created lazily), hence
  * the COALESCEs -- and the defaults are "send", because following an org is
@@ -53,6 +56,7 @@ export async function findNewEventRecipients(
          LEFT JOIN user_settings us ON us.user_id = f.user_id
         WHERE f.org_id = ?
           AND f.user_id <> ?
+          AND f.muted_at IS NULL
           AND COALESCE(fs.paused, 0) = 0
           AND COALESCE(fs.new_event_posts, 1) = 1
           AND COALESCE(us.new_events, 1) = 1

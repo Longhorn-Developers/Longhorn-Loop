@@ -290,6 +290,9 @@ CREATE TABLE IF NOT EXISTS org_followers (
   org_id     INTEGER NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
   user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   created_at TEXT    NOT NULL DEFAULT (datetime('now')),
+  -- "Mute updates" (LOOP-339, migration 0026): when this follower muted the
+  -- org, NULL if not. Lives on the follow row so unfollowing clears it.
+  muted_at   TEXT,
   PRIMARY KEY (org_id, user_id)
 );
 
