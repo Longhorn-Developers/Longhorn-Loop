@@ -125,6 +125,9 @@ export const org = {
   // Meeting times (LOOP-319). Members-only on the server; only ever fetched
   // for a viewer the profile says is a member.
   meetings: (id: number | string) => [...org.all, 'meetings', String(id)] as const,
+  // The org page's Updates tab (LOOP-338): GET /orgs/:id/posts, paged by
+  // cursor. One infinite query per org; a post, pin or delete invalidates it.
+  posts: (id: number | string) => [...org.all, 'posts', String(id)] as const,
   // "Find your organization" on the registration form (LOOP-141). The
   // DEBOUNCED query is part of the key, so each settled query caches on its
   // own and backspacing to a previous one is instant instead of a refetch.
