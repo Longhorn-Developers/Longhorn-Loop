@@ -19,7 +19,12 @@
     // extension — same behaviour Pages gave us for free.
     "html_handling": "auto-trailing-slash",
   },
-  // The custom domain is deliberately not declared here: loop.longhorndevelopers.org is still attached
-  // to the old Pages project, and a `custom_domain` route would fail (or fight it) on first deploy.
-  // Attach it in the dashboard after detaching it from Pages — see README.md.
+  // Declared here, not just attached in the dashboard: `wrangler deploy` syncs triggers to this
+  // file, so a domain missing from it can be dropped by the next deploy and take the privacy URL
+  // submitted to the stores down with it.
+  "routes": [{ "pattern": "loop.longhorndevelopers.org", "custom_domain": true }],
+  // Explicit because wrangler turns workers.dev (and preview URLs) off by default once a custom
+  // domain is configured. Keeping it gives a URL to check a deploy on if the domain misbehaves.
+  "workers_dev": true,
+  "preview_urls": true,
 }
