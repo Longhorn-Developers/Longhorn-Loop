@@ -26,7 +26,8 @@
 //     primary slot is Follow for visitors and Manage for the team.
 //   * LinkedIn / Instagram / email squares, "Ask a question", "Email the org",
 //     officer titles: no org socials or contact channel (LOOP-337).
-//   * Mute / Hide / Report / Block in the ••• sheet (LOOP-339).
+//   * Hide / Report / Block in the ••• sheet (LOOP-339; Mute is built, see
+//     OrgActionSheet).
 //   * The meeting card's "Add" (to calendar): see OrgMeetingsSection.
 //
 // The Updates tab (LOOP-338) is built: OrgUpdatesTab. It shows only once
@@ -68,7 +69,7 @@ import { DotsIcon } from '@/assets/icons/LhlOrgsIcons';
 import ArrowLeftIcon from '@/assets/images/arrow-left.svg';
 import VerifiedIcon from '@/assets/images/verified.svg';
 import type { PublicProfileTab } from '@/shared/profileEventFilters';
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useState } from 'react';
 import {
@@ -108,6 +109,8 @@ interface OrgProfileResponse {
   /** New with LOOP-334; absent from an older deployed Worker. */
   leadership?: OrgLeader[];
   is_following: boolean;
+  /** "Mute updates" (LOOP-339); absent from an older deployed Worker. */
+  is_muted?: boolean;
   is_member: boolean;
   role: 'admin' | 'editor' | null;
 }
@@ -253,6 +256,27 @@ export default function PublicOrgProfileScreen() {
     setActionError(null);
     follow.mutate(!isFollowing);
   };
+
+  // "Mute updates" (LOOP-339). Refetches the profile rather than patching the
+  // cache, so the sheet's label only flips once the server agrees.
+  const queryClient = useQueryClient();
+  const mute = useMutation({
+    mutationFn: (next: boolean) => api.put(`/orgs/${orgId}/mute`, { token, body: { muted: next } }),
+    onSuccess: () => {
+      setActionError(null);
+      queryClient.invalidateQueries({ queryKey: orgKeys.publicProfile(orgId) });
+    },
+    onError: () => {
+      setMenuOpen(false);
+      setActionError('Could not update mute. Try again.');
+    },
+  });
+  // Offered only to followers, and only when the Worker reports the field --
+  // an older one without PUT /mute would 404 every tap.
+  const muteControl =
+    isFollowing && data?.is_muted !== undefined
+      ? { muted: data.is_muted, pending: mute.isPending, onChange: mute.mutate }
+      : undefined;
 
   const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
     if (stickyAfter === null) return;
@@ -577,6 +601,7 @@ export default function PublicOrgProfileScreen() {
           onClose={() => setMenuOpen(false)}
           org={org ? { id: org.id, name: org.name } : undefined}
           onOpenNotifications={() => setNotificationsOpen(true)}
+          mute={muteControl}
         />
 
         {org ? (

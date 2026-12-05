@@ -37,18 +37,21 @@ export type OrgFollowerNotificationKind = 'event' | 'post';
  * query cannot disagree:
  *
  *   - paused (followed_org_notification_settings), for every kind;
+ *   - muted THIS org (org_followers.muted_at, LOOP-339), for every kind:
+ *     "stop notifications, keep following". Pause is the all-orgs switch;
+ *     this is the per-org one, and either is enough to skip;
  *   - EVENTS ONLY: "New event posts" off (followed_org_notification_settings)
  *     or "New events" off in their own notification settings (user_settings).
  *     Both toggles are labelled as being about events, and someone who turned
  *     off event alerts did not thereby say "and nothing else from orgs I
  *     follow" -- pausing is that switch. An Updates post (LOOP-338) is gated by
- *     pause alone until a toggle of its own exists;
+ *     pause (and mute) alone until a toggle of its own exists;
  *   - the poster themself, and any member of the org -- they already know;
  *   - a block in either direction between the follower and the poster or any
  *     member of the org. Blocks are mutual invisibility (lib/blocks.ts): a
  *     notification naming an event someone you blocked is running is exactly
- *     the contact a block exists to stop. Org-level blocking is LOOP-339 and
- *     does not exist yet; when it does, it belongs here too.
+ *     the contact a block exists to stop. Blocking an ORG (the rest of
+ *     LOOP-339) does not exist yet; when it does, it belongs here too.
  *
  * Missing settings rows mean defaults (both tables are created lazily), hence
  * the COALESCEs -- and the defaults are "send", because following an org is
@@ -76,6 +79,7 @@ export async function findOrgFollowerRecipients(
          LEFT JOIN user_settings us ON us.user_id = f.user_id
         WHERE f.org_id = ?
           AND f.user_id <> ?
+          AND f.muted_at IS NULL
           AND COALESCE(fs.paused, 0) = 0
           ${eventToggles}
           AND NOT EXISTS (

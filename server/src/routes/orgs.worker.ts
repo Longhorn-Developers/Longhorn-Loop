@@ -1674,11 +1674,13 @@ orgRoutes.get('/:orgId/profile', async (c) => {
     .bind(orgId)
     .first();
 
+  // muted_at rides on the same row (LOOP-339), so the sheet's Mute row knows
+  // its state without a second query.
   const isFollowing = await c.env.DB.prepare(
-    'SELECT 1 FROM org_followers WHERE org_id = ? AND user_id = ?',
+    'SELECT muted_at FROM org_followers WHERE org_id = ? AND user_id = ?',
   )
     .bind(orgId, viewerId)
-    .first();
+    .first<{ muted_at: string | null }>();
 
   // Members get a "Manage" affordance instead of being sent round to Settings
   // to find the console. Deliberately not a permission — the console re-checks
@@ -1730,6 +1732,8 @@ orgRoutes.get('/:orgId/profile', async (c) => {
       title: (l.title as string | null) ?? null,
     })),
     is_following: !!isFollowing,
+    // Only ever true while following: the mute lives on the follow row.
+    is_muted: !!isFollowing?.muted_at,
     is_member: !!membership,
     role: (membership?.role as string) ?? null,
   });
@@ -2177,4 +2181,45 @@ orgRoutes.delete('/:orgId/follow', async (c) => {
     .run();
 
   return c.json({ following: false });
+});
+
+// PUT /orgs/:orgId/mute  { muted: boolean } -- "Mute updates" (LOOP-339).
+//
+// "Stop notifications, keep following": sets org_followers.muted_at, which
+// lib/orgFollowerNotifications reads to skip this follower for every
+// org-follower notification. The follow itself, and everything that reads it
+// (the Orgs tab's Your Orgs, follower counts, feed signals), is untouched.
+//
+// FOLLOWERS ONLY. There is nothing to mute without a follow -- no follow, no
+// notifications -- so a mute from a non-follower is 409 NOT_FOLLOWING rather
+// than a row created on their behalf. That also means a mute can't outlive the
+// follow: unfollowing deletes the row, and following again starts unmuted.
+//
+// Idempotent: muting a muted org keeps the original muted_at.
+orgRoutes.put('/:orgId/mute', async (c) => {
+  const auth = await getAuthUser(c.req.header('Authorization'), c.env.JWT_SECRET);
+  if (!auth) return c.json({ error: 'UNAUTHORIZED' }, 401);
+
+  const userId = await getUserId(c.env.DB, auth.email);
+  if (!userId) return c.json({ error: 'USER_NOT_FOUND' }, 404);
+
+  const orgId = parseInt(c.req.param('orgId'), 10);
+  if (Number.isNaN(orgId)) return c.json({ error: 'INVALID_ORG_ID' }, 400);
+
+  const body = await c.req.json().catch(() => null);
+  const muted = body && typeof body === 'object' ? (body as { muted?: unknown }).muted : undefined;
+  if (typeof muted !== 'boolean') return c.json({ error: 'INVALID_BODY' }, 400);
+
+  const result = await c.env.DB.prepare(
+    `UPDATE org_followers
+        SET muted_at = ${muted ? `COALESCE(muted_at, ${SQL_NOW_ISO})` : 'NULL'}
+      WHERE org_id = ? AND user_id = ?`,
+  )
+    .bind(orgId, userId)
+    .run();
+  if ((result.meta as { changes?: number }).changes === 0) {
+    return c.json({ error: 'NOT_FOLLOWING' }, 409);
+  }
+
+  return c.json({ muted });
 });

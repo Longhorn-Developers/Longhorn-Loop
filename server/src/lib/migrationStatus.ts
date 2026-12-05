@@ -53,6 +53,7 @@ export const EXPECTED_MIGRATIONS: readonly string[] = [
   '0023_add_org_posts.sql',
   '0024_add_org_socials_contact_titles.sql',
   '0025_add_event_headcount_notifications.sql',
+  '0026_add_org_follower_mute.sql',
 ];
 
 export type MigrationStatus =
