@@ -31,6 +31,52 @@ export const ORG_POSTS_MAX_PAGE_SIZE = 50;
 
 export type OrgPostInput = { body?: string; pinned?: boolean };
 
+/** GET /orgs/:orgId/posts. `total` is the "Updates N" on the tab. */
+export interface OrgPostsPage {
+  posts: OrgPost[];
+  total: number;
+  nextCursor: number | null;
+}
+
+const MONTH_SHORT = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
+];
+
+/**
+ * The age beside a post's byline, the frame's "Texas Claude Builder Club · 1d":
+ * "now", "5m", "3h", "2d", then a date ("Sep 3") once it is a week old, when a
+ * day count stops being the useful thing to know.
+ *
+ * A device clock a little behind the server's would make a fresh post look
+ * like it comes from the future; anything under a minute, negative included,
+ * is "now". An unparseable timestamp gives "" so the byline drops the age
+ * rather than printing "NaNd".
+ */
+export function formatPostAge(iso: string, now: Date = new Date()): string {
+  const then = new Date(iso);
+  if (Number.isNaN(then.getTime())) return '';
+  const minutes = Math.floor((now.getTime() - then.getTime()) / 60_000);
+  if (minutes < 1) return 'now';
+  if (minutes < 60) return `${minutes}m`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours}h`;
+  const days = Math.floor(hours / 24);
+  if (days < 7) return `${days}d`;
+  const date = `${MONTH_SHORT[then.getMonth()]} ${then.getDate()}`;
+  return then.getFullYear() === now.getFullYear() ? date : `${date}, ${then.getFullYear()}`;
+}
+
 export type OrgPostValidation =
   { ok: true; value: OrgPostInput } | { ok: false; errors: Record<string, string> };
 
