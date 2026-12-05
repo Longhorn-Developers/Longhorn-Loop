@@ -1,4 +1,4 @@
-// Static-assets-only Worker for longhorndevelopers.org (privacy policy + landing page).
+// Static-assets-only Worker for loop.longhorndevelopers.org (privacy policy + landing page).
 //
 // Was a Cloudflare Pages project; moved to Workers because Workers static assets cover everything
 // Pages did and Cloudflare is steering new work there. No `main` script: requests are answered
@@ -8,6 +8,10 @@
 // uploaded and served as public files.
 {
   "name": "longhorn-loop-site",
+  // Longhorn Developers account, same as server/wrangler.toml. Without it, a login that can see
+  // more than one account (most of ours: personal + org) makes `wrangler deploy` stop and ask, and
+  // fail outright in CI.
+  "account_id": "9f38fafdc1cf403ddb29934c9992449f",
   "compatibility_date": "2025-09-01",
   "assets": {
     "directory": "./public",
@@ -15,7 +19,7 @@
     // extension — same behaviour Pages gave us for free.
     "html_handling": "auto-trailing-slash",
   },
-  // The custom domain is deliberately not declared here: longhorndevelopers.org is still attached
+  // The custom domain is deliberately not declared here: loop.longhorndevelopers.org is still attached
   // to the old Pages project, and a `custom_domain` route would fail (or fight it) on first deploy.
   // Attach it in the dashboard after detaching it from Pages — see README.md.
 }

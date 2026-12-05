@@ -1,6 +1,6 @@
 # site/
 
-The public pages for `longhorndevelopers.org`. Two files, no build step, no
+The public pages for `loop.longhorndevelopers.org`. Two files, no build step, no
 dependencies — deliberately. This exists to satisfy two hard requirements and
 one soft one, and adding a framework would make it worse at all three.
 
@@ -26,11 +26,13 @@ uploaded. From this directory:
 
     npx wrangler deploy
 
-That publishes to `longhorn-loop-site.<account>.workers.dev`. To serve it on
-`longhorndevelopers.org`: in the Cloudflare dashboard, remove the custom domain
-from the old `longhorn-loop-site` **Pages** project, then Workers & Pages → the
-`longhorn-loop-site` **Worker** → Settings → Domains & Routes → add
-`longhorndevelopers.org` as a custom domain. Once the domain answers from the
+It deploys to the **Longhorn Developers** Cloudflare account (pinned by
+`account_id` in `wrangler.jsonc`, so a login with several accounts doesn't stop
+and ask) and publishes to `longhorn-loop-site.<subdomain>.workers.dev`. To serve
+it on `loop.longhorndevelopers.org`: in the Cloudflare dashboard, remove that
+custom domain from the old `longhorn-loop-site` **Pages** project, then Workers &
+Pages → the `longhorn-loop-site` **Worker** → Settings → Domains & Routes → add
+`loop.longhorndevelopers.org` as a custom domain. Once the domain answers from the
 Worker, the Pages project can be deleted — its `pages.dev` URL goes with it, so
 check nothing submitted to the stores points there first.
 
