@@ -1,0 +1,2313 @@
+[
+  {
+    "date": "2026-11-29T00:00:00",
+    "events": [
+      {
+        "id": 23181,
+        "date": "2026-11-29T14:00:00",
+        "time": "2:00 PM CT",
+        "conference": false,
+        "location": "Cape Girardeau, Mo. ",
+        "location_indicator": "A",
+        "show_at_vs": true,
+        "at_vs": "at",
+        "status": "O",
+        "noplay_text": null,
+        "type": "R",
+        "promotion": null,
+        "is_a_doubleheader": false,
+        "sport": {
+          "id": 0,
+          "title": "Women's Basketball",
+          "abbreviation": "WBB",
+          "shortname": "wbball",
+          "short_display": "W Basketball",
+          "global_sport_shortname": "wbball"
+        },
+        "opponent": {
+          "id": 315,
+          "title": "Southeast Missouri State",
+          "prefix": null,
+          "website": "https://semoredhawks.com/",
+          "location": "Cape Girardeau, MO",
+          "conference": false,
+          "mascot": "Redhawks",
+          "image": {
+            "filename": "Southeast_Missouri_Redhawks_logo.png",
+            "path": "/images/logos",
+            "title": "Southeast Missouri State University Logo",
+            "alt": "Southeast Missouri State University Logo"
+          }
+        },
+        "media": {
+          "tv": "ESPN+",
+          "radio": "Longhorn Radio Network",
+          "video": {
+            "css_class": null,
+            "title": "Watch",
+            "url": "https://www.espn.com/watch/player/_/id/1c2770cf-f6a8-436e-9257-9d5a22153f40",
+            "label": null
+          },
+          "audio": {
+            "css_class": null,
+            "title": "Listen",
+            "url": "https://texaslonghorns.com/sports/2014/11/19/GEN_1119144623",
+            "label": null
+          },
+          "stats": {
+            "css_class": null,
+            "title": "Live Stats",
+            "url": "https://www.statbroadcast.com/events/statmonitr.php?gid=tex",
+            "label": null
+          },
+          "tickets": { "css_class": null, "title": null, "url": null, "label": null },
+          "preview": {
+            "css_class": null,
+            "title": "Preview",
+            "url": "/news/2026/11/28/womens-basketball-no-6-womens-basketball-preview-southeast-missouri-state",
+            "label": null
+          },
+          "gamefiles": [
+            {
+              "css_class": null,
+              "title": "Box Score (PDF)",
+              "url": "/documents/2026/11/29/SE_Missouri_St._Box_Score_2026_11_29.PDF",
+              "label": null
+            }
+          ],
+          "custom_display_fields": []
+        },
+        "result": {
+          "status": "W",
+          "team_score": "112",
+          "opponent_score": "40",
+          "prescore_info": null,
+          "postscore_info": null,
+          "boxscore": {
+            "css_class": null,
+            "title": "Box Score",
+            "url": "/boxscore.aspx?id=23181",
+            "label": null
+          },
+          "recap": {
+            "css_class": null,
+            "title": "Recap",
+            "url": "/news/2026/11/29/womens-basketball-no-6-texas-womens-basketball-defeats-southeast-missouri-state-112-40",
+            "label": null
+          }
+        },
+        "facility": { "id": 299, "title": "The Show Me Center", "url": "" },
+        "tournament": null,
+        "gamelinks": null
+      }
+    ]
+  },
+  { "date": "2026-11-30T00:00:00", "events": null },
+  {
+    "date": "2026-12-01T00:00:00",
+    "events": [
+      {
+        "id": 22719,
+        "date": "2026-12-01T20:00:00",
+        "time": "8 p.m. CT / 9 p.m. ET",
+        "conference": false,
+        "location": "Louisville, Kentucky",
+        "location_indicator": "A",
+        "show_at_vs": true,
+        "at_vs": "at",
+        "status": "O",
+        "noplay_text": null,
+        "type": "R",
+        "promotion": null,
+        "is_a_doubleheader": false,
+        "sport": {
+          "id": 0,
+          "title": "Men's Basketball",
+          "abbreviation": "MBB",
+          "shortname": "mbball",
+          "short_display": "M Basketball",
+          "global_sport_shortname": "mbball"
+        },
+        "opponent": {
+          "id": 82,
+          "title": "Louisville",
+          "prefix": "#7/7",
+          "website": "http://www.gocards.com/",
+          "location": "Louisville, KY",
+          "conference": false,
+          "mascot": "Cardinals",
+          "image": {
+            "filename": "Louisville_2026.png",
+            "path": "/images/logos",
+            "title": "University of Louisville Logo",
+            "alt": "University of Louisville Logo"
+          }
+        },
+        "media": {
+          "tv": "ESPN2 ",
+          "radio": "Longhorn Radio Network, Sirius XM 177 or 228",
+          "video": {
+            "css_class": null,
+            "title": "Live Video",
+            "url": "https://www.espn.com/watch/player/_/id/f157463e-7b1a-45bd-8f30-15411b95b693",
+            "label": null
+          },
+          "audio": {
+            "css_class": null,
+            "title": "Live Audio",
+            "url": "https://texaslonghorns.com/sports/2014/11/19/GEN_1119144623",
+            "label": null
+          },
+          "stats": {
+            "css_class": null,
+            "title": "Live Stats",
+            "url": "https://stats.statbroadcast.com/broadcast/?id=681670",
+            "label": null
+          },
+          "tickets": {
+            "css_class": null,
+            "title": "Tickets",
+            "url": "https://www.ticketmaster.com/louisville-cardinals-mens-basketball-vs-university-louisville-kentucky-12-01-2026/event/16006530C74789AF",
+            "label": "Tickets: Louisville on December 1 8 p.m. CT / 9 p.m. ET"
+          },
+          "preview": {
+            "css_class": null,
+            "title": "Preview",
+            "url": "/news/2026/11/30/no-5-5-mens-basketball-preview-at-no-7-7-louisville-sec-acc-challenge",
+            "label": null
+          },
+          "gamefiles": [
+            {
+              "css_class": null,
+              "title": "Box Score (PDF)",
+              "url": "/documents/2026/12/2/Texas_at_Louisville_box.PDF",
+              "label": null
+            }
+          ],
+          "custom_display_fields": []
+        },
+        "result": {
+          "status": "W",
+          "team_score": "77",
+          "opponent_score": "64",
+          "prescore_info": null,
+          "postscore_info": null,
+          "boxscore": {
+            "css_class": null,
+            "title": "Box Score",
+            "url": "/boxscore.aspx?id=22719",
+            "label": null
+          },
+          "recap": {
+            "css_class": null,
+            "title": "Recap",
+            "url": "/news/2026/12/1/no-5-5-mens-basketball-wins-77-64-at-no-7-7-louisville-in-sec-acc-challenge",
+            "label": null
+          }
+        },
+        "facility": null,
+        "tournament": { "id": 791, "title": "SEC/ACC Challenge", "website": null },
+        "gamelinks": null
+      }
+    ]
+  },
+  {
+    "date": "2026-12-02T00:00:00",
+    "events": [
+      {
+        "id": 22824,
+        "date": "2026-12-02T00:00:00",
+        "time": "TBA",
+        "conference": false,
+        "location": "Austin, Texas",
+        "location_indicator": "H",
+        "show_at_vs": true,
+        "at_vs": "vs",
+        "status": "A",
+        "noplay_text": null,
+        "type": "R",
+        "promotion": null,
+        "is_a_doubleheader": false,
+        "sport": {
+          "id": 0,
+          "title": "Women's Swimming and Diving",
+          "abbreviation": "WSWIM",
+          "shortname": "wswim",
+          "short_display": "W Swim/Dive",
+          "global_sport_shortname": "wswim"
+        },
+        "opponent": {
+          "id": 312,
+          "title": "U.S. Open",
+          "prefix": null,
+          "website": "http://www.usaswimming.org/",
+          "location": "Colorado Springs, CO",
+          "conference": false,
+          "mascot": null,
+          "image": {
+            "filename": "USA_Swimming.png",
+            "path": "/images/logos",
+            "title": "USA Swimming Logo",
+            "alt": "USA Swimming Logo"
+          }
+        },
+        "media": {
+          "tv": null,
+          "radio": null,
+          "video": null,
+          "audio": null,
+          "stats": {
+            "css_class": null,
+            "title": "Live Stats",
+            "url": "https://www.omegatiming.com/2026/2026-toyota-u-s-open-championships-live-results",
+            "label": null
+          },
+          "tickets": { "css_class": null, "title": null, "url": null, "label": null },
+          "preview": null,
+          "gamefiles": null,
+          "custom_display_fields": []
+        },
+        "result": null,
+        "facility": { "id": 15, "title": "Lee and Joe Jamail Texas Swimming Center", "url": "" },
+        "tournament": null,
+        "gamelinks": null
+      },
+      {
+        "id": 22850,
+        "date": "2026-12-02T00:00:00",
+        "time": "TBA",
+        "conference": false,
+        "location": "Austin, Texas",
+        "location_indicator": "H",
+        "show_at_vs": true,
+        "at_vs": "vs",
+        "status": "A",
+        "noplay_text": null,
+        "type": "R",
+        "promotion": null,
+        "is_a_doubleheader": false,
+        "sport": {
+          "id": 0,
+          "title": "Men's Swimming and Diving",
+          "abbreviation": "MSWIM",
+          "shortname": "mswim",
+          "short_display": "M Swim/Dive",
+          "global_sport_shortname": "mswim"
+        },
+        "opponent": {
+          "id": 312,
+          "title": "U.S. Open",
+          "prefix": null,
+          "website": "http://www.usaswimming.org/",
+          "location": "Colorado Springs, CO",
+          "conference": false,
+          "mascot": null,
+          "image": {
+            "filename": "USA_Swimming.png",
+            "path": "/images/logos",
+            "title": "USA Swimming Logo",
+            "alt": "USA Swimming Logo"
+          }
+        },
+        "media": {
+          "tv": null,
+          "radio": null,
+          "video": null,
+          "audio": null,
+          "stats": {
+            "css_class": null,
+            "title": "Live Stats",
+            "url": "https://www.omegatiming.com/2026/2026-toyota-u-s-open-championships-live-results",
+            "label": null
+          },
+          "tickets": { "css_class": null, "title": null, "url": null, "label": null },
+          "preview": null,
+          "gamefiles": null,
+          "custom_display_fields": []
+        },
+        "result": null,
+        "facility": { "id": 15, "title": "Lee and Joe Jamail Texas Swimming Center", "url": "" },
+        "tournament": null,
+        "gamelinks": null
+      },
+      {
+        "id": 23182,
+        "date": "2026-12-02T20:15:00",
+        "time": "8:15 PM CT",
+        "conference": false,
+        "location": "Austin, Texas",
+        "location_indicator": "H",
+        "show_at_vs": true,
+        "at_vs": "vs",
+        "status": "O",
+        "noplay_text": null,
+        "type": "R",
+        "promotion": null,
+        "is_a_doubleheader": false,
+        "sport": {
+          "id": 0,
+          "title": "Women's Basketball",
+          "abbreviation": "WBB",
+          "shortname": "wbball",
+          "short_display": "W Basketball",
+          "global_sport_shortname": "wbball"
+        },
+        "opponent": {
+          "id": 82,
+          "title": "No. 3 Louisville",
+          "prefix": null,
+          "website": "http://www.gocards.com/",
+          "location": "Louisville, KY",
+          "conference": false,
+          "mascot": "Cardinals",
+          "image": {
+            "filename": "Louisville_2026.png",
+            "path": "/images/logos",
+            "title": "University of Louisville Logo",
+            "alt": "University of Louisville Logo"
+          }
+        },
+        "media": {
+          "tv": "ESPN2",
+          "radio": "Longhorn Radio Network",
+          "video": {
+            "css_class": null,
+            "title": "Watch",
+            "url": "https://www.espn.com/watch/player/_/id/06f4d820-544d-4085-b5e9-87eee5566660",
+            "label": null
+          },
+          "audio": {
+            "css_class": null,
+            "title": "Listen",
+            "url": "https://texaslonghorns.com/sports/2014/11/19/GEN_1119144623",
+            "label": null
+          },
+          "stats": {
+            "css_class": null,
+            "title": "Live Stats",
+            "url": "https://www.statbroadcast.com/events/statmonitr.php?gid=tex",
+            "label": null
+          },
+          "tickets": { "css_class": null, "title": null, "url": null, "label": null },
+          "preview": {
+            "css_class": null,
+            "title": "Preview",
+            "url": "/news/2026/11/30/womens-basketball-no-5-womens-basketball-preview-louisville",
+            "label": null
+          },
+          "gamefiles": [
+            {
+              "css_class": null,
+              "title": "Box Score (PDF)",
+              "url": "/documents/2026/12/3/Louisville_Box_Score_2026_12_2.PDF",
+              "label": null
+            }
+          ],
+          "custom_display_fields": []
+        },
+        "result": {
+          "status": "W",
+          "team_score": "84",
+          "opponent_score": "72",
+          "prescore_info": null,
+          "postscore_info": null,
+          "boxscore": {
+            "css_class": null,
+            "title": "Box Score",
+            "url": "/boxscore.aspx?id=23182",
+            "label": null
+          },
+          "recap": {
+            "css_class": null,
+            "title": "Recap",
+            "url": "/news/2026/12/3/womens-basketball-no-5-texas-womens-basketball-defeats-no-3-louisville-84-72",
+            "label": null
+          }
+        },
+        "facility": { "id": 70, "title": "Moody Center", "url": "" },
+        "tournament": null,
+        "gamelinks": null
+      }
+    ]
+  },
+  {
+    "date": "2026-12-03T00:00:00",
+    "events": [
+      {
+        "id": 22824,
+        "date": "2026-12-02T00:00:00",
+        "time": "TBA",
+        "conference": false,
+        "location": "Austin, Texas",
+        "location_indicator": "H",
+        "show_at_vs": true,
+        "at_vs": "vs",
+        "status": "A",
+        "noplay_text": null,
+        "type": "R",
+        "promotion": null,
+        "is_a_doubleheader": false,
+        "sport": {
+          "id": 0,
+          "title": "Women's Swimming and Diving",
+          "abbreviation": "WSWIM",
+          "shortname": "wswim",
+          "short_display": "W Swim/Dive",
+          "global_sport_shortname": "wswim"
+        },
+        "opponent": {
+          "id": 312,
+          "title": "U.S. Open",
+          "prefix": null,
+          "website": "http://www.usaswimming.org/",
+          "location": "Colorado Springs, CO",
+          "conference": false,
+          "mascot": null,
+          "image": {
+            "filename": "USA_Swimming.png",
+            "path": "/images/logos",
+            "title": "USA Swimming Logo",
+            "alt": "USA Swimming Logo"
+          }
+        },
+        "media": {
+          "tv": null,
+          "radio": null,
+          "video": null,
+          "audio": null,
+          "stats": {
+            "css_class": null,
+            "title": "Live Stats",
+            "url": "https://www.omegatiming.com/2026/2026-toyota-u-s-open-championships-live-results",
+            "label": null
+          },
+          "tickets": { "css_class": null, "title": null, "url": null, "label": null },
+          "preview": null,
+          "gamefiles": null,
+          "custom_display_fields": []
+        },
+        "result": null,
+        "facility": { "id": 15, "title": "Lee and Joe Jamail Texas Swimming Center", "url": "" },
+        "tournament": null,
+        "gamelinks": null
+      },
+      {
+        "id": 22850,
+        "date": "2026-12-02T00:00:00",
+        "time": "TBA",
+        "conference": false,
+        "location": "Austin, Texas",
+        "location_indicator": "H",
+        "show_at_vs": true,
+        "at_vs": "vs",
+        "status": "A",
+        "noplay_text": null,
+        "type": "R",
+        "promotion": null,
+        "is_a_doubleheader": false,
+        "sport": {
+          "id": 0,
+          "title": "Men's Swimming and Diving",
+          "abbreviation": "MSWIM",
+          "shortname": "mswim",
+          "short_display": "M Swim/Dive",
+          "global_sport_shortname": "mswim"
+        },
+        "opponent": {
+          "id": 312,
+          "title": "U.S. Open",
+          "prefix": null,
+          "website": "http://www.usaswimming.org/",
+          "location": "Colorado Springs, CO",
+          "conference": false,
+          "mascot": null,
+          "image": {
+            "filename": "USA_Swimming.png",
+            "path": "/images/logos",
+            "title": "USA Swimming Logo",
+            "alt": "USA Swimming Logo"
+          }
+        },
+        "media": {
+          "tv": null,
+          "radio": null,
+          "video": null,
+          "audio": null,
+          "stats": {
+            "css_class": null,
+            "title": "Live Stats",
+            "url": "https://www.omegatiming.com/2026/2026-toyota-u-s-open-championships-live-results",
+            "label": null
+          },
+          "tickets": { "css_class": null, "title": null, "url": null, "label": null },
+          "preview": null,
+          "gamefiles": null,
+          "custom_display_fields": []
+        },
+        "result": null,
+        "facility": { "id": 15, "title": "Lee and Joe Jamail Texas Swimming Center", "url": "" },
+        "tournament": null,
+        "gamelinks": null
+      }
+    ]
+  },
+  {
+    "date": "2026-12-04T00:00:00",
+    "events": [
+      {
+        "id": 22824,
+        "date": "2026-12-02T00:00:00",
+        "time": "TBA",
+        "conference": false,
+        "location": "Austin, Texas",
+        "location_indicator": "H",
+        "show_at_vs": true,
+        "at_vs": "vs",
+        "status": "A",
+        "noplay_text": null,
+        "type": "R",
+        "promotion": null,
+        "is_a_doubleheader": false,
+        "sport": {
+          "id": 0,
+          "title": "Women's Swimming and Diving",
+          "abbreviation": "WSWIM",
+          "shortname": "wswim",
+          "short_display": "W Swim/Dive",
+          "global_sport_shortname": "wswim"
+        },
+        "opponent": {
+          "id": 312,
+          "title": "U.S. Open",
+          "prefix": null,
+          "website": "http://www.usaswimming.org/",
+          "location": "Colorado Springs, CO",
+          "conference": false,
+          "mascot": null,
+          "image": {
+            "filename": "USA_Swimming.png",
+            "path": "/images/logos",
+            "title": "USA Swimming Logo",
+            "alt": "USA Swimming Logo"
+          }
+        },
+        "media": {
+          "tv": null,
+          "radio": null,
+          "video": null,
+          "audio": null,
+          "stats": {
+            "css_class": null,
+            "title": "Live Stats",
+            "url": "https://www.omegatiming.com/2026/2026-toyota-u-s-open-championships-live-results",
+            "label": null
+          },
+          "tickets": { "css_class": null, "title": null, "url": null, "label": null },
+          "preview": null,
+          "gamefiles": null,
+          "custom_display_fields": []
+        },
+        "result": null,
+        "facility": { "id": 15, "title": "Lee and Joe Jamail Texas Swimming Center", "url": "" },
+        "tournament": null,
+        "gamelinks": null
+      },
+      {
+        "id": 22850,
+        "date": "2026-12-02T00:00:00",
+        "time": "TBA",
+        "conference": false,
+        "location": "Austin, Texas",
+        "location_indicator": "H",
+        "show_at_vs": true,
+        "at_vs": "vs",
+        "status": "A",
+        "noplay_text": null,
+        "type": "R",
+        "promotion": null,
+        "is_a_doubleheader": false,
+        "sport": {
+          "id": 0,
+          "title": "Men's Swimming and Diving",
+          "abbreviation": "MSWIM",
+          "shortname": "mswim",
+          "short_display": "M Swim/Dive",
+          "global_sport_shortname": "mswim"
+        },
+        "opponent": {
+          "id": 312,
+          "title": "U.S. Open",
+          "prefix": null,
+          "website": "http://www.usaswimming.org/",
+          "location": "Colorado Springs, CO",
+          "conference": false,
+          "mascot": null,
+          "image": {
+            "filename": "USA_Swimming.png",
+            "path": "/images/logos",
+            "title": "USA Swimming Logo",
+            "alt": "USA Swimming Logo"
+          }
+        },
+        "media": {
+          "tv": null,
+          "radio": null,
+          "video": null,
+          "audio": null,
+          "stats": {
+            "css_class": null,
+            "title": "Live Stats",
+            "url": "https://www.omegatiming.com/2026/2026-toyota-u-s-open-championships-live-results",
+            "label": null
+          },
+          "tickets": { "css_class": null, "title": null, "url": null, "label": null },
+          "preview": null,
+          "gamefiles": null,
+          "custom_display_fields": []
+        },
+        "result": null,
+        "facility": { "id": 15, "title": "Lee and Joe Jamail Texas Swimming Center", "url": "" },
+        "tournament": null,
+        "gamelinks": null
+      },
+      {
+        "id": 24007,
+        "date": "2026-12-04T16:30:00",
+        "time": "4:30 p.m. CT",
+        "conference": false,
+        "location": "Fort Worth, Texas",
+        "location_indicator": "N",
+        "show_at_vs": true,
+        "at_vs": "vs",
+        "status": "O",
+        "noplay_text": null,
+        "type": "P",
+        "promotion": null,
+        "is_a_doubleheader": false,
+        "sport": {
+          "id": 0,
+          "title": "Volleyball",
+          "abbreviation": "WVB",
+          "shortname": "wvball",
+          "short_display": "WVB",
+          "global_sport_shortname": "wvball"
+        },
+        "opponent": {
+          "id": 97,
+          "title": "Pepperdine",
+          "prefix": null,
+          "website": "https://pepperdinewaves.com/",
+          "location": "Malibu, CA",
+          "conference": false,
+          "mascot": "Waves",
+          "image": {
+            "filename": "pepperdine_logo.png",
+            "path": "/images/logos",
+            "title": "Pepperdine University Logo",
+            "alt": "Pepperdine University Logo"
+          }
+        },
+        "media": {
+          "tv": "ESPN+",
+          "radio": null,
+          "video": {
+            "css_class": null,
+            "title": "Live Video",
+            "url": "https://www.espn.com/watch/player/_/id/e71d0b8e-9878-4491-9a1a-1203d87d97c7",
+            "label": null
+          },
+          "audio": null,
+          "stats": {
+            "css_class": null,
+            "title": "Live Stats",
+            "url": "https://stats.statbroadcast.com/broadcast/?id=695193",
+            "label": null
+          },
+          "tickets": { "css_class": null, "title": null, "url": null, "label": null },
+          "preview": {
+            "css_class": null,
+            "title": "Preview",
+            "url": "/news/2026/12/3/no-15-volleyball-preview-ncaa-tournament-first-second-round",
+            "label": null
+          },
+          "gamefiles": [
+            {
+              "css_class": null,
+              "title": "Tournament Bracket",
+              "url": "https://www.ncaa.com/brackets/volleyball-women/d1/2026",
+              "label": null
+            },
+            {
+              "css_class": null,
+              "title": "Box Score (PDF)",
+              "url": "/documents/2026/12/5/VB_2026_12_4_Box_Score.PDF",
+              "label": null
+            },
+            { "css_class": null, "title": null, "url": null, "label": null }
+          ],
+          "custom_display_fields": []
+        },
+        "result": {
+          "status": "W",
+          "team_score": "3",
+          "opponent_score": "0",
+          "prescore_info": null,
+          "postscore_info": null,
+          "boxscore": {
+            "css_class": null,
+            "title": "Box Score",
+            "url": "/boxscore.aspx?id=24007",
+            "label": null
+          },
+          "recap": {
+            "css_class": null,
+            "title": "Recap",
+            "url": "/news/2026/12/4/no-15-volleyball-sweeps-pepperdine-in-ncaa-tournament-opener",
+            "label": null
+          }
+        },
+        "facility": { "id": 115, "title": "Schollmaier Arena", "url": "" },
+        "tournament": {
+          "id": 224,
+          "title": "NCAA Tournament First & Second Rounds",
+          "website": null
+        },
+        "gamelinks": null
+      }
+    ]
+  },
+  {
+    "date": "2026-12-05T00:00:00",
+    "events": [
+      {
+        "id": 22824,
+        "date": "2026-12-02T00:00:00",
+        "time": "TBA",
+        "conference": false,
+        "location": "Austin, Texas",
+        "location_indicator": "H",
+        "show_at_vs": true,
+        "at_vs": "vs",
+        "status": "A",
+        "noplay_text": null,
+        "type": "R",
+        "promotion": null,
+        "is_a_doubleheader": false,
+        "sport": {
+          "id": 0,
+          "title": "Women's Swimming and Diving",
+          "abbreviation": "WSWIM",
+          "shortname": "wswim",
+          "short_display": "W Swim/Dive",
+          "global_sport_shortname": "wswim"
+        },
+        "opponent": {
+          "id": 312,
+          "title": "U.S. Open",
+          "prefix": null,
+          "website": "http://www.usaswimming.org/",
+          "location": "Colorado Springs, CO",
+          "conference": false,
+          "mascot": null,
+          "image": {
+            "filename": "USA_Swimming.png",
+            "path": "/images/logos",
+            "title": "USA Swimming Logo",
+            "alt": "USA Swimming Logo"
+          }
+        },
+        "media": {
+          "tv": null,
+          "radio": null,
+          "video": null,
+          "audio": null,
+          "stats": {
+            "css_class": null,
+            "title": "Live Stats",
+            "url": "https://www.omegatiming.com/2026/2026-toyota-u-s-open-championships-live-results",
+            "label": null
+          },
+          "tickets": { "css_class": null, "title": null, "url": null, "label": null },
+          "preview": null,
+          "gamefiles": null,
+          "custom_display_fields": []
+        },
+        "result": null,
+        "facility": { "id": 15, "title": "Lee and Joe Jamail Texas Swimming Center", "url": "" },
+        "tournament": null,
+        "gamelinks": null
+      },
+      {
+        "id": 22850,
+        "date": "2026-12-02T00:00:00",
+        "time": "TBA",
+        "conference": false,
+        "location": "Austin, Texas",
+        "location_indicator": "H",
+        "show_at_vs": true,
+        "at_vs": "vs",
+        "status": "A",
+        "noplay_text": null,
+        "type": "R",
+        "promotion": null,
+        "is_a_doubleheader": false,
+        "sport": {
+          "id": 0,
+          "title": "Men's Swimming and Diving",
+          "abbreviation": "MSWIM",
+          "shortname": "mswim",
+          "short_display": "M Swim/Dive",
+          "global_sport_shortname": "mswim"
+        },
+        "opponent": {
+          "id": 312,
+          "title": "U.S. Open",
+          "prefix": null,
+          "website": "http://www.usaswimming.org/",
+          "location": "Colorado Springs, CO",
+          "conference": false,
+          "mascot": null,
+          "image": {
+            "filename": "USA_Swimming.png",
+            "path": "/images/logos",
+            "title": "USA Swimming Logo",
+            "alt": "USA Swimming Logo"
+          }
+        },
+        "media": {
+          "tv": null,
+          "radio": null,
+          "video": null,
+          "audio": null,
+          "stats": {
+            "css_class": null,
+            "title": "Live Stats",
+            "url": "https://www.omegatiming.com/2026/2026-toyota-u-s-open-championships-live-results",
+            "label": null
+          },
+          "tickets": { "css_class": null, "title": null, "url": null, "label": null },
+          "preview": null,
+          "gamefiles": null,
+          "custom_display_fields": []
+        },
+        "result": null,
+        "facility": { "id": 15, "title": "Lee and Joe Jamail Texas Swimming Center", "url": "" },
+        "tournament": null,
+        "gamelinks": null
+      },
+      {
+        "id": 24006,
+        "date": "2026-12-05T15:00:00",
+        "time": "3 p.m. CT",
+        "conference": false,
+        "location": "Atlanta, Ga.",
+        "location_indicator": "N",
+        "show_at_vs": true,
+        "at_vs": "vs",
+        "status": "O",
+        "noplay_text": null,
+        "type": "P",
+        "promotion": null,
+        "is_a_doubleheader": false,
+        "sport": {
+          "id": 0,
+          "title": "Football",
+          "abbreviation": "FB",
+          "shortname": "football",
+          "short_display": "FB",
+          "global_sport_shortname": "football"
+        },
+        "opponent": {
+          "id": 90,
+          "title": "Georgia",
+          "prefix": "#1/1/1",
+          "website": "http://www.georgiadogs.com/",
+          "location": "Athens, Ga.",
+          "conference": false,
+          "mascot": "Bulldogs",
+          "image": {
+            "filename": "Georgia.png",
+            "path": "/images/logos",
+            "title": "University of Georgia Logo",
+            "alt": "University of Georgia Logo"
+          }
+        },
+        "media": {
+          "tv": "ABC",
+          "radio": null,
+          "video": null,
+          "audio": {
+            "css_class": null,
+            "title": "Live Audio",
+            "url": "https://texas.leanplayer.com/mobile",
+            "label": null
+          },
+          "stats": null,
+          "tickets": { "css_class": null, "title": null, "url": null, "label": null },
+          "preview": null,
+          "gamefiles": [
+            {
+              "css_class": null,
+              "title": "Box Score (PDF)",
+              "url": "/documents/2026/12/6/FB_2026_12_5_Georgia_Box_Score.PDF",
+              "label": null
+            }
+          ],
+          "custom_display_fields": []
+        },
+        "result": {
+          "status": "L",
+          "team_score": "17",
+          "opponent_score": "34",
+          "prescore_info": null,
+          "postscore_info": null,
+          "boxscore": {
+            "css_class": null,
+            "title": "Box Score",
+            "url": "/boxscore.aspx?id=24006",
+            "label": null
+          },
+          "recap": null
+        },
+        "facility": { "id": 166, "title": "Mercedes-Benz Stadium", "url": "" },
+        "tournament": {
+          "id": 594,
+          "title": "SEC Championship",
+          "website": "https://www.secsports.com/championships/football-championship#game-info"
+        },
+        "gamelinks": null
+      },
+      {
+        "id": 24053,
+        "date": "2026-12-05T19:00:00",
+        "time": "7 p.m. CT",
+        "conference": false,
+        "location": "Fort Worth, Texas",
+        "location_indicator": "A",
+        "show_at_vs": true,
+        "at_vs": "at",
+        "status": "A",
+        "noplay_text": null,
+        "type": "P",
+        "promotion": null,
+        "is_a_doubleheader": false,
+        "sport": {
+          "id": 0,
+          "title": "Volleyball",
+          "abbreviation": "WVB",
+          "shortname": "wvball",
+          "short_display": "WVB",
+          "global_sport_shortname": "wvball"
+        },
+        "opponent": {
+          "id": 169,
+          "title": "(4) TCU",
+          "prefix": "#17",
+          "website": "http://www.gofrogs.com/",
+          "location": "Fort Worth, TX",
+          "conference": false,
+          "mascot": "Horned Frogs",
+          "image": {
+            "filename": "TCU.png",
+            "path": "/images/logos",
+            "title": "Texas Christian University Logo",
+            "alt": "Texas Christian University Logo"
+          }
+        },
+        "media": {
+          "tv": "ESPN+",
+          "radio": null,
+          "video": {
+            "css_class": null,
+            "title": "Live Video",
+            "url": "https://www.espn.com/watch/player/_/id/adbdc1f8-1892-40bd-af29-b290bf74de22",
+            "label": null
+          },
+          "audio": null,
+          "stats": {
+            "css_class": null,
+            "title": "Live Stats",
+            "url": "https://stats.statbroadcast.com/broadcast/?id=695374",
+            "label": null
+          },
+          "tickets": { "css_class": null, "title": null, "url": null, "label": null },
+          "preview": null,
+          "gamefiles": null,
+          "custom_display_fields": []
+        },
+        "result": null,
+        "facility": { "id": 115, "title": "Schollmaier Arena", "url": "" },
+        "tournament": {
+          "id": 224,
+          "title": "NCAA Tournament First & Second Rounds",
+          "website": null
+        },
+        "gamelinks": null
+      }
+    ]
+  },
+  {
+    "date": "2026-12-06T00:00:00",
+    "events": [
+      {
+        "id": 23183,
+        "date": "2026-12-06T16:00:00",
+        "time": "4:00 PM CT",
+        "conference": false,
+        "location": "Fort Worth, Texas",
+        "location_indicator": "N",
+        "show_at_vs": true,
+        "at_vs": "vs",
+        "status": "A",
+        "noplay_text": null,
+        "type": "R",
+        "promotion": null,
+        "is_a_doubleheader": false,
+        "sport": {
+          "id": 0,
+          "title": "Women's Basketball",
+          "abbreviation": "WBB",
+          "shortname": "wbball",
+          "short_display": "W Basketball",
+          "global_sport_shortname": "wbball"
+        },
+        "opponent": {
+          "id": 169,
+          "title": "No. 15 TCU",
+          "prefix": null,
+          "website": "http://www.gofrogs.com/",
+          "location": "Fort Worth, TX",
+          "conference": false,
+          "mascot": "Horned Frogs",
+          "image": {
+            "filename": "TCU.png",
+            "path": "/images/logos",
+            "title": "Texas Christian University Logo",
+            "alt": "Texas Christian University Logo"
+          }
+        },
+        "media": {
+          "tv": "ESPN2",
+          "radio": "Longhorn Radio Network",
+          "video": {
+            "css_class": null,
+            "title": "Watch",
+            "url": "https://www.espn.com/watch/player/_/id/94797a1c-de54-4d07-850e-b166aafb6a7e",
+            "label": null
+          },
+          "audio": {
+            "css_class": null,
+            "title": "Listen",
+            "url": "https://texaslonghorns.com/sports/2014/11/19/GEN_1119144623",
+            "label": null
+          },
+          "stats": {
+            "css_class": null,
+            "title": "Live Stats",
+            "url": "https://www.statbroadcast.com/events/statmonitr.php?gid=tex",
+            "label": null
+          },
+          "tickets": {
+            "css_class": null,
+            "title": "Tickets",
+            "url": "https://www.ticketmaster.com/event/0C00654CBFEB79F3?did=texas",
+            "label": "Tickets: No. 15 TCU on December 6 4:00 PM CT"
+          },
+          "preview": {
+            "css_class": null,
+            "title": "Preview",
+            "url": "/news/2026/12/4/womens-basketball-no-5-womens-basketball-preview-tcu",
+            "label": null
+          },
+          "gamefiles": null,
+          "custom_display_fields": []
+        },
+        "result": null,
+        "facility": { "id": 360, "title": "Ariat Arena ", "url": "" },
+        "tournament": { "id": 857, "title": "LS² Hoops with Heart", "website": null },
+        "gamelinks": null
+      }
+    ]
+  },
+  { "date": "2026-12-07T00:00:00", "events": null },
+  {
+    "date": "2026-12-08T00:00:00",
+    "events": [
+      {
+        "id": 22773,
+        "date": "2026-12-08T19:00:00",
+        "time": "7 p.m. CT",
+        "conference": false,
+        "location": "Austin, Texas",
+        "location_indicator": "H",
+        "show_at_vs": true,
+        "at_vs": "vs",
+        "status": "A",
+        "noplay_text": null,
+        "type": "R",
+        "promotion": null,
+        "is_a_doubleheader": false,
+        "sport": {
+          "id": 0,
+          "title": "Men's Basketball",
+          "abbreviation": "MBB",
+          "shortname": "mbball",
+          "short_display": "M Basketball",
+          "global_sport_shortname": "mbball"
+        },
+        "opponent": {
+          "id": 158,
+          "title": "Jackson State ",
+          "prefix": null,
+          "website": "http://www.gojsutigers.com/",
+          "location": "Jackson, MS",
+          "conference": false,
+          "mascot": "Tigers",
+          "image": {
+            "filename": "jsu_logo.png",
+            "path": "/images/logos",
+            "title": "Jackson State University Logo",
+            "alt": "Jackson State University Logo"
+          }
+        },
+        "media": {
+          "tv": "SEC Network+",
+          "radio": "Longhorn Radio Network, Sirius XM 81",
+          "video": {
+            "css_class": null,
+            "title": "Live Video",
+            "url": "https://www.espn.com/watch/player/_/id/b34a5fc2-45a5-4fca-a2f6-04f051d7346e",
+            "label": null
+          },
+          "audio": {
+            "css_class": null,
+            "title": "Live Audio",
+            "url": "https://texaslonghorns.com/sports/2014/11/19/GEN_1119144623",
+            "label": null
+          },
+          "stats": {
+            "css_class": null,
+            "title": "Live Stats",
+            "url": "https://texaslonghorns.com/sidearmstats/mbball/summary",
+            "label": null
+          },
+          "tickets": { "css_class": null, "title": null, "url": null, "label": null },
+          "preview": null,
+          "gamefiles": null,
+          "custom_display_fields": []
+        },
+        "result": null,
+        "facility": { "id": 70, "title": "Moody Center", "url": "" },
+        "tournament": null,
+        "gamelinks": null
+      }
+    ]
+  },
+  {
+    "date": "2026-12-09T00:00:00",
+    "events": [
+      {
+        "id": 22851,
+        "date": "2026-12-09T00:00:00",
+        "time": "TBA",
+        "conference": false,
+        "location": "Midland, Texas",
+        "location_indicator": "N",
+        "show_at_vs": true,
+        "at_vs": "vs",
+        "status": "A",
+        "noplay_text": null,
+        "type": "R",
+        "promotion": null,
+        "is_a_doubleheader": false,
+        "sport": {
+          "id": 0,
+          "title": "Men's Swimming and Diving",
+          "abbreviation": "MSWIM",
+          "shortname": "mswim",
+          "short_display": "M Swim/Dive",
+          "global_sport_shortname": "mswim"
+        },
+        "opponent": {
+          "id": 311,
+          "title": "USA Diving Winter Nationals",
+          "prefix": null,
+          "website": "https://www.teamusa.org/USA-Diving",
+          "location": "Indianapolis, IN",
+          "conference": false,
+          "mascot": null,
+          "image": {
+            "filename": "usadiving.png",
+            "path": "/images/logos",
+            "title": "USA Diving Logo",
+            "alt": "USA Diving Logo"
+          }
+        },
+        "media": {
+          "tv": null,
+          "radio": null,
+          "video": null,
+          "audio": null,
+          "stats": null,
+          "tickets": { "css_class": null, "title": null, "url": null, "label": null },
+          "preview": null,
+          "gamefiles": null,
+          "custom_display_fields": []
+        },
+        "result": null,
+        "facility": null,
+        "tournament": null,
+        "gamelinks": null
+      },
+      {
+        "id": 22825,
+        "date": "2026-12-09T00:00:00",
+        "time": "TBA",
+        "conference": false,
+        "location": "Midland, Texas",
+        "location_indicator": "N",
+        "show_at_vs": true,
+        "at_vs": "vs",
+        "status": "A",
+        "noplay_text": null,
+        "type": "R",
+        "promotion": null,
+        "is_a_doubleheader": false,
+        "sport": {
+          "id": 0,
+          "title": "Women's Swimming and Diving",
+          "abbreviation": "WSWIM",
+          "shortname": "wswim",
+          "short_display": "W Swim/Dive",
+          "global_sport_shortname": "wswim"
+        },
+        "opponent": {
+          "id": 311,
+          "title": "USA Diving Winter Nationals",
+          "prefix": null,
+          "website": "https://www.teamusa.org/USA-Diving",
+          "location": "Indianapolis, IN",
+          "conference": false,
+          "mascot": null,
+          "image": {
+            "filename": "usadiving.png",
+            "path": "/images/logos",
+            "title": "USA Diving Logo",
+            "alt": "USA Diving Logo"
+          }
+        },
+        "media": {
+          "tv": null,
+          "radio": null,
+          "video": null,
+          "audio": null,
+          "stats": null,
+          "tickets": { "css_class": null, "title": null, "url": null, "label": null },
+          "preview": null,
+          "gamefiles": null,
+          "custom_display_fields": []
+        },
+        "result": null,
+        "facility": null,
+        "tournament": null,
+        "gamelinks": null
+      }
+    ]
+  },
+  {
+    "date": "2026-12-10T00:00:00",
+    "events": [
+      {
+        "id": 22851,
+        "date": "2026-12-09T00:00:00",
+        "time": "TBA",
+        "conference": false,
+        "location": "Midland, Texas",
+        "location_indicator": "N",
+        "show_at_vs": true,
+        "at_vs": "vs",
+        "status": "A",
+        "noplay_text": null,
+        "type": "R",
+        "promotion": null,
+        "is_a_doubleheader": false,
+        "sport": {
+          "id": 0,
+          "title": "Men's Swimming and Diving",
+          "abbreviation": "MSWIM",
+          "shortname": "mswim",
+          "short_display": "M Swim/Dive",
+          "global_sport_shortname": "mswim"
+        },
+        "opponent": {
+          "id": 311,
+          "title": "USA Diving Winter Nationals",
+          "prefix": null,
+          "website": "https://www.teamusa.org/USA-Diving",
+          "location": "Indianapolis, IN",
+          "conference": false,
+          "mascot": null,
+          "image": {
+            "filename": "usadiving.png",
+            "path": "/images/logos",
+            "title": "USA Diving Logo",
+            "alt": "USA Diving Logo"
+          }
+        },
+        "media": {
+          "tv": null,
+          "radio": null,
+          "video": null,
+          "audio": null,
+          "stats": null,
+          "tickets": { "css_class": null, "title": null, "url": null, "label": null },
+          "preview": null,
+          "gamefiles": null,
+          "custom_display_fields": []
+        },
+        "result": null,
+        "facility": null,
+        "tournament": null,
+        "gamelinks": null
+      },
+      {
+        "id": 22825,
+        "date": "2026-12-09T00:00:00",
+        "time": "TBA",
+        "conference": false,
+        "location": "Midland, Texas",
+        "location_indicator": "N",
+        "show_at_vs": true,
+        "at_vs": "vs",
+        "status": "A",
+        "noplay_text": null,
+        "type": "R",
+        "promotion": null,
+        "is_a_doubleheader": false,
+        "sport": {
+          "id": 0,
+          "title": "Women's Swimming and Diving",
+          "abbreviation": "WSWIM",
+          "shortname": "wswim",
+          "short_display": "W Swim/Dive",
+          "global_sport_shortname": "wswim"
+        },
+        "opponent": {
+          "id": 311,
+          "title": "USA Diving Winter Nationals",
+          "prefix": null,
+          "website": "https://www.teamusa.org/USA-Diving",
+          "location": "Indianapolis, IN",
+          "conference": false,
+          "mascot": null,
+          "image": {
+            "filename": "usadiving.png",
+            "path": "/images/logos",
+            "title": "USA Diving Logo",
+            "alt": "USA Diving Logo"
+          }
+        },
+        "media": {
+          "tv": null,
+          "radio": null,
+          "video": null,
+          "audio": null,
+          "stats": null,
+          "tickets": { "css_class": null, "title": null, "url": null, "label": null },
+          "preview": null,
+          "gamefiles": null,
+          "custom_display_fields": []
+        },
+        "result": null,
+        "facility": null,
+        "tournament": null,
+        "gamelinks": null
+      },
+      {
+        "id": 23184,
+        "date": "2026-12-10T19:00:00",
+        "time": "7:00 PM CT",
+        "conference": false,
+        "location": "Austin, Texas",
+        "location_indicator": "H",
+        "show_at_vs": true,
+        "at_vs": "vs",
+        "status": "A",
+        "noplay_text": null,
+        "type": "R",
+        "promotion": null,
+        "is_a_doubleheader": false,
+        "sport": {
+          "id": 0,
+          "title": "Women's Basketball",
+          "abbreviation": "WBB",
+          "shortname": "wbball",
+          "short_display": "W Basketball",
+          "global_sport_shortname": "wbball"
+        },
+        "opponent": {
+          "id": 85,
+          "title": "Arkansas State",
+          "prefix": null,
+          "website": "http://www.astateredwolves.com/",
+          "location": "State University, AR",
+          "conference": false,
+          "mascot": "Red Wolves",
+          "image": {
+            "filename": "ArkansasState.png",
+            "path": "/images/logos",
+            "title": "Arkansas State University Logo",
+            "alt": "Arkansas State University Logo"
+          }
+        },
+        "media": {
+          "tv": "SECN+",
+          "radio": "Longhorn Radio Network",
+          "video": { "css_class": null, "title": "Watch", "url": "Watch", "label": null },
+          "audio": {
+            "css_class": null,
+            "title": "Listen",
+            "url": "https://texaslonghorns.com/sports/2014/11/19/GEN_1119144623",
+            "label": null
+          },
+          "stats": {
+            "css_class": null,
+            "title": "Live Stats",
+            "url": "https://www.statbroadcast.com/events/statmonitr.php?gid=tex",
+            "label": null
+          },
+          "tickets": { "css_class": null, "title": null, "url": null, "label": null },
+          "preview": null,
+          "gamefiles": null,
+          "custom_display_fields": []
+        },
+        "result": null,
+        "facility": { "id": 70, "title": "Moody Center", "url": "" },
+        "tournament": null,
+        "gamelinks": null
+      }
+    ]
+  },
+  {
+    "date": "2026-12-11T00:00:00",
+    "events": [
+      {
+        "id": 22851,
+        "date": "2026-12-09T00:00:00",
+        "time": "TBA",
+        "conference": false,
+        "location": "Midland, Texas",
+        "location_indicator": "N",
+        "show_at_vs": true,
+        "at_vs": "vs",
+        "status": "A",
+        "noplay_text": null,
+        "type": "R",
+        "promotion": null,
+        "is_a_doubleheader": false,
+        "sport": {
+          "id": 0,
+          "title": "Men's Swimming and Diving",
+          "abbreviation": "MSWIM",
+          "shortname": "mswim",
+          "short_display": "M Swim/Dive",
+          "global_sport_shortname": "mswim"
+        },
+        "opponent": {
+          "id": 311,
+          "title": "USA Diving Winter Nationals",
+          "prefix": null,
+          "website": "https://www.teamusa.org/USA-Diving",
+          "location": "Indianapolis, IN",
+          "conference": false,
+          "mascot": null,
+          "image": {
+            "filename": "usadiving.png",
+            "path": "/images/logos",
+            "title": "USA Diving Logo",
+            "alt": "USA Diving Logo"
+          }
+        },
+        "media": {
+          "tv": null,
+          "radio": null,
+          "video": null,
+          "audio": null,
+          "stats": null,
+          "tickets": { "css_class": null, "title": null, "url": null, "label": null },
+          "preview": null,
+          "gamefiles": null,
+          "custom_display_fields": []
+        },
+        "result": null,
+        "facility": null,
+        "tournament": null,
+        "gamelinks": null
+      },
+      {
+        "id": 22825,
+        "date": "2026-12-09T00:00:00",
+        "time": "TBA",
+        "conference": false,
+        "location": "Midland, Texas",
+        "location_indicator": "N",
+        "show_at_vs": true,
+        "at_vs": "vs",
+        "status": "A",
+        "noplay_text": null,
+        "type": "R",
+        "promotion": null,
+        "is_a_doubleheader": false,
+        "sport": {
+          "id": 0,
+          "title": "Women's Swimming and Diving",
+          "abbreviation": "WSWIM",
+          "shortname": "wswim",
+          "short_display": "W Swim/Dive",
+          "global_sport_shortname": "wswim"
+        },
+        "opponent": {
+          "id": 311,
+          "title": "USA Diving Winter Nationals",
+          "prefix": null,
+          "website": "https://www.teamusa.org/USA-Diving",
+          "location": "Indianapolis, IN",
+          "conference": false,
+          "mascot": null,
+          "image": {
+            "filename": "usadiving.png",
+            "path": "/images/logos",
+            "title": "USA Diving Logo",
+            "alt": "USA Diving Logo"
+          }
+        },
+        "media": {
+          "tv": null,
+          "radio": null,
+          "video": null,
+          "audio": null,
+          "stats": null,
+          "tickets": { "css_class": null, "title": null, "url": null, "label": null },
+          "preview": null,
+          "gamefiles": null,
+          "custom_display_fields": []
+        },
+        "result": null,
+        "facility": null,
+        "tournament": null,
+        "gamelinks": null
+      }
+    ]
+  },
+  {
+    "date": "2026-12-12T00:00:00",
+    "events": [
+      {
+        "id": 22851,
+        "date": "2026-12-09T00:00:00",
+        "time": "TBA",
+        "conference": false,
+        "location": "Midland, Texas",
+        "location_indicator": "N",
+        "show_at_vs": true,
+        "at_vs": "vs",
+        "status": "A",
+        "noplay_text": null,
+        "type": "R",
+        "promotion": null,
+        "is_a_doubleheader": false,
+        "sport": {
+          "id": 0,
+          "title": "Men's Swimming and Diving",
+          "abbreviation": "MSWIM",
+          "shortname": "mswim",
+          "short_display": "M Swim/Dive",
+          "global_sport_shortname": "mswim"
+        },
+        "opponent": {
+          "id": 311,
+          "title": "USA Diving Winter Nationals",
+          "prefix": null,
+          "website": "https://www.teamusa.org/USA-Diving",
+          "location": "Indianapolis, IN",
+          "conference": false,
+          "mascot": null,
+          "image": {
+            "filename": "usadiving.png",
+            "path": "/images/logos",
+            "title": "USA Diving Logo",
+            "alt": "USA Diving Logo"
+          }
+        },
+        "media": {
+          "tv": null,
+          "radio": null,
+          "video": null,
+          "audio": null,
+          "stats": null,
+          "tickets": { "css_class": null, "title": null, "url": null, "label": null },
+          "preview": null,
+          "gamefiles": null,
+          "custom_display_fields": []
+        },
+        "result": null,
+        "facility": null,
+        "tournament": null,
+        "gamelinks": null
+      },
+      {
+        "id": 22825,
+        "date": "2026-12-09T00:00:00",
+        "time": "TBA",
+        "conference": false,
+        "location": "Midland, Texas",
+        "location_indicator": "N",
+        "show_at_vs": true,
+        "at_vs": "vs",
+        "status": "A",
+        "noplay_text": null,
+        "type": "R",
+        "promotion": null,
+        "is_a_doubleheader": false,
+        "sport": {
+          "id": 0,
+          "title": "Women's Swimming and Diving",
+          "abbreviation": "WSWIM",
+          "shortname": "wswim",
+          "short_display": "W Swim/Dive",
+          "global_sport_shortname": "wswim"
+        },
+        "opponent": {
+          "id": 311,
+          "title": "USA Diving Winter Nationals",
+          "prefix": null,
+          "website": "https://www.teamusa.org/USA-Diving",
+          "location": "Indianapolis, IN",
+          "conference": false,
+          "mascot": null,
+          "image": {
+            "filename": "usadiving.png",
+            "path": "/images/logos",
+            "title": "USA Diving Logo",
+            "alt": "USA Diving Logo"
+          }
+        },
+        "media": {
+          "tv": null,
+          "radio": null,
+          "video": null,
+          "audio": null,
+          "stats": null,
+          "tickets": { "css_class": null, "title": null, "url": null, "label": null },
+          "preview": null,
+          "gamefiles": null,
+          "custom_display_fields": []
+        },
+        "result": null,
+        "facility": null,
+        "tournament": null,
+        "gamelinks": null
+      },
+      {
+        "id": 22749,
+        "date": "2026-12-12T16:30:00",
+        "time": "4:30 p.m. CT",
+        "conference": false,
+        "location": "Houston, Texas",
+        "location_indicator": "N",
+        "show_at_vs": true,
+        "at_vs": "vs",
+        "status": "A",
+        "noplay_text": null,
+        "type": "R",
+        "promotion": null,
+        "is_a_doubleheader": false,
+        "sport": {
+          "id": 0,
+          "title": "Men's Basketball",
+          "abbreviation": "MBB",
+          "shortname": "mbball",
+          "short_display": "M Basketball",
+          "global_sport_shortname": "mbball"
+        },
+        "opponent": {
+          "id": 217,
+          "title": "Miami (Fla.)",
+          "prefix": null,
+          "website": "http://www.hurricanesports.com/",
+          "location": "Coral Gables, FL",
+          "conference": false,
+          "mascot": "Hurricanes",
+          "image": {
+            "filename": "Miami.png",
+            "path": "/images/logos",
+            "title": "University of Miami Logo",
+            "alt": "University of Miami Logo"
+          }
+        },
+        "media": {
+          "tv": "ESPN",
+          "radio": "Longhorn Radio Network, Sirius XM 178 or 228",
+          "video": {
+            "css_class": null,
+            "title": "Live Video",
+            "url": "https://www.espn.com/watch/player/_/id/c8204676-9668-4613-a87d-bb407de27b62",
+            "label": null
+          },
+          "audio": {
+            "css_class": null,
+            "title": "Live Audio",
+            "url": "https://texaslonghorns.com/sports/2014/11/19/GEN_1119144623",
+            "label": null
+          },
+          "stats": null,
+          "tickets": {
+            "css_class": null,
+            "title": "Tickets",
+            "url": "https://www.axs.com/events/1559321/houston-hoopfest-1212-tickets",
+            "label": "Tickets: Miami (Fla.) on December 12 4:30 p.m. CT"
+          },
+          "preview": null,
+          "gamefiles": null,
+          "custom_display_fields": []
+        },
+        "result": null,
+        "facility": { "id": 63, "title": "Toyota Center", "url": "" },
+        "tournament": { "id": 793, "title": "Texas Children's Hoopfest", "website": null },
+        "gamelinks": null
+      }
+    ]
+  },
+  {
+    "date": "2026-12-13T00:00:00",
+    "events": [
+      {
+        "id": 22851,
+        "date": "2026-12-09T00:00:00",
+        "time": "TBA",
+        "conference": false,
+        "location": "Midland, Texas",
+        "location_indicator": "N",
+        "show_at_vs": true,
+        "at_vs": "vs",
+        "status": "A",
+        "noplay_text": null,
+        "type": "R",
+        "promotion": null,
+        "is_a_doubleheader": false,
+        "sport": {
+          "id": 0,
+          "title": "Men's Swimming and Diving",
+          "abbreviation": "MSWIM",
+          "shortname": "mswim",
+          "short_display": "M Swim/Dive",
+          "global_sport_shortname": "mswim"
+        },
+        "opponent": {
+          "id": 311,
+          "title": "USA Diving Winter Nationals",
+          "prefix": null,
+          "website": "https://www.teamusa.org/USA-Diving",
+          "location": "Indianapolis, IN",
+          "conference": false,
+          "mascot": null,
+          "image": {
+            "filename": "usadiving.png",
+            "path": "/images/logos",
+            "title": "USA Diving Logo",
+            "alt": "USA Diving Logo"
+          }
+        },
+        "media": {
+          "tv": null,
+          "radio": null,
+          "video": null,
+          "audio": null,
+          "stats": null,
+          "tickets": { "css_class": null, "title": null, "url": null, "label": null },
+          "preview": null,
+          "gamefiles": null,
+          "custom_display_fields": []
+        },
+        "result": null,
+        "facility": null,
+        "tournament": null,
+        "gamelinks": null
+      },
+      {
+        "id": 22825,
+        "date": "2026-12-09T00:00:00",
+        "time": "TBA",
+        "conference": false,
+        "location": "Midland, Texas",
+        "location_indicator": "N",
+        "show_at_vs": true,
+        "at_vs": "vs",
+        "status": "A",
+        "noplay_text": null,
+        "type": "R",
+        "promotion": null,
+        "is_a_doubleheader": false,
+        "sport": {
+          "id": 0,
+          "title": "Women's Swimming and Diving",
+          "abbreviation": "WSWIM",
+          "shortname": "wswim",
+          "short_display": "W Swim/Dive",
+          "global_sport_shortname": "wswim"
+        },
+        "opponent": {
+          "id": 311,
+          "title": "USA Diving Winter Nationals",
+          "prefix": null,
+          "website": "https://www.teamusa.org/USA-Diving",
+          "location": "Indianapolis, IN",
+          "conference": false,
+          "mascot": null,
+          "image": {
+            "filename": "usadiving.png",
+            "path": "/images/logos",
+            "title": "USA Diving Logo",
+            "alt": "USA Diving Logo"
+          }
+        },
+        "media": {
+          "tv": null,
+          "radio": null,
+          "video": null,
+          "audio": null,
+          "stats": null,
+          "tickets": { "css_class": null, "title": null, "url": null, "label": null },
+          "preview": null,
+          "gamefiles": null,
+          "custom_display_fields": []
+        },
+        "result": null,
+        "facility": null,
+        "tournament": null,
+        "gamelinks": null
+      },
+      {
+        "id": 23185,
+        "date": "2026-12-13T14:00:00",
+        "time": "2:00 PM CT",
+        "conference": false,
+        "location": "Austin, Texas",
+        "location_indicator": "H",
+        "show_at_vs": true,
+        "at_vs": "vs",
+        "status": "A",
+        "noplay_text": null,
+        "type": "R",
+        "promotion": null,
+        "is_a_doubleheader": false,
+        "sport": {
+          "id": 0,
+          "title": "Women's Basketball",
+          "abbreviation": "WBB",
+          "shortname": "wbball",
+          "short_display": "W Basketball",
+          "global_sport_shortname": "wbball"
+        },
+        "opponent": {
+          "id": 17,
+          "title": "UTRGV",
+          "prefix": null,
+          "website": "http://goutrgv.com",
+          "location": "Edinburg, TX",
+          "conference": false,
+          "mascot": "Broncos",
+          "image": {
+            "filename": "UTRGVLogo.png",
+            "path": "/images/logos",
+            "title": "The University of Texas Rio Grande Valley Logo",
+            "alt": "University of Texas-Pan American Logo"
+          }
+        },
+        "media": {
+          "tv": "SECN+",
+          "radio": "Longhorn Radio Network",
+          "video": { "css_class": null, "title": "Watch", "url": "Watch", "label": null },
+          "audio": {
+            "css_class": null,
+            "title": "Listen",
+            "url": "https://texaslonghorns.com/sports/2014/11/19/GEN_1119144623",
+            "label": null
+          },
+          "stats": {
+            "css_class": null,
+            "title": "Live Stats",
+            "url": "https://www.statbroadcast.com/events/statmonitr.php?gid=tex",
+            "label": null
+          },
+          "tickets": { "css_class": null, "title": null, "url": null, "label": null },
+          "preview": null,
+          "gamefiles": null,
+          "custom_display_fields": []
+        },
+        "result": null,
+        "facility": { "id": 70, "title": "Moody Center", "url": "" },
+        "tournament": null,
+        "gamelinks": null
+      }
+    ]
+  },
+  {
+    "date": "2026-12-14T00:00:00",
+    "events": [
+      {
+        "id": 22851,
+        "date": "2026-12-09T00:00:00",
+        "time": "TBA",
+        "conference": false,
+        "location": "Midland, Texas",
+        "location_indicator": "N",
+        "show_at_vs": true,
+        "at_vs": "vs",
+        "status": "A",
+        "noplay_text": null,
+        "type": "R",
+        "promotion": null,
+        "is_a_doubleheader": false,
+        "sport": {
+          "id": 0,
+          "title": "Men's Swimming and Diving",
+          "abbreviation": "MSWIM",
+          "shortname": "mswim",
+          "short_display": "M Swim/Dive",
+          "global_sport_shortname": "mswim"
+        },
+        "opponent": {
+          "id": 311,
+          "title": "USA Diving Winter Nationals",
+          "prefix": null,
+          "website": "https://www.teamusa.org/USA-Diving",
+          "location": "Indianapolis, IN",
+          "conference": false,
+          "mascot": null,
+          "image": {
+            "filename": "usadiving.png",
+            "path": "/images/logos",
+            "title": "USA Diving Logo",
+            "alt": "USA Diving Logo"
+          }
+        },
+        "media": {
+          "tv": null,
+          "radio": null,
+          "video": null,
+          "audio": null,
+          "stats": null,
+          "tickets": { "css_class": null, "title": null, "url": null, "label": null },
+          "preview": null,
+          "gamefiles": null,
+          "custom_display_fields": []
+        },
+        "result": null,
+        "facility": null,
+        "tournament": null,
+        "gamelinks": null
+      },
+      {
+        "id": 22825,
+        "date": "2026-12-09T00:00:00",
+        "time": "TBA",
+        "conference": false,
+        "location": "Midland, Texas",
+        "location_indicator": "N",
+        "show_at_vs": true,
+        "at_vs": "vs",
+        "status": "A",
+        "noplay_text": null,
+        "type": "R",
+        "promotion": null,
+        "is_a_doubleheader": false,
+        "sport": {
+          "id": 0,
+          "title": "Women's Swimming and Diving",
+          "abbreviation": "WSWIM",
+          "shortname": "wswim",
+          "short_display": "W Swim/Dive",
+          "global_sport_shortname": "wswim"
+        },
+        "opponent": {
+          "id": 311,
+          "title": "USA Diving Winter Nationals",
+          "prefix": null,
+          "website": "https://www.teamusa.org/USA-Diving",
+          "location": "Indianapolis, IN",
+          "conference": false,
+          "mascot": null,
+          "image": {
+            "filename": "usadiving.png",
+            "path": "/images/logos",
+            "title": "USA Diving Logo",
+            "alt": "USA Diving Logo"
+          }
+        },
+        "media": {
+          "tv": null,
+          "radio": null,
+          "video": null,
+          "audio": null,
+          "stats": null,
+          "tickets": { "css_class": null, "title": null, "url": null, "label": null },
+          "preview": null,
+          "gamefiles": null,
+          "custom_display_fields": []
+        },
+        "result": null,
+        "facility": null,
+        "tournament": null,
+        "gamelinks": null
+      }
+    ]
+  },
+  {
+    "date": "2026-12-15T00:00:00",
+    "events": [
+      {
+        "id": 22851,
+        "date": "2026-12-09T00:00:00",
+        "time": "TBA",
+        "conference": false,
+        "location": "Midland, Texas",
+        "location_indicator": "N",
+        "show_at_vs": true,
+        "at_vs": "vs",
+        "status": "A",
+        "noplay_text": null,
+        "type": "R",
+        "promotion": null,
+        "is_a_doubleheader": false,
+        "sport": {
+          "id": 0,
+          "title": "Men's Swimming and Diving",
+          "abbreviation": "MSWIM",
+          "shortname": "mswim",
+          "short_display": "M Swim/Dive",
+          "global_sport_shortname": "mswim"
+        },
+        "opponent": {
+          "id": 311,
+          "title": "USA Diving Winter Nationals",
+          "prefix": null,
+          "website": "https://www.teamusa.org/USA-Diving",
+          "location": "Indianapolis, IN",
+          "conference": false,
+          "mascot": null,
+          "image": {
+            "filename": "usadiving.png",
+            "path": "/images/logos",
+            "title": "USA Diving Logo",
+            "alt": "USA Diving Logo"
+          }
+        },
+        "media": {
+          "tv": null,
+          "radio": null,
+          "video": null,
+          "audio": null,
+          "stats": null,
+          "tickets": { "css_class": null, "title": null, "url": null, "label": null },
+          "preview": null,
+          "gamefiles": null,
+          "custom_display_fields": []
+        },
+        "result": null,
+        "facility": null,
+        "tournament": null,
+        "gamelinks": null
+      },
+      {
+        "id": 22825,
+        "date": "2026-12-09T00:00:00",
+        "time": "TBA",
+        "conference": false,
+        "location": "Midland, Texas",
+        "location_indicator": "N",
+        "show_at_vs": true,
+        "at_vs": "vs",
+        "status": "A",
+        "noplay_text": null,
+        "type": "R",
+        "promotion": null,
+        "is_a_doubleheader": false,
+        "sport": {
+          "id": 0,
+          "title": "Women's Swimming and Diving",
+          "abbreviation": "WSWIM",
+          "shortname": "wswim",
+          "short_display": "W Swim/Dive",
+          "global_sport_shortname": "wswim"
+        },
+        "opponent": {
+          "id": 311,
+          "title": "USA Diving Winter Nationals",
+          "prefix": null,
+          "website": "https://www.teamusa.org/USA-Diving",
+          "location": "Indianapolis, IN",
+          "conference": false,
+          "mascot": null,
+          "image": {
+            "filename": "usadiving.png",
+            "path": "/images/logos",
+            "title": "USA Diving Logo",
+            "alt": "USA Diving Logo"
+          }
+        },
+        "media": {
+          "tv": null,
+          "radio": null,
+          "video": null,
+          "audio": null,
+          "stats": null,
+          "tickets": { "css_class": null, "title": null, "url": null, "label": null },
+          "preview": null,
+          "gamefiles": null,
+          "custom_display_fields": []
+        },
+        "result": null,
+        "facility": null,
+        "tournament": null,
+        "gamelinks": null
+      }
+    ]
+  },
+  {
+    "date": "2026-12-16T00:00:00",
+    "events": [
+      {
+        "id": 23186,
+        "date": "2026-12-16T11:00:00",
+        "time": "11:00 AM CT",
+        "conference": false,
+        "location": "Austin, Texas",
+        "location_indicator": "H",
+        "show_at_vs": true,
+        "at_vs": "vs",
+        "status": "A",
+        "noplay_text": null,
+        "type": "R",
+        "promotion": null,
+        "is_a_doubleheader": false,
+        "sport": {
+          "id": 0,
+          "title": "Women's Basketball",
+          "abbreviation": "WBB",
+          "shortname": "wbball",
+          "short_display": "W Basketball",
+          "global_sport_shortname": "wbball"
+        },
+        "opponent": {
+          "id": 180,
+          "title": "Little Rock",
+          "prefix": null,
+          "website": "http://lrtrojans.com/",
+          "location": "Little Rock, Ark.",
+          "conference": false,
+          "mascot": "Trojans",
+          "image": {
+            "filename": "ualr200x200.png",
+            "path": "/images/logos",
+            "title": "Little Rock Logo",
+            "alt": "University of Arkansas - Little Rock Logo"
+          }
+        },
+        "media": {
+          "tv": "SECN+",
+          "radio": "Longhorn Radio Network",
+          "video": { "css_class": null, "title": "Watch", "url": "Watch", "label": null },
+          "audio": {
+            "css_class": null,
+            "title": "Listen",
+            "url": "https://texaslonghorns.com/sports/2014/11/19/GEN_1119144623",
+            "label": null
+          },
+          "stats": {
+            "css_class": null,
+            "title": "Live Stats",
+            "url": "https://www.statbroadcast.com/events/statmonitr.php?gid=tex",
+            "label": null
+          },
+          "tickets": { "css_class": null, "title": null, "url": null, "label": null },
+          "preview": null,
+          "gamefiles": null,
+          "custom_display_fields": []
+        },
+        "result": null,
+        "facility": { "id": 70, "title": "Moody Center", "url": "" },
+        "tournament": null,
+        "gamelinks": null
+      },
+      {
+        "id": 22720,
+        "date": "2026-12-16T20:00:00",
+        "time": "8 p.m. CT",
+        "conference": false,
+        "location": "Austin, Texas",
+        "location_indicator": "H",
+        "show_at_vs": true,
+        "at_vs": "vs",
+        "status": "A",
+        "noplay_text": null,
+        "type": "R",
+        "promotion": null,
+        "is_a_doubleheader": false,
+        "sport": {
+          "id": 0,
+          "title": "Men's Basketball",
+          "abbreviation": "MBB",
+          "shortname": "mbball",
+          "short_display": "M Basketball",
+          "global_sport_shortname": "mbball"
+        },
+        "opponent": {
+          "id": 46,
+          "title": "Memphis",
+          "prefix": null,
+          "website": "http://gotigersgo.com",
+          "location": "Memphis, TN",
+          "conference": false,
+          "mascot": "Tigers",
+          "image": {
+            "filename": "Untitled_design__28_.png",
+            "path": "/images/2026/11/2",
+            "title": "Memphis Tigers Logo ",
+            "alt": "Memphis Tigers Logo "
+          }
+        },
+        "media": {
+          "tv": "ESPN2",
+          "radio": "Longhorn Radio Network",
+          "video": {
+            "css_class": null,
+            "title": "Live Video",
+            "url": "https://www.espn.com/watch/player/_/id/bc6696c0-8996-4495-b214-b74bbed14a9f",
+            "label": null
+          },
+          "audio": {
+            "css_class": null,
+            "title": "Live Audio",
+            "url": "https://texaslonghorns.com/sports/2014/11/19/GEN_1119144623",
+            "label": null
+          },
+          "stats": {
+            "css_class": null,
+            "title": "Live Stats",
+            "url": "https://texaslonghorns.com/sidearmstats/mbball/summary",
+            "label": null
+          },
+          "tickets": { "css_class": null, "title": null, "url": null, "label": null },
+          "preview": null,
+          "gamefiles": null,
+          "custom_display_fields": []
+        },
+        "result": null,
+        "facility": { "id": 70, "title": "Moody Center", "url": "" },
+        "tournament": null,
+        "gamelinks": null
+      }
+    ]
+  }
+]

@@ -94,6 +94,16 @@ export const LOCATION_ALIASES: Record<string, string> = {
   'BASS LECTURE HALL': 'SRH',
   // The Library's auditorium, which listings write out and never code.
   'LADY BIRD JOHNSON AUDITORIUM': 'LBJ',
+  // Athletics venues as Texas Athletics' own schedule names them
+  // (scrapers/texasAthletics.ts). UT's data spells them "DARRELL K ROYAL TX
+  // MEMORIAL STADIUM", "MIKE A.MYERS TRACK & SOCCER STADIUM" and so on, which
+  // no listing ever matches. Moody Center, Gregory Gym, Disch-Falk and the
+  // Texas Tennis Center already resolve on their official names.
+  'DKR-TEXAS MEMORIAL STADIUM': 'STD',
+  'DARRELL K ROYAL-TEXAS MEMORIAL STADIUM': 'STD',
+  'MIKE A. MYERS STADIUM': 'MMS',
+  'RED & CHARLINE MCCOMBS FIELD': 'SBS',
+  'TEXAS SWIMMING CENTER': 'TSC',
 };
 
 /**

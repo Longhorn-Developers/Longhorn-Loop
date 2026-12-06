@@ -28,6 +28,7 @@ import { run as runLiberalArts, scrapeLiberalArts } from './liberalArts';
 import { run as runMccombs, scrapeMccombs } from './mccombs';
 import { run as runMoody, scrapeMoody } from './moody';
 import { run as runNursing, scrapeNursing } from './nursing';
+import { run as runTexasAthletics, scrapeTexasAthletics } from './texasAthletics';
 import { run as runTexasGlobal, scrapeTexasGlobal } from './texasGlobal';
 import { run as runTexasToday } from './texasToday';
 
@@ -61,6 +62,9 @@ export const SCRAPERS: ScraperEntry[] = [
   { name: 'lbj', run: runLbj, manual: scrapeLbj },
   { name: 'soa', run: runArchitecture, manual: scrapeArchitecture },
   { name: 'cs', run: runCs, manual: scrapeCs },
+  // Home games only (Austin venues), all sports. Source 'texas_athletics',
+  // which the feed treats as campus-wide.
+  { name: 'texasAthletics', run: runTexasAthletics, manual: scrapeTexasAthletics },
   // cns and pharmacy are retired from the cron (LOOP-309), not deleted. Both
   // read calendar.utexas.edu scoped by group_id, and both groups are EMPTY:
   // 0 events over a 365-day window, re-checked with the corrected page size.
