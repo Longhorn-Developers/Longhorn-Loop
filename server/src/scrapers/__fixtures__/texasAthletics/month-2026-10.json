@@ -1,0 +1,2576 @@
+[
+  {
+    "date": "2026-10-10T00:00:00",
+    "events": [
+      {
+        "id": 23357,
+        "date": "2026-10-08T00:00:00",
+        "time": "TBA",
+        "conference": false,
+        "location": "Fort Worth, Texas",
+        "location_indicator": "N",
+        "show_at_vs": true,
+        "at_vs": "vs",
+        "status": "O",
+        "noplay_text": null,
+        "type": "R",
+        "promotion": null,
+        "is_a_doubleheader": false,
+        "sport": {
+          "id": 0,
+          "title": "Men's Tennis",
+          "abbreviation": "MTEN",
+          "shortname": "mten",
+          "short_display": "M Tennis",
+          "global_sport_shortname": "mten"
+        },
+        "opponent": {
+          "id": 288,
+          "title": "ITA Texas Regional Championships",
+          "prefix": null,
+          "website": "http://www.itatennis.com",
+          "location": "Skillman, NJ",
+          "conference": false,
+          "mascot": "ITA",
+          "image": {
+            "filename": "ITA_.png",
+            "path": "/images/logos",
+            "title": "Intercollegiate Tennis Association Logo",
+            "alt": ""
+          }
+        },
+        "media": {
+          "tv": null,
+          "radio": null,
+          "video": {
+            "css_class": null,
+            "title": "Live Video",
+            "url": "https://web.playsight.com/live/tcu/101",
+            "label": null
+          },
+          "audio": null,
+          "stats": null,
+          "tickets": { "css_class": null, "title": null, "url": null, "label": null },
+          "preview": {
+            "css_class": null,
+            "title": "Preview",
+            "url": "/news/2026/10/7/mens-tennis-mens-tennis-preview-ita-texas-regional-championships",
+            "label": null
+          },
+          "gamefiles": [
+            {
+              "css_class": null,
+              "title": "Tournament Draw",
+              "url": "https://colleges.wearecollegetennis.com/competitions/TexasChristianUniversityM/Tournaments/draws/87042583-40DC-450F-AFC2-0F35A7AF9489",
+              "label": null
+            },
+            {
+              "css_class": null,
+              "title": "Day 1 Recap",
+              "url": "https://texaslonghorns.com/news/2026/10/8/mens-tennis-mens-tennis-competes-at-day-one-of-ita-texas-regionals",
+              "label": null
+            },
+            {
+              "css_class": null,
+              "title": "Day 2 Recap",
+              "url": "https://texaslonghorns.com/news/2026/10/9/mens-tennis-mens-tennis-sweeps-seven-matches-at-day-two-of-ita-texas-regionals",
+              "label": null
+            },
+            {
+              "css_class": null,
+              "title": "Day 3 Recap",
+              "url": "https://texaslonghorns.com/news/2026/10/10/mens-tennis-mens-tennis-advances-three-to-ita-texas-regionals-quarterfinals",
+              "label": null
+            },
+            {
+              "css_class": null,
+              "title": "Day 4 Recap",
+              "url": "https://texaslonghorns.com/news/2026/10/11/mens-tennis-mens-tennis-berkieta-advances-to-ita-texas-regionals-singles-semifinals",
+              "label": null
+            },
+            {
+              "css_class": null,
+              "title": "Day 5 Recap",
+              "url": "https://texaslonghorns.com/news/2026/10/12/mens-tennis-mens-tennis-berkieta-finishes-as-ita-texas-regionals-singles-finalist",
+              "label": null
+            }
+          ],
+          "custom_display_fields": []
+        },
+        "result": {
+          "status": "N",
+          "team_score": null,
+          "opponent_score": null,
+          "prescore_info": null,
+          "postscore_info": null,
+          "boxscore": null,
+          "recap": null
+        },
+        "facility": { "id": 349, "title": "Bayard H. Friedman Tennis Center", "url": "" },
+        "tournament": null,
+        "gamelinks": null
+      },
+      {
+        "id": 23270,
+        "date": "2026-10-09T11:00:00",
+        "time": "11 a.m. CT / 9 a.m. PT",
+        "conference": false,
+        "location": "Manhattan Beach, Calif. ",
+        "location_indicator": "N",
+        "show_at_vs": false,
+        "at_vs": "vs",
+        "status": "O",
+        "noplay_text": null,
+        "type": "S",
+        "promotion": null,
+        "is_a_doubleheader": false,
+        "sport": {
+          "id": 0,
+          "title": "Beach Volleyball",
+          "abbreviation": "WBVB",
+          "shortname": "wbvball",
+          "short_display": "WBVB",
+          "global_sport_shortname": "wbvball"
+        },
+        "opponent": {
+          "id": null,
+          "title": "SCE West Coast Championships ",
+          "prefix": null,
+          "website": null,
+          "location": null,
+          "conference": null,
+          "mascot": null,
+          "image": null
+        },
+        "media": {
+          "tv": null,
+          "radio": null,
+          "video": null,
+          "audio": null,
+          "stats": null,
+          "tickets": { "css_class": null, "title": null, "url": null, "label": null },
+          "preview": null,
+          "gamefiles": null,
+          "custom_display_fields": []
+        },
+        "result": {
+          "status": "N",
+          "team_score": null,
+          "opponent_score": null,
+          "prescore_info": null,
+          "postscore_info": null,
+          "boxscore": null,
+          "recap": null
+        },
+        "facility": null,
+        "tournament": { "id": 802, "title": "SCE West Coast Championships", "website": null },
+        "gamelinks": null
+      },
+      {
+        "id": 22498,
+        "date": "2026-10-10T14:30:00",
+        "time": "2:30 p.m. CT",
+        "conference": true,
+        "location": "Dallas, Texas",
+        "location_indicator": "N",
+        "show_at_vs": true,
+        "at_vs": "vs",
+        "status": "O",
+        "noplay_text": null,
+        "type": "R",
+        "promotion": null,
+        "is_a_doubleheader": false,
+        "sport": {
+          "id": 0,
+          "title": "Football",
+          "abbreviation": "FB",
+          "shortname": "football",
+          "short_display": "FB",
+          "global_sport_shortname": "football"
+        },
+        "opponent": {
+          "id": 10,
+          "title": "Oklahoma",
+          "prefix": null,
+          "website": "http://www.soonersports.com",
+          "location": "Norman, OK",
+          "conference": false,
+          "mascot": "Sooners",
+          "image": {
+            "filename": "Oklahoma_site_logo.png",
+            "path": "/images/logos",
+            "title": "University of Oklahoma Logo",
+            "alt": "Oklahoma University Logo"
+          }
+        },
+        "media": {
+          "tv": "ABC",
+          "radio": null,
+          "video": null,
+          "audio": {
+            "css_class": null,
+            "title": "Live Audio",
+            "url": "https://thevarsitynetwork.com/audioapplink/source/oas-824/content/utexas:allaccess-Live-907",
+            "label": null
+          },
+          "stats": null,
+          "tickets": {
+            "css_class": null,
+            "title": "Tickets",
+            "url": "https://texaslonghorns.evenue.net/events/FBH",
+            "label": "Tickets: Oklahoma on October 10 2:30 p.m. CT"
+          },
+          "preview": null,
+          "gamefiles": [
+            {
+              "css_class": null,
+              "title": "Box Score (PDF)",
+              "url": "/documents/2026/10/28/46985.PDF",
+              "label": null
+            }
+          ],
+          "custom_display_fields": []
+        },
+        "result": {
+          "status": "L",
+          "team_score": "24",
+          "opponent_score": "27",
+          "prescore_info": null,
+          "postscore_info": null,
+          "boxscore": {
+            "css_class": null,
+            "title": "Box Score",
+            "url": "/boxscore.aspx?id=22498",
+            "label": null
+          },
+          "recap": {
+            "css_class": null,
+            "title": "Recap",
+            "url": "/news/2026/10/10/no-1-1-football-suffers-first-loss-to-oklahoma-27-24",
+            "label": null
+          }
+        },
+        "facility": { "id": 89, "title": "Cotton Bowl", "url": "" },
+        "tournament": null,
+        "gamelinks": null
+      }
+    ]
+  },
+  {
+    "date": "2026-10-11T00:00:00",
+    "events": [
+      {
+        "id": 23357,
+        "date": "2026-10-08T00:00:00",
+        "time": "TBA",
+        "conference": false,
+        "location": "Fort Worth, Texas",
+        "location_indicator": "N",
+        "show_at_vs": true,
+        "at_vs": "vs",
+        "status": "O",
+        "noplay_text": null,
+        "type": "R",
+        "promotion": null,
+        "is_a_doubleheader": false,
+        "sport": {
+          "id": 0,
+          "title": "Men's Tennis",
+          "abbreviation": "MTEN",
+          "shortname": "mten",
+          "short_display": "M Tennis",
+          "global_sport_shortname": "mten"
+        },
+        "opponent": {
+          "id": 288,
+          "title": "ITA Texas Regional Championships",
+          "prefix": null,
+          "website": "http://www.itatennis.com",
+          "location": "Skillman, NJ",
+          "conference": false,
+          "mascot": "ITA",
+          "image": {
+            "filename": "ITA_.png",
+            "path": "/images/logos",
+            "title": "Intercollegiate Tennis Association Logo",
+            "alt": ""
+          }
+        },
+        "media": {
+          "tv": null,
+          "radio": null,
+          "video": {
+            "css_class": null,
+            "title": "Live Video",
+            "url": "https://web.playsight.com/live/tcu/101",
+            "label": null
+          },
+          "audio": null,
+          "stats": null,
+          "tickets": { "css_class": null, "title": null, "url": null, "label": null },
+          "preview": {
+            "css_class": null,
+            "title": "Preview",
+            "url": "/news/2026/10/7/mens-tennis-mens-tennis-preview-ita-texas-regional-championships",
+            "label": null
+          },
+          "gamefiles": [
+            {
+              "css_class": null,
+              "title": "Tournament Draw",
+              "url": "https://colleges.wearecollegetennis.com/competitions/TexasChristianUniversityM/Tournaments/draws/87042583-40DC-450F-AFC2-0F35A7AF9489",
+              "label": null
+            },
+            {
+              "css_class": null,
+              "title": "Day 1 Recap",
+              "url": "https://texaslonghorns.com/news/2026/10/8/mens-tennis-mens-tennis-competes-at-day-one-of-ita-texas-regionals",
+              "label": null
+            },
+            {
+              "css_class": null,
+              "title": "Day 2 Recap",
+              "url": "https://texaslonghorns.com/news/2026/10/9/mens-tennis-mens-tennis-sweeps-seven-matches-at-day-two-of-ita-texas-regionals",
+              "label": null
+            },
+            {
+              "css_class": null,
+              "title": "Day 3 Recap",
+              "url": "https://texaslonghorns.com/news/2026/10/10/mens-tennis-mens-tennis-advances-three-to-ita-texas-regionals-quarterfinals",
+              "label": null
+            },
+            {
+              "css_class": null,
+              "title": "Day 4 Recap",
+              "url": "https://texaslonghorns.com/news/2026/10/11/mens-tennis-mens-tennis-berkieta-advances-to-ita-texas-regionals-singles-semifinals",
+              "label": null
+            },
+            {
+              "css_class": null,
+              "title": "Day 5 Recap",
+              "url": "https://texaslonghorns.com/news/2026/10/12/mens-tennis-mens-tennis-berkieta-finishes-as-ita-texas-regionals-singles-finalist",
+              "label": null
+            }
+          ],
+          "custom_display_fields": []
+        },
+        "result": {
+          "status": "N",
+          "team_score": null,
+          "opponent_score": null,
+          "prescore_info": null,
+          "postscore_info": null,
+          "boxscore": null,
+          "recap": null
+        },
+        "facility": { "id": 349, "title": "Bayard H. Friedman Tennis Center", "url": "" },
+        "tournament": null,
+        "gamelinks": null
+      },
+      {
+        "id": 23270,
+        "date": "2026-10-09T11:00:00",
+        "time": "11 a.m. CT / 9 a.m. PT",
+        "conference": false,
+        "location": "Manhattan Beach, Calif. ",
+        "location_indicator": "N",
+        "show_at_vs": false,
+        "at_vs": "vs",
+        "status": "O",
+        "noplay_text": null,
+        "type": "S",
+        "promotion": null,
+        "is_a_doubleheader": false,
+        "sport": {
+          "id": 0,
+          "title": "Beach Volleyball",
+          "abbreviation": "WBVB",
+          "shortname": "wbvball",
+          "short_display": "WBVB",
+          "global_sport_shortname": "wbvball"
+        },
+        "opponent": {
+          "id": null,
+          "title": "SCE West Coast Championships ",
+          "prefix": null,
+          "website": null,
+          "location": null,
+          "conference": null,
+          "mascot": null,
+          "image": null
+        },
+        "media": {
+          "tv": null,
+          "radio": null,
+          "video": null,
+          "audio": null,
+          "stats": null,
+          "tickets": { "css_class": null, "title": null, "url": null, "label": null },
+          "preview": null,
+          "gamefiles": null,
+          "custom_display_fields": []
+        },
+        "result": {
+          "status": "N",
+          "team_score": null,
+          "opponent_score": null,
+          "prescore_info": null,
+          "postscore_info": null,
+          "boxscore": null,
+          "recap": null
+        },
+        "facility": null,
+        "tournament": { "id": 802, "title": "SCE West Coast Championships", "website": null },
+        "gamelinks": null
+      },
+      {
+        "id": 22701,
+        "date": "2026-10-11T14:00:00",
+        "time": "2 p.m. CT",
+        "conference": true,
+        "location": "Norman, Okla.",
+        "location_indicator": "A",
+        "show_at_vs": true,
+        "at_vs": "at",
+        "status": "O",
+        "noplay_text": null,
+        "type": "R",
+        "promotion": null,
+        "is_a_doubleheader": false,
+        "sport": {
+          "id": 0,
+          "title": "Volleyball",
+          "abbreviation": "WVB",
+          "shortname": "wvball",
+          "short_display": "WVB",
+          "global_sport_shortname": "wvball"
+        },
+        "opponent": {
+          "id": 10,
+          "title": "Oklahoma",
+          "prefix": null,
+          "website": "http://www.soonersports.com",
+          "location": "Norman, OK",
+          "conference": false,
+          "mascot": "Sooners",
+          "image": {
+            "filename": "Oklahoma_site_logo.png",
+            "path": "/images/logos",
+            "title": "University of Oklahoma Logo",
+            "alt": "Oklahoma University Logo"
+          }
+        },
+        "media": {
+          "tv": "SECN+",
+          "radio": null,
+          "video": {
+            "css_class": null,
+            "title": "Live Video",
+            "url": "https://www.espn.com/watch/player/_/id/42392d77-4fe7-478f-b7a4-c1712c80b024",
+            "label": null
+          },
+          "audio": null,
+          "stats": {
+            "css_class": null,
+            "title": "Live Stats",
+            "url": "https://stats.statbroadcast.com/broadcast/?id=676405",
+            "label": null
+          },
+          "tickets": { "css_class": null, "title": null, "url": null, "label": null },
+          "preview": {
+            "css_class": null,
+            "title": "Preview",
+            "url": "/news/2026/10/10/no-9-volleyball-preview-at-oklahoma",
+            "label": null
+          },
+          "gamefiles": [
+            {
+              "css_class": null,
+              "title": "Box Score (PDF)",
+              "url": "/documents/2026/10/11/VB_2026_10_11_Oklahoma_Box_Score.PDF",
+              "label": null
+            }
+          ],
+          "custom_display_fields": []
+        },
+        "result": {
+          "status": "L",
+          "team_score": "0",
+          "opponent_score": "3",
+          "prescore_info": null,
+          "postscore_info": null,
+          "boxscore": {
+            "css_class": null,
+            "title": "Box Score",
+            "url": "/boxscore.aspx?id=22701",
+            "label": null
+          },
+          "recap": {
+            "css_class": null,
+            "title": "Recap",
+            "url": "/news/2026/10/11/no-9-volleyball-falls-in-three-sets-at-oklahoma",
+            "label": null
+          }
+        },
+        "facility": { "id": 249, "title": "McCasland Field House", "url": "" },
+        "tournament": null,
+        "gamelinks": null
+      }
+    ]
+  },
+  {
+    "date": "2026-10-12T00:00:00",
+    "events": [
+      {
+        "id": 23357,
+        "date": "2026-10-08T00:00:00",
+        "time": "TBA",
+        "conference": false,
+        "location": "Fort Worth, Texas",
+        "location_indicator": "N",
+        "show_at_vs": true,
+        "at_vs": "vs",
+        "status": "O",
+        "noplay_text": null,
+        "type": "R",
+        "promotion": null,
+        "is_a_doubleheader": false,
+        "sport": {
+          "id": 0,
+          "title": "Men's Tennis",
+          "abbreviation": "MTEN",
+          "shortname": "mten",
+          "short_display": "M Tennis",
+          "global_sport_shortname": "mten"
+        },
+        "opponent": {
+          "id": 288,
+          "title": "ITA Texas Regional Championships",
+          "prefix": null,
+          "website": "http://www.itatennis.com",
+          "location": "Skillman, NJ",
+          "conference": false,
+          "mascot": "ITA",
+          "image": {
+            "filename": "ITA_.png",
+            "path": "/images/logos",
+            "title": "Intercollegiate Tennis Association Logo",
+            "alt": ""
+          }
+        },
+        "media": {
+          "tv": null,
+          "radio": null,
+          "video": {
+            "css_class": null,
+            "title": "Live Video",
+            "url": "https://web.playsight.com/live/tcu/101",
+            "label": null
+          },
+          "audio": null,
+          "stats": null,
+          "tickets": { "css_class": null, "title": null, "url": null, "label": null },
+          "preview": {
+            "css_class": null,
+            "title": "Preview",
+            "url": "/news/2026/10/7/mens-tennis-mens-tennis-preview-ita-texas-regional-championships",
+            "label": null
+          },
+          "gamefiles": [
+            {
+              "css_class": null,
+              "title": "Tournament Draw",
+              "url": "https://colleges.wearecollegetennis.com/competitions/TexasChristianUniversityM/Tournaments/draws/87042583-40DC-450F-AFC2-0F35A7AF9489",
+              "label": null
+            },
+            {
+              "css_class": null,
+              "title": "Day 1 Recap",
+              "url": "https://texaslonghorns.com/news/2026/10/8/mens-tennis-mens-tennis-competes-at-day-one-of-ita-texas-regionals",
+              "label": null
+            },
+            {
+              "css_class": null,
+              "title": "Day 2 Recap",
+              "url": "https://texaslonghorns.com/news/2026/10/9/mens-tennis-mens-tennis-sweeps-seven-matches-at-day-two-of-ita-texas-regionals",
+              "label": null
+            },
+            {
+              "css_class": null,
+              "title": "Day 3 Recap",
+              "url": "https://texaslonghorns.com/news/2026/10/10/mens-tennis-mens-tennis-advances-three-to-ita-texas-regionals-quarterfinals",
+              "label": null
+            },
+            {
+              "css_class": null,
+              "title": "Day 4 Recap",
+              "url": "https://texaslonghorns.com/news/2026/10/11/mens-tennis-mens-tennis-berkieta-advances-to-ita-texas-regionals-singles-semifinals",
+              "label": null
+            },
+            {
+              "css_class": null,
+              "title": "Day 5 Recap",
+              "url": "https://texaslonghorns.com/news/2026/10/12/mens-tennis-mens-tennis-berkieta-finishes-as-ita-texas-regionals-singles-finalist",
+              "label": null
+            }
+          ],
+          "custom_display_fields": []
+        },
+        "result": {
+          "status": "N",
+          "team_score": null,
+          "opponent_score": null,
+          "prescore_info": null,
+          "postscore_info": null,
+          "boxscore": null,
+          "recap": null
+        },
+        "facility": { "id": 349, "title": "Bayard H. Friedman Tennis Center", "url": "" },
+        "tournament": null,
+        "gamelinks": null
+      },
+      {
+        "id": 23362,
+        "date": "2026-10-12T00:00:00",
+        "time": "TBA",
+        "conference": false,
+        "location": "Redding, Calif.",
+        "location_indicator": "N",
+        "show_at_vs": true,
+        "at_vs": "vs",
+        "status": "O",
+        "noplay_text": null,
+        "type": "R",
+        "promotion": null,
+        "is_a_doubleheader": false,
+        "sport": {
+          "id": 0,
+          "title": "Women's Tennis",
+          "abbreviation": "WTEN",
+          "shortname": "wten",
+          "short_display": "W Tennis",
+          "global_sport_shortname": "wten"
+        },
+        "opponent": {
+          "id": 292,
+          "title": "ITF Redding W35",
+          "prefix": null,
+          "website": "https://www.world.tennis/en/tournament/w35-redding-ca/usa/2026/w-itf-usa-2026-050/draws-and-results/",
+          "location": "London, UK",
+          "conference": false,
+          "mascot": null,
+          "image": {
+            "filename": "itf_200x200 (1).png",
+            "path": "/images/logos",
+            "title": "International Tennis Federation Logo",
+            "alt": "International Tennis Federation Logo"
+          }
+        },
+        "media": {
+          "tv": null,
+          "radio": null,
+          "video": null,
+          "audio": null,
+          "stats": null,
+          "tickets": { "css_class": null, "title": null, "url": null, "label": null },
+          "preview": null,
+          "gamefiles": null,
+          "custom_display_fields": []
+        },
+        "result": {
+          "status": "N",
+          "team_score": null,
+          "opponent_score": null,
+          "prescore_info": null,
+          "postscore_info": null,
+          "boxscore": null,
+          "recap": null
+        },
+        "facility": { "id": 338, "title": "Sun Oaks Club ", "url": "" },
+        "tournament": null,
+        "gamelinks": null
+      },
+      {
+        "id": 23365,
+        "date": "2026-10-12T00:00:00",
+        "time": "TBA",
+        "conference": false,
+        "location": "Edmond, Okla.",
+        "location_indicator": "N",
+        "show_at_vs": true,
+        "at_vs": "vs",
+        "status": "O",
+        "noplay_text": null,
+        "type": "R",
+        "promotion": null,
+        "is_a_doubleheader": false,
+        "sport": {
+          "id": 0,
+          "title": "Women's Tennis",
+          "abbreviation": "WTEN",
+          "shortname": "wten",
+          "short_display": "W Tennis",
+          "global_sport_shortname": "wten"
+        },
+        "opponent": {
+          "id": 292,
+          "title": "ITF Edmond W100",
+          "prefix": null,
+          "website": "https://www.itftennis.com/en/tournament/w100-edmond-ok/usa/2026/w-itf-usa-2026-049/",
+          "location": "London, UK",
+          "conference": false,
+          "mascot": null,
+          "image": {
+            "filename": "itf_200x200 (1).png",
+            "path": "/images/logos",
+            "title": "International Tennis Federation Logo",
+            "alt": "International Tennis Federation Logo"
+          }
+        },
+        "media": {
+          "tv": null,
+          "radio": null,
+          "video": null,
+          "audio": null,
+          "stats": null,
+          "tickets": { "css_class": null, "title": null, "url": null, "label": null },
+          "preview": null,
+          "gamefiles": null,
+          "custom_display_fields": []
+        },
+        "result": {
+          "status": "N",
+          "team_score": null,
+          "opponent_score": null,
+          "prescore_info": null,
+          "postscore_info": null,
+          "boxscore": null,
+          "recap": null
+        },
+        "facility": { "id": 339, "title": "Edmond Center Court ", "url": "" },
+        "tournament": null,
+        "gamelinks": null
+      },
+      {
+        "id": 22877,
+        "date": "2026-10-12T03:30:00",
+        "time": "3:30 a.m. CT / 9:30 a.m. ST",
+        "conference": false,
+        "location": "St Andrews, Scotland",
+        "location_indicator": "N",
+        "show_at_vs": true,
+        "at_vs": "vs",
+        "status": "O",
+        "noplay_text": null,
+        "type": "R",
+        "promotion": null,
+        "is_a_doubleheader": false,
+        "sport": {
+          "id": 0,
+          "title": "Men's Golf",
+          "abbreviation": "MGOLF",
+          "shortname": "mgolf",
+          "short_display": "M Golf",
+          "global_sport_shortname": "mgolf"
+        },
+        "opponent": {
+          "id": null,
+          "title": "St Andrews Links Collegiate",
+          "prefix": null,
+          "website": null,
+          "location": null,
+          "conference": null,
+          "mascot": null,
+          "image": null
+        },
+        "media": {
+          "tv": "Golf Channel (8-11 am CT)",
+          "radio": null,
+          "video": null,
+          "audio": null,
+          "stats": {
+            "css_class": null,
+            "title": "Live Stats",
+            "url": "https://scoreboard.clippd.com/tournaments/245006/scoring/team",
+            "label": null
+          },
+          "tickets": { "css_class": null, "title": null, "url": null, "label": null },
+          "preview": {
+            "css_class": null,
+            "title": "Preview",
+            "url": "/news/2026/10/10/mens-golf-no-8-mens-golf-preview-st-andrews-links-collegiate",
+            "label": null
+          },
+          "gamefiles": null,
+          "custom_display_fields": []
+        },
+        "result": {
+          "status": "N",
+          "team_score": null,
+          "opponent_score": null,
+          "prescore_info": "1st of 4 (345)",
+          "postscore_info": null,
+          "boxscore": null,
+          "recap": {
+            "css_class": null,
+            "title": "Recap",
+            "url": "/news/2026/10/12/mens-golf-no-8-mens-golf-in-the-lead-after-opening-round-at-st-andrews-collegiate-links",
+            "label": null
+          }
+        },
+        "facility": null,
+        "tournament": null,
+        "gamelinks": null
+      },
+      {
+        "id": 22781,
+        "date": "2026-10-12T04:42:00",
+        "time": "4:42 AM CT",
+        "conference": false,
+        "location": "St Andrews, Scotland",
+        "location_indicator": "H",
+        "show_at_vs": true,
+        "at_vs": "vs",
+        "status": "A",
+        "noplay_text": null,
+        "type": "R",
+        "promotion": null,
+        "is_a_doubleheader": false,
+        "sport": {
+          "id": 0,
+          "title": "Women's Golf",
+          "abbreviation": "WGOLF",
+          "shortname": "wgolf",
+          "short_display": "W Golf",
+          "global_sport_shortname": "wgolf"
+        },
+        "opponent": {
+          "id": null,
+          "title": "St Andrews Links Collegiate",
+          "prefix": null,
+          "website": null,
+          "location": null,
+          "conference": null,
+          "mascot": null,
+          "image": null
+        },
+        "media": {
+          "tv": null,
+          "radio": null,
+          "video": null,
+          "audio": null,
+          "stats": {
+            "css_class": null,
+            "title": "Live Stats",
+            "url": "https://scoreboard.clippd.com/tournaments/245008/scoring/participants",
+            "label": null
+          },
+          "tickets": { "css_class": null, "title": null, "url": null, "label": null },
+          "preview": null,
+          "gamefiles": null,
+          "custom_display_fields": []
+        },
+        "result": null,
+        "facility": null,
+        "tournament": null,
+        "gamelinks": null
+      }
+    ]
+  },
+  {
+    "date": "2026-10-13T00:00:00",
+    "events": [
+      {
+        "id": 23362,
+        "date": "2026-10-12T00:00:00",
+        "time": "TBA",
+        "conference": false,
+        "location": "Redding, Calif.",
+        "location_indicator": "N",
+        "show_at_vs": true,
+        "at_vs": "vs",
+        "status": "O",
+        "noplay_text": null,
+        "type": "R",
+        "promotion": null,
+        "is_a_doubleheader": false,
+        "sport": {
+          "id": 0,
+          "title": "Women's Tennis",
+          "abbreviation": "WTEN",
+          "shortname": "wten",
+          "short_display": "W Tennis",
+          "global_sport_shortname": "wten"
+        },
+        "opponent": {
+          "id": 292,
+          "title": "ITF Redding W35",
+          "prefix": null,
+          "website": "https://www.world.tennis/en/tournament/w35-redding-ca/usa/2026/w-itf-usa-2026-050/draws-and-results/",
+          "location": "London, UK",
+          "conference": false,
+          "mascot": null,
+          "image": {
+            "filename": "itf_200x200 (1).png",
+            "path": "/images/logos",
+            "title": "International Tennis Federation Logo",
+            "alt": "International Tennis Federation Logo"
+          }
+        },
+        "media": {
+          "tv": null,
+          "radio": null,
+          "video": null,
+          "audio": null,
+          "stats": null,
+          "tickets": { "css_class": null, "title": null, "url": null, "label": null },
+          "preview": null,
+          "gamefiles": null,
+          "custom_display_fields": []
+        },
+        "result": {
+          "status": "N",
+          "team_score": null,
+          "opponent_score": null,
+          "prescore_info": null,
+          "postscore_info": null,
+          "boxscore": null,
+          "recap": null
+        },
+        "facility": { "id": 338, "title": "Sun Oaks Club ", "url": "" },
+        "tournament": null,
+        "gamelinks": null
+      },
+      {
+        "id": 23365,
+        "date": "2026-10-12T00:00:00",
+        "time": "TBA",
+        "conference": false,
+        "location": "Edmond, Okla.",
+        "location_indicator": "N",
+        "show_at_vs": true,
+        "at_vs": "vs",
+        "status": "O",
+        "noplay_text": null,
+        "type": "R",
+        "promotion": null,
+        "is_a_doubleheader": false,
+        "sport": {
+          "id": 0,
+          "title": "Women's Tennis",
+          "abbreviation": "WTEN",
+          "shortname": "wten",
+          "short_display": "W Tennis",
+          "global_sport_shortname": "wten"
+        },
+        "opponent": {
+          "id": 292,
+          "title": "ITF Edmond W100",
+          "prefix": null,
+          "website": "https://www.itftennis.com/en/tournament/w100-edmond-ok/usa/2026/w-itf-usa-2026-049/",
+          "location": "London, UK",
+          "conference": false,
+          "mascot": null,
+          "image": {
+            "filename": "itf_200x200 (1).png",
+            "path": "/images/logos",
+            "title": "International Tennis Federation Logo",
+            "alt": "International Tennis Federation Logo"
+          }
+        },
+        "media": {
+          "tv": null,
+          "radio": null,
+          "video": null,
+          "audio": null,
+          "stats": null,
+          "tickets": { "css_class": null, "title": null, "url": null, "label": null },
+          "preview": null,
+          "gamefiles": null,
+          "custom_display_fields": []
+        },
+        "result": {
+          "status": "N",
+          "team_score": null,
+          "opponent_score": null,
+          "prescore_info": null,
+          "postscore_info": null,
+          "boxscore": null,
+          "recap": null
+        },
+        "facility": { "id": 339, "title": "Edmond Center Court ", "url": "" },
+        "tournament": null,
+        "gamelinks": null
+      },
+      {
+        "id": 22782,
+        "date": "2026-10-13T00:00:00",
+        "time": "",
+        "conference": false,
+        "location": "St Andrews, Scotland",
+        "location_indicator": "H",
+        "show_at_vs": true,
+        "at_vs": "vs",
+        "status": "O",
+        "noplay_text": null,
+        "type": "R",
+        "promotion": null,
+        "is_a_doubleheader": false,
+        "sport": {
+          "id": 0,
+          "title": "Women's Golf",
+          "abbreviation": "WGOLF",
+          "shortname": "wgolf",
+          "short_display": "W Golf",
+          "global_sport_shortname": "wgolf"
+        },
+        "opponent": {
+          "id": null,
+          "title": "St Andrews Links Collegiate",
+          "prefix": null,
+          "website": null,
+          "location": null,
+          "conference": null,
+          "mascot": null,
+          "image": null
+        },
+        "media": {
+          "tv": "Golf Channel (8am-11am CT)",
+          "radio": null,
+          "video": null,
+          "audio": null,
+          "stats": {
+            "css_class": null,
+            "title": "Live Stats",
+            "url": "https://scoreboard.clippd.com/tournaments/245008/scoring/participants",
+            "label": null
+          },
+          "tickets": { "css_class": null, "title": null, "url": null, "label": null },
+          "preview": null,
+          "gamefiles": null,
+          "custom_display_fields": []
+        },
+        "result": {
+          "status": "N",
+          "team_score": null,
+          "opponent_score": null,
+          "prescore_info": "1st of 4 (355)",
+          "postscore_info": null,
+          "boxscore": null,
+          "recap": null
+        },
+        "facility": null,
+        "tournament": null,
+        "gamelinks": null
+      },
+      {
+        "id": 22878,
+        "date": "2026-10-13T04:42:00",
+        "time": "4:42 a.m. CT / 10:42 a.m. ST",
+        "conference": false,
+        "location": "St Andrews, Scotland",
+        "location_indicator": "N",
+        "show_at_vs": true,
+        "at_vs": "vs",
+        "status": "O",
+        "noplay_text": null,
+        "type": "R",
+        "promotion": null,
+        "is_a_doubleheader": false,
+        "sport": {
+          "id": 0,
+          "title": "Men's Golf",
+          "abbreviation": "MGOLF",
+          "shortname": "mgolf",
+          "short_display": "M Golf",
+          "global_sport_shortname": "mgolf"
+        },
+        "opponent": {
+          "id": null,
+          "title": "St Andrews Links Collegiate",
+          "prefix": null,
+          "website": null,
+          "location": null,
+          "conference": null,
+          "mascot": null,
+          "image": null
+        },
+        "media": {
+          "tv": "Golf Channel (8-11 am CT)",
+          "radio": null,
+          "video": null,
+          "audio": null,
+          "stats": {
+            "css_class": null,
+            "title": "Live Stats",
+            "url": "https://scoreboard.clippd.com/tournaments/245006/scoring/team",
+            "label": null
+          },
+          "tickets": { "css_class": null, "title": null, "url": null, "label": null },
+          "preview": null,
+          "gamefiles": null,
+          "custom_display_fields": []
+        },
+        "result": {
+          "status": "N",
+          "team_score": null,
+          "opponent_score": null,
+          "prescore_info": "1st of 4 (723)",
+          "postscore_info": null,
+          "boxscore": null,
+          "recap": {
+            "css_class": null,
+            "title": "Recap",
+            "url": "/news/2026/10/13/mens-golf-no-8-mens-golf-earns-top-seed-in-match-play-at-st-andrews-links-collegiate",
+            "label": null
+          }
+        },
+        "facility": null,
+        "tournament": null,
+        "gamelinks": null
+      },
+      {
+        "id": 23269,
+        "date": "2026-10-13T18:00:00",
+        "time": "6 p.m.  CT",
+        "conference": false,
+        "location": "Austin, Texas",
+        "location_indicator": "H",
+        "show_at_vs": true,
+        "at_vs": "vs",
+        "status": "A",
+        "noplay_text": null,
+        "type": "S",
+        "promotion": null,
+        "is_a_doubleheader": false,
+        "sport": {
+          "id": 0,
+          "title": "Softball",
+          "abbreviation": "SB",
+          "shortname": "softball",
+          "short_display": "SB",
+          "global_sport_shortname": "softball"
+        },
+        "opponent": {
+          "id": 42,
+          "title": "Texas State",
+          "prefix": null,
+          "website": "http://www.txstatebobcats.com",
+          "location": "San Marcos, TX",
+          "conference": false,
+          "mascot": "Bobcats",
+          "image": {
+            "filename": "texas_state_200x200.png",
+            "path": "/images/logos",
+            "title": "Texas State University Logo",
+            "alt": "Texas State University Logo"
+          }
+        },
+        "media": {
+          "tv": null,
+          "radio": null,
+          "video": null,
+          "audio": null,
+          "stats": null,
+          "tickets": { "css_class": null, "title": null, "url": null, "label": null },
+          "preview": null,
+          "gamefiles": null,
+          "custom_display_fields": []
+        },
+        "result": null,
+        "facility": { "id": 13, "title": "Red & Charline McCombs Field", "url": "" },
+        "tournament": null,
+        "gamelinks": null
+      }
+    ]
+  },
+  {
+    "date": "2026-10-14T00:00:00",
+    "events": [
+      {
+        "id": 23362,
+        "date": "2026-10-12T00:00:00",
+        "time": "TBA",
+        "conference": false,
+        "location": "Redding, Calif.",
+        "location_indicator": "N",
+        "show_at_vs": true,
+        "at_vs": "vs",
+        "status": "O",
+        "noplay_text": null,
+        "type": "R",
+        "promotion": null,
+        "is_a_doubleheader": false,
+        "sport": {
+          "id": 0,
+          "title": "Women's Tennis",
+          "abbreviation": "WTEN",
+          "shortname": "wten",
+          "short_display": "W Tennis",
+          "global_sport_shortname": "wten"
+        },
+        "opponent": {
+          "id": 292,
+          "title": "ITF Redding W35",
+          "prefix": null,
+          "website": "https://www.world.tennis/en/tournament/w35-redding-ca/usa/2026/w-itf-usa-2026-050/draws-and-results/",
+          "location": "London, UK",
+          "conference": false,
+          "mascot": null,
+          "image": {
+            "filename": "itf_200x200 (1).png",
+            "path": "/images/logos",
+            "title": "International Tennis Federation Logo",
+            "alt": "International Tennis Federation Logo"
+          }
+        },
+        "media": {
+          "tv": null,
+          "radio": null,
+          "video": null,
+          "audio": null,
+          "stats": null,
+          "tickets": { "css_class": null, "title": null, "url": null, "label": null },
+          "preview": null,
+          "gamefiles": null,
+          "custom_display_fields": []
+        },
+        "result": {
+          "status": "N",
+          "team_score": null,
+          "opponent_score": null,
+          "prescore_info": null,
+          "postscore_info": null,
+          "boxscore": null,
+          "recap": null
+        },
+        "facility": { "id": 338, "title": "Sun Oaks Club ", "url": "" },
+        "tournament": null,
+        "gamelinks": null
+      },
+      {
+        "id": 23365,
+        "date": "2026-10-12T00:00:00",
+        "time": "TBA",
+        "conference": false,
+        "location": "Edmond, Okla.",
+        "location_indicator": "N",
+        "show_at_vs": true,
+        "at_vs": "vs",
+        "status": "O",
+        "noplay_text": null,
+        "type": "R",
+        "promotion": null,
+        "is_a_doubleheader": false,
+        "sport": {
+          "id": 0,
+          "title": "Women's Tennis",
+          "abbreviation": "WTEN",
+          "shortname": "wten",
+          "short_display": "W Tennis",
+          "global_sport_shortname": "wten"
+        },
+        "opponent": {
+          "id": 292,
+          "title": "ITF Edmond W100",
+          "prefix": null,
+          "website": "https://www.itftennis.com/en/tournament/w100-edmond-ok/usa/2026/w-itf-usa-2026-049/",
+          "location": "London, UK",
+          "conference": false,
+          "mascot": null,
+          "image": {
+            "filename": "itf_200x200 (1).png",
+            "path": "/images/logos",
+            "title": "International Tennis Federation Logo",
+            "alt": "International Tennis Federation Logo"
+          }
+        },
+        "media": {
+          "tv": null,
+          "radio": null,
+          "video": null,
+          "audio": null,
+          "stats": null,
+          "tickets": { "css_class": null, "title": null, "url": null, "label": null },
+          "preview": null,
+          "gamefiles": null,
+          "custom_display_fields": []
+        },
+        "result": {
+          "status": "N",
+          "team_score": null,
+          "opponent_score": null,
+          "prescore_info": null,
+          "postscore_info": null,
+          "boxscore": null,
+          "recap": null
+        },
+        "facility": { "id": 339, "title": "Edmond Center Court ", "url": "" },
+        "tournament": null,
+        "gamelinks": null
+      },
+      {
+        "id": 22783,
+        "date": "2026-10-14T03:30:00",
+        "time": "3:30 AM CT",
+        "conference": false,
+        "location": "St Andrews, Scotland",
+        "location_indicator": "H",
+        "show_at_vs": true,
+        "at_vs": "vs",
+        "status": "O",
+        "noplay_text": null,
+        "type": "R",
+        "promotion": null,
+        "is_a_doubleheader": false,
+        "sport": {
+          "id": 0,
+          "title": "Women's Golf",
+          "abbreviation": "WGOLF",
+          "shortname": "wgolf",
+          "short_display": "W Golf",
+          "global_sport_shortname": "wgolf"
+        },
+        "opponent": {
+          "id": null,
+          "title": "St Andrews Links Collegiate",
+          "prefix": null,
+          "website": null,
+          "location": null,
+          "conference": null,
+          "mascot": null,
+          "image": null
+        },
+        "media": {
+          "tv": "Golf Channel (8am-11am CT)",
+          "radio": null,
+          "video": null,
+          "audio": null,
+          "stats": {
+            "css_class": null,
+            "title": "Live Stats",
+            "url": "https://scoreboard.clippd.com/tournaments/245009/scoring/participants",
+            "label": null
+          },
+          "tickets": { "css_class": null, "title": null, "url": null, "label": null },
+          "preview": null,
+          "gamefiles": null,
+          "custom_display_fields": []
+        },
+        "result": {
+          "status": "N",
+          "team_score": null,
+          "opponent_score": null,
+          "prescore_info": "1st of 4 (735)",
+          "postscore_info": null,
+          "boxscore": null,
+          "recap": {
+            "css_class": null,
+            "title": "Recap",
+            "url": "/news/2026/10/13/womens-golf-o-keefe-earns-co-medalist-honors-no-10-womens-golf-advance-to-championship-match",
+            "label": null
+          }
+        },
+        "facility": null,
+        "tournament": null,
+        "gamelinks": null
+      },
+      {
+        "id": 23414,
+        "date": "2026-10-14T04:15:00",
+        "time": "4:15 AM CT",
+        "conference": false,
+        "location": "St Andrews, Scotland ",
+        "location_indicator": "N",
+        "show_at_vs": true,
+        "at_vs": "vs",
+        "status": "O",
+        "noplay_text": null,
+        "type": "R",
+        "promotion": null,
+        "is_a_doubleheader": false,
+        "sport": {
+          "id": 0,
+          "title": "Women's Golf",
+          "abbreviation": "WGOLF",
+          "shortname": "wgolf",
+          "short_display": "W Golf",
+          "global_sport_shortname": "wgolf"
+        },
+        "opponent": {
+          "id": null,
+          "title": "University of St Andrews ",
+          "prefix": null,
+          "website": null,
+          "location": null,
+          "conference": null,
+          "mascot": null,
+          "image": null
+        },
+        "media": {
+          "tv": "Golf Channel (8am-11am CT)",
+          "radio": null,
+          "video": null,
+          "audio": null,
+          "stats": {
+            "css_class": null,
+            "title": "Live Stats",
+            "url": "https://scoreboard.clippd.com/tournaments/245009/scoring/round",
+            "label": null
+          },
+          "tickets": { "css_class": null, "title": null, "url": null, "label": null },
+          "preview": null,
+          "gamefiles": null,
+          "custom_display_fields": []
+        },
+        "result": {
+          "status": "W",
+          "team_score": "5",
+          "opponent_score": "1",
+          "prescore_info": null,
+          "postscore_info": null,
+          "boxscore": null,
+          "recap": {
+            "css_class": null,
+            "title": "Recap",
+            "url": "/news/2026/10/14/womens-golf-no-10-womens-golf-earn-st-andrews-links-collegiate-championship",
+            "label": null
+          }
+        },
+        "facility": null,
+        "tournament": null,
+        "gamelinks": null
+      },
+      {
+        "id": 23413,
+        "date": "2026-10-14T04:25:00",
+        "time": "4:25 a.m. CT / 9:25 a.m. ST",
+        "conference": false,
+        "location": "St Andrews, Scotland",
+        "location_indicator": "N",
+        "show_at_vs": true,
+        "at_vs": "vs",
+        "status": "O",
+        "noplay_text": null,
+        "type": "R",
+        "promotion": null,
+        "is_a_doubleheader": false,
+        "sport": {
+          "id": 0,
+          "title": "Men's Golf",
+          "abbreviation": "MGOLF",
+          "shortname": "mgolf",
+          "short_display": "M Golf",
+          "global_sport_shortname": "mgolf"
+        },
+        "opponent": {
+          "id": null,
+          "title": "University of St Andrews (Championship Match)",
+          "prefix": null,
+          "website": null,
+          "location": null,
+          "conference": null,
+          "mascot": null,
+          "image": null
+        },
+        "media": {
+          "tv": "Golf Channel (8-11 am CT)",
+          "radio": null,
+          "video": null,
+          "audio": null,
+          "stats": {
+            "css_class": null,
+            "title": "Live Stats",
+            "url": "https://scoreboard.clippd.com/tournaments/245007/scoring/round",
+            "label": null
+          },
+          "tickets": { "css_class": null, "title": null, "url": null, "label": null },
+          "preview": null,
+          "gamefiles": null,
+          "custom_display_fields": []
+        },
+        "result": {
+          "status": "W",
+          "team_score": "4.5",
+          "opponent_score": "1.5",
+          "prescore_info": null,
+          "postscore_info": null,
+          "boxscore": null,
+          "recap": {
+            "css_class": null,
+            "title": "Recap",
+            "url": "/news/2026/10/14/mens-golf-no-8-mens-golf-earns-team-title-at-st-andrews-links-collegiate",
+            "label": null
+          }
+        },
+        "facility": null,
+        "tournament": null,
+        "gamelinks": null
+      }
+    ]
+  },
+  {
+    "date": "2026-10-15T00:00:00",
+    "events": [
+      {
+        "id": 23362,
+        "date": "2026-10-12T00:00:00",
+        "time": "TBA",
+        "conference": false,
+        "location": "Redding, Calif.",
+        "location_indicator": "N",
+        "show_at_vs": true,
+        "at_vs": "vs",
+        "status": "O",
+        "noplay_text": null,
+        "type": "R",
+        "promotion": null,
+        "is_a_doubleheader": false,
+        "sport": {
+          "id": 0,
+          "title": "Women's Tennis",
+          "abbreviation": "WTEN",
+          "shortname": "wten",
+          "short_display": "W Tennis",
+          "global_sport_shortname": "wten"
+        },
+        "opponent": {
+          "id": 292,
+          "title": "ITF Redding W35",
+          "prefix": null,
+          "website": "https://www.world.tennis/en/tournament/w35-redding-ca/usa/2026/w-itf-usa-2026-050/draws-and-results/",
+          "location": "London, UK",
+          "conference": false,
+          "mascot": null,
+          "image": {
+            "filename": "itf_200x200 (1).png",
+            "path": "/images/logos",
+            "title": "International Tennis Federation Logo",
+            "alt": "International Tennis Federation Logo"
+          }
+        },
+        "media": {
+          "tv": null,
+          "radio": null,
+          "video": null,
+          "audio": null,
+          "stats": null,
+          "tickets": { "css_class": null, "title": null, "url": null, "label": null },
+          "preview": null,
+          "gamefiles": null,
+          "custom_display_fields": []
+        },
+        "result": {
+          "status": "N",
+          "team_score": null,
+          "opponent_score": null,
+          "prescore_info": null,
+          "postscore_info": null,
+          "boxscore": null,
+          "recap": null
+        },
+        "facility": { "id": 338, "title": "Sun Oaks Club ", "url": "" },
+        "tournament": null,
+        "gamelinks": null
+      },
+      {
+        "id": 23365,
+        "date": "2026-10-12T00:00:00",
+        "time": "TBA",
+        "conference": false,
+        "location": "Edmond, Okla.",
+        "location_indicator": "N",
+        "show_at_vs": true,
+        "at_vs": "vs",
+        "status": "O",
+        "noplay_text": null,
+        "type": "R",
+        "promotion": null,
+        "is_a_doubleheader": false,
+        "sport": {
+          "id": 0,
+          "title": "Women's Tennis",
+          "abbreviation": "WTEN",
+          "shortname": "wten",
+          "short_display": "W Tennis",
+          "global_sport_shortname": "wten"
+        },
+        "opponent": {
+          "id": 292,
+          "title": "ITF Edmond W100",
+          "prefix": null,
+          "website": "https://www.itftennis.com/en/tournament/w100-edmond-ok/usa/2026/w-itf-usa-2026-049/",
+          "location": "London, UK",
+          "conference": false,
+          "mascot": null,
+          "image": {
+            "filename": "itf_200x200 (1).png",
+            "path": "/images/logos",
+            "title": "International Tennis Federation Logo",
+            "alt": "International Tennis Federation Logo"
+          }
+        },
+        "media": {
+          "tv": null,
+          "radio": null,
+          "video": null,
+          "audio": null,
+          "stats": null,
+          "tickets": { "css_class": null, "title": null, "url": null, "label": null },
+          "preview": null,
+          "gamefiles": null,
+          "custom_display_fields": []
+        },
+        "result": {
+          "status": "N",
+          "team_score": null,
+          "opponent_score": null,
+          "prescore_info": null,
+          "postscore_info": null,
+          "boxscore": null,
+          "recap": null
+        },
+        "facility": { "id": 339, "title": "Edmond Center Court ", "url": "" },
+        "tournament": null,
+        "gamelinks": null
+      },
+      {
+        "id": 22744,
+        "date": "2026-10-15T19:00:00",
+        "time": "7 p.m. CT",
+        "conference": true,
+        "location": "Austin, Texas",
+        "location_indicator": "H",
+        "show_at_vs": true,
+        "at_vs": "vs",
+        "status": "O",
+        "noplay_text": null,
+        "type": "R",
+        "promotion": null,
+        "is_a_doubleheader": false,
+        "sport": {
+          "id": 0,
+          "title": "Soccer",
+          "abbreviation": "WSOC",
+          "shortname": "wsoc",
+          "short_display": "WSOC",
+          "global_sport_shortname": "wsoc"
+        },
+        "opponent": {
+          "id": 184,
+          "title": "LSU",
+          "prefix": null,
+          "website": "http://www.lsusports.net/",
+          "location": "Baton Rouge, LA",
+          "conference": false,
+          "mascot": "Tigers",
+          "image": {
+            "filename": "LSU_New.png",
+            "path": "/images/logos",
+            "title": "Louisiana State University Logo",
+            "alt": "Louisiana State University Logo"
+          }
+        },
+        "media": {
+          "tv": "SEC Network+",
+          "radio": null,
+          "video": {
+            "css_class": null,
+            "title": "Watch",
+            "url": "https://www.espn.com/watch/player/_/id/e8639762-d492-4994-bcc9-42b4ee5df2f5",
+            "label": null
+          },
+          "audio": null,
+          "stats": {
+            "css_class": null,
+            "title": "Live Stats",
+            "url": "https://stats.statbroadcast.com/broadcast/?id=666338",
+            "label": null
+          },
+          "tickets": { "css_class": null, "title": null, "url": null, "label": null },
+          "preview": {
+            "css_class": null,
+            "title": "Preview",
+            "url": "/news/2026/10/14/soccer-preview-lsu",
+            "label": null
+          },
+          "gamefiles": [
+            {
+              "css_class": null,
+              "title": "Box Score (PDF)",
+              "url": "/documents/2026/10/16/SOC_2026_10_15_LSU_Box_Score.pdf",
+              "label": null
+            }
+          ],
+          "custom_display_fields": []
+        },
+        "result": {
+          "status": "W",
+          "team_score": "4",
+          "opponent_score": "1",
+          "prescore_info": null,
+          "postscore_info": null,
+          "boxscore": {
+            "css_class": null,
+            "title": "Box Score",
+            "url": "/boxscore.aspx?id=22744",
+            "label": null
+          },
+          "recap": {
+            "css_class": null,
+            "title": "Recap",
+            "url": "/news/2026/10/15/soccer-routs-lsu-4-1",
+            "label": null
+          }
+        },
+        "facility": { "id": 12, "title": "Mike A. Myers Stadium and Soccer Field", "url": "" },
+        "tournament": null,
+        "gamelinks": null
+      }
+    ]
+  },
+  {
+    "date": "2026-10-16T00:00:00",
+    "events": [
+      {
+        "id": 23362,
+        "date": "2026-10-12T00:00:00",
+        "time": "TBA",
+        "conference": false,
+        "location": "Redding, Calif.",
+        "location_indicator": "N",
+        "show_at_vs": true,
+        "at_vs": "vs",
+        "status": "O",
+        "noplay_text": null,
+        "type": "R",
+        "promotion": null,
+        "is_a_doubleheader": false,
+        "sport": {
+          "id": 0,
+          "title": "Women's Tennis",
+          "abbreviation": "WTEN",
+          "shortname": "wten",
+          "short_display": "W Tennis",
+          "global_sport_shortname": "wten"
+        },
+        "opponent": {
+          "id": 292,
+          "title": "ITF Redding W35",
+          "prefix": null,
+          "website": "https://www.world.tennis/en/tournament/w35-redding-ca/usa/2026/w-itf-usa-2026-050/draws-and-results/",
+          "location": "London, UK",
+          "conference": false,
+          "mascot": null,
+          "image": {
+            "filename": "itf_200x200 (1).png",
+            "path": "/images/logos",
+            "title": "International Tennis Federation Logo",
+            "alt": "International Tennis Federation Logo"
+          }
+        },
+        "media": {
+          "tv": null,
+          "radio": null,
+          "video": null,
+          "audio": null,
+          "stats": null,
+          "tickets": { "css_class": null, "title": null, "url": null, "label": null },
+          "preview": null,
+          "gamefiles": null,
+          "custom_display_fields": []
+        },
+        "result": {
+          "status": "N",
+          "team_score": null,
+          "opponent_score": null,
+          "prescore_info": null,
+          "postscore_info": null,
+          "boxscore": null,
+          "recap": null
+        },
+        "facility": { "id": 338, "title": "Sun Oaks Club ", "url": "" },
+        "tournament": null,
+        "gamelinks": null
+      },
+      {
+        "id": 23365,
+        "date": "2026-10-12T00:00:00",
+        "time": "TBA",
+        "conference": false,
+        "location": "Edmond, Okla.",
+        "location_indicator": "N",
+        "show_at_vs": true,
+        "at_vs": "vs",
+        "status": "O",
+        "noplay_text": null,
+        "type": "R",
+        "promotion": null,
+        "is_a_doubleheader": false,
+        "sport": {
+          "id": 0,
+          "title": "Women's Tennis",
+          "abbreviation": "WTEN",
+          "shortname": "wten",
+          "short_display": "W Tennis",
+          "global_sport_shortname": "wten"
+        },
+        "opponent": {
+          "id": 292,
+          "title": "ITF Edmond W100",
+          "prefix": null,
+          "website": "https://www.itftennis.com/en/tournament/w100-edmond-ok/usa/2026/w-itf-usa-2026-049/",
+          "location": "London, UK",
+          "conference": false,
+          "mascot": null,
+          "image": {
+            "filename": "itf_200x200 (1).png",
+            "path": "/images/logos",
+            "title": "International Tennis Federation Logo",
+            "alt": "International Tennis Federation Logo"
+          }
+        },
+        "media": {
+          "tv": null,
+          "radio": null,
+          "video": null,
+          "audio": null,
+          "stats": null,
+          "tickets": { "css_class": null, "title": null, "url": null, "label": null },
+          "preview": null,
+          "gamefiles": null,
+          "custom_display_fields": []
+        },
+        "result": {
+          "status": "N",
+          "team_score": null,
+          "opponent_score": null,
+          "prescore_info": null,
+          "postscore_info": null,
+          "boxscore": null,
+          "recap": null
+        },
+        "facility": { "id": 339, "title": "Edmond Center Court ", "url": "" },
+        "tournament": null,
+        "gamelinks": null
+      },
+      {
+        "id": 22932,
+        "date": "2026-10-16T08:15:00",
+        "time": "Men's 8K: 8:15 a.m. | Women's 6K: 8:50 a.m.",
+        "conference": false,
+        "location": "College Station, Texas",
+        "location_indicator": "A",
+        "show_at_vs": true,
+        "at_vs": "at",
+        "status": "O",
+        "noplay_text": null,
+        "type": "R",
+        "promotion": null,
+        "is_a_doubleheader": false,
+        "sport": {
+          "id": 0,
+          "title": "Track & Field / Cross Country",
+          "abbreviation": "XC_TF",
+          "shortname": "xc_tf",
+          "short_display": "Track/XC",
+          "global_sport_shortname": "track"
+        },
+        "opponent": {
+          "id": 23,
+          "title": "Arturo Barrios Invitational",
+          "prefix": null,
+          "website": "http://www.12thman.com/",
+          "location": "College Station, TX",
+          "conference": false,
+          "mascot": "Aggies",
+          "image": {
+            "filename": "tamu-logo-2024.png",
+            "path": "/images/logos",
+            "title": "Texas A&M University Logo",
+            "alt": "Texas A&M 200x200"
+          }
+        },
+        "media": {
+          "tv": null,
+          "radio": null,
+          "video": null,
+          "audio": null,
+          "stats": {
+            "css_class": null,
+            "title": "Live Stats",
+            "url": "https://flashresults.com/2027_Meets/xc/ArturoBarrios/index.htm",
+            "label": null
+          },
+          "tickets": { "css_class": null, "title": null, "url": null, "label": null },
+          "preview": {
+            "css_class": null,
+            "title": "Preview",
+            "url": "/news/2026/10/15/track-field-cross-country-cross-country-preview-arturo-barrios-invitational",
+            "label": null
+          },
+          "gamefiles": [
+            {
+              "css_class": null,
+              "title": "Results",
+              "url": "/documents/2026/9/23/Arturo_Barrios_Invitational.pdf",
+              "label": null
+            },
+            {
+              "css_class": null,
+              "title": "Results (PDF)",
+              "url": "/documents/2026/10/16/XC_-_2026_Arturo_Barrios_Invitational_Results.pdf",
+              "label": null
+            },
+            {
+              "css_class": null,
+              "title": "Course Maps",
+              "url": "/documents/2026/8/12/Arturo_Barrios_Invitational_Course_Maps.pdf",
+              "label": null
+            }
+          ],
+          "custom_display_fields": []
+        },
+        "result": {
+          "status": "N",
+          "team_score": null,
+          "opponent_score": null,
+          "prescore_info": "M: 16th (416 pts) | W: 20th (532 pts)",
+          "postscore_info": null,
+          "boxscore": null,
+          "recap": {
+            "css_class": null,
+            "title": "Recap",
+            "url": "/news/2026/10/16/track-field-cross-country-cross-country-closes-regular-season-at-arturo-barrios-invitational",
+            "label": null
+          }
+        },
+        "facility": { "id": 252, "title": "Watts Cross Country Course", "url": "" },
+        "tournament": { "id": 583, "title": "Cross Country", "website": null },
+        "gamelinks": null
+      },
+      {
+        "id": 22702,
+        "date": "2026-10-16T18:30:00",
+        "time": "6:30 p.m. CT",
+        "conference": true,
+        "location": "Austin, Texas",
+        "location_indicator": "H",
+        "show_at_vs": true,
+        "at_vs": "vs",
+        "status": "O",
+        "noplay_text": null,
+        "type": "R",
+        "promotion": null,
+        "is_a_doubleheader": false,
+        "sport": {
+          "id": 0,
+          "title": "Volleyball",
+          "abbreviation": "WVB",
+          "shortname": "wvball",
+          "short_display": "WVB",
+          "global_sport_shortname": "wvball"
+        },
+        "opponent": {
+          "id": 80,
+          "title": "Auburn",
+          "prefix": null,
+          "website": "http://www.auburntigers.com/",
+          "location": "Auburn, AL",
+          "conference": false,
+          "mascot": "Tigers",
+          "image": {
+            "filename": "auburn_logo.png",
+            "path": "/images/logos",
+            "title": "Auburn University Logo",
+            "alt": "Auburn University Logo"
+          }
+        },
+        "media": {
+          "tv": "SECN+",
+          "radio": null,
+          "video": {
+            "css_class": null,
+            "title": "Live Video",
+            "url": "https://www.espn.com/watch/player/_/id/55ee193d-5f6d-43eb-abb4-fbdf6b0e345d",
+            "label": null
+          },
+          "audio": null,
+          "stats": {
+            "css_class": null,
+            "title": "Live Stats",
+            "url": "https://stats.statbroadcast.com/broadcast/?id=676398",
+            "label": null
+          },
+          "tickets": { "css_class": null, "title": null, "url": null, "label": null },
+          "preview": {
+            "css_class": null,
+            "title": "Preview",
+            "url": "/news/2026/10/15/no-12-volleyball-preview-auburn",
+            "label": null
+          },
+          "gamefiles": [
+            {
+              "css_class": null,
+              "title": "Box Score (PDF)",
+              "url": "/documents/2026/10/17/VB_2026_10__16_Auburn__Box_Score.PDF",
+              "label": null
+            }
+          ],
+          "custom_display_fields": []
+        },
+        "result": {
+          "status": "W",
+          "team_score": "3",
+          "opponent_score": "0",
+          "prescore_info": null,
+          "postscore_info": null,
+          "boxscore": {
+            "css_class": null,
+            "title": "Box Score",
+            "url": "/boxscore.aspx?id=22702",
+            "label": null
+          },
+          "recap": {
+            "css_class": null,
+            "title": "Recap",
+            "url": "/news/2026/10/16/no-12-volleyball-sweeps-auburn-to-remain-unbeaten-at-home",
+            "label": null
+          }
+        },
+        "facility": { "id": 14, "title": "Gregory Gymnasium", "url": "" },
+        "tournament": null,
+        "gamelinks": null
+      }
+    ]
+  },
+  {
+    "date": "2026-10-17T00:00:00",
+    "events": [
+      {
+        "id": 23362,
+        "date": "2026-10-12T00:00:00",
+        "time": "TBA",
+        "conference": false,
+        "location": "Redding, Calif.",
+        "location_indicator": "N",
+        "show_at_vs": true,
+        "at_vs": "vs",
+        "status": "O",
+        "noplay_text": null,
+        "type": "R",
+        "promotion": null,
+        "is_a_doubleheader": false,
+        "sport": {
+          "id": 0,
+          "title": "Women's Tennis",
+          "abbreviation": "WTEN",
+          "shortname": "wten",
+          "short_display": "W Tennis",
+          "global_sport_shortname": "wten"
+        },
+        "opponent": {
+          "id": 292,
+          "title": "ITF Redding W35",
+          "prefix": null,
+          "website": "https://www.world.tennis/en/tournament/w35-redding-ca/usa/2026/w-itf-usa-2026-050/draws-and-results/",
+          "location": "London, UK",
+          "conference": false,
+          "mascot": null,
+          "image": {
+            "filename": "itf_200x200 (1).png",
+            "path": "/images/logos",
+            "title": "International Tennis Federation Logo",
+            "alt": "International Tennis Federation Logo"
+          }
+        },
+        "media": {
+          "tv": null,
+          "radio": null,
+          "video": null,
+          "audio": null,
+          "stats": null,
+          "tickets": { "css_class": null, "title": null, "url": null, "label": null },
+          "preview": null,
+          "gamefiles": null,
+          "custom_display_fields": []
+        },
+        "result": {
+          "status": "N",
+          "team_score": null,
+          "opponent_score": null,
+          "prescore_info": null,
+          "postscore_info": null,
+          "boxscore": null,
+          "recap": null
+        },
+        "facility": { "id": 338, "title": "Sun Oaks Club ", "url": "" },
+        "tournament": null,
+        "gamelinks": null
+      },
+      {
+        "id": 23365,
+        "date": "2026-10-12T00:00:00",
+        "time": "TBA",
+        "conference": false,
+        "location": "Edmond, Okla.",
+        "location_indicator": "N",
+        "show_at_vs": true,
+        "at_vs": "vs",
+        "status": "O",
+        "noplay_text": null,
+        "type": "R",
+        "promotion": null,
+        "is_a_doubleheader": false,
+        "sport": {
+          "id": 0,
+          "title": "Women's Tennis",
+          "abbreviation": "WTEN",
+          "shortname": "wten",
+          "short_display": "W Tennis",
+          "global_sport_shortname": "wten"
+        },
+        "opponent": {
+          "id": 292,
+          "title": "ITF Edmond W100",
+          "prefix": null,
+          "website": "https://www.itftennis.com/en/tournament/w100-edmond-ok/usa/2026/w-itf-usa-2026-049/",
+          "location": "London, UK",
+          "conference": false,
+          "mascot": null,
+          "image": {
+            "filename": "itf_200x200 (1).png",
+            "path": "/images/logos",
+            "title": "International Tennis Federation Logo",
+            "alt": "International Tennis Federation Logo"
+          }
+        },
+        "media": {
+          "tv": null,
+          "radio": null,
+          "video": null,
+          "audio": null,
+          "stats": null,
+          "tickets": { "css_class": null, "title": null, "url": null, "label": null },
+          "preview": null,
+          "gamefiles": null,
+          "custom_display_fields": []
+        },
+        "result": {
+          "status": "N",
+          "team_score": null,
+          "opponent_score": null,
+          "prescore_info": null,
+          "postscore_info": null,
+          "boxscore": null,
+          "recap": null
+        },
+        "facility": { "id": 339, "title": "Edmond Center Court ", "url": "" },
+        "tournament": null,
+        "gamelinks": null
+      },
+      {
+        "id": 22499,
+        "date": "2026-10-17T11:00:00",
+        "time": "11 a.m. CT",
+        "conference": true,
+        "location": "Austin, Texas",
+        "location_indicator": "H",
+        "show_at_vs": true,
+        "at_vs": "vs",
+        "status": "O",
+        "noplay_text": null,
+        "type": "R",
+        "promotion": null,
+        "is_a_doubleheader": false,
+        "sport": {
+          "id": 0,
+          "title": "Football",
+          "abbreviation": "FB",
+          "shortname": "football",
+          "short_display": "FB",
+          "global_sport_shortname": "football"
+        },
+        "opponent": {
+          "id": 210,
+          "title": "Florida",
+          "prefix": null,
+          "website": "http://www.floridagators.com/",
+          "location": "Gainesville, FL",
+          "conference": false,
+          "mascot": "Gators",
+          "image": {
+            "filename": "Florida.png",
+            "path": "/images/logos",
+            "title": "University of Florida Logo",
+            "alt": "University of Florida Logo"
+          }
+        },
+        "media": {
+          "tv": "ABC",
+          "radio": null,
+          "video": null,
+          "audio": {
+            "css_class": null,
+            "title": "Live Audio",
+            "url": "https://thevarsitynetwork.com/audioapplink/source/oas-824/content/utexas:allaccess-Live-921",
+            "label": null
+          },
+          "stats": null,
+          "tickets": {
+            "css_class": null,
+            "title": "Tickets",
+            "url": "https://texaslonghorns.evenue.net/events/FBH",
+            "label": "Tickets: Florida on October 17 11 a.m. CT"
+          },
+          "preview": null,
+          "gamefiles": [
+            {
+              "css_class": null,
+              "title": "Box Score (PDF)",
+              "url": "/documents/2026/10/17/FB_2026_10_17_Florida_Box_Score.PDF",
+              "label": null
+            },
+            { "css_class": null, "title": null, "url": null, "label": null }
+          ],
+          "custom_display_fields": []
+        },
+        "result": {
+          "status": "L",
+          "team_score": "24",
+          "opponent_score": "27",
+          "prescore_info": null,
+          "postscore_info": null,
+          "boxscore": {
+            "css_class": null,
+            "title": "Box Score",
+            "url": "/boxscore.aspx?id=22499",
+            "label": null
+          },
+          "recap": {
+            "css_class": null,
+            "title": "Recap",
+            "url": "/news/2026/10/17/no-7-6-football-falls-to-florida-at-home-27-24",
+            "label": null
+          }
+        },
+        "facility": { "id": 1, "title": "DKR-Texas Memorial Stadium", "url": "" },
+        "tournament": null,
+        "gamelinks": null
+      }
+    ]
+  },
+  {
+    "date": "2026-10-18T00:00:00",
+    "events": [
+      {
+        "id": 23362,
+        "date": "2026-10-12T00:00:00",
+        "time": "TBA",
+        "conference": false,
+        "location": "Redding, Calif.",
+        "location_indicator": "N",
+        "show_at_vs": true,
+        "at_vs": "vs",
+        "status": "O",
+        "noplay_text": null,
+        "type": "R",
+        "promotion": null,
+        "is_a_doubleheader": false,
+        "sport": {
+          "id": 0,
+          "title": "Women's Tennis",
+          "abbreviation": "WTEN",
+          "shortname": "wten",
+          "short_display": "W Tennis",
+          "global_sport_shortname": "wten"
+        },
+        "opponent": {
+          "id": 292,
+          "title": "ITF Redding W35",
+          "prefix": null,
+          "website": "https://www.world.tennis/en/tournament/w35-redding-ca/usa/2026/w-itf-usa-2026-050/draws-and-results/",
+          "location": "London, UK",
+          "conference": false,
+          "mascot": null,
+          "image": {
+            "filename": "itf_200x200 (1).png",
+            "path": "/images/logos",
+            "title": "International Tennis Federation Logo",
+            "alt": "International Tennis Federation Logo"
+          }
+        },
+        "media": {
+          "tv": null,
+          "radio": null,
+          "video": null,
+          "audio": null,
+          "stats": null,
+          "tickets": { "css_class": null, "title": null, "url": null, "label": null },
+          "preview": null,
+          "gamefiles": null,
+          "custom_display_fields": []
+        },
+        "result": {
+          "status": "N",
+          "team_score": null,
+          "opponent_score": null,
+          "prescore_info": null,
+          "postscore_info": null,
+          "boxscore": null,
+          "recap": null
+        },
+        "facility": { "id": 338, "title": "Sun Oaks Club ", "url": "" },
+        "tournament": null,
+        "gamelinks": null
+      },
+      {
+        "id": 23365,
+        "date": "2026-10-12T00:00:00",
+        "time": "TBA",
+        "conference": false,
+        "location": "Edmond, Okla.",
+        "location_indicator": "N",
+        "show_at_vs": true,
+        "at_vs": "vs",
+        "status": "O",
+        "noplay_text": null,
+        "type": "R",
+        "promotion": null,
+        "is_a_doubleheader": false,
+        "sport": {
+          "id": 0,
+          "title": "Women's Tennis",
+          "abbreviation": "WTEN",
+          "shortname": "wten",
+          "short_display": "W Tennis",
+          "global_sport_shortname": "wten"
+        },
+        "opponent": {
+          "id": 292,
+          "title": "ITF Edmond W100",
+          "prefix": null,
+          "website": "https://www.itftennis.com/en/tournament/w100-edmond-ok/usa/2026/w-itf-usa-2026-049/",
+          "location": "London, UK",
+          "conference": false,
+          "mascot": null,
+          "image": {
+            "filename": "itf_200x200 (1).png",
+            "path": "/images/logos",
+            "title": "International Tennis Federation Logo",
+            "alt": "International Tennis Federation Logo"
+          }
+        },
+        "media": {
+          "tv": null,
+          "radio": null,
+          "video": null,
+          "audio": null,
+          "stats": null,
+          "tickets": { "css_class": null, "title": null, "url": null, "label": null },
+          "preview": null,
+          "gamefiles": null,
+          "custom_display_fields": []
+        },
+        "result": {
+          "status": "N",
+          "team_score": null,
+          "opponent_score": null,
+          "prescore_info": null,
+          "postscore_info": null,
+          "boxscore": null,
+          "recap": null
+        },
+        "facility": { "id": 339, "title": "Edmond Center Court ", "url": "" },
+        "tournament": null,
+        "gamelinks": null
+      },
+      {
+        "id": 22745,
+        "date": "2026-10-18T12:00:00",
+        "time": "12 p.m. CT",
+        "conference": true,
+        "location": "Austin, Texas",
+        "location_indicator": "H",
+        "show_at_vs": true,
+        "at_vs": "vs",
+        "status": "O",
+        "noplay_text": null,
+        "type": "R",
+        "promotion": null,
+        "is_a_doubleheader": false,
+        "sport": {
+          "id": 0,
+          "title": "Soccer",
+          "abbreviation": "WSOC",
+          "shortname": "wsoc",
+          "short_display": "WSOC",
+          "global_sport_shortname": "wsoc"
+        },
+        "opponent": {
+          "id": 202,
+          "title": "South Carolina",
+          "prefix": "#6/17",
+          "website": "http://www.gamecocksonline.com/",
+          "location": "Columbia, SC",
+          "conference": false,
+          "mascot": "Gamecocks",
+          "image": {
+            "filename": "south_carolina.png",
+            "path": "/images/logos",
+            "title": "University of South Carolina Logo",
+            "alt": "University of South Carolina logo"
+          }
+        },
+        "media": {
+          "tv": "SEC Network+",
+          "radio": null,
+          "video": {
+            "css_class": null,
+            "title": "Watch",
+            "url": "https://www.espn.com/watch/player/_/id/6031e26b-cb12-4631-ab7a-0ac7afadb49b",
+            "label": null
+          },
+          "audio": null,
+          "stats": {
+            "css_class": null,
+            "title": "Live Stats",
+            "url": "https://stats.statbroadcast.com/broadcast/?id=666334",
+            "label": null
+          },
+          "tickets": { "css_class": null, "title": null, "url": null, "label": null },
+          "preview": {
+            "css_class": null,
+            "title": "Preview",
+            "url": "/news/2026/10/17/soccer-preview-no-6-17-south-carolina",
+            "label": null
+          },
+          "gamefiles": [
+            {
+              "css_class": null,
+              "title": "Box Score (PDF)",
+              "url": "/documents/2026/10/18/SOC_2026_10_18_South__Carolina__Box_Score-1.pdf",
+              "label": null
+            }
+          ],
+          "custom_display_fields": []
+        },
+        "result": {
+          "status": "T",
+          "team_score": "1",
+          "opponent_score": "1",
+          "prescore_info": null,
+          "postscore_info": null,
+          "boxscore": {
+            "css_class": null,
+            "title": "Box Score",
+            "url": "/boxscore.aspx?id=22745",
+            "label": null
+          },
+          "recap": {
+            "css_class": null,
+            "title": "Recap",
+            "url": "/news/2026/10/18/soccer-ties-no-6-17-south-carolina-1-1",
+            "label": null
+          }
+        },
+        "facility": { "id": 12, "title": "Mike A. Myers Stadium and Soccer Field", "url": "" },
+        "tournament": null,
+        "gamelinks": null
+      },
+      {
+        "id": 22703,
+        "date": "2026-10-18T19:30:00",
+        "time": "7:30 p.m. CT",
+        "conference": true,
+        "location": "Austin, Texas",
+        "location_indicator": "H",
+        "show_at_vs": true,
+        "at_vs": "vs",
+        "status": "O",
+        "noplay_text": null,
+        "type": "R",
+        "promotion": null,
+        "is_a_doubleheader": false,
+        "sport": {
+          "id": 0,
+          "title": "Volleyball",
+          "abbreviation": "WVB",
+          "shortname": "wvball",
+          "short_display": "WVB",
+          "global_sport_shortname": "wvball"
+        },
+        "opponent": {
+          "id": 210,
+          "title": "Florida",
+          "prefix": "#7",
+          "website": "http://www.floridagators.com/",
+          "location": "Gainesville, FL",
+          "conference": false,
+          "mascot": "Gators",
+          "image": {
+            "filename": "Florida.png",
+            "path": "/images/logos",
+            "title": "University of Florida Logo",
+            "alt": "University of Florida Logo"
+          }
+        },
+        "media": {
+          "tv": "ESPN",
+          "radio": null,
+          "video": {
+            "css_class": null,
+            "title": "Live Video",
+            "url": "https://www.espn.com/watch/player/_/id/fb36d83d-d31f-4a96-a0f3-482974786dd4",
+            "label": null
+          },
+          "audio": null,
+          "stats": {
+            "css_class": null,
+            "title": "Live Stats",
+            "url": "https://stats.statbroadcast.com/broadcast/?id=676399",
+            "label": null
+          },
+          "tickets": { "css_class": null, "title": null, "url": null, "label": null },
+          "preview": {
+            "css_class": null,
+            "title": "Preview",
+            "url": "/news/2026/10/17/no-12-volleyball-preview-no-7-florida",
+            "label": null
+          },
+          "gamefiles": [
+            {
+              "css_class": null,
+              "title": "Box Score (PDF)",
+              "url": "/documents/2026/10/19/VB_2026_10_18_Florida_Box_Score.PDF",
+              "label": null
+            }
+          ],
+          "custom_display_fields": []
+        },
+        "result": {
+          "status": "L",
+          "team_score": "2",
+          "opponent_score": "3",
+          "prescore_info": null,
+          "postscore_info": null,
+          "boxscore": {
+            "css_class": null,
+            "title": "Box Score",
+            "url": "/boxscore.aspx?id=22703",
+            "label": null
+          },
+          "recap": {
+            "css_class": null,
+            "title": "Recap",
+            "url": "/news/2026/10/18/no-12-volleyball-drops-five-set-showdown-to-no-7-florida",
+            "label": null
+          }
+        },
+        "facility": { "id": 14, "title": "Gregory Gymnasium", "url": "" },
+        "tournament": null,
+        "gamelinks": null
+      }
+    ]
+  }
+]

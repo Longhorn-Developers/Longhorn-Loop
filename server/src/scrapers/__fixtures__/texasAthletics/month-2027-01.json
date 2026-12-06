@@ -1,0 +1,525 @@
+[
+  {
+    "date": "2027-01-08T00:00:00",
+    "events": [
+      {
+        "id": 22852,
+        "date": "2027-01-08T00:00:00",
+        "time": "TBA",
+        "conference": false,
+        "location": "Dallas, Texas",
+        "location_indicator": "A",
+        "show_at_vs": true,
+        "at_vs": "at",
+        "status": "A",
+        "noplay_text": null,
+        "type": "R",
+        "promotion": null,
+        "is_a_doubleheader": false,
+        "sport": {
+          "id": 0,
+          "title": "Men's Swimming and Diving",
+          "abbreviation": "MSWIM",
+          "shortname": "mswim",
+          "short_display": "M Swim/Dive",
+          "global_sport_shortname": "mswim"
+        },
+        "opponent": {
+          "id": 174,
+          "title": "SMU",
+          "prefix": null,
+          "website": "http://smumustangs.com",
+          "location": "Dallas, TX",
+          "conference": false,
+          "mascot": "Mustangs",
+          "image": {
+            "filename": "SMU_Logo.png",
+            "path": "/images/logos",
+            "title": "Southern Methodist University Logo",
+            "alt": "Southern Methodist University Logo"
+          }
+        },
+        "media": {
+          "tv": null,
+          "radio": null,
+          "video": null,
+          "audio": null,
+          "stats": null,
+          "tickets": { "css_class": null, "title": null, "url": null, "label": null },
+          "preview": null,
+          "gamefiles": null,
+          "custom_display_fields": []
+        },
+        "result": null,
+        "facility": null,
+        "tournament": null,
+        "gamelinks": null
+      },
+      {
+        "id": 22827,
+        "date": "2027-01-08T00:00:00",
+        "time": "TBA",
+        "conference": false,
+        "location": "Dallas, Texas",
+        "location_indicator": "A",
+        "show_at_vs": true,
+        "at_vs": "at",
+        "status": "A",
+        "noplay_text": null,
+        "type": "R",
+        "promotion": null,
+        "is_a_doubleheader": false,
+        "sport": {
+          "id": 0,
+          "title": "Women's Swimming and Diving",
+          "abbreviation": "WSWIM",
+          "shortname": "wswim",
+          "short_display": "W Swim/Dive",
+          "global_sport_shortname": "wswim"
+        },
+        "opponent": {
+          "id": 174,
+          "title": "SMU",
+          "prefix": null,
+          "website": "http://smumustangs.com",
+          "location": "Dallas, TX",
+          "conference": false,
+          "mascot": "Mustangs",
+          "image": {
+            "filename": "SMU_Logo.png",
+            "path": "/images/logos",
+            "title": "Southern Methodist University Logo",
+            "alt": "Southern Methodist University Logo"
+          }
+        },
+        "media": {
+          "tv": null,
+          "radio": null,
+          "video": null,
+          "audio": null,
+          "stats": null,
+          "tickets": { "css_class": null, "title": null, "url": null, "label": null },
+          "preview": null,
+          "gamefiles": null,
+          "custom_display_fields": []
+        },
+        "result": null,
+        "facility": null,
+        "tournament": null,
+        "gamelinks": null
+      },
+      {
+        "id": 23986,
+        "date": "2027-01-08T00:00:00",
+        "time": "",
+        "conference": false,
+        "location": "Lexington, Ky.",
+        "location_indicator": "A",
+        "show_at_vs": true,
+        "at_vs": "at",
+        "status": "A",
+        "noplay_text": null,
+        "type": "R",
+        "promotion": null,
+        "is_a_doubleheader": false,
+        "sport": {
+          "id": 0,
+          "title": "Track & Field / Cross Country",
+          "abbreviation": "XC_TF",
+          "shortname": "xc_tf",
+          "short_display": "Track/XC",
+          "global_sport_shortname": "track"
+        },
+        "opponent": {
+          "id": 99,
+          "title": "Rod McCray Memorial Invitational",
+          "prefix": null,
+          "website": "https://ukathletics.com/",
+          "location": "Lexington, KY",
+          "conference": false,
+          "mascot": "Wildcats",
+          "image": {
+            "filename": "Kentucky.png",
+            "path": "/images/logos",
+            "title": "University of Kentucky Logo",
+            "alt": "University of Kentucky Logo"
+          }
+        },
+        "media": {
+          "tv": null,
+          "radio": null,
+          "video": null,
+          "audio": null,
+          "stats": null,
+          "tickets": { "css_class": null, "title": null, "url": null, "label": null },
+          "preview": null,
+          "gamefiles": null,
+          "custom_display_fields": []
+        },
+        "result": null,
+        "facility": { "id": 366, "title": "Norton Center", "url": "" },
+        "tournament": { "id": 2, "title": "Indoor Track & Field", "website": null },
+        "gamelinks": null
+      },
+      {
+        "id": 23384,
+        "date": "2027-01-08T15:00:00",
+        "time": "3 p.m. CT",
+        "conference": false,
+        "location": "Austin, Texas",
+        "location_indicator": "H",
+        "show_at_vs": true,
+        "at_vs": "vs",
+        "status": "A",
+        "noplay_text": null,
+        "type": "R",
+        "promotion": null,
+        "is_a_doubleheader": false,
+        "sport": {
+          "id": 0,
+          "title": "Men's Tennis",
+          "abbreviation": "MTEN",
+          "shortname": "mten",
+          "short_display": "M Tennis",
+          "global_sport_shortname": "mten"
+        },
+        "opponent": {
+          "id": 191,
+          "title": "Lamar",
+          "prefix": null,
+          "website": "http://www.lamarcardinals.com/",
+          "location": "Beaumont, TX",
+          "conference": false,
+          "mascot": "Cardinals",
+          "image": {
+            "filename": "Lamar.png",
+            "path": "/images/logos",
+            "title": "Lamar University Logo",
+            "alt": "Lamar University Logo"
+          }
+        },
+        "media": {
+          "tv": null,
+          "radio": null,
+          "video": null,
+          "audio": null,
+          "stats": null,
+          "tickets": { "css_class": null, "title": null, "url": null, "label": null },
+          "preview": null,
+          "gamefiles": null,
+          "custom_display_fields": []
+        },
+        "result": null,
+        "facility": { "id": 58, "title": "Texas Tennis Center", "url": "" },
+        "tournament": null,
+        "gamelinks": null
+      }
+    ]
+  },
+  {
+    "date": "2027-01-09T00:00:00",
+    "events": [
+      {
+        "id": 23987,
+        "date": "2027-01-09T00:00:00",
+        "time": "",
+        "conference": false,
+        "location": "Lexington, Ky.",
+        "location_indicator": "A",
+        "show_at_vs": true,
+        "at_vs": "at",
+        "status": "A",
+        "noplay_text": null,
+        "type": "R",
+        "promotion": null,
+        "is_a_doubleheader": false,
+        "sport": {
+          "id": 0,
+          "title": "Track & Field / Cross Country",
+          "abbreviation": "XC_TF",
+          "shortname": "xc_tf",
+          "short_display": "Track/XC",
+          "global_sport_shortname": "track"
+        },
+        "opponent": {
+          "id": 99,
+          "title": "Rod McCray Memorial Invitational",
+          "prefix": null,
+          "website": "https://ukathletics.com/",
+          "location": "Lexington, KY",
+          "conference": false,
+          "mascot": "Wildcats",
+          "image": {
+            "filename": "Kentucky.png",
+            "path": "/images/logos",
+            "title": "University of Kentucky Logo",
+            "alt": "University of Kentucky Logo"
+          }
+        },
+        "media": {
+          "tv": null,
+          "radio": null,
+          "video": null,
+          "audio": null,
+          "stats": null,
+          "tickets": { "css_class": null, "title": null, "url": null, "label": null },
+          "preview": null,
+          "gamefiles": null,
+          "custom_display_fields": []
+        },
+        "result": null,
+        "facility": { "id": 366, "title": "Norton Center", "url": "" },
+        "tournament": { "id": 2, "title": "Indoor Track & Field", "website": null },
+        "gamelinks": null
+      },
+      {
+        "id": 22752,
+        "date": "2027-01-09T11:00:00",
+        "time": "11 a.m. CT",
+        "conference": true,
+        "location": "Oxford, Mississippi",
+        "location_indicator": "A",
+        "show_at_vs": true,
+        "at_vs": "at",
+        "status": "A",
+        "noplay_text": null,
+        "type": "R",
+        "promotion": null,
+        "is_a_doubleheader": false,
+        "sport": {
+          "id": 0,
+          "title": "Men's Basketball",
+          "abbreviation": "MBB",
+          "shortname": "mbball",
+          "short_display": "M Basketball",
+          "global_sport_shortname": "mbball"
+        },
+        "opponent": {
+          "id": 7,
+          "title": "Ole Miss ",
+          "prefix": null,
+          "website": "http://www.olemisssports.com/",
+          "location": "Oxford, Miss",
+          "conference": false,
+          "mascot": "Rebels",
+          "image": {
+            "filename": "olemiss_200x200_02.png",
+            "path": "/images/logos",
+            "title": "University of Mississippi Logo",
+            "alt": "University of Mississippi Logo"
+          }
+        },
+        "media": {
+          "tv": "ESPNU",
+          "radio": "Longhorn Radio Network",
+          "video": null,
+          "audio": {
+            "css_class": null,
+            "title": "Live Audio",
+            "url": "https://texaslonghorns.com/sports/2014/11/19/GEN_1119144623",
+            "label": null
+          },
+          "stats": null,
+          "tickets": { "css_class": null, "title": null, "url": null, "label": null },
+          "preview": null,
+          "gamefiles": null,
+          "custom_display_fields": []
+        },
+        "result": null,
+        "facility": null,
+        "tournament": null,
+        "gamelinks": null
+      }
+    ]
+  },
+  {
+    "date": "2027-01-10T00:00:00",
+    "events": [
+      {
+        "id": 22915,
+        "date": "2027-01-10T13:00:00",
+        "time": "1:00 PM CT/2:00 PM ET",
+        "conference": false,
+        "location": "Lexington, Ky.",
+        "location_indicator": "A",
+        "show_at_vs": true,
+        "at_vs": "at",
+        "status": "A",
+        "noplay_text": null,
+        "type": "R",
+        "promotion": null,
+        "is_a_doubleheader": false,
+        "sport": {
+          "id": 0,
+          "title": "Women's Basketball",
+          "abbreviation": "WBB",
+          "shortname": "wbball",
+          "short_display": "W Basketball",
+          "global_sport_shortname": "wbball"
+        },
+        "opponent": {
+          "id": 99,
+          "title": "Kentucky",
+          "prefix": null,
+          "website": "https://ukathletics.com/",
+          "location": "Lexington, KY",
+          "conference": false,
+          "mascot": "Wildcats",
+          "image": {
+            "filename": "Kentucky.png",
+            "path": "/images/logos",
+            "title": "University of Kentucky Logo",
+            "alt": "University of Kentucky Logo"
+          }
+        },
+        "media": {
+          "tv": "ABC",
+          "radio": "Longhorn Radio Network",
+          "video": { "css_class": null, "title": "Watch", "url": "Watch", "label": null },
+          "audio": {
+            "css_class": null,
+            "title": "Listen",
+            "url": "https://texaslonghorns.com/sports/2014/11/19/GEN_1119144623",
+            "label": null
+          },
+          "stats": {
+            "css_class": null,
+            "title": "Live Stats",
+            "url": "https://www.statbroadcast.com/events/statmonitr.php?gid=tex",
+            "label": null
+          },
+          "tickets": { "css_class": null, "title": null, "url": null, "label": null },
+          "preview": null,
+          "gamefiles": null,
+          "custom_display_fields": []
+        },
+        "result": null,
+        "facility": { "id": 247, "title": "Memorial Coliseum", "url": "" },
+        "tournament": null,
+        "gamelinks": null
+      }
+    ]
+  },
+  { "date": "2027-01-11T00:00:00", "events": null },
+  {
+    "date": "2027-01-12T00:00:00",
+    "events": [
+      {
+        "id": 23983,
+        "date": "2027-01-12T15:00:00",
+        "time": "3 p.m. CT",
+        "conference": false,
+        "location": "Ausin, Texas",
+        "location_indicator": "H",
+        "show_at_vs": true,
+        "at_vs": "vs",
+        "status": "A",
+        "noplay_text": null,
+        "type": "R",
+        "promotion": null,
+        "is_a_doubleheader": false,
+        "sport": {
+          "id": 0,
+          "title": "Men's Tennis",
+          "abbreviation": "MTEN",
+          "shortname": "mten",
+          "short_display": "M Tennis",
+          "global_sport_shortname": "mten"
+        },
+        "opponent": {
+          "id": 100,
+          "title": "ACU",
+          "prefix": null,
+          "website": "http://www.acusports.com/",
+          "location": "Abilene, TX",
+          "conference": false,
+          "mascot": "Wildcats",
+          "image": {
+            "filename": "ACU_Updated_200x200_Logo.png",
+            "path": "/images/logos",
+            "title": "Abilene Christian University Logo",
+            "alt": "Abilene Christian University Logo"
+          }
+        },
+        "media": {
+          "tv": null,
+          "radio": null,
+          "video": null,
+          "audio": null,
+          "stats": null,
+          "tickets": { "css_class": null, "title": null, "url": null, "label": null },
+          "preview": null,
+          "gamefiles": null,
+          "custom_display_fields": []
+        },
+        "result": null,
+        "facility": { "id": 58, "title": "Texas Tennis Center", "url": "" },
+        "tournament": null,
+        "gamelinks": null
+      },
+      {
+        "id": 22753,
+        "date": "2027-01-12T20:00:00",
+        "time": "8 p.m. CT",
+        "conference": true,
+        "location": "Austin, Texas",
+        "location_indicator": "H",
+        "show_at_vs": true,
+        "at_vs": "vs",
+        "status": "A",
+        "noplay_text": null,
+        "type": "R",
+        "promotion": null,
+        "is_a_doubleheader": false,
+        "sport": {
+          "id": 0,
+          "title": "Men's Basketball",
+          "abbreviation": "MBB",
+          "shortname": "mbball",
+          "short_display": "M Basketball",
+          "global_sport_shortname": "mbball"
+        },
+        "opponent": {
+          "id": 80,
+          "title": "Auburn ",
+          "prefix": null,
+          "website": "http://www.auburntigers.com/",
+          "location": "Auburn, AL",
+          "conference": false,
+          "mascot": "Tigers",
+          "image": {
+            "filename": "auburn_logo.png",
+            "path": "/images/logos",
+            "title": "Auburn University Logo",
+            "alt": "Auburn University Logo"
+          }
+        },
+        "media": {
+          "tv": "ESPN or ESPN2",
+          "radio": "Longhorn Radio Network",
+          "video": null,
+          "audio": {
+            "css_class": null,
+            "title": "Live Audio",
+            "url": "https://texaslonghorns.com/sports/2014/11/19/GEN_1119144623",
+            "label": null
+          },
+          "stats": {
+            "css_class": null,
+            "title": "Live Stats",
+            "url": "https://texaslonghorns.com/sidearmstats/mbball/summary",
+            "label": null
+          },
+          "tickets": { "css_class": null, "title": null, "url": null, "label": null },
+          "preview": null,
+          "gamefiles": null,
+          "custom_display_fields": []
+        },
+        "result": null,
+        "facility": { "id": 70, "title": "Moody Center", "url": "" },
+        "tournament": null,
+        "gamelinks": null
+      }
+    ]
+  }
+]
