@@ -1,16 +1,26 @@
 /**
- * Home's Spotlight (weekly top) and Upcoming selection (LOOP-273).
+ * Explore's "Trending this week" (campus-wide weekly top) and Home's Upcoming
+ * selection (LOOP-273).
  */
 
 import { describe, expect, it } from 'vitest';
-import { selectUpcoming, selectWeeklyTop, WEEKLY_TOP_SIZE } from '../src/lib/homeSelection';
+import { TAXONOMY_BUCKETS } from '../../shared/taxonomy';
+import {
+  CAMPUS_WIDE_TAGS,
+  campusWideTier,
+  selectUpcoming,
+  selectWeeklyTop,
+  WEEKLY_TOP_LIMIT,
+} from '../src/lib/homeSelection';
 import type { ScorableEvent, UserInterest } from '../src/lib/scoring';
 
 const NOW = Date.parse('2026-12-01T12:00:00Z');
 const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
 
-function ev(id: number, startOffsetMs: number, extra: Partial<ScorableEvent> = {}): ScorableEvent {
+type TestEvent = ScorableEvent & { source?: string };
+
+function ev(id: number, startOffsetMs: number, extra: Partial<TestEvent> = {}): TestEvent {
   return {
     id,
     start_datetime: new Date(NOW + startOffsetMs).toISOString(),
@@ -24,42 +34,83 @@ function ev(id: number, startOffsetMs: number, extra: Partial<ScorableEvent> = {
   };
 }
 
+// Shorthands for the three ways an event qualifies.
+const featured = (id: number, offset: number, extra: Partial<TestEvent> = {}) =>
+  ev(id, offset, { is_featured: 1, ...extra });
+const game = (id: number, offset: number, extra: Partial<TestEvent> = {}) =>
+  ev(id, offset, { source: 'texas_athletics', ...extra });
+const careerFair = (id: number, offset: number, extra: Partial<TestEvent> = {}) =>
+  ev(id, offset, { scoredTags: [{ tag: 'Career Fairs', score: 0.72 }], ...extra });
+
 const ids = (events: ScorableEvent[] | null) => (events ?? []).map((e) => e.id);
 
+describe('campusWideTier', () => {
+  it('ranks featured over athletics over campus-wide tags, and excludes the rest', () => {
+    expect(campusWideTier(featured(1, DAY))).toBe(3);
+    expect(campusWideTier(game(2, DAY))).toBe(2);
+    expect(campusWideTier(careerFair(3, DAY))).toBe(1);
+    // An ordinary departmental talk is not campus-wide, however soon it is.
+    expect(
+      campusWideTier(
+        ev(4, DAY, { source: 'cs', scoredTags: [{ tag: 'Talks & Speaker Series', score: 0.72 }] }),
+      ),
+    ).toBe(0);
+  });
+
+  it('does not treat the texas_today calendar as campus-wide by source alone', () => {
+    expect(campusWideTier(ev(1, DAY, { source: 'texas_today' }))).toBe(0);
+  });
+
+  it('every campus-wide tag exists in the taxonomy, so a rename cannot silently empty it', () => {
+    const allTags = new Set(TAXONOMY_BUCKETS.flatMap((b) => b.tags));
+    for (const tag of CAMPUS_WIDE_TAGS) expect(allTags.has(tag)).toBe(true);
+  });
+});
+
 describe('selectWeeklyTop', () => {
-  it('puts featured events first, then the most popular', () => {
+  it('only takes campus-wide events: no padding with ordinary ones', () => {
+    // The bug this replaced: with no engagement, "popular" became "soonest",
+    // so the carousel filled with whatever small event started next.
+    const events = [ev(1, HOUR), game(2, 2 * DAY), ev(3, 2 * HOUR)];
+    expect(ids(selectWeeklyTop(events, NOW))).toEqual([2]);
+  });
+
+  it('is empty in a week with nothing campus-wide', () => {
+    expect(selectWeeklyTop([ev(1, HOUR), ev(2, DAY)], NOW)).toEqual([]);
+  });
+
+  it('orders by tier, then popularity, then soonest', () => {
     const events = [
-      ev(1, 1 * DAY, { rsvp_count: 10 }),
-      ev(2, 2 * DAY, { is_featured: 1 }),
-      ev(3, 3 * DAY, { save_count: 1 }),
-      ev(4, 4 * DAY, { is_featured: 1, rsvp_count: 2 }),
+      careerFair(1, 1 * DAY, { rsvp_count: 50 }),
+      game(2, 3 * DAY),
+      game(3, 2 * DAY),
+      featured(4, 5 * DAY),
+      game(5, 4 * DAY, { rsvp_count: 1 }),
     ];
-    expect(ids(selectWeeklyTop(events, NOW))).toEqual([4, 2, 1, 3]);
+    // featured; then games: the popular one, then the two by start; then the fair.
+    expect(ids(selectWeeklyTop(events, NOW))).toEqual([4, 5, 3, 2, 1]);
   });
 
   it('only takes events starting after now and within the next 7 days', () => {
     const events = [
-      ev(1, -1 * HOUR, { is_featured: 1 }), // already started
-      ev(2, 6 * DAY),
-      ev(3, 7 * DAY), // exactly at the edge: included
-      ev(4, 7 * DAY + HOUR, { is_featured: 1 }), // next week
+      featured(1, -1 * HOUR), // already started
+      game(2, 6 * DAY),
+      game(3, 7 * DAY), // exactly at the edge: included
+      featured(4, 7 * DAY + HOUR), // next week
     ];
     expect(ids(selectWeeklyTop(events, NOW))).toEqual([2, 3]);
   });
 
-  it('with no engagement anywhere, falls back to the soonest this week', () => {
-    const events = [ev(3, 3 * DAY), ev(1, 1 * DAY), ev(2, 2 * DAY)];
-    expect(ids(selectWeeklyTop(events, NOW))).toEqual([1, 2, 3]);
-  });
-
-  it(`caps the list at ${WEEKLY_TOP_SIZE}`, () => {
-    const events = Array.from({ length: 9 }, (_, i) => ev(i + 1, (i + 1) * HOUR));
-    expect(selectWeeklyTop(events, NOW)).toHaveLength(WEEKLY_TOP_SIZE);
+  it(`caps the list at ${WEEKLY_TOP_LIMIT}`, () => {
+    const events = Array.from({ length: WEEKLY_TOP_LIMIT + 5 }, (_, i) =>
+      game(i + 1, (i + 1) * HOUR),
+    );
+    expect(selectWeeklyTop(events, NOW)).toHaveLength(WEEKLY_TOP_LIMIT);
   });
 
   it('skips unreadable dates instead of sorting them unpredictably', () => {
-    const bad = { ...ev(1, DAY), start_datetime: 'not a date' };
-    expect(ids(selectWeeklyTop([bad, ev(2, DAY)], NOW))).toEqual([2]);
+    const bad = { ...game(1, DAY), start_datetime: 'not a date' };
+    expect(ids(selectWeeklyTop([bad, game(2, DAY)], NOW))).toEqual([2]);
   });
 });
 

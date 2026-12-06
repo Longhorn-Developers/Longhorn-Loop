@@ -8,38 +8,81 @@ import { popularityScore, type ScorableEvent, type UserInterest } from './scorin
 /** How many cards Explore's "Trending this week" carousel shows. */
 export const WEEKLY_TOP_SIZE = 5;
 
+/**
+ * How many campus-wide events GET /feed/explore returns. The carousel shows the
+ * first WEEKLY_TOP_SIZE, and "See all" shows the whole list.
+ */
+export const WEEKLY_TOP_LIMIT = 20;
+
 /** The window "this week" means: from now through the next 7 days. */
 export const WEEKLY_TOP_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
+
+/**
+ * Sources whose every event is a campus-wide draw. Only athletics for now:
+ * a home game is open to every student, whatever their interests.
+ *
+ * texas_today (the university news calendar) is deliberately NOT here. It
+ * sounds campus-wide, but it lists over a thousand events in 60 days (see
+ * LOOP-309), most of them departmental lectures, so letting the source qualify
+ * would flood the carousel with exactly the small events this excludes.
+ */
+export const CAMPUS_WIDE_SOURCES: ReadonlySet<string> = new Set(['texas_athletics']);
+
+/**
+ * Taxonomy tags (shared/taxonomy.ts) that mark an event as campus-wide no
+ * matter who posted it: things a large share of students go to regardless of
+ * what they picked during onboarding. A test checks that every name here
+ * still exists in the taxonomy, so a renamed tag can't quietly empty the
+ * carousel.
+ */
+export const CAMPUS_WIDE_TAGS: ReadonlySet<string> = new Set([
+  'Career Fairs',
+  'Watch Parties & Game Day',
+  'Food Festivals',
+  'Hackathons & Tech Conferences',
+]);
 
 function startMs(event: ScorableEvent): number {
   return new Date(event.start_datetime).getTime();
 }
 
 /**
- * The week's top events: the same list for every viewer, not personalized.
+ * How strongly an event qualifies as campus-wide. 0 means it doesn't qualify,
+ * and the carousel never shows it.
  *
- * Hand-picked first, then popularity. The ticket's plan was "a toggle first,
- * RSVP-derived later". Both live in this one ordering, so neither needs a
- * client change:
+ *   3  hand-featured (events.is_featured). Editorial judgement beats any rule.
+ *   2  from a campus-wide source: a home football or soccer game.
+ *   1  tagged with a campus-wide tag: a career fair, a game-day watch party, a
+ *      food festival, a hackathon.
+ */
+export function campusWideTier(event: ScorableEvent & { source?: unknown }): number {
+  if (event.is_featured) return 3;
+  if (typeof event.source === 'string' && CAMPUS_WIDE_SOURCES.has(event.source)) return 2;
+  if (event.scoredTags.some((t) => CAMPUS_WIDE_TAGS.has(t.tag))) return 1;
+  return 0;
+}
+
+/**
+ * Explore's "Trending this week": big campus-wide events, the same for every
+ * viewer. It is not personalized on purpose. Football, a career fair and a
+ * food festival are worth knowing about whatever interests you picked; the
+ * personalized feed is everywhere else on the page.
  *
- *   1. events.is_featured = 1. The column already exists (migration 0002) and
- *      already adds a small term to every feed score. Nothing in the app writes
- *      it yet, so during beta it is set by hand with an UPDATE. That makes it
- *      the hand-pick toggle without a new column.
- *   2. The derived ranking fills the slots that are left: popularityScore, the
- *      same RSVP 3 / save 2 / view 1 blend the feed already ranks with. Once
- *      engagement is real this is "the top events of the week", and nobody has
- *      to pick anything. Until then (no event in prod has more than 5 RSVPs)
- *      most scores tie at 0, the tie-break below decides, and the list falls
- *      back to "soonest this week", which is still a fair thing to spotlight.
+ * Only campus-wide events qualify (campusWideTier > 0). The list is short, or
+ * even empty, in a quiet week, rather than padded with ordinary events.
+ * Ordered by:
+ *   1. tier: featured, then athletics, then campus-wide tags;
+ *   2. popularity, the feed's RSVP 3 / save 2 / view 1 blend. With little real
+ *      engagement yet this mostly ties at 0, so
+ *   3. the soonest start decides.
  *
  * Only events starting after now and within WEEKLY_TOP_WINDOW_MS. One that has
  * already started is not something to spotlight; it may be half over.
  */
-export function selectWeeklyTop<T extends ScorableEvent>(
+export function selectWeeklyTop<T extends ScorableEvent & { source?: unknown }>(
   events: T[],
   nowMs: number,
-  size = WEEKLY_TOP_SIZE,
+  size = WEEKLY_TOP_LIMIT,
 ): T[] {
   const horizon = nowMs + WEEKLY_TOP_WINDOW_MS;
   return events
@@ -49,13 +92,14 @@ export function selectWeeklyTop<T extends ScorableEvent>(
     })
     .map((event) => ({
       event,
-      featured: event.is_featured ? 1 : 0,
+      tier: campusWideTier(event),
       popularity: popularityScore(event),
       start: startMs(event),
     }))
+    .filter((entry) => entry.tier > 0)
     .sort(
       (a, b) =>
-        b.featured - a.featured ||
+        b.tier - a.tier ||
         b.popularity - a.popularity ||
         a.start - b.start ||
         a.event.id - b.event.id,

@@ -339,9 +339,10 @@ feedRoutes.get('/explore', async (c) => {
 
   const nowMs = Date.now();
   const ranked = rankEvents(candidates, interest, nowMs).slice(0, limit);
-  // The "Trending this week" carousel (LOOP-273): featured first, then
-  // popularity, and the same for everyone. It is picked from the full pool,
-  // not from `ranked`, so `limit` can't cut it short. It is a separate field
+  // The "Trending this week" carousel (LOOP-273): big campus-wide events
+  // (featured, athletics, career fairs and so on), the same for everyone. The
+  // rules are in lib/homeSelection.ts. It is picked from the full pool, not
+  // from `ranked`, so `limit` can't cut it short. It is a separate field
   // because `events` is the personalized list the rest of Explore filters, and
   // a client that predates it ignores it and keeps its own fallback.
   const weeklyTop = selectWeeklyTop(candidates, nowMs);
