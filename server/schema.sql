@@ -179,6 +179,11 @@ CREATE TABLE IF NOT EXISTS events (
   headcount_milestone_notified INTEGER NOT NULL DEFAULT 0,
   headcount_notified_at TEXT,
   headcount_summary_sent_at TEXT,
+  -- What the creator said this is in the Create Event wizard (LOOP-274,
+  -- migration 0027): an id from shared/eventTypes.ts. NULL for scraped events
+  -- and anything created before 0027; the profile chip filter falls back to
+  -- event_tags for those rows.
+  event_type TEXT,
   UNIQUE(source, source_event_id)
 );
 
@@ -186,6 +191,8 @@ CREATE TABLE IF NOT EXISTS events (
 CREATE INDEX IF NOT EXISTS idx_events_is_archived ON events(is_archived);
 CREATE INDEX IF NOT EXISTS idx_events_created_by_user_id ON events(created_by_user_id);
 CREATE INDEX idx_events_venue_type ON events(venue_type);
+-- Profile / org-console General / Academic / Social chips (LOOP-274)
+CREATE INDEX IF NOT EXISTS idx_events_event_type ON events(event_type);
 
 -- User settings -- preferences, notification toggles, delivery channels
 -- (LOOP-184). Created lazily; absent row means "all defaults".

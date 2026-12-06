@@ -13,6 +13,10 @@
  *   3. LIKE escaping. A search for "50%" must not match every event.
  *   4. following_count spans two tables (users AND orgs), so it's easy to
  *      report a number that silently ignores half of what someone follows.
+ *   5. The chip filter (LOOP-274). The creator's event_type wins over the
+ *      classifier's tags when set, and tags still decide for untyped rows.
+ *      Runs the real clause builder from src/lib/profileEventFilter.ts, the
+ *      one both routes splice in, rather than a copy of its SQL.
  *
  * Skips below Node 22 (node:sqlite). CI runs Node 20 and does not run this
  * suite; this is a local guard.
@@ -21,7 +25,11 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { bucketsForFilter } from '../../shared/profileEventFilters';
+import { bucketsForFilter, eventTypesForFilter } from '../../shared/profileEventFilters';
+import type { ProfileEventFilter } from '../../shared/profileEventFilters';
+import { EVENT_TYPE_IDS } from '../../shared/eventTypes';
+import { BUCKET_ID_SET } from '../../shared/taxonomy';
+import { profileEventFilterClause } from '../src/lib/profileEventFilter';
 
 let DatabaseSync: (new (path: string) => any) | null = null;
 try {
@@ -48,7 +56,10 @@ const describeOrSkip = DatabaseSync ? describe : describe.skip;
 describeOrSkip('profile My Events SQL (Profile Main frame)', () => {
   let db: any;
 
-  const fetchTab = (tab: keyof typeof TABS, opts: { q?: string; buckets?: string[] } = {}) => {
+  const fetchTab = (
+    tab: keyof typeof TABS,
+    opts: { q?: string; filter?: ProfileEventFilter } = {},
+  ) => {
     const { join: j, where } = TABS[tab];
     const binds: unknown[] = [ME, ME];
     let searchClause = '';
@@ -58,12 +69,8 @@ describeOrSkip('profile My Events SQL (Profile Main frame)', () => {
                             OR e.host_organization_name LIKE ? ESCAPE '\\')`;
       binds.push(`%${escaped}%`, `%${escaped}%`, `%${escaped}%`);
     }
-    let bucketClause = '';
-    if (opts.buckets?.length) {
-      bucketClause = ` AND EXISTS (SELECT 1 FROM event_tags t WHERE t.event_id = e.id
-                        AND t.bucket_id IN (${opts.buckets.map(() => '?').join(', ')}))`;
-      binds.push(...opts.buckets);
-    }
+    const category = profileEventFilterClause(opts.filter ?? 'all');
+    binds.push(...category.params);
     return db
       .prepare(
         `SELECT e.id,
@@ -71,7 +78,7 @@ describeOrSkip('profile My Events SQL (Profile Main frame)', () => {
                         WHERE sv.event_id = e.id AND sv.user_id = ?) AS is_saved
          FROM events e ${j}
          LEFT JOIN organizations o ON e.host_organization_id = o.id
-         WHERE ${where} AND ${UPCOMING} ${searchClause} ${bucketClause}
+         WHERE ${where} AND ${UPCOMING} ${searchClause} ${category.sql}
          ORDER BY COALESCE(e.start_datetime, e.end_datetime) ASC`,
       )
       .all(...binds)
@@ -158,16 +165,29 @@ describeOrSkip('profile My Events SQL (Profile Main frame)', () => {
   describe('category filter', () => {
     it('academic covers education-bucket events', () => {
       expect(bucketsForFilter('academic')).toContain('education');
-      expect(fetchTab('posted', { buckets: bucketsForFilter('academic') })).toEqual([8]);
+      expect(fetchTab('posted', { filter: 'academic' })).toEqual([8]);
     });
 
     it('social covers food-bucket events', () => {
       expect(bucketsForFilter('social')).toContain('food');
-      expect(fetchTab('posted', { buckets: bucketsForFilter('social') })).toEqual([7]);
+      expect(fetchTab('posted', { filter: 'social' })).toEqual([7]);
     });
 
     it('all applies no bucket restriction', () => {
       expect(bucketsForFilter('all')).toEqual([]);
+      expect(eventTypesForFilter('all')).toEqual([]);
+      expect(profileEventFilterClause('all')).toEqual({ sql: '', params: [] });
+    });
+
+    it('names only buckets that exist in the taxonomy (LOOP-274)', () => {
+      // ACADEMIC_BUCKETS once listed 'science' and 'business', which are not
+      // bucket ids: they matched no event_tags row and only looked like
+      // coverage. Every id a chip names has to be one the classifier can write.
+      for (const filter of ['general', 'academic', 'social'] as const) {
+        for (const b of bucketsForFilter(filter)) expect(BUCKET_ID_SET.has(b)).toBe(true);
+      }
+      expect(bucketsForFilter('academic')).not.toContain('science');
+      expect(bucketsForFilter('academic')).not.toContain('business');
     });
 
     it('general is the complement, so every bucket lands under some chip', () => {
@@ -181,6 +201,53 @@ describeOrSkip('profile My Events SQL (Profile Main frame)', () => {
         .all()
         .map((r: { bucket_id: string }) => r.bucket_id);
       for (const b of all) expect(covered.has(b)).toBe(true);
+    });
+  });
+
+  describe('event_type wins over tags (LOOP-274)', () => {
+    beforeEach(() => {
+      const F = '2999-01-01T10:00:00';
+      const ins = db.prepare(
+        `INSERT INTO events (id,source,source_event_id,title,start_datetime,end_datetime,
+                             created_by_user_id,event_type)
+         VALUES (?,'test',?,?,?,?,?,?)`,
+      );
+      // A workshop whose description tripped the classifier's social keywords.
+      ins.run(20, 'e20', 'Pizza & Python workshop', F, F, ME, 'workshop');
+      // Typed, untagged.
+      ins.run(21, 'e21', 'Spring GM', F, F, ME, 'general_meeting');
+      db.exec(`INSERT INTO event_tags (event_id,bucket_id,tag) VALUES
+        (20,'social','Mixers'), (20,'food','Free Food')`);
+    });
+
+    it('files a typed event under its type’s chip even when its tags say otherwise', () => {
+      expect(fetchTab('posted', { filter: 'academic' })).toContain(20);
+      expect(fetchTab('posted', { filter: 'social' })).not.toContain(20);
+    });
+
+    it('files a typed event with no tags at all', () => {
+      expect(fetchTab('posted', { filter: 'general' })).toContain(21);
+      expect(fetchTab('posted', { filter: 'academic' })).not.toContain(21);
+    });
+
+    it('falls back to tags for an event with no type', () => {
+      // Events 7 (food) and 8 (education) predate event_type: NULL column.
+      expect(fetchTab('posted', { filter: 'social' })).toEqual([7]);
+      expect(fetchTab('posted', { filter: 'academic' })).toEqual([8, 20]);
+    });
+
+    it('All still lists typed and untyped events alike', () => {
+      const all = fetchTab('posted');
+      expect(all).toEqual(expect.arrayContaining([7, 8, 20, 21]));
+    });
+
+    it('maps every event type to exactly one chip', () => {
+      const seen = [
+        ...eventTypesForFilter('general'),
+        ...eventTypesForFilter('academic'),
+        ...eventTypesForFilter('social'),
+      ];
+      expect([...seen].sort()).toEqual([...EVENT_TYPE_IDS].sort());
     });
   });
 

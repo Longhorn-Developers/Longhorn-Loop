@@ -1,9 +1,11 @@
 import StepIndicator from '@/app/components/create-event/StepIndicator';
 import { FieldError, RequiredMark } from '@/app/components/create-event/RequiredField';
 import { useCreateEvent } from '@/app/context/CreateEventContext';
-import type { EventTypeId } from '@/app/context/CreateEventContext';
 import type { ThemeColors } from '@/app/lib/themeColors';
 import { useThemeColors } from '@/app/lib/themeColors';
+// The picker's options live in shared/ since LOOP-274, because the Worker now
+// validates and stores the answer and the two lists must not drift.
+import { EVENT_TYPES } from '@/shared/eventTypes';
 import React, { useState, useMemo } from 'react';
 import {
   KeyboardAvoidingView,
@@ -16,17 +18,6 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-
-const EVENT_TYPES: { id: EventTypeId; label: string }[] = [
-  { id: 'general_meeting', label: 'General Meeting' },
-  { id: 'social', label: 'Social' },
-  { id: 'career', label: 'Career' },
-  { id: 'workshop', label: 'Workshop' },
-  { id: 'performance', label: 'Performance' },
-  { id: 'fundraiser', label: 'Fundraiser' },
-  { id: 'sports', label: 'Sports' },
-  { id: 'other', label: 'Other' },
-];
 
 const TITLE_MAX = 80;
 const DESCRIPTION_MAX = 500;

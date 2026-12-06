@@ -609,4 +609,59 @@ describeOrSkip('PATCH /events/:id (LOOP-136)', () => {
       expect(json.event.categories).toEqual([{ id: 'coding', name: 'Coding' }]);
     });
   });
+
+  // LOOP-274: the column the profile chips now prefer over tags.
+  describe('event_type', () => {
+    it('sets it', async () => {
+      const res = await patch(ORG_EVENT, { event_type: 'workshop' }, ADMIN);
+
+      expect(res.status).toBe(200);
+      expect(row(ORG_EVENT).event_type).toBe('workshop');
+    });
+
+    it('changes it, and changes nothing else', async () => {
+      db.exec(`UPDATE events SET event_type = 'social' WHERE id = ${ORG_EVENT}`);
+      const before = row(ORG_EVENT);
+
+      const res = await patch(ORG_EVENT, { event_type: 'general_meeting' }, ADMIN);
+      expect(res.status).toBe(200);
+
+      const after = row(ORG_EVENT);
+      const changed = Object.keys(after)
+        .filter((key) => key !== 'updated_at')
+        .filter((key) => after[key] !== before[key]);
+      expect(changed).toEqual(['event_type']);
+      expect(after.event_type).toBe('general_meeting');
+    });
+
+    it('clears it on an explicit null, handing the event back to the tag filter', async () => {
+      db.exec(`UPDATE events SET event_type = 'social' WHERE id = ${ORG_EVENT}`);
+
+      const res = await patch(ORG_EVENT, { event_type: null }, ADMIN);
+
+      expect(res.status).toBe(200);
+      expect(row(ORG_EVENT).event_type).toBeNull();
+    });
+
+    it('leaves it alone when the key is absent', async () => {
+      db.exec(`UPDATE events SET event_type = 'career' WHERE id = ${ORG_EVENT}`);
+
+      await patch(ORG_EVENT, { title: 'Renamed' }, ADMIN);
+
+      expect(row(ORG_EVENT).event_type).toBe('career');
+    });
+
+    it('rejects an unknown type and writes nothing', async () => {
+      db.exec(`UPDATE events SET event_type = 'career' WHERE id = ${ORG_EVENT}`);
+      const before = row(ORG_EVENT);
+
+      const res = await patch(ORG_EVENT, { title: 'Renamed', event_type: 'rave' }, ADMIN);
+
+      expect(res.status).toBe(400);
+      const json = (await res.json()) as { error: string; fields: Record<string, string> };
+      expect(json.error).toBe('VALIDATION_ERROR');
+      expect(json.fields.event_type).toBeTruthy();
+      expect(row(ORG_EVENT)).toEqual(before);
+    });
+  });
 });
