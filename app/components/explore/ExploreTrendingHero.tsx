@@ -20,8 +20,9 @@ import {
 
 /**
  * The "TRENDING THIS WEEK" carousel (LOOP-292, a carousel since LOOP-273):
- * wide photo cards, each with a POPULAR (or FEATURED) tag, the title, and
- * "Tonight • 7:00 PM • UT Main Mall".
+ * big campus-wide events such as home games, career fairs and festivals, the
+ * same for everyone. Wide photo cards, each with a POPULAR (or FEATURED) tag,
+ * the title, and "Tonight • 7:00 PM • UT Main Mall".
  *
  * Card values are the Figma `featured-section`. The two fills below are fixed
  * in both themes on purpose, like Home's overlay colours: they sit on a photo
@@ -47,7 +48,7 @@ const WEEK_MS = 7 * DAY_MS;
  * so its first entry can be long over. This drops anything that has ended and
  * anything starting more than a week out. The feed's ranking is personalised,
  * so on its own "trending" here means "top of your ranked feed", not a global
- * count. trendingEvents() below puts the server's global weekly top ahead of it.
+ * count. Only used now when the Worker predates weeklyTop; see trendingEvents().
  */
 export function trendingThisWeek(events: ApiEvent[], now: Date): ApiEvent[] {
   const nowMs = now.getTime();
@@ -64,18 +65,20 @@ export function trendingThisWeek(events: ApiEvent[], now: Date): ApiEvent[] {
  * TRENDING_CAROUSEL_SIZE; "See all" (view-all.tsx) shows all of it. Both read
  * this one function, so the carousel is always the head of the See all list.
  *
- * GET /feed/explore's `weeklyTop` comes first (LOOP-273). It is hand-featured
- * events, then the most popular this week, and the same for everyone. The rest
- * of this week's events follow in the feed's ranked order. A Worker from before
- * weeklyTop simply yields the old list.
+ * It is GET /feed/explore's `weeklyTop` and nothing else (LOOP-273). That list
+ * holds big campus-wide events (featured, athletics, career fairs and so on)
+ * and is the same for everyone. It is deliberately NOT padded with the
+ * viewer's own feed: a quiet week shows fewer cards, or none, rather than
+ * slipping personalized events into a slot meant for campus-wide ones.
+ *
+ * Only a Worker from before weeklyTop, where the field is missing entirely,
+ * falls back to the old list, this week's events from the ranked feed.
  */
 export function trendingEvents(
   res: { events: ApiEvent[]; weeklyTop?: ApiEvent[] },
   now: Date,
 ): ApiEvent[] {
-  const top = res.weeklyTop ?? [];
-  const topIds = new Set(top.map((e) => e.id));
-  return [...top, ...trendingThisWeek(res.events, now).filter((e) => !topIds.has(e.id))];
+  return res.weeklyTop ?? trendingThisWeek(res.events, now);
 }
 
 /** "Tonight", "Today", "Tomorrow", or "Sat 8/21". Started already reads "Happening now". */
