@@ -81,7 +81,8 @@ describe('interestScore confidence weighting', () => {
 
   it('bucket-only affinity is a weaker fallback when no tag matches', () => {
     const bucketOnly = interestScore(ev([], ['tech']), user([], ['tech']));
-    expect(bucketOnly).toBeCloseTo(0.3, 5);
+    // 0.15 since LOOP-273 (was 0.3): a shared bucket is broad, not a match.
+    expect(bucketOnly).toBeCloseTo(0.15, 5);
   });
 
   it('a confident tag match beats a bucket-only match', () => {

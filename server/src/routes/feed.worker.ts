@@ -1,7 +1,8 @@
 // Ranks upcoming events with server/src/lib/scoring.ts and groups them into carousels
 //   Endpoints:
 //   GET /feed/home        Upcoming + one carousel per user-selected bucket
-//   GET /feed/explore     single ranked list across all buckets
+//   GET /feed/explore     single ranked list across all buckets, plus weeklyTop
+//                         (the Trending this week carousel)
 //   GET /feed/bucket/:id  single bucket, ranked
 
 import { Hono } from 'hono';
@@ -13,6 +14,7 @@ import {
   type ScorableTag,
   type UserInterest,
 } from '../lib/scoring';
+import { selectUpcoming, selectWeeklyTop } from '../lib/homeSelection';
 import { getAuthUser, getUserId } from '../lib/utils';
 import type { Env } from '../worker';
 import { SQL_NOW_ISO } from '../lib/eventDatetime';
@@ -275,39 +277,26 @@ feedRoutes.get('/home', async (c) => {
   ]);
   const nowMs = Date.now();
 
-  // "Upcoming" is the soonest events from a user's recommendations
-  //
-  // An event qualifies here when it matches
-  // at least one of the user's selected tags or selected taxonomy buckets.
-  // Once an event is in that personalized recommendation pool, chronology wins:
-  // show the 10 that start soonest.
+  // "Upcoming" is the soonest events from a user's recommendations. Exact tag matches first, with bucket-only matches filling empty slots
+  // (LOOP-273). The rules live in lib/homeSelection.ts.
+  const upcoming =
+    selectUpcoming(candidates, interest, nowMs, UPCOMING_CAROUSEL_SIZE) ??
+    // Nothing matches the viewer's interests: soonest of everything upcoming.
+    [...rankEvents(candidates, interest, nowMs)]
+      .filter((event) => {
+        const startMs = new Date(event.start_datetime).getTime();
+        return Number.isFinite(startMs) && startMs > nowMs;
+      })
+      .sort((a, b) => {
+        const aStart = new Date(a.start_datetime).getTime();
+        const bStart = new Date(b.start_datetime).getTime();
 
-  const personalizedRecommendations = candidates.filter((event) => {
-    const tagMatch = event.scoredTags.some((tag) => interest.tags.has(tag.tag));
-    const bucketMatch = event.bucketIds.some((bucketId) => interest.bucketIds.has(bucketId));
-    return tagMatch || bucketMatch;
-  });
+        if (aStart !== bStart) return aStart - bStart;
 
-  const upcomingPool =
-    personalizedRecommendations.length > 0
-      ? personalizedRecommendations
-      : rankEvents(candidates, interest, nowMs);
-
-  const upcoming = [...upcomingPool]
-    .filter((event) => {
-      const startMs = new Date(event.start_datetime).getTime();
-      return Number.isFinite(startMs) && startMs > nowMs;
-    })
-    .sort((a, b) => {
-      const aStart = new Date(a.start_datetime).getTime();
-      const bStart = new Date(b.start_datetime).getTime();
-
-      if (aStart !== bStart) return aStart - bStart;
-
-      // Deterministic tie-breaker when two events start at the same time.
-      return a.id - b.id;
-    })
-    .slice(0, UPCOMING_CAROUSEL_SIZE);
+        // Deterministic tie-breaker when two events start at the same time.
+        return a.id - b.id;
+      })
+      .slice(0, UPCOMING_CAROUSEL_SIZE);
 
   // One carousel per bucket the user selected, ranked within the bucket.
   const carousels: { bucketId: string; label: string; events: FeedEvent[] }[] = [];
@@ -348,8 +337,15 @@ feedRoutes.get('/explore', async (c) => {
     loadUserInterest(c.env.DB, userId),
   ]);
 
-  const ranked = rankEvents(candidates, interest, Date.now()).slice(0, limit);
-  return c.json({ events: ranked, total: ranked.length });
+  const nowMs = Date.now();
+  const ranked = rankEvents(candidates, interest, nowMs).slice(0, limit);
+  // The "Trending this week" carousel (LOOP-273): featured first, then
+  // popularity, and the same for everyone. It is picked from the full pool,
+  // not from `ranked`, so `limit` can't cut it short. It is a separate field
+  // because `events` is the personalized list the rest of Explore filters, and
+  // a client that predates it ignores it and keeps its own fallback.
+  const weeklyTop = selectWeeklyTop(candidates, nowMs);
+  return c.json({ events: ranked, total: ranked.length, weeklyTop });
 });
 
 // GET /feed/bucket/:id -- single bucket, ranked.

@@ -2,7 +2,7 @@ import { ApiEvent } from '@/app/components/EventCard';
 import ExploreInterestGrid, {
   type InterestTile,
 } from '@/app/components/explore/ExploreInterestsGrid';
-import { trendingThisWeek } from '@/app/components/explore/ExploreTrendingHero';
+import { trendingEvents } from '@/app/components/explore/ExploreTrendingHero';
 import FlyerCard from '@/app/components/home/FlyerCard';
 import { useOnboarding } from '@/app/context/OnboardingContext';
 import { api } from '@/app/lib/api';
@@ -94,13 +94,17 @@ export default function ViewAllScreen() {
     staleTime: 30_000,
   });
 
-  // Trending: Explore's own feed request (same key, same fetch), narrowed to
-  // this week's events the way the hero is.
+  // Trending: Explore's own feed request (same key, same fetch), narrowed with
+  // the same function Explore's carousel uses, so the carousel is the head of
+  // this list: the weekly top first, then the rest of this week (LOOP-273).
   const trendingQuery = useQuery({
     queryKey: feedKeys.explore({ limit: '100' }),
-    queryFn: () => api.get<EventsListResponse>('/feed/explore?limit=100', { token }),
+    queryFn: () =>
+      api.get<EventsListResponse & { weeklyTop?: ApiEvent[] }>('/feed/explore?limit=100', {
+        token,
+      }),
     select: (res): EventsListResponse => ({
-      events: trendingThisWeek(res.events, new Date()),
+      events: trendingEvents(res, new Date()),
     }),
     enabled: trending,
     staleTime: 30_000,
