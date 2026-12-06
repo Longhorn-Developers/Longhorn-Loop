@@ -7,32 +7,47 @@ import { FONT, TYPE } from '@/app/lib/typography';
 import { useRouter } from 'expo-router';
 import { CaretRightIcon } from 'phosphor-react-native';
 import { useState } from 'react';
-import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import {
+  Image,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
+} from 'react-native';
 
 /**
- * The "TRENDING THIS WEEK" hero (LOOP-292): one wide photo card with a POPULAR
- * tag, the title, and "Tonight • 7:00 PM • UT Main Mall".
+ * The "TRENDING THIS WEEK" carousel (LOOP-292, a carousel since LOOP-273):
+ * wide photo cards, each with a POPULAR (or FEATURED) tag, the title, and
+ * "Tonight • 7:00 PM • UT Main Mall".
  *
- * Values are the Figma `featured-section`. The two fills below are fixed in
- * both themes on purpose, like Home's overlay colours: they sit on a photo that
- * is not themed.
+ * Card values are the Figma `featured-section`. The two fills below are fixed
+ * in both themes on purpose, like Home's overlay colours: they sit on a photo
+ * that is not themed.
  */
 const HERO_HEIGHT = 206;
 const HERO_SCRIM = 'rgba(2,11,18,0.55)'; // theme-exempt: darkens the photo for the title
 const BADGE_FILL = 'rgba(242,165,111,0.38)'; // theme-exempt: translucent orange tag on a photo
 
+/** Cards in the carousel. Matches the server's WEEKLY_TOP_SIZE (lib/homeSelection.ts). */
+export const TRENDING_CAROUSEL_SIZE = 5;
+// How much of the next card shows at the right edge, so it reads as swipeable.
+const NEXT_CARD_PEEK = 28;
+const CARD_GAP = 12;
+
 const DAY_MS = 24 * 60 * 60 * 1000;
 const WEEK_MS = 7 * DAY_MS;
 
 /**
- * The events behind "Trending this week" (LOOP-292), in the order the feed
- * ranked them. Exported because "See all" (view-all.tsx) must show the same set.
+ * This week's events from Explore's ranked feed (LOOP-292), in the feed's order.
  *
  * The feed keeps an event until a week AFTER it ends (expires_at = end + 7d),
  * so its first entry can be long over. This drops anything that has ended and
- * anything starting more than a week out. Ranking is the feed's own, which is
- * personalised: "trending" here means "top of your ranked feed", not a global
- * popularity count.
+ * anything starting more than a week out. The feed's ranking is personalised,
+ * so on its own "trending" here means "top of your ranked feed", not a global
+ * count. trendingEvents() below puts the server's global weekly top ahead of it.
  */
 export function trendingThisWeek(events: ApiEvent[], now: Date): ApiEvent[] {
   const nowMs = now.getTime();
@@ -42,6 +57,25 @@ export function trendingThisWeek(events: ApiEvent[], now: Date): ApiEvent[] {
     const end = event.end_datetime ? Date.parse(event.end_datetime) : start;
     return (Number.isNaN(end) ? start : end) >= nowMs && start <= nowMs + WEEK_MS;
   });
+}
+
+/**
+ * Everything "Trending this week" lists, in order. The carousel shows the first
+ * TRENDING_CAROUSEL_SIZE; "See all" (view-all.tsx) shows all of it. Both read
+ * this one function, so the carousel is always the head of the See all list.
+ *
+ * GET /feed/explore's `weeklyTop` comes first (LOOP-273). It is hand-featured
+ * events, then the most popular this week, and the same for everyone. The rest
+ * of this week's events follow in the feed's ranked order. A Worker from before
+ * weeklyTop simply yields the old list.
+ */
+export function trendingEvents(
+  res: { events: ApiEvent[]; weeklyTop?: ApiEvent[] },
+  now: Date,
+): ApiEvent[] {
+  const top = res.weeklyTop ?? [];
+  const topIds = new Set(top.map((e) => e.id));
+  return [...top, ...trendingThisWeek(res.events, now).filter((e) => !topIds.has(e.id))];
 }
 
 /** "Tonight", "Today", "Tomorrow", or "Sat 8/21". Started already reads "Happening now". */
@@ -59,25 +93,32 @@ function dayLabel(iso: string, now: Date): string {
 }
 
 type Props = {
-  event: ApiEvent;
+  events: ApiEvent[];
   now: Date;
   onSeeAll: () => void;
 };
 
-export default function ExploreTrendingHero({ event, now, onSeeAll }: Props) {
+export default function ExploreTrendingHero({ events, now, onSeeAll }: Props) {
   const colors = useThemeColors();
-  const router = useRouter();
+  const cards = events.slice(0, TRENDING_CAROUSEL_SIZE);
 
-  const flyerUri = event.image_url?.trim();
-  const [failedFlyerUri, setFailedFlyerUri] = useState<string>();
+  // Card width follows the space the list gives us rather than the window, so
+  // it stays right on web, tablets and split screen. 0 until the first layout,
+  // when nothing is drawn yet.
+  const [trackWidth, setTrackWidth] = useState(0);
+  const [activeIndex, setActiveIndex] = useState(0);
+  // One card fills the row. With more, each is a little narrower so the next
+  // one peeks in from the right.
+  const cardWidth = cards.length > 1 ? trackWidth - NEXT_CARD_PEEK : trackWidth;
+  const step = cardWidth + CARD_GAP;
 
-  const when = [
-    dayLabel(event.start_datetime, now),
-    formatTime(event.start_datetime),
-    event.location_short,
-  ]
-    .filter(Boolean)
-    .join(' • ');
+  const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    if (step <= 0) return;
+    const index = Math.round(e.nativeEvent.contentOffset.x / step);
+    setActiveIndex(Math.max(0, Math.min(cards.length - 1, index)));
+  };
+
+  if (cards.length === 0) return null;
 
   return (
     <View style={{ marginBottom: 20 }}>
@@ -104,83 +145,169 @@ export default function ExploreTrendingHero({ event, now, onSeeAll }: Props) {
         </Pressable>
       </View>
 
-      {/* Shadow on the outer view, clipping on the inner one: iOS drops a
-          shadow from a view that also has overflow: 'hidden'. */}
-      <View
+      <View onLayout={(e) => setTrackWidth(e.nativeEvent.layout.width)}>
+        {trackWidth > 0 ? (
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            // Snap a card at a time. decelerationRate "fast" stops a flick on
+            // the next card instead of coasting past several.
+            snapToInterval={step}
+            snapToAlignment="start"
+            decelerationRate="fast"
+            disableIntervalMomentum
+            onScroll={onScroll}
+            scrollEventThrottle={32}
+            // Room below the cards for their shadow, which the scroll view
+            // would otherwise clip.
+            contentContainerStyle={{ gap: CARD_GAP, paddingBottom: 6 }}
+          >
+            {cards.map((event, i) => (
+              <TrendingCard
+                key={event.id}
+                event={event}
+                now={now}
+                width={cardWidth}
+                position={`${i + 1} of ${cards.length}`}
+              />
+            ))}
+          </ScrollView>
+        ) : (
+          <View style={{ height: HERO_HEIGHT + 6 }} />
+        )}
+      </View>
+
+      {cards.length > 1 ? (
+        // Page dots: where you are, and that there is more to swipe to.
+        <View
+          style={{ flexDirection: 'row', justifyContent: 'center', gap: 6, marginTop: 10 }}
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+        >
+          {cards.map((event, i) => (
+            <View
+              key={event.id}
+              style={{
+                width: i === activeIndex ? 16 : 6,
+                height: 6,
+                borderRadius: 3,
+                backgroundColor: i === activeIndex ? colors.accent : colors.borderSoft,
+              }}
+            />
+          ))}
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+function TrendingCard({
+  event,
+  now,
+  width,
+  position,
+}: {
+  event: ApiEvent;
+  now: Date;
+  width: number;
+  position: string;
+}) {
+  const colors = useThemeColors();
+  const router = useRouter();
+
+  const flyerUri = event.image_url?.trim();
+  const [failedFlyerUri, setFailedFlyerUri] = useState<string>();
+
+  const when = [
+    dayLabel(event.start_datetime, now),
+    formatTime(event.start_datetime),
+    event.location_short,
+  ]
+    .filter(Boolean)
+    .join(' • ');
+
+  // Hand-picked events (events.is_featured) say so. Everything else in the
+  // carousel is here on engagement, which is what POPULAR always claimed.
+  const badge = event.is_featured ? 'FEATURED' : 'POPULAR';
+
+  return (
+    // Shadow on the outer view, clipping on the inner one: iOS drops a shadow
+    // from a view that also has overflow: 'hidden'.
+    <View
+      style={{
+        width,
+        borderRadius: 16,
+        backgroundColor: colors.placeholder,
+        shadowColor: colors.ink,
+        shadowOpacity: 0.1,
+        shadowRadius: 4,
+        shadowOffset: { width: 0, height: 3 },
+        elevation: 3,
+      }}
+    >
+      <Pressable
+        onPress={() => router.push(`/event/${event.id}`)}
+        accessibilityRole="button"
+        accessibilityLabel={`${when ? `${event.title}, ${when}` : event.title}. Trending, ${position}`}
         style={{
+          height: HERO_HEIGHT,
           borderRadius: 16,
-          backgroundColor: colors.placeholder,
-          shadowColor: colors.ink,
-          shadowOpacity: 0.1,
-          shadowRadius: 4,
-          shadowOffset: { width: 0, height: 3 },
-          elevation: 3,
+          overflow: 'hidden',
+          justifyContent: 'space-between',
+          paddingTop: 16,
+          paddingLeft: 16,
+          paddingRight: 20,
+          paddingBottom: 20,
         }}
       >
-        <Pressable
-          onPress={() => router.push(`/event/${event.id}`)}
-          accessibilityRole="button"
-          accessibilityLabel={when ? `${event.title}, ${when}` : event.title}
+        {flyerUri && flyerUri !== failedFlyerUri ? (
+          <Image
+            source={{ uri: flyerUri }}
+            style={StyleSheet.absoluteFill}
+            resizeMode="cover"
+            onError={() => setFailedFlyerUri(flyerUri)}
+          />
+        ) : (
+          <EventFlyerPlaceholder seed={event.id} variant="fractalGlass" />
+        )}
+        <View
+          style={[StyleSheet.absoluteFill, { backgroundColor: HERO_SCRIM }]}
+          pointerEvents="none"
+        />
+
+        <View
           style={{
-            height: HERO_HEIGHT,
-            borderRadius: 16,
-            overflow: 'hidden',
-            justifyContent: 'space-between',
-            paddingTop: 16,
-            paddingLeft: 16,
-            paddingRight: 20,
-            paddingBottom: 20,
+            alignSelf: 'flex-start',
+            borderRadius: 999,
+            backgroundColor: BADGE_FILL,
+            paddingHorizontal: 8,
+            paddingVertical: 3.5,
           }}
         >
-          {flyerUri && flyerUri !== failedFlyerUri ? (
-            <Image
-              source={{ uri: flyerUri }}
-              style={StyleSheet.absoluteFill}
-              resizeMode="cover"
-              onError={() => setFailedFlyerUri(flyerUri)}
-            />
-          ) : (
-            <EventFlyerPlaceholder seed={event.id} variant="fractalGlass" />
-          )}
-          <View
-            style={[StyleSheet.absoluteFill, { backgroundColor: HERO_SCRIM }]}
-            pointerEvents="none"
-          />
+          {/* On-image sizes are FlyerCard's (pill Medium 11, title Bold 18/22,
+              meta 13), so the hero and Home's flyers read as one card style. */}
+          <Text style={{ fontFamily: FONT.medium, fontSize: 11, color: OVERLAY_TEXT }}>
+            {badge}
+          </Text>
+        </View>
 
-          <View
-            style={{
-              alignSelf: 'flex-start',
-              borderRadius: 999,
-              backgroundColor: BADGE_FILL,
-              paddingHorizontal: 8,
-              paddingVertical: 3.5,
-            }}
+        <View style={{ gap: 4 }}>
+          <Text
+            style={{ fontFamily: FONT.bold, fontSize: 18, lineHeight: 22, color: OVERLAY_TEXT }}
+            numberOfLines={2}
           >
-            {/* On-image sizes are FlyerCard's (pill Medium 11, title Bold 18/22,
-                meta 13), so the hero and Home's flyers read as one card style. */}
-            <Text style={{ fontFamily: FONT.medium, fontSize: 11, color: OVERLAY_TEXT }}>
-              POPULAR
-            </Text>
-          </View>
-
-          <View style={{ gap: 4 }}>
+            {event.title}
+          </Text>
+          {when ? (
             <Text
-              style={{ fontFamily: FONT.bold, fontSize: 18, lineHeight: 22, color: OVERLAY_TEXT }}
-              numberOfLines={2}
+              style={{ fontFamily: FONT.regular, fontSize: 13, color: OVERLAY_TEXT }}
+              numberOfLines={1}
             >
-              {event.title}
+              {when}
             </Text>
-            {when ? (
-              <Text
-                style={{ fontFamily: FONT.regular, fontSize: 13, color: OVERLAY_TEXT }}
-                numberOfLines={1}
-              >
-                {when}
-              </Text>
-            ) : null}
-          </View>
-        </Pressable>
-      </View>
+          ) : null}
+        </View>
+      </Pressable>
     </View>
   );
 }

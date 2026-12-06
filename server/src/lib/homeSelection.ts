@@ -1,10 +1,11 @@
-// Which events go in Home's fixed slots (LOOP-273). Pure functions over the
-// candidate pool feed.worker.ts already loaded, so the rules are testable
-// without a database and /feed/home stays one pool load.
+// Which events go in the feed's fixed slots (LOOP-273): Explore's "Trending
+// this week" carousel and Home's Upcoming row. These are pure functions over
+// the candidate pool feed.worker.ts has already loaded, so the rules can be
+// tested without a database and each route still loads the pool only once.
 
 import { popularityScore, type ScorableEvent, type UserInterest } from './scoring';
 
-/** How many events the weekly top list carries. Home's Spotlight mosaic shows 3. */
+/** How many cards Explore's "Trending this week" carousel shows. */
 export const WEEKLY_TOP_SIZE = 5;
 
 /** The window "this week" means: from now through the next 7 days. */

@@ -1,7 +1,8 @@
 // Ranks upcoming events with server/src/lib/scoring.ts and groups them into carousels
 //   Endpoints:
-//   GET /feed/home        weeklyTop (Spotlight) + Upcoming + one carousel per user-selected bucket
-//   GET /feed/explore     single ranked list across all buckets
+//   GET /feed/home        Upcoming + one carousel per user-selected bucket
+//   GET /feed/explore     single ranked list across all buckets, plus weeklyTop
+//                         (the Trending this week carousel)
 //   GET /feed/bucket/:id  single bucket, ranked
 
 import { Hono } from 'hono';
@@ -297,12 +298,6 @@ feedRoutes.get('/home', async (c) => {
       })
       .slice(0, UPCOMING_CAROUSEL_SIZE);
 
-  // The week's top events for the Spotlight slot (LOOP-273): featured first,
-  // then popularity. The same for everyone. Returned at the top level rather
-  // than as a section, because the client renders every section as a carousel,
-  // and an older client ignores a field it doesn't know about.
-  const weeklyTop = selectWeeklyTop(candidates, nowMs);
-
   // One carousel per bucket the user selected, ranked within the bucket.
   const carousels: { bucketId: string; label: string; events: FeedEvent[] }[] = [];
   for (const bucket of TAXONOMY_BUCKETS) {
@@ -317,7 +312,6 @@ feedRoutes.get('/home', async (c) => {
   }
 
   return c.json({
-    weeklyTop,
     sections: [
       { key: 'upcoming', label: 'Upcoming', events: upcoming },
       ...carousels.map((car) => ({
@@ -343,8 +337,15 @@ feedRoutes.get('/explore', async (c) => {
     loadUserInterest(c.env.DB, userId),
   ]);
 
-  const ranked = rankEvents(candidates, interest, Date.now()).slice(0, limit);
-  return c.json({ events: ranked, total: ranked.length });
+  const nowMs = Date.now();
+  const ranked = rankEvents(candidates, interest, nowMs).slice(0, limit);
+  // The "Trending this week" carousel (LOOP-273): featured first, then
+  // popularity, and the same for everyone. It is picked from the full pool,
+  // not from `ranked`, so `limit` can't cut it short. It is a separate field
+  // because `events` is the personalized list the rest of Explore filters, and
+  // a client that predates it ignores it and keeps its own fallback.
+  const weeklyTop = selectWeeklyTop(candidates, nowMs);
+  return c.json({ events: ranked, total: ranked.length, weeklyTop });
 });
 
 // GET /feed/bucket/:id -- single bucket, ranked.

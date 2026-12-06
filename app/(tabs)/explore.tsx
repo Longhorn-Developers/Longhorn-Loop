@@ -15,9 +15,7 @@ import ExploreToggles, {
   isOrgSelection,
   selectionKey,
 } from '@/app/components/explore/ExploreToggles';
-import ExploreTrendingHero, {
-  trendingThisWeek,
-} from '@/app/components/explore/ExploreTrendingHero';
+import ExploreTrendingHero, { trendingEvents } from '@/app/components/explore/ExploreTrendingHero';
 import OrgResultRow, { OrgSearchResult } from '@/app/components/explore/OrgResultRow';
 import FlyerCard from '@/app/components/home/FlyerCard';
 import TextInputField from '@/app/components/inputs/TextInputField';
@@ -70,7 +68,9 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-type EventsListResponse = { events: ApiEvent[] };
+// weeklyTop feeds the Trending this week carousel (LOOP-273). It is optional
+// so the screen still works against a Worker that predates it.
+type EventsListResponse = { events: ApiEvent[]; weeklyTop?: ApiEvent[] };
 type OrgSearchResponse = {
   query: string;
   organizations: OrgSearchResult[];
@@ -430,10 +430,12 @@ export default function ExploreScreen() {
       : visibleEvents;
   }, [eventSort, selection.kind, visibleEvents]);
 
-  const heroEvent = useMemo(() => {
-    const trending = trendingThisWeek(allEvents, now);
-    return trending.find((e) => e.image_url) ?? trending[0] ?? null;
-  }, [allEvents, now]);
+  // The Trending this week carousel (LOOP-273): the server's weekly top, then
+  // the rest of this week. The component takes the first five.
+  const heroEvents = useMemo(
+    () => trendingEvents({ events: allEvents, weeklyTop: eventsQuery.data?.weeklyTop }, now),
+    [allEvents, eventsQuery.data?.weeklyTop, now],
+  );
 
   // Only on the plain All Events view. With a search or any filter on, the
   // hero would push the results the user asked for off the screen.
@@ -442,7 +444,7 @@ export default function ExploreScreen() {
     selection.kind === 'all' &&
     !isSearching &&
     !hasActiveFilters(filters) &&
-    heroEvent !== null;
+    heroEvents.length > 0;
 
   const openTrending = useCallback(
     () =>
@@ -1138,8 +1140,8 @@ export default function ExploreScreen() {
           ListHeaderComponent={
             <>
               {orgSection}
-              {showHero && heroEvent ? (
-                <ExploreTrendingHero event={heroEvent} now={now} onSeeAll={openTrending} />
+              {showHero ? (
+                <ExploreTrendingHero events={heroEvents} now={now} onSeeAll={openTrending} />
               ) : null}
               {showInterests ? (
                 <ExploreInterestGrid
