@@ -1611,6 +1611,13 @@ orgRoutes.post('/:orgId/leave', async (c) => {
 // the profile's tab counts. Upcoming sorts soonest first, Past most recent
 // first, Drafts most recently edited first (a draft may have no date to sort
 // by). An undated draft's start_datetime is reported as null.
+//
+// CANCELLED events are left out of every tab and every count. A cancelled
+// event is not upcoming (it isn't happening), not a draft (it can't be
+// published) and not past (nothing happened, so there is nothing to check in,
+// review or award points for) -- listing it anywhere made the console offer
+// actions that no longer apply, and the counts disagreed with what the org
+// page shows the public.
 orgRoutes.get('/:orgId/events', async (c) => {
   const member = await resolveMembership(c);
   if (!member.ok) return c.json({ error: member.error }, member.status);
@@ -1714,6 +1721,7 @@ orgRoutes.get('/:orgId/events', async (c) => {
        FROM events e
       WHERE e.host_organization_id = ?
         AND e.is_archived = 0
+        AND e.status <> 'cancelled'
         ${tabClause}
         ${searchClause}
         ${category.sql}
@@ -1749,7 +1757,7 @@ orgRoutes.get('/:orgId/events', async (c) => {
        SUM(CASE WHEN ${NOT_DRAFT_CONDITION} AND NOT (${hasEnded}) THEN 1 ELSE 0 END) AS upcoming,
        SUM(CASE WHEN ${NOT_DRAFT_CONDITION} AND ${hasEnded} THEN 1 ELSE 0 END) AS past
        FROM events e
-      WHERE e.host_organization_id = ? AND e.is_archived = 0`,
+      WHERE e.host_organization_id = ? AND e.is_archived = 0 AND e.status <> 'cancelled'`,
   )
     .bind(member.orgId)
     .first();

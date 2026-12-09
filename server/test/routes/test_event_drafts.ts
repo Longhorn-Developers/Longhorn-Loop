@@ -169,6 +169,35 @@ describeOrSkip('event drafts (LOOP-360)', () => {
     expect((await h.json(U.admin.email, 'GET', `/orgs/${ORG}/events?tab=nope`)).status).toBe(400);
   });
 
+  it('leaves cancelled events out of every tab and every count', async () => {
+    h.db
+      .prepare(
+        `INSERT INTO events (id, source, source_event_id, title, start_datetime, end_datetime,
+                             host_organization_id, status)
+         VALUES (71, 'user', 'c1', 'Live upcoming', ?, ?, ?, 'active'),
+                (72, 'user', 'c2', 'Cancelled upcoming', ?, ?, ?, 'cancelled'),
+                (73, 'user', 'c3', 'Cancelled past', ?, ?, ?, 'cancelled')`,
+      )
+      .run(
+        hoursFromNow(24),
+        hoursFromNow(26),
+        ORG,
+        hoursFromNow(48),
+        hoursFromNow(50),
+        ORG,
+        hoursFromNow(-50),
+        hoursFromNow(-48),
+        ORG,
+      );
+    for (const tab of ['upcoming', 'past', 'drafts']) {
+      const res = await h.json(U.admin.email, 'GET', `/orgs/${ORG}/events?tab=${tab}`);
+      expect(res.body.counts).toEqual({ upcoming: 1, drafts: 0, past: 0 });
+      expect(res.body.events.map((e: any) => e.id)).toEqual(tab === 'upcoming' ? [71] : []);
+    }
+    const legacy = await h.json(U.admin.email, 'GET', `/orgs/${ORG}/events`);
+    expect(legacy.body.events.map((e: any) => e.id)).toEqual([71]);
+  });
+
   it('publishes through PATCH with full validation, then notifies followers once', async () => {
     const draft = await createDraft({ capacity: '60' });
 
