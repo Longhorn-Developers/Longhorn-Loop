@@ -1,3 +1,4 @@
+import EventFeedbackPrompt from '@/app/components/event/EventFeedbackPrompt';
 import EventFlyerPlaceholder from '@/app/components/EventFlyerPlaceholder';
 import EventRouteCard from '@/app/components/event/EventRouteCard';
 import FlyerFullscreenModal from '@/app/components/event/FlyerFullscreenModal';
@@ -750,6 +751,15 @@ export default function EventDetailScreen() {
           ) : null}
 
           <InfoCard event={event} location={location} onAddToCalendar={handleAddToCalendar} />
+
+          {/* Post-event feedback (LOOP-375): renders nothing unless the host
+              sent this viewer its form and they have not answered yet. */}
+          <EventFeedbackPrompt
+            eventId={Number(event.id)}
+            startDatetime={event.start_datetime}
+            hasHostOrg={!!event.host_organization_id}
+            token={token}
+          />
 
           {event.description ? (
             <View style={[styles.card, styles.aboutCard]}>

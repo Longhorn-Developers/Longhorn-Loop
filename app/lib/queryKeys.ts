@@ -24,6 +24,14 @@ export const events = {
   // The door QR's rotating token. Its own key because it refetches on the
   // token's schedule (refresh_in_ms), not the roster's.
   checkinQr: (id: string | number) => [...events.detail(id), 'checkin-qr'] as const,
+  // Post-event feedback (LOOP-375). The officer's form and its anonymous
+  // results are two keys because saving the form must not refetch the
+  // results; sending invalidates both. `feedback` is the ATTENDEE's view
+  // (GET /events/:id/feedback) -- a different endpoint and audience, so it
+  // never shares a cache entry with the officer's form.
+  feedbackForm: (id: string | number) => [...events.detail(id), 'feedback-form'] as const,
+  feedbackResults: (id: string | number) => [...events.detail(id), 'feedback-results'] as const,
+  feedback: (id: string | number) => [...events.detail(id), 'feedback'] as const,
 };
 
 export const saved = {
@@ -163,6 +171,10 @@ export const org = {
   // DEBOUNCED query is part of the key, so each settled query caches on its
   // own and backspacing to a previous one is instant instead of a refetch.
   search: (query: string) => [...org.all, 'search', query] as const,
+  // The console Overview's attention counts and latest past event
+  // (GET /orgs/:orgId/overview, LOOP-381). Sending a feedback form or
+  // reviewing a point request invalidates it so its rows clear at once.
+  overview: (id: number | string) => [...org.all, 'overview', String(id)] as const,
 };
 
 // Phase 3 personalized feed endpoints (/feed/*).

@@ -14,15 +14,18 @@
 //
 // NEEDS ATTENTION renders only rows whose data exists today. The frame draws
 // four (join requests, point requests, a feedback form not sent, insights
-// ready); only join requests (LOOP-336) has an endpoint, so it is the only
-// row. The rest arrive with the overview endpoint ticket — a row that always
-// reads zero would teach officers to ignore the list.
+// ready). Join requests read the join-requests list (LOOP-336); the feedback
+// row (LOOP-375) reads GET /orgs/:orgId/overview's feedback_not_sent --
+// events that ended recently, had check-ins and have no form saved yet --
+// and opens the newest one's Feedback Form. A row that always read zero
+// would teach officers to ignore the list, so empty kinds are left out.
 //
 // QUICK ACTIONS route to the nearest real destination while their own screens
 // are built: Post update -> the org page, whose Updates tab has the composer
 // (LOOP-338); New event -> the create wizard; Check-in -> the next event's
-// check-in screen; Export roster -> People; Feedback -> Insights; Upload files
-// -> the Files tab.
+// check-in screen; Export roster -> People; Feedback -> the Feedback Form of
+// the latest past event (overview's latest_past_event, LOOP-375), or the
+// Events tab when there is none; Upload files -> the Files tab.
 
 import {
   ConsoleButton,
@@ -68,6 +71,16 @@ export type OverviewDestination =
   | { tab: 'insights' }
   | { tab: 'files' };
 
+/** GET /orgs/:orgId/overview (LOOP-381), the parts this tab reads. */
+interface OverviewResponse {
+  feedback_not_sent: {
+    count: number;
+    events: { id: number; title: string; start_datetime: string | null; ended_at: string }[];
+  };
+  point_requests: { pending: number; oldest_at: string | null };
+  latest_past_event: { id: number; title: string } | null;
+}
+
 /** How often the countdown re-renders. Minutes are the smallest unit it shows. */
 const TICK_MS = 30_000;
 
@@ -102,6 +115,16 @@ export default function OrgOverviewTab({
       api.get<JoinRequestsResponse>(`/orgs/${orgId}/join-requests?status=pending`, { token }),
     enabled,
   });
+
+  // LOOP-381's endpoint; only the fields this tab reads are typed here.
+  const overview = useQuery({
+    queryKey: orgKeys.overview(orgId),
+    queryFn: () => api.get<OverviewResponse>(`/orgs/${orgId}/overview`, { token }),
+    enabled,
+  });
+  const latestPast = overview.data?.latest_past_event ?? null;
+  const unsentFeedback = overview.data?.feedback_not_sent;
+  const openFeedback = (eventId: number) => router.push(`/org/${orgId}/feedback/${eventId}`);
 
   const next = withoutCancelled(upcoming.data?.events ?? []).find((e) => !!e.start_datetime);
 
@@ -138,7 +161,7 @@ export default function OrgOverviewTab({
       key: 'feedback',
       label: 'Feedback',
       icon: <AnalyticsIcon width={16} height={16} color={colors.accent} />,
-      onPress: () => onNavigate({ tab: 'insights' }),
+      onPress: () => (latestPast ? openFeedback(latestPast.id) : onNavigate({ tab: 'events' })),
     },
     {
       key: 'files',
@@ -160,6 +183,21 @@ export default function OrgOverviewTab({
             count: pending,
             icon: <PeopleIcon width={20} height={20} color={colors.accent} />,
             onPress: () => onNavigate({ tab: 'people', segment: 'requests' }),
+          },
+        ]
+      : []),
+    ...(unsentFeedback && unsentFeedback.count > 0 && unsentFeedback.events[0]
+      ? [
+          {
+            key: 'feedback',
+            title:
+              unsentFeedback.count === 1
+                ? 'Feedback form not sent'
+                : `${unsentFeedback.count} feedback forms not sent`,
+            subtitle: unsentFeedback.events[0].title,
+            count: unsentFeedback.count,
+            icon: <AnalyticsIcon width={20} height={20} color={colors.accent} />,
+            onPress: () => openFeedback(unsentFeedback.events[0].id),
           },
         ]
       : []),

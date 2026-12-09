@@ -20,6 +20,10 @@
 // People tabs all draw them, and three copies of "a 36pt button" drift the
 // first time someone nudges one.
 
+import { useThemeColors } from '@/app/lib/themeColors';
+import ArrowLeftIcon from '@/assets/images/arrow-left.svg';
+import CheckmarkIcon from '@/assets/images/checkmark.svg';
+import { useRouter } from 'expo-router';
 import React from 'react';
 import { Pressable, Text, View } from 'react-native';
 
@@ -42,8 +46,12 @@ export function ConsoleButton({
   label: string;
   onPress: () => void;
   size?: 'default' | 'large';
-  /** primary = burnt orange fill; outline = white on grey edge; destructive = red tint. */
-  variant?: 'primary' | 'outline' | 'destructive';
+  /**
+   * primary = burnt orange fill; outline = white on grey edge; destructive =
+   * red tint; tint = light orange fill with orange text (the org page status
+   * card's "Request points", 10463:39688).
+   */
+  variant?: 'primary' | 'outline' | 'destructive' | 'tint';
   icon?: React.ReactNode;
   disabled?: boolean;
   /** flex-1 inside a button row. False for the fixed-width Delete (70) / Message going (125). */
@@ -56,13 +64,17 @@ export function ConsoleButton({
       ? 'bg-lhlBurntOrange'
       : variant === 'destructive'
         ? 'border border-lhlDestructiveRed bg-lhlDestructiveSoft'
-        : 'border border-lhlDivider bg-lhlSurface';
+        : variant === 'tint'
+          ? 'bg-lhlBrandTint'
+          : 'border border-lhlDivider bg-lhlSurface';
   const text =
     variant === 'primary'
       ? 'text-white'
       : variant === 'destructive'
         ? 'text-lhlDestructiveRed'
-        : 'text-lhlSecondaryTextGrey';
+        : variant === 'tint'
+          ? 'text-lhlAccent'
+          : 'text-lhlSecondaryTextGrey';
   return (
     <Pressable
       accessibilityRole="button"
@@ -345,5 +357,135 @@ export function ConsoleRadio({ selected }: { selected: boolean }) {
       className="h-[22px] w-[22px] rounded-full border-lhlPlaceholderGrey"
       style={{ borderWidth: 1.5 }}
     />
+  );
+}
+
+/**
+ * The back arrow + 19pt title row every pushed console screen opens with
+ * (Feedback Form 10463:41853, Point Requests 10463:42654, Your points
+ * 10463:39794): a 15pt arrow, 14 to the title, the title's 28.5 line height
+ * making the 29pt row. `right` is the optional 38pt disc at the far end.
+ */
+export function ConsoleScreenHeader({
+  title,
+  right,
+  onBack,
+}: {
+  title: string;
+  right?: React.ReactNode;
+  onBack?: () => void;
+}) {
+  const colors = useThemeColors();
+  const router = useRouter();
+  return (
+    <View className="flex-row items-center justify-between">
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Back"
+        hitSlop={12}
+        onPress={onBack ?? (() => router.back())}
+        className="shrink flex-row items-center gap-[14px]"
+      >
+        <ArrowLeftIcon width={15} height={15} color={colors.ink} />
+        <Text
+          numberOfLines={1}
+          className="font-roboto-semibold shrink text-[19px] leading-[28.5px] text-lhlInk"
+        >
+          {title}
+        </Text>
+      </Pressable>
+      {right}
+    </View>
+  );
+}
+
+/**
+ * A section head: 16pt SemiBold title on the left and, optionally, a 22pt
+ * tint pill button ("+ Add question", "Edit", "Category +") or a 14pt grey
+ * caption ("11 of 27", "60 pts") on the right.
+ */
+export function ConsoleSectionHead({
+  title,
+  action,
+  caption,
+}: {
+  title: string;
+  action?: { label: string; onPress: () => void; accessibilityLabel?: string };
+  caption?: string;
+}) {
+  return (
+    <View className="flex-row items-center justify-between gap-[8px]">
+      <Text numberOfLines={1} className="font-roboto-semibold shrink text-[16px] text-lhlInk">
+        {title}
+      </Text>
+      {action ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={action.accessibilityLabel ?? action.label}
+          hitSlop={8}
+          onPress={action.onPress}
+          className="rounded-full bg-lhlBrandTint px-[8px] py-[4px]"
+        >
+          <Text className="font-roboto text-[12px] text-lhlAccent">{action.label}</Text>
+        </Pressable>
+      ) : caption ? (
+        <Text className="font-roboto text-[14px] text-lhlSecondaryTextGrey">{caption}</Text>
+      ) : null}
+    </View>
+  );
+}
+
+/**
+ * A grouped white card of rows split by 1pt beige hairlines (16 radius, 1pt
+ * beige edge): the Feedback Form's question list, Your points' history, the
+ * Select a point lists. Falsy children are dropped so a conditional row
+ * does not leave a doubled divider.
+ */
+export function ConsoleGroup({ children }: { children: React.ReactNode }) {
+  const rows = React.Children.toArray(children).filter(Boolean);
+  return (
+    <View className="overflow-hidden rounded-[16px] border border-lhlBorderSoft bg-lhlSurface">
+      {rows.map((row, i) => (
+        <View key={i}>
+          {i > 0 ? <View className="h-px bg-lhlBorderSoft" /> : null}
+          {row}
+        </View>
+      ))}
+    </View>
+  );
+}
+
+/**
+ * The 22pt checkbox (10463:41868): checked is a burnt-orange square with a
+ * white 12x9 tick; unchecked a white square with a 1.5pt light-grey edge.
+ * Presentational -- the row it sits in is the control.
+ */
+export function ConsoleCheckbox({ checked }: { checked: boolean }) {
+  return checked ? (
+    <View className="h-[22px] w-[22px] items-center justify-center rounded-[6px] bg-lhlBurntOrange">
+      {/* theme-exempt: the tick is white on the orange square in both themes. */}
+      <CheckmarkIcon width={14} height={14} color="#FFFFFF" />
+    </View>
+  ) : (
+    <View
+      className="h-[22px] w-[22px] rounded-[6px] border-lhlPlaceholderGrey bg-lhlSurface"
+      style={{ borderWidth: 1.5 }}
+    />
+  );
+}
+
+/**
+ * An 8pt progress / distribution bar: a warm track with a burnt-orange fill
+ * (the Responses distribution 10463:41906, the status card 10463:39684).
+ * `ratio` is clamped to 0..1.
+ */
+export function ConsoleBar({ ratio, trackClass }: { ratio: number; trackClass?: string }) {
+  const pct = Math.max(0, Math.min(1, Number.isFinite(ratio) ? ratio : 0)) * 100;
+  return (
+    <View
+      className={`h-[8px] flex-1 overflow-hidden rounded-full ${trackClass ?? 'bg-lhlFillWarm'}`}
+    >
+      <View className="h-[8px] rounded-full bg-lhlBurntOrange" style={{ width: `${pct}%` }} />
+    </View>
   );
 }

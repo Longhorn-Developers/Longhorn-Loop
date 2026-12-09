@@ -34,8 +34,9 @@
 //    button on every card.
 //
 // 4. PAST RATING AND SHOW RATE. The frame's "4.6 rating" pill needs feedback
-//    forms, which do not exist yet, so the pill is not drawn rather than
-//    drawn empty. "41 attended · 79% show rate" is real: checkin_count comes
+//    results; the list row carries no rating, so the pill is not drawn rather
+//    than drawn empty (the rating lives on the Feedback Form screen, LOOP-375,
+//    which the card's Feedback button opens). "41 attended · 79% show rate" is real: checkin_count comes
 //    from event_attendance (LOOP-363) and the rate is that over Going. With
 //    no check-ins the line says how many were going instead.
 //
@@ -43,7 +44,6 @@
 // both manage events). PATCH / DELETE /events/:id re-check the caller's role
 // on every request, so hiding a button is a courtesy, not the boundary.
 
-import ProfileModal, { ModalAction } from '@/app/components/modals/ProfileModal';
 import EditEventOverlay from '@/app/components/org/EditEventOverlay';
 import {
   ConsoleButton,
@@ -129,7 +129,6 @@ export default function OrgEventsTab({
 
   const [editing, setEditing] = useState<OrgEvent | null>(null);
   const [deleting, setDeleting] = useState<OrgEvent | null>(null);
-  const [feedbackFor, setFeedbackFor] = useState<OrgEvent | null>(null);
 
   const events = useQuery({
     queryKey: orgKeys.events(orgId, { tab: segment }),
@@ -233,7 +232,7 @@ export default function OrgEventsTab({
                 key={event.id}
                 event={event}
                 onInsights={() => onOpenInsights(event.id)}
-                onFeedback={() => setFeedbackFor(event)}
+                onFeedback={() => router.push(`/org/${orgId}/feedback/${event.id}`)}
               />
             ) : (
               <UpcomingCard
@@ -283,16 +282,6 @@ export default function OrgEventsTab({
         onPrimary={() => {
           if (deleting) remove.mutate(deleting);
         }}
-      />
-
-      {/* Feedback forms (Figma 10463:41851) are their own ticket. Saying so
-          beats a button that silently does nothing. */}
-      <ProfileModal
-        visible={feedbackFor !== null}
-        onDismiss={() => setFeedbackFor(null)}
-        title="Feedback forms are coming soon"
-        body={`You’ll be able to send attendees of “${feedbackFor?.title ?? ''}” a short anonymous form and see the results here.`}
-        actions={<ModalAction label="OK" variant="brand" onPress={() => setFeedbackFor(null)} />}
       />
 
       {message.modal}

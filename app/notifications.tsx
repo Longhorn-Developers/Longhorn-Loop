@@ -566,7 +566,10 @@ export default function NotificationsScreen() {
                 onPress={
                   ORG_NOTIFICATION_TYPES.has(item.type)
                     ? () => void openOrgNotification(item)
-                    : undefined
+                    : item.type === 'event_feedback_request' && item.event_id
+                      ? // LOOP-375: the invitation to answer the event's form.
+                        () => router.push(`/event/${item.event_id}/feedback`)
+                      : undefined
                 }
               />
             )}
