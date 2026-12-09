@@ -80,6 +80,8 @@ function ThemedStack() {
         {/* Org Management console + registration */}
         <Stack.Screen name="org/[id]/index" />
         <Stack.Screen name="org/[id]/notifications" />
+        {/* Live check-in (LOOP-361 placeholder route, filled in by LOOP-363). */}
+        <Stack.Screen name="org/[id]/checkin/[eventId]" />
         <Stack.Screen name="org/register" />
 
         {/* Public profiles — somebody else's, and an org's (LOOP-180). The

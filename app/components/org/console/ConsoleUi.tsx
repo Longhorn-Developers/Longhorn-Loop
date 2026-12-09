@@ -1,0 +1,265 @@
+// Shared building blocks for the org console redesign (LOOP-359).
+//
+// Figma: section 10463:35447, the 402x874 "Console · …" frames. Every tab of
+// the console draws the same handful of shapes — a white card with a beige
+// hairline, a light-orange 40pt icon tile, a 52x56 date tile, a pill, a 36pt
+// button and a two-pixel-padded segmented control — and the px values below
+// are read off get_design_context for those frames, not eyeballed:
+//
+//   card            radius 16 (event / tonight / quick action), 8 (officer)
+//   card border     LHL Beige Border #E8E3DC   -> lhlBorderSoft
+//   button border   LHL Grey #D2DEE0           -> lhlDivider (same hex)
+//   icon tile fill  LHL Light Orange #F6E9DB   -> lhlBrandTint
+//   segment groove  LHL Fill Color 2 #EFE9DF   -> lhlFillWarm (new, LOOP-359)
+//   sage pair       #E4EBDD / #3E5B3B          -> lhlSageFill / lhlSageText (new)
+//   LHL Black       #020B12                    -> lhlInk (#09090B, nearest)
+//   light grey fill #F8F7F5                    -> lhlSurfaceGrey (#F8F5F2, nearest)
+//   light red fill  #FCE9EC                    -> lhlDestructiveSoft (#FCE4E4, nearest)
+//
+// They live here rather than in each tab because the Overview, Events and
+// People tabs all draw them, and three copies of "a 36pt button" drift the
+// first time someone nudges one.
+
+import React from 'react';
+import { Pressable, Text, View } from 'react-native';
+
+/** A 36pt-tall console button (Figma "Button", 4853:1192 / 4853:1198). */
+export function ConsoleButton({
+  label,
+  onPress,
+  variant = 'outline',
+  icon,
+  disabled,
+  grow = true,
+  widthClass,
+  accessibilityLabel,
+}: {
+  label: string;
+  onPress: () => void;
+  /** primary = burnt orange fill; outline = white on grey edge; destructive = red tint. */
+  variant?: 'primary' | 'outline' | 'destructive';
+  icon?: React.ReactNode;
+  disabled?: boolean;
+  /** flex-1 inside a button row. False for the fixed-width Delete (70) / Message going (125). */
+  grow?: boolean;
+  widthClass?: string;
+  accessibilityLabel?: string;
+}) {
+  const container =
+    variant === 'primary'
+      ? 'bg-lhlBurntOrange'
+      : variant === 'destructive'
+        ? 'border border-lhlDestructiveRed bg-lhlDestructiveSoft'
+        : 'border border-lhlDivider bg-lhlSurface';
+  const text =
+    variant === 'primary'
+      ? 'text-white'
+      : variant === 'destructive'
+        ? 'text-lhlDestructiveRed'
+        : 'text-lhlSecondaryTextGrey';
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel ?? label}
+      accessibilityState={{ disabled: !!disabled }}
+      disabled={disabled}
+      onPress={onPress}
+      className={`h-[36px] flex-row items-center justify-center gap-[8px] rounded-[8px] ${container} ${
+        grow ? 'flex-1' : ''
+      } ${widthClass ?? ''} ${disabled ? 'opacity-50' : ''}`}
+    >
+      {icon}
+      <Text className={`font-roboto-semibold text-[14px] ${text}`}>{label}</Text>
+    </Pressable>
+  );
+}
+
+export type PillTone = 'brand' | 'tint' | 'sage' | 'neutral';
+
+/**
+ * The rounded-full label used for countdowns, statuses and role badges:
+ * px 8, py 4, 12pt. `semibold` because the frames use both weights — the
+ * event-card pills and the Editor badge are SemiBold, the "Starts in" pill,
+ * the Admin badge and the count pills are Regular.
+ */
+export function Pill({
+  label,
+  tone,
+  semibold = false,
+}: {
+  label: string;
+  tone: PillTone;
+  semibold?: boolean;
+}) {
+  const fill =
+    tone === 'brand'
+      ? 'bg-lhlBurntOrange'
+      : tone === 'tint'
+        ? 'bg-lhlBrandTint'
+        : tone === 'sage'
+          ? 'bg-lhlSageFill'
+          : 'bg-lhlFillWarm';
+  const text =
+    tone === 'brand'
+      ? 'text-white'
+      : tone === 'tint'
+        ? 'text-lhlAccent'
+        : tone === 'sage'
+          ? 'text-lhlSageText'
+          : 'text-lhlSecondaryTextGrey';
+  return (
+    <View className={`self-start rounded-full px-[8px] py-[4px] ${fill}`}>
+      <Text className={`${semibold ? 'font-roboto-semibold' : 'font-roboto'} text-[12px] ${text}`}>
+        {label}
+      </Text>
+    </View>
+  );
+}
+
+export type DateTileTone = 'tint' | 'sage' | 'muted' | 'mutedInk';
+
+/**
+ * The 52x56 date block at the left of an event card.
+ *
+ * tint     tonight / today — light orange, orange weekday over an ink number
+ * sage     later this week or beyond — sage fill, sage text
+ * muted    a draft — grey fill, grey "TBD" over a dash
+ * mutedInk a past event — grey fill, ink month over an ink day
+ */
+export function DateTile({
+  top,
+  bottom,
+  tone,
+}: {
+  top: string;
+  bottom: string;
+  tone: DateTileTone;
+}) {
+  const fill =
+    tone === 'tint' ? 'bg-lhlBrandTint' : tone === 'sage' ? 'bg-lhlSageFill' : 'bg-lhlSurfaceGrey';
+  const topText =
+    tone === 'tint'
+      ? 'text-lhlAccent'
+      : tone === 'sage'
+        ? 'text-lhlSageText'
+        : tone === 'muted'
+          ? 'text-lhlSecondaryTextGrey'
+          : 'text-lhlInk';
+  const bottomText =
+    tone === 'sage'
+      ? 'text-lhlSageText'
+      : tone === 'muted'
+        ? 'text-lhlSecondaryTextGrey'
+        : 'text-lhlInk';
+  return (
+    <View
+      className={`h-[56px] w-[52px] items-center justify-center rounded-[8px] py-[8px] ${fill}`}
+    >
+      <Text className={`font-roboto-semibold text-[12px] ${topText}`}>{top}</Text>
+      <Text className={`font-roboto-semibold text-[20px] ${bottomText}`}>{bottom}</Text>
+    </View>
+  );
+}
+
+/** The 40pt light-orange square behind a quick-action / needs-attention glyph. */
+export function IconTile({ children }: { children: React.ReactNode }) {
+  return (
+    <View className="h-[40px] w-[40px] items-center justify-center rounded-[8px] bg-lhlBrandTint">
+      {children}
+    </View>
+  );
+}
+
+/** Initials on a light-orange disc (officer cards 44, member rows 40). */
+export function InitialsAvatar({
+  first,
+  last,
+  size,
+}: {
+  first: string;
+  last: string;
+  size: 40 | 44;
+}) {
+  const initials = `${first.trim().charAt(0)}${last.trim().charAt(0)}`.toUpperCase();
+  return (
+    <View
+      className={`items-center justify-center rounded-full bg-lhlBrandTint ${
+        size === 44 ? 'h-[44px] w-[44px]' : 'h-[40px] w-[40px]'
+      }`}
+    >
+      <Text className="font-roboto-semibold text-[12px] text-lhlAccent">{initials || '?'}</Text>
+    </View>
+  );
+}
+
+export interface Segment<K extends string> {
+  key: K;
+  label: string;
+}
+
+/**
+ * The console's segmented control (Figma "Segmented control", e.g.
+ * 10463:41371): a 2pt-padded warm groove, segments 8pt tall-padded, the
+ * selected one a white card with a beige edge and Medium ink text, the rest
+ * Regular secondary grey.
+ *
+ * Not the app's existing segment pattern (lhlSegmentTrack with a page-coloured
+ * hole): these frames draw the selected segment as a raised white card, which
+ * is why the groove is its own token — see lhlFillWarm in globals.css.
+ */
+export function SegmentedControl<K extends string>({
+  segments,
+  value,
+  onChange,
+}: {
+  segments: Segment<K>[];
+  value: K;
+  onChange: (key: K) => void;
+}) {
+  return (
+    <View accessibilityRole="tablist" className="flex-row rounded-[8px] bg-lhlFillWarm p-[2px]">
+      {segments.map((segment) => {
+        const selected = segment.key === value;
+        return (
+          <Pressable
+            key={segment.key}
+            accessibilityRole="tab"
+            accessibilityState={{ selected }}
+            onPress={() => onChange(segment.key)}
+            // The unselected segments carry a transparent 1pt border so the
+            // selected one's edge does not make it 2pt taller than its
+            // neighbours and jolt the row on every tap.
+            className={`flex-1 items-center justify-center rounded-[8px] border py-[8px] ${
+              selected ? 'border-lhlBorderSoft bg-lhlSurface' : 'border-transparent'
+            }`}
+          >
+            <Text
+              numberOfLines={1}
+              className={`text-[14px] ${
+                selected
+                  ? 'font-roboto-medium text-lhlInk'
+                  : 'font-roboto text-lhlSecondaryTextGrey'
+              }`}
+            >
+              {segment.label}
+            </Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+/** An empty tab / segment: one centred line on the page, no card. */
+export function ConsoleEmptyState({ title, body }: { title: string; body?: string }) {
+  return (
+    <View className="items-center rounded-[16px] border border-lhlBorderSoft bg-lhlSurface px-[16px] py-[24px]">
+      <Text className="font-roboto-semibold text-center text-[16px] text-lhlInk">{title}</Text>
+      {body ? (
+        <Text className="font-roboto mt-[4px] text-center text-[14px] text-lhlSecondaryTextGrey">
+          {body}
+        </Text>
+      ) : null}
+    </View>
+  );
+}

@@ -102,6 +102,23 @@
      rather than --lhl-cover so a person's profile and an org's page stay
      distinguishable at a glance, which is what the design is doing. Fill only. */
   --lhl-org-cover: 243 151 127; /* #F3977F */
+
+  /* Org console redesign (LOOP-359, Figma "LHL Fill Color 2"). The groove
+     behind the console's segmented controls (Upcoming / Drafts / Past,
+     Members / Officers / Requests) and the neutral "Draft" / "Casual" pills.
+     Its own token rather than --lhl-segment-track: in these frames the
+     SELECTED segment is a white card with a beige edge, not a hole punched
+     through to the page, so the groove has to be a step warmer and darker
+     than the page AND than the white card at the same time. #E8E3DC (the old
+     groove) is the beige border colour here, and a groove the same colour as
+     its own selected segment's outline reads as one blurred shape. */
+  --lhl-fill-warm: 239 233 223; /* #EFE9DF */
+  /* Figma "LHL Sage Fill" / "LHL Sage Text": the calm, not-urgent state --
+     an event that is days away (date tile and "In 4 days" pill) and the
+     Editor role badge, against the burnt-orange "tonight" / Admin. Sage text
+     on sage fill is ~6.4:1. */
+  --lhl-sage-fill: 228 235 221; /* #E4EBDD */
+  --lhl-sage-text: 62 91 59; /* #3E5B3B */
 }
 
 /* NativeWind does not put a real `.dark` wrapper around native views.
@@ -166,4 +183,12 @@
   --lhl-brand-tint: 72 46 24; /* #482E18 */
   /* The salmon taken down to a muted brick, same reasoning as --lhl-cover. */
   --lhl-org-cover: 110 52 38; /* #6E3426 */
+
+  /* Lighter than the dark card (#1D2128) for the same reason the light value
+     is darker than the white one: the selected segment is a card sitting in
+     this groove, and the two have to separate. */
+  --lhl-fill-warm: 44 50 59; /* #2C323B */
+  /* A deep moss under a pale sage, the light pair inverted; ~7:1. */
+  --lhl-sage-fill: 38 53 43; /* #26352B */
+  --lhl-sage-text: 163 196 156; /* #A3C49C */
 }

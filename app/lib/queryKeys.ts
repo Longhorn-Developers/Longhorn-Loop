@@ -128,6 +128,17 @@ export const org = {
   // The org page's Updates tab (LOOP-338): GET /orgs/:id/posts, paged by
   // cursor. One infinite query per org; a post, pin or delete invalidates it.
   posts: (id: number | string) => [...org.all, 'posts', String(id)] as const,
+  // Join requests (LOOP-336), per status. joinRequestsAll() is the prefix an
+  // approve / decline drops, since it moves a row between two status lists
+  // and changes the pending count the console's Overview and People tab show.
+  joinRequestsAll: (id: number | string) => [...org.all, 'join-requests', String(id)] as const,
+  joinRequests: (id: number | string, status = 'pending') =>
+    [...org.joinRequestsAll(id), status] as const,
+  // Regular-member roster (LOOP-336), keyed on its search / activity filter.
+  // The console's People tab reads counts.all off it for the Members segment.
+  membershipsAll: (id: number | string) => [...org.all, 'memberships', String(id)] as const,
+  memberships: (id: number | string, params: Record<string, string> = {}) =>
+    [...org.membershipsAll(id), params] as const,
   // "Find your organization" on the registration form (LOOP-141). The
   // DEBOUNCED query is part of the key, so each settled query caches on its
   // own and backspacing to a previous one is instant instead of a refetch.

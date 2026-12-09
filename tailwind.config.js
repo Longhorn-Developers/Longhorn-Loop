@@ -63,6 +63,11 @@ module.exports = {
         // Org redesign: light-orange chip/tile fill, and the org page's band.
         lhlBrandTint: 'rgb(var(--lhl-brand-tint) / <alpha-value>)',
         lhlOrgCover: 'rgb(var(--lhl-org-cover) / <alpha-value>)',
+        // Org console (LOOP-359): warm segmented-control groove, and the sage
+        // "not urgent" pair (future date tiles, the Editor badge).
+        lhlFillWarm: 'rgb(var(--lhl-fill-warm) / <alpha-value>)',
+        lhlSageFill: 'rgb(var(--lhl-sage-fill) / <alpha-value>)',
+        lhlSageText: 'rgb(var(--lhl-sage-text) / <alpha-value>)',
       },
       // Each weight is its own registered family (see app/_layout.tsx) because
       // React Native can't pick a weight off a single variable font. Use these

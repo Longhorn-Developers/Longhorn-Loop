@@ -63,6 +63,12 @@ export interface ThemeColors {
   brandTint: string;
   /** The salmon band behind an org's picture. Fill only. */
   orgCover: string;
+  /** Org console segmented-control groove and neutral pills (LOOP-359). */
+  fillWarm: string;
+  /** "Not urgent" fill: future date tiles, the Editor badge (LOOP-359). */
+  sageFill: string;
+  /** Text / icon colour on `sageFill`. */
+  sageText: string;
 }
 
 export const LIGHT_COLORS: ThemeColors = {
@@ -89,6 +95,9 @@ export const LIGHT_COLORS: ThemeColors = {
   cover: '#F1B387',
   brandTint: '#F6E9DB',
   orgCover: '#F3977F',
+  fillWarm: '#EFE9DF',
+  sageFill: '#E4EBDD',
+  sageText: '#3E5B3B',
 };
 
 export const DARK_COLORS: ThemeColors = {
@@ -121,6 +130,9 @@ export const DARK_COLORS: ThemeColors = {
   cover: '#5C361C',
   brandTint: '#482E18',
   orgCover: '#6E3426',
+  fillWarm: '#2C323B',
+  sageFill: '#26352B',
+  sageText: '#A3C49C',
 };
 
 /**
