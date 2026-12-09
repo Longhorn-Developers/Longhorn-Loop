@@ -515,6 +515,32 @@ CREATE TABLE IF NOT EXISTS event_attendance (
 -- Member activity buckets (LOOP-336): check-ins per user over 60 days.
 CREATE INDEX IF NOT EXISTS idx_event_attendance_user ON event_attendance(user_id, checked_in_at);
 
+-- Post-event feedback forms (LOOP-368, migration 0031). Not `feedback` (app
+-- bug reports). A form row exists only once an officer saves or sends it;
+-- questions JSON per shared/eventFeedback.ts. sent_at is claimed once.
+CREATE TABLE IF NOT EXISTS event_feedback_forms (
+  event_id           INTEGER PRIMARY KEY REFERENCES events(id) ON DELETE CASCADE,
+  questions          TEXT    NOT NULL,
+  send_after_minutes INTEGER NOT NULL DEFAULT 120,
+  auto_send          INTEGER NOT NULL DEFAULT 1,
+  sent_at            TEXT,
+  recipient_count    INTEGER,
+  created_at         TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  updated_at         TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+CREATE INDEX IF NOT EXISTS idx_event_feedback_forms_due ON event_feedback_forms(sent_at, auto_send);
+
+-- One response per attendee per event. user_id exists ONLY to enforce that;
+-- team-facing reads never select it (anonymous to officers).
+CREATE TABLE IF NOT EXISTS event_feedback_responses (
+  event_id   INTEGER NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+  user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  answers    TEXT    NOT NULL,
+  rating     INTEGER CHECK (rating IS NULL OR rating BETWEEN 1 AND 5),
+  created_at TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  PRIMARY KEY (event_id, user_id)
+);
+
 -- Event views -- deduped per user (Phase 1). Drives view_count.
 CREATE TABLE IF NOT EXISTS event_views (
   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,

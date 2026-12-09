@@ -4,6 +4,7 @@ import { cors } from 'hono/cors';
 import type { SendEmailBinding } from './email/send';
 import { runEventCleanup } from './lib/eventCleanup';
 import { attendanceRoutes } from './routes/attendance.worker';
+import { feedbackRoutes } from './routes/feedback.worker';
 import { authRoutes } from './routes/auth.worker';
 import { eventRoutes } from './routes/events.worker';
 import { feedRoutes } from './routes/feed.worker';
@@ -14,6 +15,7 @@ import { settingsRoutes } from './routes/settings.worker';
 import { userRoutes } from './routes/users.worker';
 import { hasCronSecret } from './lib/cronAuth';
 import { getMigrationStatus } from './lib/migrationStatus';
+import { sendDueFeedbackForms } from './lib/eventFeedback';
 import { sendHeadcountSummaries } from './lib/orgHeadcountNotifications';
 import { jobsDue } from './lib/schedule';
 import { ORG_DIRECTORY_SCRAPER, SCRAPERS } from './scrapers/registry';
@@ -93,6 +95,8 @@ app.route('/users', userRoutes);
 // Attendance / QR check-in (LOOP-363) shares the /events prefix. Every one of
 // its paths is deeper than eventRoutes' `/:id`, so the two never compete.
 app.route('/events', attendanceRoutes);
+// Post-event feedback forms (LOOP-368), same reasoning: all deeper than `/:id`.
+app.route('/events', feedbackRoutes);
 app.route('/events', eventRoutes);
 app.route('/feed', feedRoutes);
 app.route('/notifications', notificationRoutes);
@@ -262,6 +266,22 @@ export default {
         case 'reminders':
           ctx.waitUntil(
             sendEventReminders(env).catch((err) => console.error('[cron] reminders failed:', err)),
+          );
+          // Feedback forms (LOOP-368) ride the every-tick job rather than
+          // adding a ScheduledJob: same cadence, and a form due at 18:07 is
+          // sent at 18:15 at the latest, which is all "2 hours after" needs.
+          // Own waitUntil + catch so a failure here can't cost the reminders.
+          ctx.waitUntil(
+            sendDueFeedbackForms(env.DB).then(
+              (r) => {
+                if (r.forms > 0) {
+                  console.log(
+                    `[cron] feedback forms: ${r.forms} sent, ${r.notifications} notification(s)`,
+                  );
+                }
+              },
+              (err) => console.error('[cron] feedback forms failed:', err),
+            ),
           );
           break;
         case 'orgDirectory':

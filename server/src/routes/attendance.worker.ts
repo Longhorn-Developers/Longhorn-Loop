@@ -37,7 +37,7 @@ import type { Env } from '../worker';
 
 export const attendanceRoutes = new Hono<{ Bindings: Env }>();
 
-type EventRow = {
+export type EventRow = {
   id: number;
   title: string;
   status: string | null;
@@ -55,7 +55,7 @@ type Ctx = {
 };
 
 /** Signed-in caller + the event, or the failure to send. */
-async function loadCallerAndEvent(
+export async function loadCallerAndEvent(
   c: Ctx,
 ): Promise<
   | { ok: true; userId: number; event: EventRow }
@@ -87,7 +87,7 @@ async function loadCallerAndEvent(
 }
 
 /** loadCallerAndEvent, then require the caller to be on the host org's team. */
-async function requireEventTeam(
+export async function requireEventTeam(
   c: Ctx,
 ): Promise<
   | { ok: true; userId: number; event: EventRow; role: 'admin' | 'editor' }

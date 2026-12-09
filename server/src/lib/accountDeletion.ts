@@ -280,6 +280,10 @@ const USER_OWNED_TABLES = [
   // Regular membership and their own join requests (LOOP-336).
   'org_memberships',
   'org_join_requests',
+  // Their feedback answers (LOOP-368). The row is the only place their user
+  // id sits next to an answer; it goes with them, and the org's aggregate
+  // simply has one response fewer.
+  'event_feedback_responses',
 ];
 
 /**
