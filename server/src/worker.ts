@@ -9,6 +9,7 @@ import { authRoutes } from './routes/auth.worker';
 import { eventRoutes } from './routes/events.worker';
 import { feedRoutes } from './routes/feed.worker';
 import { notificationRoutes } from './routes/notifications.worker';
+import { orgExportRoutes } from './routes/orgExport.worker';
 import { orgFileRoutes } from './routes/orgFiles.worker';
 import { orgRoutes } from './routes/orgs.worker';
 import { pointRequestRoutes } from './routes/pointRequests.worker';
@@ -77,6 +78,10 @@ app.use(
     // an opaque "Failed to fetch" on web until this was added.
     allowMethods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     allowHeaders: ['Content-Type', 'Authorization'],
+    // Read by the web client off file downloads (LOOP-364 files, LOOP-374
+    // roster CSV): the browser hides every non-safelisted response header
+    // from fetch() unless it is exposed here, so the filename would be lost.
+    exposeHeaders: ['Content-Disposition', 'X-Row-Count'],
   }),
 );
 
@@ -113,6 +118,8 @@ app.route('/orgs', pointsRoutes);
 app.route('/orgs', pointRequestRoutes);
 // Files library (LOOP-364): /orgs/:orgId/files...
 app.route('/orgs', orgFileRoutes);
+// Roster CSV export (LOOP-374): /orgs/:orgId/export.
+app.route('/orgs', orgExportRoutes);
 app.route('/settings', settingsRoutes);
 
 // Cron: ONE trigger, "*/15 * * * *" in wrangler.toml [triggers] (LOOP-295).

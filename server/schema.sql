@@ -406,6 +406,18 @@ CREATE TABLE IF NOT EXISTS org_files (
 );
 CREATE INDEX IF NOT EXISTS idx_org_files_org ON org_files(org_id, audience, created_at);
 
+-- Roster exports (LOOP-374, migration 0037): one row per CSV pulled.
+CREATE TABLE IF NOT EXISTS org_export_log (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  org_id     INTEGER NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  user_id    INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  who        TEXT    NOT NULL,
+  cols       TEXT    NOT NULL,
+  row_count  INTEGER NOT NULL,
+  created_at TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+CREATE INDEX IF NOT EXISTS idx_org_export_log_org ON org_export_log(org_id, created_at);
+
 -- An org's linked socials (LOOP-337). Same platform ids and URL rules as
 -- user_socials.
 CREATE TABLE IF NOT EXISTS org_socials (
