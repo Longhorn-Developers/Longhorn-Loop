@@ -130,7 +130,7 @@ export async function listTiers(
 
 /**
  * Tiers with how many members currently sit in each band (LOOP-369, Points &
- * Status 10463:42475: "Silver · 100+ pts · 12 members").
+ * Status 10463:42475: "Silver Â· 100+ pts Â· 12 members").
  *
  * A band is [tier.min_points, next tier's min_points). Counted over ACTIVE
  * memberships only -- the ledger keeps points for people who have left (so a
