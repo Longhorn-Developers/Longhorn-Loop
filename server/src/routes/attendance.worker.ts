@@ -32,6 +32,7 @@ import {
   signCheckinToken,
   verifyCheckinToken,
 } from '../lib/checkinToken';
+import { awardCheckinPoints, revokeCheckinPoints } from '../lib/orgPoints';
 import { getAuthUser, getUserId } from '../lib/utils';
 import type { Env } from '../worker';
 
@@ -54,7 +55,11 @@ type Ctx = {
   env: Env;
 };
 
-/** Signed-in caller + the event, or the failure to send. */
+/**
+ * Signed-in caller + the event, or the failure to send. Exported, with
+ * requireEventTeam, for the feedback forms routes (LOOP-368), which gate on
+ * exactly the same "host org team" rule.
+ */
 export async function loadCallerAndEvent(
   c: Ctx,
 ): Promise<
@@ -198,11 +203,18 @@ attendanceRoutes.post('/:id/checkin', async (c) => {
     .bind(event.id, userId)
     .first<{ method: string; checked_in_at: string }>();
 
+  // Points for an auto_checkin category (LOOP-369). Run on a repeat scan too:
+  // the ledger's UNIQUE (org, user, event) makes it a no-op, and it heals a
+  // check-in recorded before the officer set the event's category.
+  // points_awarded is what THIS call added, for the "+10 pts" confirmation.
+  const pointsAwarded = await awardCheckinPoints(c.env.DB, event.id, userId, null);
+
   return c.json({
     checked_in: true,
     already_checked_in: inserted.meta.changes === 0,
     event: { id: event.id, title: event.title },
     attendance: row,
+    points_awarded: pointsAwarded,
   });
 });
 
@@ -376,13 +388,23 @@ attendanceRoutes.post('/:id/attendance/:userId', async (c) => {
     .bind(team.event.id, targetId)
     .first();
 
+  // Same award as a door scan (LOOP-369), attributed to the officer.
+  const pointsAwarded = await awardCheckinPoints(c.env.DB, team.event.id, targetId, team.userId);
+
   return c.json(
-    { attendance: row, already_checked_in: inserted.meta.changes === 0 },
+    {
+      attendance: row,
+      already_checked_in: inserted.meta.changes === 0,
+      points_awarded: pointsAwarded,
+    },
     inserted.meta.changes === 0 ? 200 : 201,
   );
 });
 
 // DELETE /events/:id/attendance/:userId -- undo a check-in (any method).
+//
+// Also takes back the check-in's points (LOOP-369) -- source 'checkin' rows
+// only, so an approved point request for the event survives.
 attendanceRoutes.delete('/:id/attendance/:userId', async (c) => {
   const team = await requireEventTeam(c);
   if (!team.ok) return c.json({ error: team.error }, team.status);
@@ -397,5 +419,6 @@ attendanceRoutes.delete('/:id/attendance/:userId', async (c) => {
   )
     .bind(team.event.id, targetId)
     .run();
-  return c.json({ removed: deleted.meta.changes > 0 });
+  const pointsRemoved = await revokeCheckinPoints(c.env.DB, team.event.id, targetId);
+  return c.json({ removed: deleted.meta.changes > 0, points_revoked: pointsRemoved > 0 });
 });

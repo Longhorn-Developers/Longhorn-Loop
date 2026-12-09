@@ -26,6 +26,7 @@ import {
   isFileLike,
   MAX_IMAGE_BYTES,
 } from '../lib/images';
+import { parsePointCategoryId } from '../lib/orgPoints';
 import { getAuthUser, getUserId } from '../lib/utils';
 import { isCronAuthorized } from '../lib/cronAuth';
 import { notifyFollowersOfNewEvent } from '../lib/orgFollowerNotifications';
@@ -148,6 +149,9 @@ function readStringField(body: CreateEventBody, keys: string[]): string | null {
 function hasField(body: CreateEventBody, keys: string[]): boolean {
   return keys.some((key) => Object.prototype.hasOwnProperty.call(body, key));
 }
+
+/** Request keys for the event's points category (LOOP-369). */
+const POINT_CATEGORY_KEYS = ['point_category_id', 'pointCategoryId'];
 
 /** Request keys for the wizard's event type (LOOP-274). */
 const EVENT_TYPE_KEYS = ['event_type', 'eventType'];
@@ -1032,6 +1036,15 @@ eventRoutes.post('/create', async (c) => {
   if (isDraft && !hostOrg && !errors.host_organization_id) {
     errors.status = 'Drafts must be posted as an organization';
   }
+  // Points category (LOOP-369): must be one of the HOST org's categories --
+  // see parsePointCategoryId. Multipart sends it as a string; both parse.
+  let pointCategoryId: number | null = null;
+  if (hasField(body, POINT_CATEGORY_KEYS) && !errors.host_organization_id) {
+    const raw = body.point_category_id ?? body.pointCategoryId;
+    const parsedCategory = await parsePointCategoryId(c.env.DB, raw, hostOrg?.id ?? null);
+    if (parsedCategory.ok) pointCategoryId = parsedCategory.value;
+    else errors.point_category_id = parsedCategory.error;
+  }
   const imageFields =
     Object.keys(errors).length === 0
       ? await resolveImageFields(c.env, user.id, body, uploadedImage, errors)
@@ -1068,7 +1081,7 @@ eventRoutes.post('/create', async (c) => {
        image_url, image_width, image_height,
        image_aspect_ratio, image_mime_type, image_alt_text,
        theme, visibility, rsvp_total, expires_at,
-       created_by_user_id, event_type, status, capacity
+       created_by_user_id, event_type, status, capacity, point_category_id
      ) VALUES (
        ?, ?, ?, ?,
        ?, ?, ?, ?, ?,
@@ -1077,7 +1090,7 @@ eventRoutes.post('/create', async (c) => {
        ?, ?, ?,
        ?, ?, ?,
        ?, 'Public', 0, ?,
-       ?, ?, ?, ?
+       ?, ?, ?, ?, ?
      )`,
   )
     .bind(
@@ -1109,6 +1122,7 @@ eventRoutes.post('/create', async (c) => {
       eventType,
       status,
       capacity,
+      pointCategoryId,
     )
     .run();
 
@@ -1209,6 +1223,9 @@ eventRoutes.post('/create', async (c) => {
 //                    (LOOP-274, also eventType)
 //   capacity         positive integer <= MAX_EVENT_CAPACITY; null / "" clears
 //                    it (LOOP-360)
+//   point_category_id  one of the host org's points categories; null / ""
+//                    clears it (LOOP-369). Not retroactive: check-ins already
+//                    recorded keep the points (or lack of them) they got.
 //   checkin_opens_at / checkin_closes_at
 //                    ISO 8601 window override; null / "" restores the default
 //                    (LOOP-363)
@@ -1413,6 +1430,17 @@ eventRoutes.patch('/:id', async (c) => {
 
   if (hasField(body, ['capacity'])) {
     updates.capacity = parseCapacity(body, errors);
+  }
+
+  if (hasField(body, POINT_CATEGORY_KEYS)) {
+    const raw = body.point_category_id ?? body.pointCategoryId;
+    const parsedCategory = await parsePointCategoryId(
+      c.env.DB,
+      raw,
+      (existing.host_organization_id as number | null) ?? null,
+    );
+    if (parsedCategory.ok) updates.point_category_id = parsedCategory.value;
+    else errors.point_category_id = parsedCategory.error;
   }
 
   // Check-in window override (LOOP-363). null / "" returns that end to the

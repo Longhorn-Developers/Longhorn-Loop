@@ -152,7 +152,7 @@ describeOrSkip('attendance + QR check-in (LOOP-363)', () => {
       'DELETE',
       `/events/${LIVE}/attendance/${U.walkin.id}`,
     );
-    expect(undo.body).toEqual({ removed: true });
+    expect(undo.body).toEqual({ removed: true, points_revoked: false });
     expect(attendanceRows()).toEqual([{ user_id: U.maybe.id, method: 'manual' }]);
   });
 

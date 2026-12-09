@@ -205,6 +205,8 @@ CREATE TABLE IF NOT EXISTS events (
   -- 30 min before start to 60 min after end (lib/checkinToken.ts).
   checkin_opens_at TEXT,
   checkin_closes_at TEXT,
+  -- Points category (LOOP-369, migration 0032). NULL = earns no points.
+  point_category_id INTEGER REFERENCES org_point_categories(id) ON DELETE SET NULL,
   UNIQUE(source, source_event_id)
 );
 
@@ -216,6 +218,8 @@ CREATE INDEX idx_events_venue_type ON events(venue_type);
 CREATE INDEX IF NOT EXISTS idx_events_event_type ON events(event_type);
 -- Org console Upcoming / Drafts / Past (LOOP-360)
 CREATE INDEX IF NOT EXISTS idx_events_host_status ON events(host_organization_id, status);
+-- Clearing a deleted points category off its events (LOOP-369)
+CREATE INDEX IF NOT EXISTS idx_events_point_category ON events(point_category_id);
 
 -- User settings -- preferences, notification toggles, delivery channels
 -- (LOOP-184). Created lazily; absent row means "all defaults".
@@ -308,6 +312,57 @@ CREATE TABLE IF NOT EXISTS org_join_requests (
 CREATE INDEX IF NOT EXISTS idx_org_join_requests_org ON org_join_requests(org_id, status, created_at);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_org_join_requests_one_pending
   ON org_join_requests(org_id, user_id) WHERE status = 'pending';
+
+-- Points program (LOOP-369, migration 0032). All-time totals: a member's
+-- points are the sum of their ledger rows in the org; their tier is the
+-- highest min_points reached. enabled = 0 hides everything, deletes nothing.
+-- seeded_at marks the one-time default seed on first enable.
+CREATE TABLE IF NOT EXISTS org_points_settings (
+  org_id     INTEGER PRIMARY KEY REFERENCES organizations(id) ON DELETE CASCADE,
+  enabled    INTEGER NOT NULL DEFAULT 0,
+  seeded_at  TEXT,
+  updated_at TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+
+CREATE TABLE IF NOT EXISTS org_tiers (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  org_id     INTEGER NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  name       TEXT    NOT NULL,
+  min_points INTEGER NOT NULL CHECK (min_points >= 0),
+  sort       INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_org_tiers_org_min ON org_tiers(org_id, min_points);
+
+-- rule 'auto_checkin' awards on check-in; 'photo_proof' via an approved
+-- point request (LOOP-373).
+CREATE TABLE IF NOT EXISTS org_point_categories (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  org_id     INTEGER NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  name       TEXT    NOT NULL,
+  points     INTEGER NOT NULL CHECK (points >= 0),
+  rule       TEXT    NOT NULL CHECK (rule IN ('auto_checkin', 'photo_proof')),
+  sort       INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+CREATE INDEX IF NOT EXISTS idx_org_point_categories_org ON org_point_categories(org_id);
+
+-- Every award. UNIQUE (org, user, event) = one award per person per event.
+-- points / category_id are snapshots. event_id SET NULL so purging an old
+-- event keeps the points. Undoing a check-in deletes only source 'checkin'.
+CREATE TABLE IF NOT EXISTS org_point_ledger (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  org_id      INTEGER NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  event_id    INTEGER REFERENCES events(id) ON DELETE SET NULL,
+  category_id INTEGER REFERENCES org_point_categories(id) ON DELETE SET NULL,
+  points      INTEGER NOT NULL,
+  source      TEXT    NOT NULL CHECK (source IN ('checkin', 'request', 'manual')),
+  awarded_by  INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  created_at  TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  UNIQUE (org_id, user_id, event_id)
+);
+CREATE INDEX IF NOT EXISTS idx_org_point_ledger_user ON org_point_ledger(user_id, org_id);
 
 -- An org's linked socials (LOOP-337). Same platform ids and URL rules as
 -- user_socials.

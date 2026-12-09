@@ -103,6 +103,8 @@ import {
   officerMembershipStatement,
   viewerMembership,
 } from '../lib/orgMemberships';
+import { listTiers, memberPointTotals, pointsEnabled, userPointsInOrgs } from '../lib/orgPoints';
+import { tierProgress } from '../../../shared/orgPoints';
 import {
   isSocialPlatformId,
   probeSocialUrl,
@@ -119,8 +121,11 @@ type OrgRole = 'admin' | 'editor';
  *
  * Returns a discriminated result rather than throwing so each handler can pick
  * its own failure response — some need 401 vs 403 vs 404 to differ.
+ *
+ * Exported for routes/points.worker.ts (LOOP-369 / LOOP-373), which mounts on
+ * /orgs too and must apply the same officer-team gate.
  */
-async function resolveMembership(c: {
+export async function resolveMembership(c: {
   req: { header: (k: string) => string | undefined; param: (k: string) => string };
   env: Env;
 }): Promise<
@@ -190,10 +195,20 @@ orgRoutes.get('/mine', async (c) => {
     .bind(userId)
     .all();
 
+  // The caller's points and tier in each org running the program (LOOP-369);
+  // null for orgs that aren't, which is how "off hides points" reaches My Orgs.
+  const points = await userPointsInOrgs(
+    c.env.DB,
+    userId,
+    (results as Record<string, unknown>[]).map((o) => Number(o.id)),
+  );
+
   return c.json({
     organizations: (results as Record<string, unknown>[]).map((o) => ({
       ...o,
       verified: Number(o.verified) === 1,
+      points: points.get(Number(o.id))?.points ?? null,
+      tier: points.get(Number(o.id))?.tier ?? null,
       pending_join_requests: Number(o.pending_join_requests ?? 0),
       can_review_join_requests: o.role === 'admin',
       // Every officer is a member (LOOP-336, migration 0030), so this is a
@@ -302,11 +317,20 @@ orgRoutes.get('/joined', async (c) => {
     .bind(userId)
     .all();
 
+  // Points and tier per org, null where the program is off (LOOP-369).
+  const points = await userPointsInOrgs(
+    c.env.DB,
+    userId,
+    (results as Record<string, unknown>[]).map((o) => Number(o.id)),
+  );
+
   return c.json({
     organizations: (results as Record<string, unknown>[]).map((o) => ({
       ...o,
       verified: Number(o.verified) === 1,
       member_count: Number(o.member_count ?? 0),
+      points: points.get(Number(o.id))?.points ?? null,
+      tier: points.get(Number(o.id))?.tier ?? null,
       role: (o.role as string | null) ?? null,
       membership_state: 'member',
     })),
@@ -2959,7 +2983,9 @@ orgRoutes.patch('/:orgId/join-settings', async (c) => {
 //                            ACTIVITY_WINDOW_DAYS: 3+ active, 1-2 casual,
 //                            0 inactive (shared/orgMembership.ts)
 //   role / title             set for officers, null for regular members
-//   points / points_status   null until LOOP-369 builds points
+//   points / points_status   all-time points and tier name when the org runs
+//                            the points program (LOOP-369); null when it is
+//                            off. points_enabled says which.
 // counts covers every bucket and ignores q / activity, like the profile tabs.
 // Unpaged: a student org's roster is hundreds at most, and the activity
 // filter is applied after the per-member count anyway.
@@ -2989,8 +3015,16 @@ orgRoutes.get('/:orgId/memberships', async (c) => {
     .bind(member.orgId)
     .all();
 
+  // Points (LOOP-369): two org-wide reads rather than a subquery per member,
+  // then the tier is resolved in JS from the same tierProgress the member's
+  // own Your Points screen uses, so the two can't disagree.
+  const programOn = await pointsEnabled(c.env.DB, member.orgId);
+  const totals = programOn ? await memberPointTotals(c.env.DB, member.orgId) : null;
+  const tiers = programOn ? await listTiers(c.env.DB, member.orgId) : [];
+
   const all = (results as Record<string, unknown>[]).map((r) => {
     const checkins = Number(r.checkins ?? 0);
+    const points = totals ? (totals.get(Number(r.id)) ?? 0) : null;
     return {
       user: {
         id: Number(r.id),
@@ -3009,8 +3043,8 @@ orgRoutes.get('/:orgId/memberships', async (c) => {
       title: (r.title as string | null) ?? null,
       checkins_60d: checkins,
       activity: activityLevel(checkins),
-      points: null,
-      points_status: null,
+      points,
+      points_status: points === null ? null : (tierProgress(points, tiers).current?.name ?? null),
     };
   });
 
@@ -3024,7 +3058,12 @@ orgRoutes.get('/:orgId/memberships', async (c) => {
     return name.includes(q) || m.user.email.toLowerCase().includes(q);
   });
 
-  return c.json({ members, counts, can_manage: member.role === 'admin' });
+  return c.json({
+    members,
+    counts,
+    can_manage: member.role === 'admin',
+    points_enabled: programOn,
+  });
 });
 
 // POST /orgs/:orgId/memberships { user_id } -- an admin adds a member by hand

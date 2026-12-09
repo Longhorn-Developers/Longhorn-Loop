@@ -284,6 +284,8 @@ const USER_OWNED_TABLES = [
   // id sits next to an answer; it goes with them, and the org's aggregate
   // simply has one response fewer.
   'event_feedback_responses',
+  // Their points (LOOP-369). Awards they GAVE as an officer stay, detached.
+  'org_point_ledger',
 ];
 
 /**
@@ -361,6 +363,10 @@ export function accountDeletionStatements(
   });
   statements.push({
     sql: 'UPDATE event_attendance SET checked_in_by = NULL WHERE checked_in_by = ?',
+    binds: [userId],
+  });
+  statements.push({
+    sql: 'UPDATE org_point_ledger SET awarded_by = NULL WHERE awarded_by = ?',
     binds: [userId],
   });
   // Requests they decided as an admin stay in the org's history (LOOP-336).
