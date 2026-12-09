@@ -123,6 +123,82 @@ describeOrSkip('attendance + QR check-in (LOOP-363)', () => {
     expect(res.body.window.opens_at).toBeTruthy();
   });
 
+  describe('door controls: pause, resume, end (LOOP-363)', () => {
+    const door = (who: { email: string }, action: string, eventId = LIVE) =>
+      h.json(who.email, 'POST', `/events/${eventId}/checkin/${action}`);
+    const stored = (eventId = LIVE) =>
+      h.db
+        .prepare(
+          'SELECT checkin_opens_at, checkin_closes_at, checkin_paused_at FROM events WHERE id = ?',
+        )
+        .get(eventId);
+
+    it('pausing shuts the door to scans until resumed; manual check-in still works', async () => {
+      const paused = await door(U.editor, 'pause');
+      expect(paused.status).toBe(200);
+      expect(paused.body.window).toMatchObject({ is_open: false, paused: true });
+      const pausedAt = paused.body.window.paused_at;
+      expect(pausedAt).toBeTruthy();
+      // Idempotent: the first pause time is kept.
+      expect((await door(U.admin, 'pause')).body.window.paused_at).toBe(pausedAt);
+
+      const { token, window } = (await qr(U.admin)).body;
+      expect(window.paused).toBe(true);
+      const refused = await scan(U.going, token);
+      expect(refused.status).toBe(409);
+      expect(refused.body.error).toBe('CHECKIN_PAUSED');
+
+      expect(
+        (await h.json(U.admin.email, 'POST', `/events/${LIVE}/attendance/${U.maybe.id}`)).status,
+      ).toBe(201);
+
+      const resumed = await door(U.editor, 'resume');
+      expect(resumed.body.window).toMatchObject({ is_open: true, paused: false, paused_at: null });
+      expect((await scan(U.going, token)).status).toBe(200);
+    });
+
+    it('ending closes the window now, and never moves an earlier close later', async () => {
+      await door(U.admin, 'pause');
+      const ended = await door(U.admin, 'end');
+      expect(ended.status).toBe(200);
+      expect(ended.body.window).toMatchObject({ is_open: false, paused: false });
+      const row = stored();
+      expect(row.checkin_paused_at).toBeNull();
+      expect(Date.parse(row.checkin_closes_at)).toBeLessThanOrEqual(Date.now());
+      expect(row.checkin_opens_at).toBeNull(); // it had opened: start-30m still holds
+
+      const { token } = (await qr(U.admin)).body;
+      expect((await scan(U.going, token)).body.error).toBe('CHECKIN_CLOSED');
+
+      const closedAt = row.checkin_closes_at;
+      expect((await door(U.admin, 'end')).status).toBe(200);
+      expect(stored().checkin_closes_at).toBe(closedAt);
+      expect((await door(U.admin, 'pause')).body.error).toBe('CHECKIN_CLOSED');
+    });
+
+    it('ending before the door opened leaves an empty, non-inverted window', async () => {
+      expect((await door(U.admin, 'pause', LATER)).body.error).toBe('CHECKIN_NOT_OPEN');
+      const ended = await door(U.admin, 'end', LATER);
+      expect(ended.body.window.is_open).toBe(false);
+      const row = stored(LATER);
+      expect(row.checkin_opens_at).toBe(row.checkin_closes_at);
+    });
+
+    it('is the host team only', async () => {
+      for (const action of ['pause', 'resume', 'end']) {
+        expect((await door(U.rival, action)).status).toBe(403);
+        expect((await door(U.going, action)).status).toBe(403);
+      }
+      expect(stored()).toEqual({
+        checkin_opens_at: null,
+        checkin_closes_at: null,
+        checkin_paused_at: null,
+      });
+      h.db.prepare(`UPDATE events SET status = 'cancelled' WHERE id = ?`).run(LIVE);
+      expect((await door(U.admin, 'pause')).body.error).toBe('EVENT_CANCELLED');
+    });
+  });
+
   it('lets officers check people in by hand: manual for an RSVP, walk_in otherwise', async () => {
     const manual = await h.json(U.editor.email, 'POST', `/events/${LIVE}/attendance/${U.maybe.id}`);
     expect(manual.status).toBe(201);

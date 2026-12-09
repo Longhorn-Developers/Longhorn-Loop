@@ -205,6 +205,9 @@ CREATE TABLE IF NOT EXISTS events (
   -- 30 min before start to 60 min after end (lib/checkinToken.ts).
   checkin_opens_at TEXT,
   checkin_closes_at TEXT,
+  -- Door scans paused by an officer (LOOP-363, migration 0040). NULL = not
+  -- paused. "End check-in" sets checkin_closes_at instead.
+  checkin_paused_at TEXT,
   -- Points category (LOOP-369, migration 0032). NULL = earns no points.
   point_category_id INTEGER REFERENCES org_point_categories(id) ON DELETE SET NULL,
   UNIQUE(source, source_event_id)

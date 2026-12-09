@@ -91,7 +91,11 @@ export async function verifyCheckinToken(
 export interface CheckinWindow {
   opens_at: string | null;
   closes_at: string | null;
+  /** Inside the window AND not paused: a door scan is accepted right now. */
   is_open: boolean;
+  /** An officer paused door scans (LOOP-363, migration 0040). */
+  paused: boolean;
+  paused_at: string | null;
 }
 
 /**
@@ -99,6 +103,14 @@ export interface CheckinWindow {
  * before the start to 60 minutes after the end (the start, when there is no
  * end). An event with no usable start -- an undated draft -- has no window
  * and is never open.
+ *
+ * PAUSE (LOOP-363 Live Check-in "Pause"): checkin_paused_at set means the
+ * window keeps its times but is_open reads false, so the door code stops
+ * admitting scans until resumed. "End check-in" is not a third state -- it
+ * sets checkin_closes_at to now, which is exactly "the window closed", so
+ * nothing downstream (the scan route, the overlay, insights) needs to learn
+ * a new concept. Pause only blocks DOOR scans; officers' manual check-ins
+ * never looked at the window and still don't.
  */
 export function checkinWindow(
   event: {
@@ -106,9 +118,11 @@ export function checkinWindow(
     end_datetime: string | null;
     checkin_opens_at: string | null;
     checkin_closes_at: string | null;
+    checkin_paused_at?: string | null;
   },
   nowMs: number,
 ): CheckinWindow {
+  const pausedAt = event.checkin_paused_at || null;
   const start = event.start_datetime ? Date.parse(event.start_datetime) : NaN;
   const end = event.end_datetime ? Date.parse(event.end_datetime) : NaN;
   const explicitOpen = event.checkin_opens_at ? Date.parse(event.checkin_opens_at) : NaN;
@@ -127,11 +141,15 @@ export function checkinWindow(
       : NaN;
 
   if (!Number.isFinite(opens) || !Number.isFinite(closes)) {
-    return { opens_at: null, closes_at: null, is_open: false };
+    return { opens_at: null, closes_at: null, is_open: false, paused: false, paused_at: null };
   }
   return {
     opens_at: new Date(opens).toISOString(),
     closes_at: new Date(closes).toISOString(),
-    is_open: nowMs >= opens && nowMs <= closes,
+    // Close is EXCLUSIVE so "End check-in" (closes_at = now) is closed the
+    // same millisecond it is written, rather than open for one more tick.
+    is_open: pausedAt === null && nowMs >= opens && nowMs < closes,
+    paused: pausedAt !== null,
+    paused_at: pausedAt,
   };
 }

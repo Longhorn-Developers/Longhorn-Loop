@@ -3,6 +3,7 @@
 //
 //   GET    /events/:id/checkin-qr               org team: the rotating door code
 //   POST   /events/:id/checkin { token }        any signed-in user: scan the door
+//   POST   /events/:id/checkin/pause|resume|end org team: control the door
 //   GET    /events/:id/attendance?q=            org team: live roster + counts
 //   GET    /events/:id/attendance/search?q=     org team: find a walk-in
 //   POST   /events/:id/attendance/:userId       org team: manual / walk-in check-in
@@ -47,6 +48,7 @@ export type EventRow = {
   end_datetime: string | null;
   checkin_opens_at: string | null;
   checkin_closes_at: string | null;
+  checkin_paused_at: string | null;
   capacity: number | null;
 };
 
@@ -78,7 +80,7 @@ export async function loadCallerAndEvent(
 
   const event = await c.env.DB.prepare(
     `SELECT id, title, status, host_organization_id, start_datetime, end_datetime,
-            checkin_opens_at, checkin_closes_at, capacity
+            checkin_opens_at, checkin_closes_at, checkin_paused_at, capacity
        FROM events WHERE id = ?`,
   )
     .bind(eventId)
@@ -194,6 +196,7 @@ attendanceRoutes.post('/:id/checkin', async (c) => {
 
   const now = Date.now();
   const window = checkinWindow(event, now);
+  if (window.paused) return c.json({ error: 'CHECKIN_PAUSED', window }, 409);
   if (!window.is_open) {
     const notYet = window.opens_at !== null && now < Date.parse(window.opens_at);
     return c.json({ error: notYet ? 'CHECKIN_NOT_OPEN' : 'CHECKIN_CLOSED', window }, 409);
@@ -229,6 +232,82 @@ attendanceRoutes.post('/:id/checkin', async (c) => {
     points_awarded: pointsAwarded,
   });
 });
+
+// POST /events/:id/checkin/pause | resume | end -- the Live Check-in
+// screen's door controls (LOOP-363). Org team (admins and editors), like the
+// QR itself. Each answers { window } -- the same shape as GET /checkin-qr and
+// /attendance -- so the screen re-renders from the response.
+//
+//   pause   stamps checkin_paused_at. Only while the window is open (409
+//           CHECKIN_NOT_OPEN / CHECKIN_CLOSED otherwise: there is nothing to
+//           pause). Idempotent: a second pause keeps the first time.
+//   resume  clears it. Idempotent. Resuming after the window has closed just
+//           reads closed -- resume never extends a window.
+//   end     closes the window NOW: checkin_closes_at = now, and the pause is
+//           cleared because a closed window has nothing left to pause. If the
+//           window hadn't opened yet, checkin_opens_at moves to now as well so
+//           the stored window is never inverted (opens after it closes).
+//           Already closed -> 200 with nothing changed: ending must never move
+//           an earlier close LATER. Reopen with PATCH /events/:id
+//           { checkin_closes_at } (owned by the event editor).
+//
+// Manual check-ins (POST /attendance/:userId) ignore all three, as they
+// ignore the window: officers correct the record after the fact.
+async function setDoorState(
+  c: Ctx & { json: (body: unknown, status?: number) => Response },
+  action: 'pause' | 'resume' | 'end',
+): Promise<Response> {
+  const team = await requireEventTeam(c);
+  if (!team.ok) return c.json({ error: team.error }, team.status);
+  const { event } = team;
+  if (event.status === 'cancelled') return c.json({ error: 'EVENT_CANCELLED' }, 409);
+
+  const nowMs = Date.now();
+  const nowIso = new Date(nowMs).toISOString();
+  // The window as if not paused: whether there is anything to pause or end.
+  const base = checkinWindow({ ...event, checkin_paused_at: null }, nowMs);
+  if (base.opens_at === null || base.closes_at === null) {
+    return c.json({ error: 'NO_CHECKIN_WINDOW', window: base }, 409);
+  }
+
+  if (action === 'pause') {
+    if (!base.is_open) {
+      const notYet = nowMs < Date.parse(base.opens_at);
+      return c.json({ error: notYet ? 'CHECKIN_NOT_OPEN' : 'CHECKIN_CLOSED', window: base }, 409);
+    }
+    await c.env.DB.prepare(
+      'UPDATE events SET checkin_paused_at = COALESCE(checkin_paused_at, ?) WHERE id = ?',
+    )
+      .bind(nowIso, event.id)
+      .run();
+  } else if (action === 'resume') {
+    await c.env.DB.prepare('UPDATE events SET checkin_paused_at = NULL WHERE id = ?')
+      .bind(event.id)
+      .run();
+  } else if (nowMs < Date.parse(base.closes_at)) {
+    const opensLater = nowMs < Date.parse(base.opens_at);
+    await c.env.DB.prepare(
+      `UPDATE events
+          SET checkin_closes_at = ?, checkin_paused_at = NULL
+              ${opensLater ? ', checkin_opens_at = ?' : ''}
+        WHERE id = ?`,
+    )
+      .bind(...(opensLater ? [nowIso, nowIso, event.id] : [nowIso, event.id]))
+      .run();
+  }
+
+  const after = await c.env.DB.prepare(
+    `SELECT start_datetime, end_datetime, checkin_opens_at, checkin_closes_at, checkin_paused_at
+       FROM events WHERE id = ?`,
+  )
+    .bind(event.id)
+    .first<Parameters<typeof checkinWindow>[0]>();
+  return c.json({ window: checkinWindow(after ?? event, nowMs) });
+}
+
+attendanceRoutes.post('/:id/checkin/pause', (c) => setDoorState(c, 'pause'));
+attendanceRoutes.post('/:id/checkin/resume', (c) => setDoorState(c, 'resume'));
+attendanceRoutes.post('/:id/checkin/end', (c) => setDoorState(c, 'end'));
 
 // GET /events/:id/attendance?q= -- the Live Check-in roster.
 //

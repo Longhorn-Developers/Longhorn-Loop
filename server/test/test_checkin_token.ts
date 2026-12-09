@@ -79,6 +79,8 @@ describe('check-in window', () => {
       opens_at: '2026-12-10T17:30:00.000Z',
       closes_at: '2026-12-10T21:00:00.000Z',
       is_open: true,
+      paused: false,
+      paused_at: null,
     });
     expect(checkinWindow(base, Date.parse('2026-12-10T17:29:00.000Z')).is_open).toBe(false);
     expect(checkinWindow(base, Date.parse('2026-12-10T21:01:00.000Z')).is_open).toBe(false);
@@ -100,6 +102,24 @@ describe('check-in window', () => {
       opens_at: null,
       closes_at: null,
       is_open: false,
+      paused: false,
+      paused_at: null,
+    });
+  });
+
+  it('is shut while paused, keeping its times (LOOP-363)', () => {
+    const pausedAt = '2026-12-10T18:10:00.000Z';
+    expect(
+      checkinWindow(
+        { ...base, checkin_paused_at: pausedAt },
+        Date.parse('2026-12-10T18:30:00.000Z'),
+      ),
+    ).toEqual({
+      opens_at: '2026-12-10T17:30:00.000Z',
+      closes_at: '2026-12-10T21:00:00.000Z',
+      is_open: false,
+      paused: true,
+      paused_at: pausedAt,
     });
   });
 });
