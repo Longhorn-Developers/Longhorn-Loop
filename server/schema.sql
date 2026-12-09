@@ -122,6 +122,17 @@ CREATE TABLE IF NOT EXISTS organizations (
   -- Public "Email the org" address the org chooses (LOOP-337, migration
   -- 0024). Never president_email, which is the private claim address.
   contact_email TEXT,
+  -- How people join (LOOP-336, migration 0030). Values owned by
+  -- shared/orgMembership.ts; see the migration for each column.
+  join_method TEXT NOT NULL DEFAULT 'request',
+  accepting_members INTEGER NOT NULL DEFAULT 1,
+  join_question TEXT,
+  join_question_required INTEGER NOT NULL DEFAULT 0,
+  join_url TEXT,
+  join_url_type TEXT,
+  join_button_label TEXT,
+  join_external_confirm TEXT NOT NULL DEFAULT 'officer_adds',
+  notify_join_requests INTEGER NOT NULL DEFAULT 1,
   source TEXT NOT NULL DEFAULT 'hornslink',
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
   updated_at TEXT NOT NULL DEFAULT (datetime('now'))
@@ -265,6 +276,38 @@ CREATE TABLE IF NOT EXISTS org_members (
   title      TEXT,
   PRIMARY KEY (org_id, user_id)
 );
+
+-- Regular org members (LOOP-336, migration 0030). Separate from org_members,
+-- which stays the officer team, so console permission checks never see a
+-- regular member. Officers get a row here too (source 'officer') so they count
+-- as members and can hold points.
+CREATE TABLE IF NOT EXISTS org_memberships (
+  org_id    INTEGER NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  user_id   INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  status    TEXT    NOT NULL DEFAULT 'active' CHECK (status IN ('active')),
+  source    TEXT    NOT NULL
+            CHECK (source IN ('request', 'open', 'external', 'officer', 'added')),
+  joined_at TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  PRIMARY KEY (org_id, user_id)
+);
+CREATE INDEX IF NOT EXISTS idx_org_memberships_user ON org_memberships(user_id);
+
+-- "Request To Join" queue (LOOP-336). At most one pending row per person per
+-- org (partial unique index); declined requesters may ask again as a new row.
+CREATE TABLE IF NOT EXISTS org_join_requests (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  org_id      INTEGER NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  answer      TEXT,
+  status      TEXT    NOT NULL DEFAULT 'pending'
+              CHECK (status IN ('pending', 'approved', 'declined')),
+  created_at  TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  reviewed_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  reviewed_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_org_join_requests_org ON org_join_requests(org_id, status, created_at);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_org_join_requests_one_pending
+  ON org_join_requests(org_id, user_id) WHERE status = 'pending';
 
 -- An org's linked socials (LOOP-337). Same platform ids and URL rules as
 -- user_socials.

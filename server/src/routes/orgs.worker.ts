@@ -78,6 +78,31 @@ import {
   validateOfficerTitle,
 } from '../../../shared/orgContact';
 import { getSocialPlatform } from '../../../shared/socialPlatforms';
+import { checkExternalUrlInput, MAX_EXTERNAL_URL_LENGTH } from '../../../shared/externalUrl';
+import {
+  ACTIVITY_LEVELS,
+  activityLevel,
+  isActivityLevel,
+  isJoinExternalConfirm,
+  isJoinMethod,
+  isJoinRequestStatus,
+  isJoinUrlType,
+  JOIN_EXTERNAL_CONFIRM,
+  JOIN_METHODS,
+  JOIN_URL_TYPES,
+  MAX_JOIN_ANSWER,
+  MAX_JOIN_BUTTON_LABEL,
+  MAX_JOIN_QUESTION,
+  type ActivityLevel,
+} from '../../../shared/orgMembership';
+import { parseStoredAvatarConfig } from '../../../shared/avatar';
+import {
+  joinApprovedNotificationStatement,
+  MEMBER_CHECKINS_SQL,
+  notifyAdminsOfJoinRequest,
+  officerMembershipStatement,
+  viewerMembership,
+} from '../lib/orgMemberships';
 import {
   isSocialPlatformId,
   probeSocialUrl,
@@ -147,10 +172,16 @@ orgRoutes.get('/mine', async (c) => {
   // indexed lookup when there is nothing pending (see lib/orgInvites.ts).
   await redeemPendingOrgInvites(c.env.DB, userId, auth.email);
 
+  // pending_join_requests backs My Orgs' NEEDS YOU card ("3 join requests ·
+  // AIAA – you're an admin · Review", LOOP-336). Counted for every officer;
+  // only admins can act on it (can_review_join_requests), and the client
+  // decides whether an editor should see the count at all.
   const { results } = await c.env.DB.prepare(
     `SELECT o.id, o.name, o.profile_picture, o.verified, m.role,
             (SELECT COUNT(*) FROM events e
-              WHERE e.host_organization_id = o.id AND ${NOT_DRAFT_CONDITION}) AS event_count
+              WHERE e.host_organization_id = o.id AND ${NOT_DRAFT_CONDITION}) AS event_count,
+            (SELECT COUNT(*) FROM org_join_requests r
+              WHERE r.org_id = o.id AND r.status = 'pending') AS pending_join_requests
      FROM org_members m
      JOIN organizations o ON o.id = m.org_id
      WHERE m.user_id = ?
@@ -163,6 +194,12 @@ orgRoutes.get('/mine', async (c) => {
     organizations: (results as Record<string, unknown>[]).map((o) => ({
       ...o,
       verified: Number(o.verified) === 1,
+      pending_join_requests: Number(o.pending_join_requests ?? 0),
+      can_review_join_requests: o.role === 'admin',
+      // Every officer is a member (LOOP-336, migration 0030), so this is a
+      // constant here -- present so /mine, /following and /joined rows share
+      // one shape for the Your Orgs badges.
+      membership_state: 'member',
     })),
   });
 });
@@ -189,7 +226,15 @@ orgRoutes.get('/following', async (c) => {
 
   const { results } = await c.env.DB.prepare(
     `SELECT o.id, o.name, o.profile_picture, o.verified, o.category,
-            (SELECT COUNT(*) FROM org_followers f2 WHERE f2.org_id = o.id) AS follower_count
+            (SELECT COUNT(*) FROM org_followers f2 WHERE f2.org_id = o.id) AS follower_count,
+            -- The viewer's membership (LOOP-336), for the MEMBER / Requested
+            -- badges. Both are primary-key / indexed probes.
+            EXISTS (SELECT 1 FROM org_memberships ms
+                     WHERE ms.org_id = o.id AND ms.user_id = f.user_id
+                       AND ms.status = 'active') AS is_member,
+            EXISTS (SELECT 1 FROM org_join_requests r
+                     WHERE r.org_id = o.id AND r.user_id = f.user_id
+                       AND r.status = 'pending') AS has_pending_request
        FROM org_followers f
        JOIN organizations o ON o.id = f.org_id
       WHERE f.user_id = ?
@@ -199,11 +244,73 @@ orgRoutes.get('/following', async (c) => {
     .all();
 
   return c.json({
+    organizations: (results as Record<string, unknown>[]).map((o) => {
+      const { is_member, has_pending_request, ...rest } = o;
+      return {
+        ...rest,
+        verified: Number(o.verified) === 1,
+        follower_count: Number(o.follower_count ?? 0),
+        membership_state:
+          Number(is_member) === 1
+            ? 'member'
+            : Number(has_pending_request) === 1
+              ? 'pending'
+              : 'none',
+      };
+    }),
+  });
+});
+
+// GET /orgs/joined -- every org the caller is a MEMBER of (LOOP-336).
+//
+// The third set behind Your Orgs. /mine is the officer team and /following is
+// follows; a regular member who doesn't follow the org is in neither, so
+// without this their MEMBER orgs would vanish from the tab. Officers appear
+// here too (they have membership rows), with `role` set -- the client merges
+// the three lists by id. `pending_requests` lists open join requests so the
+// tab can show "Requested" on orgs the caller is waiting on.
+//
+// MUST stay above /:orgId, like /mine.
+orgRoutes.get('/joined', async (c) => {
+  const auth = await getAuthUser(c.req.header('Authorization'), c.env.JWT_SECRET);
+  if (!auth) return c.json({ error: 'UNAUTHORIZED' }, 401);
+
+  const userId = await getUserId(c.env.DB, auth.email);
+  if (!userId) return c.json({ error: 'USER_NOT_FOUND' }, 404);
+
+  const { results } = await c.env.DB.prepare(
+    `SELECT o.id, o.name, o.profile_picture, o.verified, o.category,
+            ms.source, ms.joined_at, om.role,
+            (SELECT COUNT(*) FROM org_memberships x
+              WHERE x.org_id = o.id AND x.status = 'active') AS member_count
+       FROM org_memberships ms
+       JOIN organizations o ON o.id = ms.org_id
+       LEFT JOIN org_members om ON om.org_id = ms.org_id AND om.user_id = ms.user_id
+      WHERE ms.user_id = ? AND ms.status = 'active'
+      ORDER BY o.name COLLATE NOCASE ASC`,
+  )
+    .bind(userId)
+    .all();
+
+  const { results: pending } = await c.env.DB.prepare(
+    `SELECT r.id AS request_id, r.org_id, r.created_at, o.name, o.profile_picture
+       FROM org_join_requests r
+       JOIN organizations o ON o.id = r.org_id
+      WHERE r.user_id = ? AND r.status = 'pending'
+      ORDER BY r.created_at DESC`,
+  )
+    .bind(userId)
+    .all();
+
+  return c.json({
     organizations: (results as Record<string, unknown>[]).map((o) => ({
       ...o,
       verified: Number(o.verified) === 1,
-      follower_count: Number(o.follower_count ?? 0),
+      member_count: Number(o.member_count ?? 0),
+      role: (o.role as string | null) ?? null,
+      membership_state: 'member',
     })),
+    pending_requests: pending,
   });
 });
 
@@ -865,13 +972,15 @@ orgRoutes.post('/register/confirm', async (c) => {
     .bind(Date.now(), key)
     .run();
 
-  // The claimant becomes an admin so they can manage the org immediately.
-  await c.env.DB.prepare(
-    `INSERT INTO org_members (org_id, user_id, role) VALUES (?, ?, 'admin')
-     ON CONFLICT(org_id, user_id) DO UPDATE SET role = 'admin'`,
-  )
-    .bind(orgId, userId)
-    .run();
+  // The claimant becomes an admin so they can manage the org immediately --
+  // and a member (LOOP-336), in the same batch, since every officer is one.
+  await c.env.DB.batch([
+    c.env.DB.prepare(
+      `INSERT INTO org_members (org_id, user_id, role) VALUES (?, ?, 'admin')
+       ON CONFLICT(org_id, user_id) DO UPDATE SET role = 'admin'`,
+    ).bind(orgId, userId),
+    officerMembershipStatement(c.env.DB, orgId, userId),
+  ]);
 
   // LOOP-242: verified = 1 here, rather than parking the org in pending_review
   // for a human.
@@ -1723,12 +1832,25 @@ orgRoutes.get('/:orgId/profile', async (c) => {
   if (Number.isNaN(orgId)) return c.json({ error: 'INVALID_ORG_ID' }, 400);
 
   const org = await c.env.DB.prepare(
-    `SELECT id, name, slug, profile_picture, verified, category, bio, contact_email
+    `SELECT id, name, slug, profile_picture, verified, category, bio, contact_email,
+            join_method, accepting_members, join_question, join_question_required,
+            join_url, join_url_type, join_button_label, join_external_confirm
        FROM organizations WHERE id = ?`,
   )
     .bind(orgId)
     .first();
   if (!org) return c.json({ error: 'ORG_NOT_FOUND' }, 404);
+  const {
+    join_method,
+    accepting_members,
+    join_question,
+    join_question_required,
+    join_url,
+    join_url_type,
+    join_button_label,
+    join_external_confirm,
+    ...orgFields
+  } = org;
 
   const followers = await c.env.DB.prepare(
     'SELECT COUNT(*) AS c FROM org_followers WHERE org_id = ?',
@@ -1751,7 +1873,7 @@ orgRoutes.get('/:orgId/profile', async (c) => {
   // Members get a "Manage" affordance instead of being sent round to Settings
   // to find the console. Deliberately not a permission — the console re-checks
   // membership on every one of its own endpoints.
-  const membership = await c.env.DB.prepare(
+  const officerRow = await c.env.DB.prepare(
     'SELECT role FROM org_members WHERE org_id = ? AND user_id = ?',
   )
     .bind(orgId, viewerId)
@@ -1781,15 +1903,44 @@ orgRoutes.get('/:orgId/profile', async (c) => {
     .bind(orgId)
     .all();
 
+  // Regular members (LOOP-336). member_count now means everyone in the org
+  // (org_memberships, officers included) -- the "Members" stat the page draws
+  // -- and officer_count carries what member_count used to: the team size.
+  const memberCount = await c.env.DB.prepare(
+    `SELECT COUNT(*) AS c FROM org_memberships WHERE org_id = ? AND status = 'active'`,
+  )
+    .bind(orgId)
+    .first();
+  const membership = await viewerMembership(c.env.DB, orgId, viewerId);
+
   return c.json({
     socials,
     org: {
-      ...org,
+      ...orgFields,
       verified: Number(org.verified) === 1,
       follower_count: (followers?.c as number) ?? 0,
       following_count: (following?.c as number) ?? 0,
-      member_count: leaders.length,
+      member_count: Number(memberCount?.c ?? 0),
+      officer_count: leaders.length,
     },
+    // Everything the primary button needs (Join / Request To Join / the
+    // external link) without a second request. Public: it is what the button
+    // does, not a setting only officers may read. The join question is shown
+    // before requesting, so it is public too.
+    join: {
+      method: join_method,
+      accepting_members: Number(accepting_members) === 1,
+      question: join_question ?? null,
+      question_required: Number(join_question_required) === 1,
+      url: join_url ?? null,
+      url_type: join_url_type ?? null,
+      button_label: join_button_label ?? null,
+      external_confirm: join_external_confirm,
+    },
+    // The viewer's state: 'none' | 'pending' | 'member' (+ source, joined_at,
+    // request_id). Distinct from is_member below, which predates LOOP-336 and
+    // still means "on the officer team" (it drives the Manage button).
+    membership,
     leadership: (leaders as Record<string, unknown>[]).map((l) => ({
       first_name: String(l.first_name ?? ''),
       last_name: String(l.last_name ?? ''),
@@ -1800,8 +1951,8 @@ orgRoutes.get('/:orgId/profile', async (c) => {
     is_following: !!isFollowing,
     // Only ever true while following: the mute lives on the follow row.
     is_muted: !!isFollowing?.muted_at,
-    is_member: !!membership,
-    role: (membership?.role as string) ?? null,
+    is_member: !!officerRow,
+    role: (officerRow?.role as string) ?? null,
   });
 });
 
@@ -2288,4 +2439,559 @@ orgRoutes.put('/:orgId/mute', async (c) => {
   }
 
   return c.json({ muted });
+});
+
+// ---------------------------------------------------------------------------
+// Regular members and join methods (LOOP-336)
+// ---------------------------------------------------------------------------
+//
+//   POST   /orgs/:orgId/join                     { answer?, confirm_external? }
+//   DELETE /orgs/:orgId/membership               leave the org / withdraw a request
+//   GET    /orgs/:orgId/join-requests?status=    team (admin + editor) reads
+//   PATCH  /orgs/:orgId/join-requests/:id        { status: 'approved'|'declined' } admin
+//   GET    /orgs/:orgId/join-settings            team
+//   PATCH  /orgs/:orgId/join-settings            admin
+//   GET    /orgs/:orgId/memberships?q=&activity= team: People > Members
+//   POST   /orgs/:orgId/memberships              { user_id } admin: add by hand
+//   DELETE /orgs/:orgId/memberships/:userId      admin: remove a regular member
+//
+// Members live in org_memberships, never org_members, so none of this can
+// grant console access. Reads are the whole team, people decisions are admins
+// (LOOP-359 brief: admins manage people and settings).
+
+const JOIN_SETTINGS_COLUMNS = `join_method, accepting_members, join_question, join_question_required,
+  join_url, join_url_type, join_button_label, join_external_confirm, notify_join_requests`;
+
+function presentJoinSettings(row: Record<string, unknown>) {
+  return {
+    join_method: row.join_method,
+    accepting_members: Number(row.accepting_members) === 1,
+    join_question: (row.join_question as string | null) ?? null,
+    join_question_required: Number(row.join_question_required) === 1,
+    join_url: (row.join_url as string | null) ?? null,
+    join_url_type: (row.join_url_type as string | null) ?? null,
+    join_button_label: (row.join_button_label as string | null) ?? null,
+    join_external_confirm: row.join_external_confirm,
+    notify_join_requests: Number(row.notify_join_requests) === 1,
+  };
+}
+
+/** Signed-in caller + org id + that org's join settings, for the public join routes. */
+async function resolveJoinCaller(c: {
+  req: { header: (k: string) => string | undefined; param: (k: string) => string };
+  env: Env;
+}): Promise<
+  | { ok: true; userId: number; orgId: number; org: Record<string, unknown> }
+  | { ok: false; status: 400 | 401 | 404; error: string }
+> {
+  const auth = await getAuthUser(c.req.header('Authorization'), c.env.JWT_SECRET);
+  if (!auth) return { ok: false, status: 401, error: 'UNAUTHORIZED' };
+  const userId = await getUserId(c.env.DB, auth.email);
+  if (!userId) return { ok: false, status: 404, error: 'USER_NOT_FOUND' };
+  const orgId = parseInt(c.req.param('orgId'), 10);
+  if (Number.isNaN(orgId)) return { ok: false, status: 400, error: 'INVALID_ORG_ID' };
+  const org = await c.env.DB.prepare(
+    `SELECT id, name, profile_picture, ${JOIN_SETTINGS_COLUMNS} FROM organizations WHERE id = ?`,
+  )
+    .bind(orgId)
+    .first();
+  if (!org) return { ok: false, status: 404, error: 'ORG_NOT_FOUND' };
+  return { ok: true, userId, orgId, org };
+}
+
+// POST /orgs/:orgId/join -- the org page's primary button.
+//
+// What it does depends on organizations.join_method:
+//   open      -> member immediately (source 'open')
+//   request   -> a pending org_join_requests row; admins are notified. The
+//                answer is required when the org marks its question required.
+//   external  -> the org joins people off-platform (a form or website). With
+//                join_external_confirm 'user_confirms', POSTing
+//                { confirm_external: true } after visiting the link makes the
+//                caller a member (source 'external'). Otherwise the answer is
+//                409 JOIN_VIA_EXTERNAL_LINK with the link: an officer adds them.
+//
+// Idempotent: already a member -> 200 member; already pending -> 200 pending.
+// accepting_members = 0 -> 409 NOT_ACCEPTING_MEMBERS.
+//
+// Response: { state: 'member' | 'pending', membership } (201 when created).
+orgRoutes.post('/:orgId/join', async (c) => {
+  const caller = await resolveJoinCaller(c);
+  if (!caller.ok) return c.json({ error: caller.error }, caller.status);
+  const { userId, orgId, org } = caller;
+
+  const current = await viewerMembership(c.env.DB, orgId, userId);
+  if (current.state !== 'none') return c.json({ state: current.state, membership: current });
+
+  if (Number(org.accepting_members) !== 1) {
+    return c.json({ error: 'NOT_ACCEPTING_MEMBERS' }, 409);
+  }
+
+  const body = ((await c.req.json().catch(() => null)) ?? {}) as Record<string, unknown>;
+  const method = isJoinMethod(org.join_method) ? org.join_method : 'request';
+
+  const becomeMember = async (source: 'open' | 'external') => {
+    await c.env.DB.prepare(
+      `INSERT OR IGNORE INTO org_memberships (org_id, user_id, source) VALUES (?, ?, ?)`,
+    )
+      .bind(orgId, userId, source)
+      .run();
+    const membership = await viewerMembership(c.env.DB, orgId, userId);
+    return c.json({ state: membership.state, membership }, 201);
+  };
+
+  if (method === 'open') return becomeMember('open');
+
+  if (method === 'external') {
+    if (body.confirm_external === true && org.join_external_confirm === 'user_confirms') {
+      return becomeMember('external');
+    }
+    return c.json(
+      {
+        error: 'JOIN_VIA_EXTERNAL_LINK',
+        join_url: org.join_url ?? null,
+        join_url_type: org.join_url_type ?? null,
+        external_confirm: org.join_external_confirm,
+      },
+      409,
+    );
+  }
+
+  // In-app request.
+  const rawAnswer = body.answer;
+  if (rawAnswer !== undefined && rawAnswer !== null && typeof rawAnswer !== 'string') {
+    return c.json({ error: 'VALIDATION_ERROR', fields: { answer: 'Must be a string' } }, 400);
+  }
+  const answer = typeof rawAnswer === 'string' ? rawAnswer.trim() : '';
+  if (answer.length > MAX_JOIN_ANSWER) {
+    return c.json(
+      {
+        error: 'VALIDATION_ERROR',
+        fields: { answer: `Must be ${MAX_JOIN_ANSWER} characters or fewer` },
+      },
+      400,
+    );
+  }
+  if (!answer && org.join_question && Number(org.join_question_required) === 1) {
+    return c.json({ error: 'VALIDATION_ERROR', fields: { answer: 'Required' } }, 400);
+  }
+
+  // OR IGNORE against the one-pending-per-person partial unique index: a
+  // double tap lands on the existing request instead of a 500.
+  const inserted = await c.env.DB.prepare(
+    `INSERT OR IGNORE INTO org_join_requests (org_id, user_id, answer) VALUES (?, ?, ?)`,
+  )
+    .bind(orgId, userId, answer || null)
+    .run();
+
+  if (inserted.meta.changes > 0) {
+    // Never fails the request: the request is recorded, and a 500 would make
+    // the student tap again.
+    try {
+      await notifyAdminsOfJoinRequest(c.env.DB, orgId, userId);
+    } catch (err) {
+      console.error(`[orgs] join request notification failed for org ${orgId}:`, err);
+    }
+  }
+
+  const membership = await viewerMembership(c.env.DB, orgId, userId);
+  return c.json({ state: membership.state, membership }, inserted.meta.changes > 0 ? 201 : 200);
+});
+
+// DELETE /orgs/:orgId/membership -- "Leave organization" for a regular
+// member, and "Cancel request" for a pending one. Idempotent.
+//
+// An OFFICER is refused (409 OFFICER_LEAVE_TEAM_FIRST): their membership row
+// is what "officers are members" rests on, and leaving the team has its own
+// last-admin guard (POST /orgs/:orgId/leave). Leave the team, then the org.
+orgRoutes.delete('/:orgId/membership', async (c) => {
+  const caller = await resolveJoinCaller(c);
+  if (!caller.ok) return c.json({ error: caller.error }, caller.status);
+  const { userId, orgId } = caller;
+
+  const officer = await c.env.DB.prepare(
+    'SELECT 1 AS hit FROM org_members WHERE org_id = ? AND user_id = ?',
+  )
+    .bind(orgId, userId)
+    .first();
+  if (officer) return c.json({ error: 'OFFICER_LEAVE_TEAM_FIRST' }, 409);
+
+  await c.env.DB.batch([
+    c.env.DB.prepare('DELETE FROM org_memberships WHERE org_id = ? AND user_id = ?').bind(
+      orgId,
+      userId,
+    ),
+    // A withdrawn request is deleted rather than marked declined: nobody
+    // declined it, and the admins' history should not say they did.
+    c.env.DB.prepare(
+      `DELETE FROM org_join_requests WHERE org_id = ? AND user_id = ? AND status = 'pending'`,
+    ).bind(orgId, userId),
+  ]);
+  return c.json({ state: 'none' });
+});
+
+// GET /orgs/:orgId/join-requests?status=pending|approved|declined
+//
+// People > Join Requests (10463:40658). Default pending, oldest first so the
+// queue is first come first served; decided requests newest-reviewed first.
+orgRoutes.get('/:orgId/join-requests', async (c) => {
+  const member = await resolveMembership(c);
+  if (!member.ok) return c.json({ error: member.error }, member.status);
+
+  const rawStatus = c.req.query('status') ?? 'pending';
+  if (!isJoinRequestStatus(rawStatus)) {
+    return c.json({ error: 'INVALID_STATUS', valid: ['pending', 'approved', 'declined'] }, 400);
+  }
+
+  const order =
+    rawStatus === 'pending' ? 'r.created_at ASC, r.id ASC' : 'r.reviewed_at DESC, r.id DESC';
+  const { results } = await c.env.DB.prepare(
+    `SELECT r.id, r.answer, r.status, r.created_at, r.reviewed_at, r.reviewed_by,
+            u.id AS user_id, u.first_name, u.last_name, u.email, u.avatar, u.avatar_config,
+            u.profile_photo_url, u.year_classification,
+            (SELECT major FROM user_majors WHERE user_id = u.id ORDER BY id ASC LIMIT 1) AS major
+       FROM org_join_requests r
+       JOIN users u ON u.id = r.user_id
+      WHERE r.org_id = ? AND r.status = ?
+      ORDER BY ${order}
+      LIMIT 200`,
+  )
+    .bind(member.orgId, rawStatus)
+    .all();
+
+  const pending = await c.env.DB.prepare(
+    `SELECT COUNT(*) AS c FROM org_join_requests WHERE org_id = ? AND status = 'pending'`,
+  )
+    .bind(member.orgId)
+    .first();
+
+  return c.json({
+    status: rawStatus,
+    requests: (results as Record<string, unknown>[]).map((r) => ({
+      id: r.id,
+      answer: r.answer ?? null,
+      status: r.status,
+      created_at: r.created_at,
+      reviewed_at: r.reviewed_at ?? null,
+      reviewed_by: r.reviewed_by ?? null,
+      user: {
+        id: r.user_id,
+        first_name: r.first_name ?? '',
+        last_name: r.last_name ?? '',
+        email: r.email,
+        avatar: r.avatar ?? null,
+        avatar_config: parseStoredAvatarConfig(r.avatar_config),
+        profile_photo_url: r.profile_photo_url ?? null,
+        year_classification: r.year_classification ?? null,
+        major: r.major ?? null,
+      },
+    })),
+    counts: { pending: Number(pending?.c ?? 0) },
+    can_manage: member.role === 'admin',
+  });
+});
+
+// PATCH /orgs/:orgId/join-requests/:requestId { status: 'approved' | 'declined' }
+//
+// Admin only. Only a PENDING request can be decided (409 ALREADY_REVIEWED
+// otherwise); the status guard is in the UPDATE itself, so two admins deciding
+// at once can't both win. Approval writes the membership (source 'request')
+// and tells the requester; a decline is silent, as the ticket specifies.
+orgRoutes.patch('/:orgId/join-requests/:requestId', async (c) => {
+  const member = await resolveMembership(c);
+  if (!member.ok) return c.json({ error: member.error }, member.status);
+  if (member.role !== 'admin') return c.json({ error: 'FORBIDDEN' }, 403);
+
+  const requestId = parseInt(c.req.param('requestId'), 10);
+  if (Number.isNaN(requestId)) return c.json({ error: 'INVALID_REQUEST_ID' }, 400);
+
+  const body = await c.req.json().catch(() => null);
+  const status = body && typeof body === 'object' ? (body as { status?: unknown }).status : null;
+  if (status !== 'approved' && status !== 'declined') {
+    return c.json({ error: 'INVALID_STATUS', valid: ['approved', 'declined'] }, 400);
+  }
+
+  const request = await c.env.DB.prepare(
+    'SELECT id, user_id, status FROM org_join_requests WHERE id = ? AND org_id = ?',
+  )
+    .bind(requestId, member.orgId)
+    .first<{ id: number; user_id: number; status: string }>();
+  if (!request) return c.json({ error: 'REQUEST_NOT_FOUND' }, 404);
+
+  const decided = await c.env.DB.prepare(
+    `UPDATE org_join_requests
+        SET status = ?, reviewed_by = ?, reviewed_at = ${SQL_NOW_ISO}
+      WHERE id = ? AND org_id = ? AND status = 'pending'`,
+  )
+    .bind(status, member.userId, requestId, member.orgId)
+    .run();
+  if (decided.meta.changes === 0) return c.json({ error: 'ALREADY_REVIEWED' }, 409);
+
+  if (status === 'approved') {
+    const org = await c.env.DB.prepare(
+      'SELECT name, profile_picture FROM organizations WHERE id = ?',
+    )
+      .bind(member.orgId)
+      .first<{ name: string; profile_picture: string | null }>();
+    await c.env.DB.batch([
+      c.env.DB.prepare(
+        `INSERT OR IGNORE INTO org_memberships (org_id, user_id, source) VALUES (?, ?, 'request')`,
+      ).bind(member.orgId, request.user_id),
+      joinApprovedNotificationStatement(c.env.DB, request.user_id, {
+        name: org?.name ?? 'Your organization',
+        profile_picture: org?.profile_picture ?? null,
+      }),
+    ]);
+  }
+
+  return c.json({ request: { id: requestId, user_id: request.user_id, status } });
+});
+
+// GET /orgs/:orgId/join-settings -- the Join Method screen, for the team.
+orgRoutes.get('/:orgId/join-settings', async (c) => {
+  const member = await resolveMembership(c);
+  if (!member.ok) return c.json({ error: member.error }, member.status);
+  const row = await c.env.DB.prepare(
+    `SELECT ${JOIN_SETTINGS_COLUMNS} FROM organizations WHERE id = ?`,
+  )
+    .bind(member.orgId)
+    .first();
+  if (!row) return c.json({ error: 'ORG_NOT_FOUND' }, 404);
+  return c.json({ settings: presentJoinSettings(row), can_manage: member.role === 'admin' });
+});
+
+// PATCH /orgs/:orgId/join-settings -- admin only, partial.
+//
+// Keys (all optional; omitted = unchanged; null / "" clears the nullable text):
+//   join_method             'request' | 'external' | 'open'
+//   accepting_members       boolean
+//   join_question           string <= MAX_JOIN_QUESTION | null
+//   join_question_required  boolean
+//   join_url                http(s) link (scheme optional) | null
+//   join_url_type           'form' | 'website' | null
+//   join_button_label       string <= MAX_JOIN_BUTTON_LABEL | null
+//   join_external_confirm   'officer_adds' | 'user_confirms'
+//   notify_join_requests    boolean
+//
+// Cross-field rule, checked on the MERGED result: an external join method
+// needs a join_url, or the button would open nothing.
+orgRoutes.patch('/:orgId/join-settings', async (c) => {
+  const member = await resolveMembership(c);
+  if (!member.ok) return c.json({ error: member.error }, member.status);
+  if (member.role !== 'admin') return c.json({ error: 'FORBIDDEN' }, 403);
+
+  const body = await c.req.json().catch(() => null);
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    return c.json({ error: 'INVALID_BODY' }, 400);
+  }
+  const b = body as Record<string, unknown>;
+  const has = (k: string) => Object.prototype.hasOwnProperty.call(b, k);
+  const errors: Record<string, string> = {};
+  const updates: Record<string, unknown> = {};
+
+  const enumField = (key: string, guard: (v: unknown) => boolean, valid: readonly string[]) => {
+    if (!has(key)) return;
+    if (guard(b[key])) updates[key] = b[key];
+    else errors[key] = `Must be one of: ${valid.join(', ')}`;
+  };
+  const boolField = (key: string) => {
+    if (!has(key)) return;
+    if (typeof b[key] === 'boolean') updates[key] = b[key] ? 1 : 0;
+    else errors[key] = 'Must be a boolean';
+  };
+  const textField = (key: string, max: number) => {
+    if (!has(key)) return;
+    const v = b[key];
+    if (v === null) updates[key] = null;
+    else if (typeof v !== 'string') errors[key] = 'Must be a string or null';
+    else if (v.trim().length > max) errors[key] = `Must be ${max} characters or fewer`;
+    else updates[key] = v.trim() || null;
+  };
+
+  enumField('join_method', isJoinMethod, JOIN_METHODS);
+  enumField('join_external_confirm', isJoinExternalConfirm, JOIN_EXTERNAL_CONFIRM);
+  if (has('join_url_type') && b.join_url_type === null) updates.join_url_type = null;
+  else enumField('join_url_type', isJoinUrlType, JOIN_URL_TYPES);
+  boolField('accepting_members');
+  boolField('join_question_required');
+  boolField('notify_join_requests');
+  textField('join_question', MAX_JOIN_QUESTION);
+  textField('join_button_label', MAX_JOIN_BUTTON_LABEL);
+
+  // Same link rule as the event RSVP field (shared/externalUrl.ts), so the
+  // client's as-you-type check and this agree on what a web address is.
+  if (has('join_url')) {
+    const raw = b.join_url;
+    if (raw === null || raw === '') updates.join_url = null;
+    else if (typeof raw !== 'string') errors.join_url = 'Must be a string or null';
+    else if (raw.length > MAX_EXTERNAL_URL_LENGTH) errors.join_url = 'That link is too long';
+    else {
+      const checked = checkExternalUrlInput(raw);
+      if (checked.kind === 'valid') updates.join_url = checked.url;
+      else if (checked.kind === 'empty') updates.join_url = null;
+      else errors.join_url = checked.reason;
+    }
+  }
+
+  const current = await c.env.DB.prepare(
+    `SELECT ${JOIN_SETTINGS_COLUMNS} FROM organizations WHERE id = ?`,
+  )
+    .bind(member.orgId)
+    .first();
+  if (!current) return c.json({ error: 'ORG_NOT_FOUND' }, 404);
+
+  const merged = { ...current, ...updates };
+  if (merged.join_method === 'external' && !merged.join_url && !errors.join_url) {
+    errors.join_url = 'Required when people join through an external link';
+  }
+  if (Object.keys(errors).length > 0) {
+    return c.json({ error: 'VALIDATION_ERROR', fields: errors }, 400);
+  }
+
+  const columns = Object.keys(updates);
+  if (columns.length > 0) {
+    await c.env.DB.prepare(
+      `UPDATE organizations SET ${columns.map((k) => `${k} = ?`).join(', ')} WHERE id = ?`,
+    )
+      .bind(...columns.map((k) => updates[k]), member.orgId)
+      .run();
+  }
+  return c.json({ settings: presentJoinSettings(merged) });
+});
+
+// GET /orgs/:orgId/memberships?q=&activity=active|casual|inactive
+//
+// People > Members (10463:40325). Team only -- it carries emails (Export
+// Roster is name + UT email, LOOP-359 brief). Every member, officers included,
+// with:
+//   checkins_60d / activity  check-ins at this org's events in the last
+//                            ACTIVITY_WINDOW_DAYS: 3+ active, 1-2 casual,
+//                            0 inactive (shared/orgMembership.ts)
+//   role / title             set for officers, null for regular members
+//   points / points_status   null until LOOP-369 builds points
+// counts covers every bucket and ignores q / activity, like the profile tabs.
+// Unpaged: a student org's roster is hundreds at most, and the activity
+// filter is applied after the per-member count anyway.
+orgRoutes.get('/:orgId/memberships', async (c) => {
+  const member = await resolveMembership(c);
+  if (!member.ok) return c.json({ error: member.error }, member.status);
+
+  const rawActivity = c.req.query('activity');
+  if (rawActivity !== undefined && rawActivity !== 'all' && !isActivityLevel(rawActivity)) {
+    return c.json({ error: 'INVALID_ACTIVITY', valid: ['all', ...ACTIVITY_LEVELS] }, 400);
+  }
+  const activity: ActivityLevel | null = isActivityLevel(rawActivity) ? rawActivity : null;
+  const q = (c.req.query('q') ?? '').trim().toLowerCase();
+
+  const { results } = await c.env.DB.prepare(
+    `SELECT u.id, u.first_name, u.last_name, u.email, u.avatar, u.avatar_config,
+            u.profile_photo_url, u.year_classification,
+            (SELECT major FROM user_majors WHERE user_id = u.id ORDER BY id ASC LIMIT 1) AS major,
+            m.source, m.joined_at, om.role, om.title,
+            ${MEMBER_CHECKINS_SQL} AS checkins
+       FROM org_memberships m
+       JOIN users u ON u.id = m.user_id
+       LEFT JOIN org_members om ON om.org_id = m.org_id AND om.user_id = m.user_id
+      WHERE m.org_id = ? AND m.status = 'active'
+      ORDER BY u.first_name COLLATE NOCASE ASC, u.last_name COLLATE NOCASE ASC, u.id ASC`,
+  )
+    .bind(member.orgId)
+    .all();
+
+  const all = (results as Record<string, unknown>[]).map((r) => {
+    const checkins = Number(r.checkins ?? 0);
+    return {
+      user: {
+        id: Number(r.id),
+        first_name: String(r.first_name ?? ''),
+        last_name: String(r.last_name ?? ''),
+        email: String(r.email ?? ''),
+        avatar: (r.avatar as number | null) ?? null,
+        avatar_config: parseStoredAvatarConfig(r.avatar_config),
+        profile_photo_url: (r.profile_photo_url as string | null) ?? null,
+        year_classification: (r.year_classification as string | null) ?? null,
+        major: (r.major as string | null) ?? null,
+      },
+      source: r.source as string,
+      joined_at: r.joined_at as string,
+      role: (r.role as string | null) ?? null,
+      title: (r.title as string | null) ?? null,
+      checkins_60d: checkins,
+      activity: activityLevel(checkins),
+      points: null,
+      points_status: null,
+    };
+  });
+
+  const counts = { all: all.length, active: 0, casual: 0, inactive: 0 };
+  for (const m of all) counts[m.activity]++;
+
+  const members = all.filter((m) => {
+    if (activity && m.activity !== activity) return false;
+    if (!q) return true;
+    const name = `${m.user.first_name} ${m.user.last_name}`.toLowerCase();
+    return name.includes(q) || m.user.email.toLowerCase().includes(q);
+  });
+
+  return c.json({ members, counts, can_manage: member.role === 'admin' });
+});
+
+// POST /orgs/:orgId/memberships { user_id } -- an admin adds a member by hand
+// (source 'added'): the 'officer_adds' half of an external join method, or
+// anyone the org signed up in person. Closes any pending request from them as
+// approved, so it doesn't linger in the queue. Idempotent.
+orgRoutes.post('/:orgId/memberships', async (c) => {
+  const member = await resolveMembership(c);
+  if (!member.ok) return c.json({ error: member.error }, member.status);
+  if (member.role !== 'admin') return c.json({ error: 'FORBIDDEN' }, 403);
+
+  const body = await c.req.json().catch(() => null);
+  const targetId =
+    body && typeof body === 'object' ? Number((body as { user_id?: unknown }).user_id) : NaN;
+  if (!Number.isSafeInteger(targetId) || targetId <= 0) {
+    return c.json({ error: 'INVALID_USER_ID' }, 400);
+  }
+  const target = await c.env.DB.prepare('SELECT id FROM users WHERE id = ?').bind(targetId).first();
+  if (!target) return c.json({ error: 'USER_NOT_FOUND' }, 404);
+
+  const [inserted] = (await c.env.DB.batch([
+    c.env.DB.prepare(
+      `INSERT OR IGNORE INTO org_memberships (org_id, user_id, source) VALUES (?, ?, 'added')`,
+    ).bind(member.orgId, targetId),
+    c.env.DB.prepare(
+      `UPDATE org_join_requests
+          SET status = 'approved', reviewed_by = ?, reviewed_at = ${SQL_NOW_ISO}
+        WHERE org_id = ? AND user_id = ? AND status = 'pending'`,
+    ).bind(member.userId, member.orgId, targetId),
+  ])) as { meta: { changes?: number } }[];
+
+  const membership = await viewerMembership(c.env.DB, member.orgId, targetId);
+  const created = (inserted?.meta?.changes ?? 0) > 0;
+  return c.json({ user_id: targetId, membership }, created ? 201 : 200);
+});
+
+// DELETE /orgs/:orgId/memberships/:userId -- remove a regular member (admin).
+// Officers are refused (409 IS_OFFICER): remove them from the team first, the
+// same demote-then-remove rule the officer routes follow.
+orgRoutes.delete('/:orgId/memberships/:userId', async (c) => {
+  const member = await resolveMembership(c);
+  if (!member.ok) return c.json({ error: member.error }, member.status);
+  if (member.role !== 'admin') return c.json({ error: 'FORBIDDEN' }, 403);
+
+  const targetId = parseInt(c.req.param('userId'), 10);
+  if (Number.isNaN(targetId)) return c.json({ error: 'INVALID_USER_ID' }, 400);
+
+  const officer = await c.env.DB.prepare(
+    'SELECT 1 AS hit FROM org_members WHERE org_id = ? AND user_id = ?',
+  )
+    .bind(member.orgId, targetId)
+    .first();
+  if (officer) return c.json({ error: 'IS_OFFICER' }, 409);
+
+  const deleted = await c.env.DB.prepare(
+    'DELETE FROM org_memberships WHERE org_id = ? AND user_id = ?',
+  )
+    .bind(member.orgId, targetId)
+    .run();
+  return c.json({ removed: deleted.meta.changes > 0 });
 });

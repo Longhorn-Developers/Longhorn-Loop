@@ -185,7 +185,11 @@ describeOrSkip('Orgs tab server additions (LOOP-331/332/334)', () => {
     const res = await get(`/${FOLLOWED_ORG}/profile`);
     expect(res.status).toBe(200);
     const body = (await res.json()) as any;
-    expect(body.org.member_count).toBe(2);
+    // LOOP-336: member_count is org_memberships (none inserted here; the
+    // route-level paths that add officers also add their membership row) and
+    // officer_count is the team size member_count used to carry.
+    expect(body.org.officer_count).toBe(2);
+    expect(body.org.member_count).toBe(0);
     // title is the public officer title (LOOP-337); still no email, no user id.
     expect(body.leadership).toEqual([
       { first_name: 'Priya', last_name: 'Shah', role: 'admin', title: null },

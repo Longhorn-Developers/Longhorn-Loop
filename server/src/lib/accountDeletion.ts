@@ -277,6 +277,9 @@ const USER_OWNED_TABLES = [
   // Their own check-ins (LOOP-363). Rows they recorded for OTHER people as
   // an officer survive with checked_in_by cleared, below.
   'event_attendance',
+  // Regular membership and their own join requests (LOOP-336).
+  'org_memberships',
+  'org_join_requests',
 ];
 
 /**
@@ -354,6 +357,11 @@ export function accountDeletionStatements(
   });
   statements.push({
     sql: 'UPDATE event_attendance SET checked_in_by = NULL WHERE checked_in_by = ?',
+    binds: [userId],
+  });
+  // Requests they decided as an admin stay in the org's history (LOOP-336).
+  statements.push({
+    sql: 'UPDATE org_join_requests SET reviewed_by = NULL WHERE reviewed_by = ?',
     binds: [userId],
   });
 
