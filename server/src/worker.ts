@@ -11,6 +11,7 @@ import { feedRoutes } from './routes/feed.worker';
 import { notificationRoutes } from './routes/notifications.worker';
 import { orgExportRoutes } from './routes/orgExport.worker';
 import { orgFileRoutes } from './routes/orgFiles.worker';
+import { orgOverviewRoutes } from './routes/orgOverview.worker';
 import { orgRoutes } from './routes/orgs.worker';
 import { pointRequestRoutes } from './routes/pointRequests.worker';
 import { pointsRoutes } from './routes/points.worker';
@@ -120,6 +121,9 @@ app.route('/orgs', pointRequestRoutes);
 app.route('/orgs', orgFileRoutes);
 // Roster CSV export (LOOP-374): /orgs/:orgId/export.
 app.route('/orgs', orgExportRoutes);
+// Console Overview + My Orgs attention (LOOP-381): /orgs/:orgId/overview,
+// /orgs/mine/attention.
+app.route('/orgs', orgOverviewRoutes);
 app.route('/settings', settingsRoutes);
 
 // Cron: ONE trigger, "*/15 * * * *" in wrangler.toml [triggers] (LOOP-295).
