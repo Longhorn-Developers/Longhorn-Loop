@@ -188,6 +188,13 @@ export const org = {
   pointRequestsAll: (id: number | string) => [...org.pointsAll(id), 'requests'] as const,
   pointRequests: (id: number | string, status = 'pending') =>
     [...org.pointRequestsAll(id), status] as const,
+  // The org's file library (LOOP-371): GET /orgs/:orgId/files?kind=&q=. The
+  // console Files tab and the org page's Files section both read it -- the
+  // server filters by the viewer's audience, so one key serves both. An
+  // upload, rename, audience change or delete drops filesAll(id).
+  filesAll: (id: number | string) => [...org.all, 'files', String(id)] as const,
+  files: (id: number | string, params: Record<string, string> = {}) =>
+    [...org.filesAll(id), params] as const,
 };
 
 // Phase 3 personalized feed endpoints (/feed/*).

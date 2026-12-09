@@ -38,11 +38,11 @@ import EditOrgProfileModal from '@/app/components/org/EditOrgProfileModal';
 import OrgEventsTab from '@/app/components/org/OrgEventsTab';
 import { isOrgEventTab, type OrgEventTab } from '@/shared/eventStatus';
 import OrgLinksEditor from '@/app/components/org/OrgLinksEditor';
-import { ConsoleEmptyState } from '@/app/components/org/console/ConsoleUi';
 import OrgConsolePeopleTab, {
   isPeopleSegment,
   type PeopleSegment,
 } from '@/app/components/org/console/OrgConsolePeopleTab';
+import OrgFilesTab from '@/app/components/org/console/OrgFilesTab';
 import OrgInsightsTab from '@/app/components/org/console/OrgInsightsTab';
 import OrgPointsTab from '@/app/components/org/console/OrgPointsTab';
 import OrgOverviewTab, {
@@ -456,15 +456,9 @@ export default function OrgConsoleScreen() {
             />
           ) : null}
 
-          {/* Points & Status (10463:42475, LOOP-379). Files (10463:42321) is
-              its own ticket; the tab exists so the row matches the frame. */}
+          {/* Points & Status (10463:42475, LOOP-379); Files (10463:42321, LOOP-371). */}
           {tab === 'points' ? <OrgPointsTab orgId={orgId} token={token} /> : null}
-          {tab === 'files' ? (
-            <ConsoleEmptyState
-              title="No files yet"
-              body="Share slides, forms and documents with your members from here."
-            />
-          ) : null}
+          {tab === 'files' ? <OrgFilesTab orgId={orgId} token={token} /> : null}
         </ScrollView>
       )}
 

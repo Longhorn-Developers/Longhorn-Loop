@@ -527,3 +527,45 @@ export function ConsoleCancelHeader({ title, onCancel }: { title: string; onCanc
     </View>
   );
 }
+
+/**
+ * The 12pt filter / option chip of the Files and Post Update frames
+ * (10463:42356, 10463:42211, 10463:42243): selected is a borderless 26pt
+ * burnt-orange pill (12 / 6 inset), the rest 28pt white pills with a 1pt
+ * beige edge (13 / 7 to the text) -- the selected one is 2pt shorter in the
+ * frame, so the row is items-start, not stretched. Smaller than the People
+ * roster's 14pt chips (10463:40370) on purpose; the frames differ.
+ */
+export function ConsoleChip({
+  label,
+  selected,
+  onPress,
+  disabled,
+  accessibilityRole = 'button',
+}: {
+  label: string;
+  selected: boolean;
+  onPress: () => void;
+  disabled?: boolean;
+  accessibilityRole?: 'button' | 'tab' | 'radio';
+}) {
+  return (
+    <Pressable
+      accessibilityRole={accessibilityRole}
+      accessibilityState={{ selected, disabled: !!disabled }}
+      disabled={disabled}
+      onPress={onPress}
+      className={`rounded-full px-[12px] py-[6px] ${
+        selected ? 'bg-lhlBurntOrange' : 'border border-lhlBorderSoft bg-lhlSurface'
+      } ${disabled ? 'opacity-50' : ''}`}
+    >
+      <Text
+        className={`text-[12px] leading-[14px] ${
+          selected ? 'font-roboto-medium text-white' : 'font-roboto text-lhlInk'
+        }`}
+      >
+        {label}
+      </Text>
+    </Pressable>
+  );
+}

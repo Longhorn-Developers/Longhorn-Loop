@@ -67,6 +67,7 @@ import PointsStatusCard from '@/app/components/org/points/PointsStatusCard';
 import type { MyPointsResponse } from '@/app/components/org/points/pointsTypes';
 import AnalyticsIcon from '@/assets/images/analytics.svg';
 import OrgMeetingsSection from '@/app/components/org/OrgMeetingsSection';
+import { OrgFilesSection } from '@/app/components/org/console/OrgFilesTab';
 import OrgPeopleTab, { type OrgLeader } from '@/app/components/org/OrgPeopleTab';
 import OrgUpdatesTab, { useOrgPosts } from '@/app/components/org/OrgUpdatesTab';
 import {
@@ -876,6 +877,11 @@ export default function PublicOrgProfileScreen() {
               onOpenLink={openLink.request}
               onEmail={emailOrg}
             />
+
+            {/* Files (LOOP-371): the org's library, filtered by the viewer's
+                audience server-side -- public files for anyone, members'
+                files for members, everything for the team. */}
+            <OrgFilesSection orgId={orgId} token={token} className="mt-[16px]" />
 
             {/* --- Tabs --- */}
             <View className="mt-[16px]">
