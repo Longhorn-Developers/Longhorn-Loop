@@ -1,0 +1,22 @@
+-- Migration 0039: external "I applied" confirmations queue for approval (LOOP-336)
+--
+-- Frames: Join Method (external link) 10463:40936, People > Join Requests
+-- 10463:40658. Written by POST /orgs/:orgId/join (routes/orgs.worker.ts), read
+-- by GET /orgs/:orgId/join-requests and the approval PATCH.
+--
+-- DECISION: with join_external_confirm = 'user_confirms', tapping "I applied"
+-- after visiting the org's form used to make the student a member on the spot.
+-- The design has officers approve it instead -- the student says they applied,
+-- the officer checks the form's responses, then admits them. So the tap now
+-- writes a PENDING org_join_requests row, in the same queue (and under the same
+-- one-pending-per-person index) as in-app requests, flagged by this column.
+--
+-- org_join_requests.source -- 'in_app' (the Request To Join form; the default,
+--   so every existing row reads correctly) | 'external' (the student confirmed
+--   they applied through the org's external link; answer is always NULL).
+--   On approval the membership's source is 'external' rather than 'request',
+--   so the roster still says how they came in.
+--   No CHECK, like the other LOOP-336 enums: values are owned by
+--   shared/orgMembership.ts JOIN_REQUEST_SOURCES.
+
+ALTER TABLE org_join_requests ADD COLUMN source TEXT NOT NULL DEFAULT 'in_app';

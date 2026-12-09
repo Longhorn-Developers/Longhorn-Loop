@@ -38,6 +38,12 @@ export interface ViewerMembership {
   /** The pending request, when state is 'pending'. */
   request_id: number | null;
   requested_at: string | null;
+  /**
+   * 'in_app' | 'external' for a pending request (migration 0039), so the org
+   * page can say "Waiting for an officer to confirm your application" rather
+   * than "Request sent". null otherwise.
+   */
+  request_source: string | null;
 }
 
 export async function viewerMembership(
@@ -51,16 +57,19 @@ export async function viewerMembership(
               (SELECT r.id FROM org_join_requests r
                 WHERE r.org_id = ? AND r.user_id = ? AND r.status = 'pending') AS request_id,
               (SELECT r.created_at FROM org_join_requests r
-                WHERE r.org_id = ? AND r.user_id = ? AND r.status = 'pending') AS requested_at
+                WHERE r.org_id = ? AND r.user_id = ? AND r.status = 'pending') AS requested_at,
+              (SELECT r.source FROM org_join_requests r
+                WHERE r.org_id = ? AND r.user_id = ? AND r.status = 'pending') AS request_source
          FROM (SELECT 1) one
          LEFT JOIN org_memberships m ON m.org_id = ? AND m.user_id = ? AND m.status = 'active'`,
     )
-    .bind(orgId, userId, orgId, userId, orgId, userId)
+    .bind(orgId, userId, orgId, userId, orgId, userId, orgId, userId)
     .first<{
       source: string | null;
       joined_at: string | null;
       request_id: number | null;
       requested_at: string | null;
+      request_source: string | null;
     }>();
 
   if (row?.source) {
@@ -70,6 +79,7 @@ export async function viewerMembership(
       joined_at: row.joined_at,
       request_id: null,
       requested_at: null,
+      request_source: null,
     };
   }
   if (row?.request_id) {
@@ -79,9 +89,17 @@ export async function viewerMembership(
       joined_at: null,
       request_id: Number(row.request_id),
       requested_at: row.requested_at,
+      request_source: row.request_source ?? 'in_app',
     };
   }
-  return { state: 'none', source: null, joined_at: null, request_id: null, requested_at: null };
+  return {
+    state: 'none',
+    source: null,
+    joined_at: null,
+    request_id: null,
+    requested_at: null,
+    request_source: null,
+  };
 }
 
 /**
@@ -94,6 +112,7 @@ export async function notifyAdminsOfJoinRequest(
   db: D1Database,
   orgId: number,
   requesterId: number,
+  source: 'in_app' | 'external' = 'in_app',
 ): Promise<number> {
   const org = await db
     .prepare('SELECT name, profile_picture, notify_join_requests FROM organizations WHERE id = ?')
@@ -119,7 +138,9 @@ export async function notifyAdminsOfJoinRequest(
       userId: Number(r.user_id),
       type: ORG_JOIN_REQUEST_NOTIFICATION,
       title: org.name,
-      subtitle: `${name} asked to join`,
+      // An external confirmation reads differently: the admin's job is to
+      // check the org's own form for them, not to read an answer here.
+      subtitle: source === 'external' ? `${name} says they applied` : `${name} asked to join`,
       avatarUrl: org.profile_picture,
       thumbnailUrl: null,
       eventId: null,

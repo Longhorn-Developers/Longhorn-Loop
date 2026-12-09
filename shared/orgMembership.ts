@@ -22,7 +22,9 @@ export const isJoinUrlType = (v: unknown): v is JoinUrlType =>
 /**
  * What tapping an external join link means. 'officer_adds' (the default): the
  * link alone grants nothing and an admin adds them. 'user_confirms': the
- * member taps "I've joined" afterwards and becomes a member on their word.
+ * student taps "I applied" afterwards, which queues a join request (source
+ * 'external') for an admin to approve -- not membership on their word
+ * (LOOP-336, migration 0039).
  */
 export const JOIN_EXTERNAL_CONFIRM = ['officer_adds', 'user_confirms'] as const;
 export type JoinExternalConfirm = (typeof JOIN_EXTERNAL_CONFIRM)[number];
@@ -34,6 +36,14 @@ export type MembershipSource = (typeof MEMBERSHIP_SOURCES)[number];
 
 /** The viewer's relationship to an org, which picks the org page's primary button. */
 export type MembershipState = 'none' | 'pending' | 'member';
+
+/**
+ * Where a join request came from (migration 0039): 'in_app' is the Request To
+ * Join form; 'external' is an "I applied" confirmation from an org that joins
+ * people through an external form or site. Both land in the same queue.
+ */
+export const JOIN_REQUEST_SOURCES = ['in_app', 'external'] as const;
+export type JoinRequestSource = (typeof JOIN_REQUEST_SOURCES)[number];
 
 export const JOIN_REQUEST_STATUSES = ['pending', 'approved', 'declined'] as const;
 export type JoinRequestStatus = (typeof JOIN_REQUEST_STATUSES)[number];

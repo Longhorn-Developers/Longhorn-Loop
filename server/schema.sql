@@ -307,7 +307,10 @@ CREATE TABLE IF NOT EXISTS org_join_requests (
               CHECK (status IN ('pending', 'approved', 'declined')),
   created_at  TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
   reviewed_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
-  reviewed_at TEXT
+  reviewed_at TEXT,
+  -- 'in_app' | 'external' (an "I applied" confirmation from the org's external
+  -- link, awaiting officer approval). Migration 0039.
+  source      TEXT    NOT NULL DEFAULT 'in_app'
 );
 CREATE INDEX IF NOT EXISTS idx_org_join_requests_org ON org_join_requests(org_id, status, created_at);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_org_join_requests_one_pending

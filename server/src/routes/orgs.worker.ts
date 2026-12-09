@@ -322,7 +322,7 @@ orgRoutes.get('/joined', async (c) => {
     .all();
 
   const { results: pending } = await c.env.DB.prepare(
-    `SELECT r.id AS request_id, r.org_id, r.created_at, o.name, o.profile_picture
+    `SELECT r.id AS request_id, r.org_id, r.created_at, r.source, o.name, o.profile_picture
        FROM org_join_requests r
        JOIN organizations o ON o.id = r.org_id
       WHERE r.user_id = ? AND r.status = 'pending'
@@ -2954,9 +2954,14 @@ async function resolveJoinCaller(c: {
 //                answer is required when the org marks its question required.
 //   external  -> the org joins people off-platform (a form or website). With
 //                join_external_confirm 'user_confirms', POSTing
-//                { confirm_external: true } after visiting the link makes the
-//                caller a member (source 'external'). Otherwise the answer is
-//                409 JOIN_VIA_EXTERNAL_LINK with the link: an officer adds them.
+//                { confirm_external: true } after visiting the link ("I
+//                applied") queues a PENDING join request with source
+//                'external' and no answer; an admin approves it in the same
+//                Join Requests queue, and approval makes them a member with
+//                source 'external' (LOOP-336, migration 0039 -- it used to
+//                admit them on the spot, which the design doesn't). Otherwise
+//                the answer is 409 JOIN_VIA_EXTERNAL_LINK with the link: an
+//                officer adds them.
 //
 // Idempotent: already a member -> 200 member; already pending -> 200 pending.
 // accepting_members = 0 -> 409 NOT_ACCEPTING_MEMBERS.
@@ -2977,7 +2982,29 @@ orgRoutes.post('/:orgId/join', async (c) => {
   const body = ((await c.req.json().catch(() => null)) ?? {}) as Record<string, unknown>;
   const method = isJoinMethod(org.join_method) ? org.join_method : 'request';
 
-  const becomeMember = async (source: 'open' | 'external') => {
+  // OR IGNORE against the one-pending-per-person partial unique index: a
+  // double tap lands on the existing request instead of a 500. Never fails
+  // on the notification: the request is recorded, and a 500 would make the
+  // student tap again.
+  const queueRequest = async (answer: string | null, source: 'in_app' | 'external') => {
+    const inserted = await c.env.DB.prepare(
+      `INSERT OR IGNORE INTO org_join_requests (org_id, user_id, answer, source)
+       VALUES (?, ?, ?, ?)`,
+    )
+      .bind(orgId, userId, answer, source)
+      .run();
+    if (inserted.meta.changes > 0) {
+      try {
+        await notifyAdminsOfJoinRequest(c.env.DB, orgId, userId, source);
+      } catch (err) {
+        console.error(`[orgs] join request notification failed for org ${orgId}:`, err);
+      }
+    }
+    const membership = await viewerMembership(c.env.DB, orgId, userId);
+    return c.json({ state: membership.state, membership }, inserted.meta.changes > 0 ? 201 : 200);
+  };
+
+  const becomeMember = async (source: 'open') => {
     await c.env.DB.prepare(
       `INSERT OR IGNORE INTO org_memberships (org_id, user_id, source) VALUES (?, ?, ?)`,
     )
@@ -2991,7 +3018,7 @@ orgRoutes.post('/:orgId/join', async (c) => {
 
   if (method === 'external') {
     if (body.confirm_external === true && org.join_external_confirm === 'user_confirms') {
-      return becomeMember('external');
+      return queueRequest(null, 'external');
     }
     return c.json(
       {
@@ -3023,26 +3050,7 @@ orgRoutes.post('/:orgId/join', async (c) => {
     return c.json({ error: 'VALIDATION_ERROR', fields: { answer: 'Required' } }, 400);
   }
 
-  // OR IGNORE against the one-pending-per-person partial unique index: a
-  // double tap lands on the existing request instead of a 500.
-  const inserted = await c.env.DB.prepare(
-    `INSERT OR IGNORE INTO org_join_requests (org_id, user_id, answer) VALUES (?, ?, ?)`,
-  )
-    .bind(orgId, userId, answer || null)
-    .run();
-
-  if (inserted.meta.changes > 0) {
-    // Never fails the request: the request is recorded, and a 500 would make
-    // the student tap again.
-    try {
-      await notifyAdminsOfJoinRequest(c.env.DB, orgId, userId);
-    } catch (err) {
-      console.error(`[orgs] join request notification failed for org ${orgId}:`, err);
-    }
-  }
-
-  const membership = await viewerMembership(c.env.DB, orgId, userId);
-  return c.json({ state: membership.state, membership }, inserted.meta.changes > 0 ? 201 : 200);
+  return queueRequest(answer || null, 'in_app');
 });
 
 // DELETE /orgs/:orgId/membership -- "Leave organization" for a regular
@@ -3093,7 +3101,7 @@ orgRoutes.get('/:orgId/join-requests', async (c) => {
   const order =
     rawStatus === 'pending' ? 'r.created_at ASC, r.id ASC' : 'r.reviewed_at DESC, r.id DESC';
   const { results } = await c.env.DB.prepare(
-    `SELECT r.id, r.answer, r.status, r.created_at, r.reviewed_at, r.reviewed_by,
+    `SELECT r.id, r.answer, r.status, r.source, r.created_at, r.reviewed_at, r.reviewed_by,
             u.id AS user_id, u.first_name, u.last_name, u.email, u.avatar, u.avatar_config,
             u.profile_photo_url, u.year_classification,
             (SELECT major FROM user_majors WHERE user_id = u.id ORDER BY id ASC LIMIT 1) AS major
@@ -3118,6 +3126,9 @@ orgRoutes.get('/:orgId/join-requests', async (c) => {
       id: r.id,
       answer: r.answer ?? null,
       status: r.status,
+      // 'external' = "I applied" through the org's own form (migration 0039):
+      // no answer to read; the admin checks their form, then approves.
+      source: r.source ?? 'in_app',
       created_at: r.created_at,
       reviewed_at: r.reviewed_at ?? null,
       reviewed_by: r.reviewed_by ?? null,
@@ -3159,10 +3170,10 @@ orgRoutes.patch('/:orgId/join-requests/:requestId', async (c) => {
   }
 
   const request = await c.env.DB.prepare(
-    'SELECT id, user_id, status FROM org_join_requests WHERE id = ? AND org_id = ?',
+    'SELECT id, user_id, status, source FROM org_join_requests WHERE id = ? AND org_id = ?',
   )
     .bind(requestId, member.orgId)
-    .first<{ id: number; user_id: number; status: string }>();
+    .first<{ id: number; user_id: number; status: string; source: string | null }>();
   if (!request) return c.json({ error: 'REQUEST_NOT_FOUND' }, 404);
 
   const decided = await c.env.DB.prepare(
@@ -3181,9 +3192,10 @@ orgRoutes.patch('/:orgId/join-requests/:requestId', async (c) => {
       .bind(member.orgId)
       .first<{ name: string; profile_picture: string | null }>();
     await c.env.DB.batch([
+      // An approved external confirmation keeps saying how they came in.
       c.env.DB.prepare(
-        `INSERT OR IGNORE INTO org_memberships (org_id, user_id, source) VALUES (?, ?, 'request')`,
-      ).bind(member.orgId, request.user_id),
+        `INSERT OR IGNORE INTO org_memberships (org_id, user_id, source) VALUES (?, ?, ?)`,
+      ).bind(member.orgId, request.user_id, request.source === 'external' ? 'external' : 'request'),
       joinApprovedNotificationStatement(c.env.DB, request.user_id, {
         id: member.orgId,
         name: org?.name ?? 'Your organization',
@@ -3192,7 +3204,14 @@ orgRoutes.patch('/:orgId/join-requests/:requestId', async (c) => {
     ]);
   }
 
-  return c.json({ request: { id: requestId, user_id: request.user_id, status } });
+  return c.json({
+    request: {
+      id: requestId,
+      user_id: request.user_id,
+      status,
+      source: request.source ?? 'in_app',
+    },
+  });
 });
 
 // GET /orgs/:orgId/join-settings -- the Join Method screen, for the team.

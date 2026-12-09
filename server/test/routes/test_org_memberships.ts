@@ -150,7 +150,7 @@ describeOrSkip('org memberships + join methods (LOOP-336)', () => {
     expect((await join(U.other)).body.error).toBe('NOT_ACCEPTING_MEMBERS');
   });
 
-  it('external links: officer_adds grants nothing, user_confirms admits on confirm', async () => {
+  it('external links: officer_adds grants nothing, user_confirms queues for approval', async () => {
     const noUrl = await settings({ join_method: 'external' });
     expect(noUrl.status).toBe(400);
     expect(noUrl.body.fields.join_url).toBeTruthy();
@@ -187,8 +187,44 @@ describeOrSkip('org memberships + join methods (LOOP-336)', () => {
 
     await settings({ join_external_confirm: 'user_confirms' });
     expect((await join(U.other)).status).toBe(409);
+
+    // "I applied" queues a request (LOOP-336, migration 0039): not a member yet.
     const confirmed = await join(U.other, { confirm_external: true });
-    expect(confirmed.body.membership).toMatchObject({ state: 'member', source: 'external' });
+    expect(confirmed.status).toBe(201);
+    expect(confirmed.body.membership).toMatchObject({
+      state: 'pending',
+      request_source: 'external',
+    });
+    expect(isMember(U.other.id)).toBe(false);
+    // A double tap lands on the same request.
+    const again = await join(U.other, { confirm_external: true });
+    expect(again.status).toBe(200);
+    expect(again.body.membership.request_id).toBe(confirmed.body.membership.request_id);
+    expect(notifications(U.admin.id)).toEqual([
+      { type: 'org_join_request', subtitle: 'Other Test says they applied' },
+    ]);
+
+    const queue = await h.json(U.admin.email, 'GET', `/orgs/${ORG}/join-requests`);
+    expect(queue.body.requests).toHaveLength(1);
+    expect(queue.body.requests[0]).toMatchObject({
+      answer: null,
+      source: 'external',
+      user: { id: U.other.id },
+    });
+    const joined = await h.json(U.other.email, 'GET', '/orgs/joined');
+    expect(joined.body.pending_requests).toMatchObject([{ org_id: ORG, source: 'external' }]);
+
+    // An officer approves; the membership keeps saying it came from outside.
+    const approved = await h.json(
+      U.admin.email,
+      'PATCH',
+      `/orgs/${ORG}/join-requests/${confirmed.body.membership.request_id}`,
+      { status: 'approved' },
+    );
+    expect(approved.status).toBe(200);
+    expect(approved.body.request.source).toBe('external');
+    const after = await join(U.other, { confirm_external: true });
+    expect(after.body.membership).toMatchObject({ state: 'member', source: 'external' });
   });
 
   it('join settings: team reads, admins write, values validated', async () => {
