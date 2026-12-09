@@ -1315,6 +1315,97 @@ orgRoutes.delete('/:orgId/members/:userId', async (c) => {
   return c.json({ removed: true });
 });
 
+// POST /orgs/:orgId/transfer { user_id } -- Transfer presidency (LOOP-362).
+//
+// Admin only. The target must already be an officer of this org (either
+// role); they become admin and the caller becomes editor. An editor can't
+// trigger it, and the caller can't target themselves.
+//
+// ATOMIC, via one D1 batch (a transaction): promote the target, then demote
+// the caller -- and the demotion is guarded by EXISTS(target is now admin), so
+// if the target row vanished between the check and the batch (removed by
+// another admin), the caller keeps admin. The org therefore always ends with
+// at least one admin: the last-admin invariant the role PATCH and leave
+// routes enforce holds here by construction rather than by a count.
+//
+// Titles are left alone: "President" is a free-text title an admin edits
+// separately (PUT /members/:userId/title), and guessing which of two titles
+// to swap would be wrong as often as right.
+//
+// Responses:
+//   200 { transferred: true, admin_user_id, previous_admin_user_id }
+//   400 INVALID_USER_ID | CANNOT_TRANSFER_TO_SELF
+//   403 NOT_A_MEMBER | FORBIDDEN (editor)
+//   404 MEMBER_NOT_FOUND (target is not an officer of this org)
+//   409 TRANSFER_FAILED (target left mid-request; nothing changed)
+orgRoutes.post('/:orgId/transfer', async (c) => {
+  const member = await resolveMembership(c);
+  if (!member.ok) return c.json({ error: member.error }, member.status);
+  if (member.role !== 'admin') return c.json({ error: 'FORBIDDEN' }, 403);
+
+  const body = await c.req.json().catch(() => null);
+  const targetId =
+    body && typeof body === 'object' ? Number((body as { user_id?: unknown }).user_id) : NaN;
+  if (!Number.isSafeInteger(targetId) || targetId <= 0) {
+    return c.json({ error: 'INVALID_USER_ID' }, 400);
+  }
+  if (targetId === member.userId) return c.json({ error: 'CANNOT_TRANSFER_TO_SELF' }, 400);
+
+  const target = await c.env.DB.prepare(
+    'SELECT role FROM org_members WHERE org_id = ? AND user_id = ?',
+  )
+    .bind(member.orgId, targetId)
+    .first();
+  if (!target) return c.json({ error: 'MEMBER_NOT_FOUND' }, 404);
+
+  const org = await c.env.DB.prepare('SELECT name, profile_picture FROM organizations WHERE id = ?')
+    .bind(member.orgId)
+    .first<{ name: string; profile_picture: string | null }>();
+
+  await c.env.DB.batch([
+    c.env.DB.prepare(`UPDATE org_members SET role = 'admin' WHERE org_id = ? AND user_id = ?`).bind(
+      member.orgId,
+      targetId,
+    ),
+    c.env.DB.prepare(
+      `UPDATE org_members SET role = 'editor'
+        WHERE org_id = ? AND user_id = ?
+          AND EXISTS (SELECT 1 FROM org_members t
+                       WHERE t.org_id = ? AND t.user_id = ? AND t.role = 'admin')`,
+    ).bind(member.orgId, member.userId, member.orgId, targetId),
+    // Tell the new admin, in the same transaction so a failed transfer can't
+    // announce itself. Guarded the same way.
+    c.env.DB.prepare(
+      `INSERT INTO notifications (user_id, type, title, subtitle, avatar_url)
+       SELECT ?, 'org_role_change', ?, 'You are now an admin of this organization.', ?
+        WHERE EXISTS (SELECT 1 FROM org_members t
+                       WHERE t.org_id = ? AND t.user_id = ? AND t.role = 'admin')`,
+    ).bind(
+      targetId,
+      org?.name ?? 'Your organization',
+      org?.profile_picture ?? null,
+      member.orgId,
+      targetId,
+    ),
+  ]);
+
+  const after = await c.env.DB.prepare(
+    'SELECT user_id, role FROM org_members WHERE org_id = ? AND user_id IN (?, ?)',
+  )
+    .bind(member.orgId, targetId, member.userId)
+    .all<{ user_id: number; role: string }>();
+  const roleOf = (id: number) => after.results.find((r) => Number(r.user_id) === id)?.role;
+  if (roleOf(targetId) !== 'admin' || roleOf(member.userId) !== 'editor') {
+    return c.json({ error: 'TRANSFER_FAILED' }, 409);
+  }
+
+  return c.json({
+    transferred: true,
+    admin_user_id: targetId,
+    previous_admin_user_id: member.userId,
+  });
+});
+
 // POST /orgs/:orgId/invites -- Invite Editor (admin only).
 //
 // Backs InviteEditorModal (LOOP-182). Body: { email, role? }.
