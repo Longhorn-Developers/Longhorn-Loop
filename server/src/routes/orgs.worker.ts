@@ -105,6 +105,8 @@ import {
 } from '../lib/orgMemberships';
 import { listTiers, memberPointTotals, pointsEnabled, userPointsInOrgs } from '../lib/orgPoints';
 import { tierProgress } from '../../../shared/orgPoints';
+import { INSIGHT_RANGES, isInsightRange } from '../../../shared/orgInsights';
+import { computeInsights, eventFunnel } from '../lib/orgInsights';
 import {
   isSocialPlatformId,
   probeSocialUrl,
@@ -1784,6 +1786,15 @@ orgRoutes.get('/:orgId/events', async (c) => {
 //
 // Returns the weekly engagement series (Mon-Sun line chart) and per-event
 // performance cards.
+//
+// INSIGHTS V2 (LOOP-370). `range=week|month|semester` (default week) adds,
+// beside the original `weekly` and `events` (unchanged, so older clients keep
+// working): range, period, series (daily for week, weekly otherwise),
+// totals / previous_totals / change vs the previous period, funnel, audience
+// (class years, top colleges), sources ("where they found you") and rule-based
+// insights. Each `events` row also gains checkin_count and a `funnel`. See
+// lib/orgInsights.ts for the definitions and shared/orgInsights.ts for the
+// period maths.
 orgRoutes.get('/:orgId/analytics', async (c) => {
   const member = await resolveMembership(c);
   if (!member.ok) return c.json({ error: member.error }, member.status);
@@ -1792,6 +1803,10 @@ orgRoutes.get('/:orgId/analytics', async (c) => {
   const eventId = eventFilter && eventFilter !== 'all' ? parseInt(eventFilter, 10) : null;
   if (eventFilter && eventFilter !== 'all' && Number.isNaN(eventId)) {
     return c.json({ error: 'INVALID_EVENT_ID' }, 400);
+  }
+  const range = c.req.query('range') ?? 'week';
+  if (!isInsightRange(range)) {
+    return c.json({ error: 'INVALID_RANGE', valid: INSIGHT_RANGES }, 400);
   }
 
   const scopeSql = eventId !== null ? 'AND e.id = ?' : '';
@@ -1829,7 +1844,8 @@ orgRoutes.get('/:orgId/analytics', async (c) => {
 
   const { results: events } = await c.env.DB.prepare(
     `SELECT id, title, start_datetime, end_datetime, image_url,
-            view_count, rsvp_count, save_count
+            view_count, rsvp_count, save_count,
+            (SELECT COUNT(*) FROM event_attendance a WHERE a.event_id = e.id) AS checkin_count
      FROM events e
      WHERE e.host_organization_id = ? ${scopeSql}
        AND ${NOT_DRAFT_CONDITION}
@@ -1839,6 +1855,8 @@ orgRoutes.get('/:orgId/analytics', async (c) => {
     .bind(member.orgId, ...scopeParams)
     .all();
 
+  const v2 = await computeInsights(c.env.DB, member.orgId, eventId, range);
+
   return c.json({
     weekly: series,
     events: (events as Record<string, unknown>[]).map((e) => {
@@ -1846,11 +1864,14 @@ orgRoutes.get('/:orgId/analytics', async (c) => {
       const going = Number(e.rsvp_count ?? 0);
       return {
         ...e,
+        checkin_count: Number(e.checkin_count ?? 0),
         // "Conv. %" in the design = what share of viewers said they're going.
         // Guard the divide: an event with no views yet is 0%, not NaN.
         conversion_rate: views > 0 ? Number(((going / views) * 100).toFixed(1)) : 0,
+        funnel: eventFunnel(e),
       };
     }),
+    ...v2,
   });
 });
 

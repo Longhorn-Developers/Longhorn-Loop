@@ -643,6 +643,8 @@ CREATE TABLE IF NOT EXISTS event_views (
   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   event_id INTEGER NOT NULL REFERENCES events(id) ON DELETE CASCADE,
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  -- Where the first view came from (LOOP-370, migration 0035); NULL = no hint.
+  source TEXT,
   PRIMARY KEY (user_id, event_id)
 );
 CREATE INDEX IF NOT EXISTS idx_event_views_event ON event_views(event_id);

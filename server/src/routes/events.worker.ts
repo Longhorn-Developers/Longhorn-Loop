@@ -17,6 +17,7 @@ import {
 import { presentEventDates } from '../lib/eventVisibility';
 import { checkExternalUrlInput } from '../../../shared/externalUrl';
 import { BUCKET_ID_SET, TAXONOMY_BUCKETS } from '../../../shared/taxonomy';
+import { isViewSource } from '../../../shared/orgInsights';
 import { classifyAspectRatio, parseImageDimensions } from '../events/normalize';
 import type { ImageAspectRatio } from '../events/types';
 import { blockedAuthorFilter, blockedUserFilter, isBlockedBetween } from '../lib/blocks';
@@ -2315,10 +2316,26 @@ eventRoutes.post('/:id/view', async (c) => {
     return c.json({ error: 'EVENT_NOT_FOUND' }, 404);
   }
 
+  // Where the viewer opened it from (LOOP-370): a JSON body { source } or
+  // ?source=. Optional -- older clients post no body. An unrecognised hint is
+  // recorded as 'other' rather than refused: a view is never worth a 400, and
+  // a client sending a source this build doesn't know yet is still a view.
+  // Only the FIRST view's source sticks (OR IGNORE on the per-user row), so
+  // the Insights breakdown is first touch.
+  const body = await c.req.json().catch(() => null);
+  const rawSource =
+    (isRecord(body) ? body.source : undefined) ?? c.req.query('source') ?? undefined;
+  const source =
+    rawSource === undefined || rawSource === null || rawSource === ''
+      ? null
+      : isViewSource(rawSource)
+        ? rawSource
+        : 'other';
+
   const inserted = await c.env.DB.prepare(
-    `INSERT OR IGNORE INTO event_views (user_id, event_id) VALUES (?, ?)`,
+    `INSERT OR IGNORE INTO event_views (user_id, event_id, source) VALUES (?, ?, ?)`,
   )
-    .bind(userId, eventId)
+    .bind(userId, eventId, source)
     .run();
 
   if (inserted.meta.changes > 0) {
