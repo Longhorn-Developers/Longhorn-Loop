@@ -1284,6 +1284,94 @@ orgRoutes.get('/:orgId/members', async (c) => {
   });
 });
 
+// POST /orgs/:orgId/members { user_id, role: 'admin' | 'editor' } -- promote
+// a regular member straight onto the officer team (LOOP-378, People > Members
+// row menu "Make officer").
+//
+// Admin only, like every people write. The target must ALREADY be an active
+// member (org_memberships): this is a promotion, not a way to put a stranger
+// in the console -- anyone else still goes through the email invite
+// (POST /:orgId/invites), which is unchanged and is the only path for someone
+// who isn't in the org or has no account yet. Their membership row is left as
+// it is (source / joined_at keep saying how and when they joined), which also
+// keeps "officers are members" true without officerMembershipStatement.
+//
+// ONE BATCH: the officer row and the org_role_change notification land
+// together. Both statements re-check their precondition in SQL, so a member
+// who left between the read and the batch gets no officer row and no
+// notification (409 PROMOTE_FAILED), and a double tap can't add a second row
+// (the PK) or announce a promotion that already happened (the pre-check 409).
+//
+// Responses:
+//   201 { user_id, role }
+//   400 INVALID_USER_ID | INVALID_ROLE
+//   403 NOT_A_MEMBER | FORBIDDEN (editor)
+//   404 MEMBERSHIP_NOT_FOUND (not an active member of this org)
+//   409 ALREADY_OFFICER { role } | PROMOTE_FAILED
+orgRoutes.post('/:orgId/members', async (c) => {
+  const member = await resolveMembership(c);
+  if (!member.ok) return c.json({ error: member.error }, member.status);
+  if (member.role !== 'admin') return c.json({ error: 'FORBIDDEN' }, 403);
+
+  const body = (await c.req.json().catch(() => null)) as Record<string, unknown> | null;
+  const targetId = body && typeof body === 'object' ? Number(body.user_id) : NaN;
+  if (!Number.isSafeInteger(targetId) || targetId <= 0) {
+    return c.json({ error: 'INVALID_USER_ID' }, 400);
+  }
+  const role = body?.role;
+  if (role !== 'admin' && role !== 'editor') return c.json({ error: 'INVALID_ROLE' }, 400);
+
+  const officer = await c.env.DB.prepare(
+    'SELECT role FROM org_members WHERE org_id = ? AND user_id = ?',
+  )
+    .bind(member.orgId, targetId)
+    .first<{ role: string }>();
+  if (officer) return c.json({ error: 'ALREADY_OFFICER', role: officer.role }, 409);
+
+  const membership = await c.env.DB.prepare(
+    `SELECT 1 AS hit FROM org_memberships WHERE org_id = ? AND user_id = ? AND status = 'active'`,
+  )
+    .bind(member.orgId, targetId)
+    .first();
+  if (!membership) return c.json({ error: 'MEMBERSHIP_NOT_FOUND' }, 404);
+
+  const org = await c.env.DB.prepare('SELECT name, profile_picture FROM organizations WHERE id = ?')
+    .bind(member.orgId)
+    .first<{ name: string; profile_picture: string | null }>();
+
+  const [inserted] = (await c.env.DB.batch([
+    c.env.DB.prepare(
+      `INSERT INTO org_members (org_id, user_id, role)
+       SELECT ?, ?, ?
+        WHERE EXISTS (SELECT 1 FROM org_memberships
+                       WHERE org_id = ? AND user_id = ? AND status = 'active')
+       ON CONFLICT(org_id, user_id) DO NOTHING`,
+    ).bind(member.orgId, targetId, role, member.orgId, targetId),
+    // Same type and copy style as the transfer route's notification, so the
+    // activity list needs no new case.
+    c.env.DB.prepare(
+      `INSERT INTO notifications (user_id, type, title, subtitle, avatar_url, org_id)
+       SELECT ?, 'org_role_change', ?, ?, ?, ?
+        WHERE EXISTS (SELECT 1 FROM org_members
+                       WHERE org_id = ? AND user_id = ? AND role = ?)`,
+    ).bind(
+      targetId,
+      org?.name ?? 'Your organization',
+      role === 'admin'
+        ? 'You are now an admin of this organization.'
+        : 'You are now an editor of this organization.',
+      org?.profile_picture ?? null,
+      member.orgId,
+      member.orgId,
+      targetId,
+      role,
+    ),
+  ])) as { meta: { changes?: number } }[];
+  if ((inserted?.meta?.changes ?? 0) === 0) return c.json({ error: 'PROMOTE_FAILED' }, 409);
+
+  return c.json({ user_id: targetId, role }, 201);
+});
+
 // PATCH /orgs/:orgId/members/:userId -- role swap (admin only).
 orgRoutes.patch('/:orgId/members/:userId', async (c) => {
   const member = await resolveMembership(c);
