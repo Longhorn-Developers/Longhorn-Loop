@@ -1,8 +1,31 @@
-// Officers segment of the console's People tab.
+// Officers segment of the console's People tab (LOOP-362).
 //
-// The officer team: org_members, admin | editor. This is the console's old
-// Members tab moved under People when the console went to six tabs
-// (LOOP-361); the markup is unchanged here and is restyled by LOOP-362.
+// Figma: "Console · People · Officers" 10463:40486. "Officer Team · N" with a
+// tinted "+ Add officer" pill, one card per officer (44pt initials, name,
+// title, role badge, then what that role can do), and a "Transfer presidency"
+// card at the foot. The team is org_members, admin | editor; this was the
+// console's old Members tab, moved under People by LOOP-361.
+//
+// Calls that are not obvious from the markup:
+//
+// 1. THE PERMISSION LINE IS THE ROLE, NOT PER-PERSON GRANTS. The frame reads
+//    like each officer has their own permission set, but org_members has only
+//    a role, so the line is derived from it: admins can do everything, editors
+//    everything except the team and the org's settings. The frame's "N events"
+//    count is not drawn — nothing records who created an event for an org.
+//
+// 2. THE MANAGEMENT CONTROLS MOVED INTO A SHEET. The old rows carried a swap
+//    icon, a trash can and a "+ Add title" link inline; the frame's cards carry
+//    none, so tapping a card (admins only) opens a sheet with the same three
+//    actions. Removing an admin is still demote-then-remove, and the server
+//    still enforces the last-admin rule (LAST_ADMIN, surfaced verbatim).
+//
+// 3. TRANSFER PRESIDENCY is POST /orgs/:orgId/transfer: the picked officer
+//    becomes admin and the caller drops to editor, atomically. It is the one
+//    action here the caller cannot undo themselves — afterwards they are an
+//    editor and cannot promote themselves back — so it is a pick, then a
+//    confirm that says exactly that. Titles are not swapped (the server's
+//    call, see its route comment).
 //
 // Permissions are mirrored from the server, never invented here: GET
 // /orgs/:orgId/members returns `can_manage` (admins only), and every
@@ -12,11 +35,11 @@
 import InviteEditorModal from '@/app/components/modals/InviteEditorModal';
 import ProfileModal, { ModalAction } from '@/app/components/modals/ProfileModal';
 import TextInputField from '@/app/components/inputs/TextInputField';
+import { InitialsAvatar, Pill } from '@/app/components/org/console/ConsoleUi';
 import { ApiError, api } from '@/app/lib/api';
-import { org as orgKeys } from '@/app/lib/queryKeys';
+import { org as orgKeys, user as userKeys } from '@/app/lib/queryKeys';
 import { useThemeColors } from '@/app/lib/themeColors';
-import { InvitePlusIcon, SwapRoleIcon } from '@/assets/icons/LhlOrgIcons';
-import TrashIcon from '@/assets/images/trash.svg';
+import TransferIcon from '@/assets/images/transfer.svg';
 import { MAX_OFFICER_TITLE, validateOfficerTitle } from '@/shared/orgContact';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import React, { useState } from 'react';
@@ -45,16 +68,6 @@ interface MembersResponse {
 export function describeError(err: unknown, fallback: string): string {
   const body = err instanceof ApiError ? (err.body as Record<string, unknown> | null) : null;
   return (body?.message as string) ?? (body?.error as string) ?? fallback;
-}
-
-/** Initials disc, matching the frame's monograms rather than Bevo avatars. */
-function MemberInitials({ first, last }: { first: string; last: string }) {
-  const initials = `${first.trim().charAt(0)}${last.trim().charAt(0)}`.toUpperCase();
-  return (
-    <View className="h-[36px] w-[36px] items-center justify-center rounded-full bg-lhlSurfaceGrey">
-      <Text className="font-roboto-semibold text-[13px] text-lhlAccent">{initials || '?'}</Text>
-    </View>
-  );
 }
 
 /** "Junior · Aerospace Engineering", falling back to the email. */
@@ -143,21 +156,18 @@ export function OfficerTitleModal({
   );
 }
 
-function RoleBadge({ role }: { role: 'admin' | 'editor' }) {
-  const isAdmin = role === 'admin';
-  return (
-    <View
-      className={`rounded-full px-[8px] py-[2px] ${isAdmin ? 'bg-lhlInk' : 'bg-lhlSurfaceGrey'}`}
-    >
-      <Text
-        className={`font-roboto-semibold text-[10px] ${
-          isAdmin ? 'text-lhlSurface' : 'text-lhlSecondaryTextGrey'
-        }`}
-      >
-        {isAdmin ? 'Admin' : 'Editor'}
-      </Text>
-    </View>
-  );
+/** Note 1 in the header: what the role allows, in the frame's words. */
+export function permissionSummary(role: Officer['role']): string {
+  return role === 'admin' ? 'All permissions' : 'Events, check-in, updates, files';
+}
+
+function transferErrorMessage(err: unknown): string {
+  const code = err instanceof ApiError ? (err.body as { error?: string } | null)?.error : null;
+  if (code === 'CANNOT_TRANSFER_TO_SELF') return 'You already hold the presidency.';
+  if (code === 'MEMBER_NOT_FOUND' || code === 'TRANSFER_FAILED') {
+    return 'That officer is no longer on the team. Nothing changed.';
+  }
+  return describeError(err, 'Could not transfer the presidency.');
 }
 
 export default function OrgOfficersSection({
@@ -174,15 +184,27 @@ export default function OrgOfficersSection({
   const [showInvite, setShowInvite] = useState(false);
   const [confirmLeave, setConfirmLeave] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [acting, setActing] = useState<Officer | null>(null);
   const [titling, setTitling] = useState<Officer | null>(null);
   const [titleError, setTitleError] = useState<string | null>(null);
+  const [picking, setPicking] = useState(false);
+  const [transferTo, setTransferTo] = useState<Officer | null>(null);
 
   const members = useQuery({
     queryKey: orgKeys.members(orgId),
     queryFn: () => api.get<MembersResponse>(`/orgs/${orgId}/members`, { token }),
     enabled: !!token && Number.isFinite(orgId),
   });
+  // Same cache entry as the rest of the app's /users/me reads; only the id is
+  // needed, to keep the caller out of their own transfer list.
+  const me = useQuery({
+    queryKey: userKeys.me(),
+    queryFn: () => api.get<{ user: { id: number } }>('/users/me', { token }),
+    enabled: !!token,
+  });
   const canManage = members.data?.can_manage ?? false;
+  const officers = members.data?.members ?? [];
+  const transferTargets = officers.filter((m) => m.id !== me.data?.user.id);
 
   const invalidateOrg = () => {
     queryClient.invalidateQueries({ queryKey: orgKeys.members(orgId) });
@@ -220,6 +242,22 @@ export default function OrgOfficersSection({
     onError: (err) => setActionError(describeError(err, 'Could not remove that member.')),
   });
 
+  const transfer = useMutation({
+    mutationFn: (userId: number) =>
+      api.post(`/orgs/${orgId}/transfer`, { token, body: { user_id: userId } }),
+    onSuccess: () => {
+      setTransferTo(null);
+      invalidateOrg();
+      // The caller is an editor now: /orgs/mine carries their role, and the
+      // console's management controls all read it.
+      queryClient.invalidateQueries({ queryKey: orgKeys.mine() });
+    },
+    onError: (err) => {
+      setTransferTo(null);
+      setActionError(transferErrorMessage(err));
+    },
+  });
+
   const leaveOrg = useMutation({
     mutationFn: () => api.post(`/orgs/${orgId}/leave`, { token }),
     onSuccess: () => {
@@ -235,140 +273,107 @@ export default function OrgOfficersSection({
     },
   });
 
+  const closeSheet = () => setActing(null);
+
   return (
-    <View>
+    <View className="gap-[12px]">
       <View className="flex-row items-center justify-between">
-        <Text className="font-roboto-semibold text-[15px] text-lhlInk">
-          Team ({members.data?.members.length ?? 0})
+        <Text className="font-roboto-semibold text-[16px] text-lhlInk">
+          Officer Team · {officers.length}
         </Text>
         {canManage ? (
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Invite an editor"
+            accessibilityLabel="Add an officer"
             onPress={() => setShowInvite(true)}
-            className="flex-row items-center gap-[5px] rounded-full bg-lhlBurntOrange px-[14px] py-[6px]"
+            hitSlop={8}
           >
-            <InvitePlusIcon size={13} />
-            <Text className="font-roboto-semibold text-[12px] text-white">Invite</Text>
+            <Pill label="+ Add officer" tone="tint" />
           </Pressable>
         ) : null}
       </View>
 
       {actionError ? (
-        <Text className="font-roboto mt-[12px] text-center text-[12px] text-lhlDestructiveRed">
+        <Text className="font-roboto text-center text-[12px] text-lhlDestructiveRed">
           {actionError}
         </Text>
       ) : null}
 
       {members.isLoading ? (
-        <ActivityIndicator className="mt-[20px]" color={colors.brand} />
+        <ActivityIndicator className="mt-[8px]" color={colors.brand} />
       ) : (
-        <View className="mt-[12px]">
-          {members.data?.members.map((m) => (
-            <View
+        <>
+          {officers.map((m) => (
+            <Pressable
               key={m.id}
-              className="mb-[10px] flex-row items-center rounded-[10px] border border-lhlMutedBorder bg-lhlSurface px-[12px] py-[10px]"
+              accessibilityRole={canManage ? 'button' : undefined}
+              accessibilityLabel={canManage ? `Manage ${m.first_name} ${m.last_name}` : undefined}
+              disabled={!canManage}
+              onPress={() => {
+                setActionError(null);
+                setActing(m);
+              }}
+              className="gap-[10px] rounded-[8px] border border-lhlBorderSoft bg-lhlSurface p-[12px]"
             >
-              <MemberInitials first={m.first_name} last={m.last_name} />
-              <View className="ml-[10px] flex-1">
-                <Text numberOfLines={1} className="font-roboto-semibold text-[13px] text-lhlInk">
-                  {m.first_name} {m.last_name}
-                </Text>
-                <Text
-                  numberOfLines={1}
-                  className="font-roboto mt-[2px] text-[11px] text-lhlSecondaryTextGrey"
-                >
-                  {memberSubtitle(m)}
-                </Text>
-                {canManage ? (
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={
-                      m.title
-                        ? `Edit ${m.first_name}’s title, ${m.title}`
-                        : `Add a title for ${m.first_name}`
-                    }
-                    onPress={() => {
-                      setTitleError(null);
-                      setTitling(m);
-                    }}
-                    hitSlop={8}
-                    className="mt-[2px] self-start"
-                  >
-                    <Text
-                      numberOfLines={1}
-                      className="font-roboto-medium text-[11px] text-lhlAccent"
-                    >
-                      {m.title ? m.title : '+ Add title'}
-                    </Text>
-                  </Pressable>
-                ) : m.title ? (
+              <View className="flex-row items-center gap-[12px]">
+                <InitialsAvatar first={m.first_name} last={m.last_name} size={44} />
+                <View className="flex-1 gap-[2px]">
+                  <Text numberOfLines={1} className="font-roboto-semibold text-[16px] text-lhlInk">
+                    {m.first_name} {m.last_name}
+                  </Text>
                   <Text
                     numberOfLines={1}
-                    className="font-roboto-medium mt-[2px] text-[11px] text-lhlInk"
+                    className="font-roboto text-[14px] text-lhlSecondaryTextGrey"
                   >
-                    {m.title}
+                    {m.title ?? memberSubtitle(m)}
                   </Text>
-                ) : null}
+                </View>
+                {/* The frame sets Admin in Regular on the tint and Editor in
+                    SemiBold on sage. */}
+                {m.role === 'admin' ? (
+                  <Pill label="Admin" tone="tint" />
+                ) : (
+                  <Pill label="Editor" tone="sage" semibold />
+                )}
               </View>
-
-              <View className="flex-row items-center gap-[8px]">
-                <RoleBadge role={m.role} />
-                {/* Role swap is admin-only. The server enforces the last-admin
-                    rule and returns LAST_ADMIN, surfaced above. */}
-                {canManage ? (
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={`Make ${m.first_name} ${
-                      m.role === 'admin' ? 'an editor' : 'an admin'
-                    }`}
-                    disabled={changeRole.isPending}
-                    onPress={() => {
-                      setActionError(null);
-                      changeRole.mutate({
-                        userId: m.id,
-                        role: m.role === 'admin' ? 'editor' : 'admin',
-                      });
-                    }}
-                    hitSlop={8}
-                  >
-                    <SwapRoleIcon size={16} color={colors.accent} />
-                  </Pressable>
-                ) : null}
-                {/* Trash only on editor rows — removing an admin is a
-                    deliberate demote-then-remove. */}
-                {canManage && m.role === 'editor' ? (
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={`Remove ${m.first_name}`}
-                    disabled={removeMember.isPending}
-                    onPress={() => {
-                      setActionError(null);
-                      removeMember.mutate(m.id);
-                    }}
-                    hitSlop={8}
-                  >
-                    <TrashIcon width={16} height={16} color={colors.destructive} />
-                  </Pressable>
-                ) : null}
-              </View>
-            </View>
+              <Text numberOfLines={1} className="font-roboto text-[14px] text-lhlSecondaryTextGrey">
+                {permissionSummary(m.role)}
+              </Text>
+            </Pressable>
           ))}
 
           {members.data?.pending_invites.length ? (
-            <View className="mt-[8px]">
+            <View className="gap-[4px]">
               <Text className="font-roboto-semibold text-[12px] text-lhlSecondaryTextGrey">
                 Pending invites
               </Text>
               {members.data.pending_invites.map((invite) => (
-                <Text
-                  key={invite.id}
-                  className="font-roboto mt-[4px] text-[12px] text-lhlSecondaryTextGrey"
-                >
+                <Text key={invite.id} className="font-roboto text-[12px] text-lhlSecondaryTextGrey">
                   {invite.email} · {invite.role}
                 </Text>
               ))}
             </View>
+          ) : null}
+
+          {canManage ? (
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => {
+                setActionError(null);
+                setPicking(true);
+              }}
+              className="flex-row items-center gap-[12px] rounded-[8px] border border-lhlBorderSoft bg-lhlSurface p-[12px]"
+            >
+              <TransferIcon width={13.553} height={12.8037} color={colors.accent} />
+              <View className="flex-1 gap-[2px]">
+                <Text className="font-roboto-semibold text-[16px] text-lhlInk">
+                  Transfer presidency
+                </Text>
+                <Text className="font-roboto text-[14px] text-lhlSecondaryTextGrey">
+                  Hand over ownership at the end of the term
+                </Text>
+              </View>
+            </Pressable>
           ) : null}
 
           <Pressable
@@ -377,14 +382,127 @@ export default function OrgOfficersSection({
               setActionError(null);
               setConfirmLeave(true);
             }}
-            className="mt-[20px] items-center rounded-[10px] border border-lhlDestructiveRed bg-lhlSurface py-[12px]"
+            className="mt-[8px] items-center rounded-[8px] border border-lhlDestructiveRed bg-lhlSurface py-[12px]"
           >
-            <Text className="font-roboto-semibold text-[13px] text-lhlDestructiveRed">
+            <Text className="font-roboto-semibold text-[14px] text-lhlDestructiveRed">
               Leave Organization
             </Text>
           </Pressable>
-        </View>
+        </>
       )}
+
+      {/* Note 2: the per-officer actions the old rows drew inline. */}
+      <ProfileModal
+        visible={acting !== null}
+        onDismiss={closeSheet}
+        title={acting ? `${acting.first_name} ${acting.last_name}` : ''}
+        body={acting ? `${acting.role === 'admin' ? 'Admin' : 'Editor'} · ${acting.email}` : ''}
+        actions={
+          <View className="w-full gap-[8px]">
+            <ModalAction
+              fullWidth
+              label={acting?.title ? 'Edit title' : 'Add title'}
+              onPress={() => {
+                const target = acting;
+                closeSheet();
+                setTitleError(null);
+                setTitling(target);
+              }}
+            />
+            <ModalAction
+              fullWidth
+              label={acting?.role === 'admin' ? 'Make editor' : 'Make admin'}
+              disabled={changeRole.isPending}
+              onPress={() => {
+                if (!acting) return;
+                changeRole.mutate({
+                  userId: acting.id,
+                  role: acting.role === 'admin' ? 'editor' : 'admin',
+                });
+                closeSheet();
+              }}
+            />
+            {/* Editors only — removing an admin is a deliberate
+                demote-then-remove. */}
+            {acting?.role === 'editor' ? (
+              <ModalAction
+                fullWidth
+                variant="destructive"
+                label="Remove from team"
+                disabled={removeMember.isPending}
+                onPress={() => {
+                  removeMember.mutate(acting.id);
+                  closeSheet();
+                }}
+              />
+            ) : null}
+            <ModalAction fullWidth variant="ink" label="Cancel" onPress={closeSheet} />
+          </View>
+        }
+      />
+
+      {/* Transfer, step 1: who. */}
+      <ProfileModal
+        visible={picking}
+        onDismiss={() => setPicking(false)}
+        wide
+        title="Transfer presidency"
+        body={
+          transferTargets.length > 0
+            ? 'Choose the officer who will take over as admin.'
+            : 'Add another officer first — presidency can only go to someone already on the team.'
+        }
+        actions={<ModalAction label="Cancel" variant="outline" onPress={() => setPicking(false)} />}
+      >
+        <View className="gap-[8px]">
+          {transferTargets.map((m) => (
+            <Pressable
+              key={m.id}
+              accessibilityRole="button"
+              accessibilityLabel={`Transfer to ${m.first_name} ${m.last_name}`}
+              onPress={() => {
+                setPicking(false);
+                setTransferTo(m);
+              }}
+              className="flex-row items-center gap-[12px] rounded-[8px] border border-lhlBorderSoft bg-lhlSurface p-[8px]"
+            >
+              <InitialsAvatar first={m.first_name} last={m.last_name} size={40} />
+              <View className="flex-1">
+                <Text numberOfLines={1} className="font-roboto-semibold text-[14px] text-lhlInk">
+                  {m.first_name} {m.last_name}
+                </Text>
+                <Text
+                  numberOfLines={1}
+                  className="font-roboto text-[12px] text-lhlSecondaryTextGrey"
+                >
+                  {m.title ?? (m.role === 'admin' ? 'Admin' : 'Editor')}
+                </Text>
+              </View>
+            </Pressable>
+          ))}
+        </View>
+      </ProfileModal>
+
+      {/* Transfer, step 2: confirm. Note 3 — the caller can't undo this. */}
+      <ProfileModal
+        visible={transferTo !== null}
+        onDismiss={() => setTransferTo(null)}
+        title={`Make ${transferTo?.first_name ?? ''} president?`}
+        body={`${transferTo?.first_name ?? 'They'} becomes admin and you become an editor. Only an admin can change it back.`}
+        actions={
+          <>
+            <ModalAction label="Cancel" variant="outline" onPress={() => setTransferTo(null)} />
+            <ModalAction
+              label={transfer.isPending ? 'Transferring…' : 'Transfer'}
+              variant="brand"
+              disabled={transfer.isPending}
+              onPress={() => {
+                if (transferTo) transfer.mutate(transferTo.id);
+              }}
+            />
+          </>
+        }
+      />
 
       <OfficerTitleModal
         member={titling}
@@ -396,7 +514,8 @@ export default function OrgOfficersSection({
         onClose={() => setTitling(null)}
       />
 
-      {/* Invite Editor (LOOP-182) wired to its real endpoint. */}
+      {/* "+ Add officer" is the Invite Editor flow (LOOP-182): invites land as
+          editors, and an admin promotes from the card's sheet. */}
       <InviteEditorModal
         visible={showInvite}
         onClose={() => setShowInvite(false)}
