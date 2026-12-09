@@ -65,12 +65,24 @@ import { SQL_NOW_ISO } from '../lib/eventDatetime';
 import { NOT_DRAFT_CONDITION, presentEventDates } from '../lib/eventVisibility';
 import { ORG_EVENT_TABS, isOrgEventTab, type OrgEventTab } from '../../../shared/eventStatus';
 import { profileEventFilterClause } from '../lib/profileEventFilter';
-import { createOrgPost, deleteOrgPost, listOrgPosts, updateOrgPost } from '../lib/orgPosts';
-import { notifyFollowersOfNewPost } from '../lib/orgFollowerNotifications';
+import {
+  createOrgPost,
+  deleteOrgPost,
+  getOrgPostRow,
+  listOrgPosts,
+  notifyPublished,
+  publishPost,
+  toPost,
+  updateOrgPost,
+  visiblePost,
+  type PostViewer,
+} from '../lib/orgPosts';
+import { imageUploadProblem, isFileLike, putImageBytes } from '../lib/images';
 import {
   ORG_POSTS_MAX_PAGE_SIZE,
   ORG_POSTS_PAGE_SIZE,
   validateOrgPost,
+  type OrgPostAudience,
 } from '../../../shared/orgPosts';
 import {
   MAX_ORG_SOCIALS,
@@ -2295,20 +2307,46 @@ orgRoutes.delete('/:orgId/meetings/:meetingId', async (c) => {
   return c.json({ ok: true });
 });
 
-// Updates posts (LOOP-338).
+// Updates posts (LOOP-338, v2 LOOP-372).
 //
 //   GET    /orgs/:orgId/posts?limit=&before=   anyone, signed in or not
-//   POST   /orgs/:orgId/posts                  admins and editors
+//   POST   /orgs/:orgId/posts                  admins and editors (JSON or multipart)
 //   PATCH  /orgs/:orgId/posts/:postId          admins and editors
 //   DELETE /orgs/:orgId/posts/:postId          admins and editors
+//   GET    /orgs/:orgId/posts/:postId/image    whoever may see the post
 //
 // READ IS PUBLIC, unlike meetings: an org's updates are announcements, as
 // public as its events, and the org page they sit on is public. WRITE is the
 // whole management team, not admins only -- posting an update is the same
 // kind of work as managing events, which editors already do.
 //
-// Creating a post notifies the org's followers (lib/orgFollowerNotifications,
-// the fan-out LOOP-344 built for new events). Pin, unpin and edit do not.
+// V2 (LOOP-372). Audience narrows the read: the public feed shows 'all' posts
+// only; a signed-in viewer also sees 'going' posts for events they RSVP'd
+// going to; the team sees everything published, plus `scheduled` (posts
+// waiting for publish_at) on the first page. Auth on GET is optional -- a bad
+// or missing token is simply the public view, as before.
+//
+// Publishing notifies the audience when push is on (the default, so a
+// LOOP-338 client's post notifies followers exactly as before, now with
+// members too). A scheduled post notifies when the cron publishes it. Pin,
+// unpin and edit never notify.
+
+/** Who is reading an org's posts. Never fails: no or bad auth is the public view. */
+async function postViewer(
+  c: { req: { header: (k: string) => string | undefined }; env: Env },
+  orgId: number,
+): Promise<PostViewer & { role: OrgRole | null }> {
+  const auth = await getAuthUser(c.req.header('Authorization'), c.env.JWT_SECRET);
+  const userId = auth ? await getUserId(c.env.DB, auth.email) : null;
+  if (!userId) return { team: false, userId: null, role: null };
+  const row = await c.env.DB.prepare(
+    'SELECT role FROM org_members WHERE org_id = ? AND user_id = ?',
+  )
+    .bind(orgId, userId)
+    .first<{ role: OrgRole }>();
+  return { team: !!row, userId, role: row?.role ?? null };
+}
+
 orgRoutes.get('/:orgId/posts', async (c) => {
   const orgId = parseInt(c.req.param('orgId'), 10);
   if (Number.isNaN(orgId)) return c.json({ error: 'INVALID_ORG_ID' }, 400);
@@ -2328,46 +2366,196 @@ orgRoutes.get('/:orgId/posts', async (c) => {
     return c.json({ error: 'INVALID_CURSOR' }, 400);
   }
 
-  return c.json(await listOrgPosts(c.env.DB, orgId, { limit, beforeId }));
+  const viewer = await postViewer(c, orgId);
+  return c.json(await listOrgPosts(c.env.DB, orgId, { limit, beforeId, viewer }));
 });
+
+/** A post body from JSON or multipart (fields as text, plus an `image` file). */
+async function readPostSubmission(
+  request: Request,
+): Promise<{ fields: Record<string, unknown>; image: File | null } | null> {
+  const type = request.headers.get('Content-Type') ?? '';
+  if (type.includes('multipart/form-data')) {
+    const form = await request.formData().catch(() => null);
+    if (!form) return null;
+    const fields: Record<string, unknown> = {};
+    let image: File | null = null;
+    for (const [key, value] of form.entries()) {
+      if (key === 'image') {
+        if (isFileLike(value) && value.size > 0) image = value;
+      } else if (typeof value === 'string') fields[key] = value;
+    }
+    return { fields, image };
+  }
+  const body = await request.json().catch(() => null);
+  return {
+    fields: body && typeof body === 'object' ? (body as Record<string, unknown>) : {},
+    image: null,
+  };
+}
+
+/**
+ * The attachment checks validateOrgPost can't make: the event is this org's
+ * and not a draft; the file is this org's and the post's readers can open it
+ * (a post to everyone, or to an event's guests, may only carry a Public file
+ * -- the download re-checks the file's own audience, so anything narrower
+ * would be a dead link for most of the people the post reaches).
+ */
+async function postAttachmentErrors(
+  db: D1Database,
+  orgId: number,
+  audience: OrgPostAudience,
+  eventId: number | null | undefined,
+  fileId: number | null | undefined,
+): Promise<Record<string, string>> {
+  const errors: Record<string, string> = {};
+  if (eventId) {
+    const event = await db
+      .prepare(
+        `SELECT 1 AS ok FROM events e WHERE e.id = ? AND e.host_organization_id = ?
+            AND ${NOT_DRAFT_CONDITION}`,
+      )
+      .bind(eventId, orgId)
+      .first();
+    if (!event) errors.event_id = "Pick one of this org's published events";
+  }
+  if (audience === 'going' && !eventId) {
+    errors.event_id = 'Pick the event whose guests should get this';
+  }
+  if (fileId) {
+    const file = await db
+      .prepare('SELECT audience FROM org_files WHERE id = ? AND org_id = ?')
+      .bind(fileId, orgId)
+      .first<{ audience: string }>();
+    if (!file) errors.file_id = "Pick one of this org's files";
+    else if (audience !== 'officers' && file.audience !== 'public') {
+      errors.file_id = 'Only Public files can be attached to a post for everyone';
+    }
+  }
+  return errors;
+}
 
 orgRoutes.post('/:orgId/posts', async (c) => {
   const member = await resolveMembership(c);
   if (!member.ok) return c.json({ error: member.error }, member.status);
+  const db = c.env.DB;
 
-  const parsed = validateOrgPost(await c.req.json().catch(() => null), true);
+  const sub = await readPostSubmission(c.req.raw);
+  if (!sub) return c.json({ error: 'INVALID_BODY' }, 400);
+  const parsed = validateOrgPost(sub.fields, true);
   if (!parsed.ok) return c.json({ error: 'INVALID_POST', errors: parsed.errors }, 400);
+  const v = parsed.value;
+  const audience = v.audience ?? 'all';
+  const publishAt = v.publish_at ?? null;
 
-  const post = await createOrgPost(c.env.DB, member.orgId, member.userId, {
-    body: parsed.value.body!,
-    pinned: parsed.value.pinned ?? false,
+  const errors = await postAttachmentErrors(db, member.orgId, audience, v.event_id, v.file_id);
+  if (publishAt && v.pinned) {
+    errors.pinned = 'A scheduled post can be pinned for 48 hours, or pinned once it is live';
+  }
+  if (sub.image) {
+    const problem = imageUploadProblem(c.env.EVENT_IMAGES, sub.image.type, sub.image.size);
+    if (problem) errors.image = problem;
+  }
+  if (Object.keys(errors).length) return c.json({ error: 'INVALID_POST', errors }, 400);
+
+  const imageKey = sub.image
+    ? await putImageBytes(
+        c.env.EVENT_IMAGES!,
+        `orgs/${member.orgId}/posts`,
+        new Uint8Array(await sub.image.arrayBuffer()),
+        sub.image.type,
+        sub.image.name,
+        { orgId: String(member.orgId), userId: String(member.userId) },
+      )
+    : null;
+
+  const post = await createOrgPost(db, member.orgId, member.userId, {
+    body: v.body!,
+    pinned: v.pinned ?? false,
+    pin48h: v.pin_48h ?? false,
+    type: v.type ?? 'announcement',
+    title: v.title ?? null,
+    imageKey,
+    eventId: v.event_id ?? null,
+    fileId: v.file_id ?? null,
+    audience,
+    push: v.push ?? true,
+    publishAt,
   });
 
-  // Awaited but never allowed to fail the request, for the reason the event
-  // create handler gives: the post is already written, and a 500 here would
-  // make the officer post it again and double-notify whoever did hear.
-  if (post) {
-    try {
-      await notifyFollowersOfNewPost(c.env.DB, post, member.userId);
-    } catch (err) {
-      console.error(`[orgs] follower notifications failed for post ${post.id}:`, err);
-    }
+  // Awaited but never allowed to fail the request (notifyPublished catches),
+  // for the reason the event create handler gives: the post is already
+  // written, and a 500 here would make the officer post it again and
+  // double-notify whoever did hear.
+  if (post && post.status === 'published') {
+    await notifyPublished(db, member.orgId, post.id, member.userId);
   }
   return c.json({ post }, 201);
 });
 
+// PATCH: body, title, type and the pins on any post. Audience, push, event,
+// file and publish_at only while the post is still scheduled -- once it is
+// out, its audience has been told, and changing who it was for (or what it
+// links) after the fact would make the notification they got describe a
+// different post. 409 POST_ALREADY_PUBLISHED for those. publish_at: null on
+// a scheduled post publishes it now (and notifies).
 orgRoutes.patch('/:orgId/posts/:postId', async (c) => {
   const member = await resolveMembership(c);
   if (!member.ok) return c.json({ error: member.error }, member.status);
+  const db = c.env.DB;
 
   const postId = parseInt(c.req.param('postId'), 10);
   if (Number.isNaN(postId)) return c.json({ error: 'INVALID_POST_ID' }, 400);
 
-  const parsed = validateOrgPost(await c.req.json().catch(() => null), false);
+  const raw = await c.req.json().catch(() => null);
+  const parsed = validateOrgPost(raw, false);
   if (!parsed.ok) return c.json({ error: 'INVALID_POST', errors: parsed.errors }, 400);
+  const v = parsed.value;
 
-  const post = await updateOrgPost(c.env.DB, member.orgId, postId, parsed.value);
+  const existing = await getOrgPostRow(db, member.orgId, postId);
+  if (!existing) return c.json({ error: 'POST_NOT_FOUND' }, 404);
+  const scheduled = existing.published_at === null;
+  const input = (raw ?? {}) as Record<string, unknown>;
+  const scheduleOnly = ['audience', 'push', 'event_id', 'file_id', 'publish_at'].filter(
+    (k) => input[k] !== undefined,
+  );
+  if (!scheduled && scheduleOnly.length > 0) {
+    return c.json({ error: 'POST_ALREADY_PUBLISHED', fields: scheduleOnly }, 409);
+  }
+
+  const audience = v.audience ?? (existing.audience as OrgPostAudience);
+  const eventId =
+    v.event_id !== undefined ? v.event_id : ((existing.event_id as number | null) ?? null);
+  const fileId =
+    v.file_id !== undefined ? v.file_id : ((existing.file_id as number | null) ?? null);
+  const errors =
+    scheduleOnly.length > 0
+      ? await postAttachmentErrors(db, member.orgId, audience, eventId, fileId)
+      : {};
+  if (scheduled && v.pinned) {
+    errors.pinned = 'A scheduled post can be pinned for 48 hours, or pinned once it is live';
+  }
+  if (Object.keys(errors).length) return c.json({ error: 'INVALID_POST', errors }, 400);
+
+  const publishNow = scheduled && input.publish_at !== undefined && v.publish_at === null;
+  let post = await updateOrgPost(db, member.orgId, postId, {
+    body: v.body,
+    title: v.title,
+    type: v.type,
+    pinned: v.pinned,
+    pin48h: v.pin_48h,
+    audience: v.audience,
+    push: v.push,
+    eventId: v.event_id,
+    fileId: v.file_id,
+    // "Now" is handled by publishPost below; keep the stored time meanwhile.
+    publishAt: publishNow ? undefined : v.publish_at,
+  });
   if (!post) return c.json({ error: 'POST_NOT_FOUND' }, 404);
+  if (publishNow && (await publishPost(db, member.orgId, postId))) {
+    const row = await getOrgPostRow(db, member.orgId, postId);
+    if (row) post = toPost(row);
+  }
   return c.json({ post });
 });
 
@@ -2378,10 +2566,36 @@ orgRoutes.delete('/:orgId/posts/:postId', async (c) => {
   const postId = parseInt(c.req.param('postId'), 10);
   if (Number.isNaN(postId)) return c.json({ error: 'INVALID_POST_ID' }, 400);
 
-  if (!(await deleteOrgPost(c.env.DB, member.orgId, postId))) {
-    return c.json({ error: 'POST_NOT_FOUND' }, 404);
+  const removed = await deleteOrgPost(c.env.DB, member.orgId, postId);
+  if (!removed) return c.json({ error: 'POST_NOT_FOUND' }, 404);
+  if (removed.imageKey) {
+    await c.env.EVENT_IMAGES?.delete(removed.imageKey).catch((err) =>
+      console.error(`[orgs] post image delete failed for ${removed.imageKey}:`, err),
+    );
   }
   return c.json({ ok: true });
+});
+
+// GET /orgs/:orgId/posts/:postId/image -- the post's photo (LOOP-372), to
+// whoever may see the post; 404 to anyone else, and for a post without one.
+orgRoutes.get('/:orgId/posts/:postId/image', async (c) => {
+  const orgId = parseInt(c.req.param('orgId'), 10);
+  const postId = parseInt(c.req.param('postId'), 10);
+  if (Number.isNaN(orgId) || Number.isNaN(postId)) return c.json({ error: 'NOT_FOUND' }, 404);
+  const viewer = await postViewer(c, orgId);
+  const row = await visiblePost(c.env.DB, orgId, postId, viewer);
+  if (!row?.image_key) return c.json({ error: 'NOT_FOUND' }, 404);
+  if (!c.env.EVENT_IMAGES) return c.json({ error: 'STORAGE_UNAVAILABLE' }, 503);
+  const object = await c.env.EVENT_IMAGES.get(String(row.image_key));
+  if (!object) return c.json({ error: 'NOT_FOUND' }, 404);
+  return new Response(object.body, {
+    headers: {
+      'Content-Type': object.httpMetadata?.contentType ?? 'application/octet-stream',
+      // Public posts' images could be cached harder, but the audience can
+      // change while scheduled; private keeps it simple and correct.
+      'Cache-Control': 'private, max-age=300',
+    },
+  });
 });
 
 // GET /orgs/:orgId/followers (LOOP-307)

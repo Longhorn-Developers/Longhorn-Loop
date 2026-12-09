@@ -20,6 +20,7 @@ import { hasCronSecret } from './lib/cronAuth';
 import { getMigrationStatus } from './lib/migrationStatus';
 import { sendDueFeedbackForms } from './lib/eventFeedback';
 import { sendHeadcountSummaries } from './lib/orgHeadcountNotifications';
+import { publishDuePosts } from './lib/orgPosts';
 import { jobsDue } from './lib/schedule';
 import { ORG_DIRECTORY_SCRAPER, SCRAPERS } from './scrapers/registry';
 
@@ -291,6 +292,17 @@ export default {
                 }
               },
               (err) => console.error('[cron] feedback forms failed:', err),
+            ),
+          );
+          // Scheduled Updates posts (LOOP-372), same reasoning as feedback
+          // forms: every tick, so a post set for 18:00 is out by 18:15.
+          ctx.waitUntil(
+            publishDuePosts(env.DB).then(
+              (r) => {
+                if (r.published > 0)
+                  console.log(`[cron] scheduled posts: ${r.published} published`);
+              },
+              (err) => console.error('[cron] scheduled posts failed:', err),
             ),
           );
           break;

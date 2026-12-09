@@ -14,14 +14,71 @@
  * Dependency-free so both app/ and server/ can import it.
  */
 
+/**
+ * POST UPDATE V2 (LOOP-372, frame 10463:42203). A post gains a type, an
+ * optional title, image, event and file, an audience, a push toggle, a 48 h
+ * pin and a scheduled publish time. Every new field is optional with the
+ * LOOP-338 behaviour as its default -- an announcement, to everyone, notified,
+ * published now -- so a client that only sends { body, pinned } is unchanged.
+ *
+ * AUDIENCE decides who is notified AND who can read it:
+ *   all       followers + members; the public Updates tab
+ *   going     people RSVP'd going to the attached event (event_id required)
+ *   officers  the officer team
+ * Only 'all' posts appear on the public feed; a 'going' post is shown to the
+ * people it was for and to the team, an 'officers' post to the team only.
+ */
+export const ORG_POST_TYPES = ['announcement', 'reminder', 'recap'] as const;
+export type OrgPostType = (typeof ORG_POST_TYPES)[number];
+export const ORG_POST_AUDIENCES = ['all', 'going', 'officers'] as const;
+export type OrgPostAudience = (typeof ORG_POST_AUDIENCES)[number];
+
+export const MAX_ORG_POST_TITLE = 80;
+/** "Pin for 48 h" in the composer. */
+export const ORG_POST_PIN_HOURS = 48;
+/** How far ahead a post may be scheduled. */
+export const MAX_ORG_POST_SCHEDULE_DAYS = 60;
+
+export interface OrgPostEventCard {
+  id: number;
+  title: string;
+  start_datetime: string | null;
+  image_url: string | null;
+}
+
+export interface OrgPostFileCard {
+  id: number;
+  name: string;
+  mime: string;
+  kind: string;
+  /** API path; fetch with the Authorization header. Re-checks the file's audience. */
+  download_url: string;
+}
+
 export interface OrgPost {
   id: number;
   org_id: number;
   body: string;
+  /** Pinned right now: pinned_at set and pinned_until (if any) still ahead. */
   pinned: boolean;
   /** ISO 8601 UTC ("2026-11-29T18:04:11.123Z"), so "1d" works in every JS engine. */
   created_at: string;
   updated_at: string;
+  // ---- LOOP-372. Always present in responses; optional so a LOOP-338 row
+  // literal still type-checks.
+  type?: OrgPostType;
+  title?: string | null;
+  /** API path to the image (audience-checked), or null. */
+  image_url?: string | null;
+  event?: OrgPostEventCard | null;
+  file?: OrgPostFileCard | null;
+  audience?: OrgPostAudience;
+  push?: boolean;
+  /** When a 48 h pin lapses; null for an indefinite pin or no pin. */
+  pinned_until?: string | null;
+  publish_at?: string | null;
+  published_at?: string | null;
+  status?: 'published' | 'scheduled';
 }
 
 /** Longer than an event announcement (200): this is the org's own feed. */
@@ -29,7 +86,20 @@ export const MAX_ORG_POST_LENGTH = 1000;
 export const ORG_POSTS_PAGE_SIZE = 20;
 export const ORG_POSTS_MAX_PAGE_SIZE = 50;
 
-export type OrgPostInput = { body?: string; pinned?: boolean };
+export type OrgPostInput = {
+  body?: string;
+  pinned?: boolean;
+  // LOOP-372
+  type?: OrgPostType;
+  title?: string | null;
+  audience?: OrgPostAudience;
+  push?: boolean;
+  pin_48h?: boolean;
+  /** ISO instant; null on an edit means "publish now". */
+  publish_at?: string | null;
+  event_id?: number | null;
+  file_id?: number | null;
+};
 
 /** GET /orgs/:orgId/posts. `total` is the "Updates N" on the tab. */
 export interface OrgPostsPage {
@@ -80,13 +150,26 @@ export function formatPostAge(iso: string, now: Date = new Date()): string {
 export type OrgPostValidation =
   { ok: true; value: OrgPostInput } | { ok: false; errors: Record<string, string> };
 
+const readBool = (v: unknown): boolean | undefined =>
+  v === true || v === 'true' || v === '1' || v === 1
+    ? true
+    : v === false || v === 'false' || v === '0' || v === 0
+      ? false
+      : undefined;
+
 /**
  * Validates a create (`requireBody`) or an edit (every field optional, at
- * least one present). Line breaks are kept -- a post is a paragraph or two,
- * unlike a one-line announcement -- but runs of blank lines are collapsed and
- * the ends trimmed.
+ * least one present). Cross-row checks (the event and file belong to the org,
+ * the file is visible to the post's audience) are the Worker's.
+ *
+ * Line breaks are kept -- a post is a paragraph or two, unlike a one-line
+ * announcement -- but runs of blank lines are collapsed and the ends trimmed.
  */
-export function validateOrgPost(raw: unknown, requireBody: boolean): OrgPostValidation {
+export function validateOrgPost(
+  raw: unknown,
+  requireBody: boolean,
+  now: Date = new Date(),
+): OrgPostValidation {
   const errors: Record<string, string> = {};
   const value: OrgPostInput = {};
   const input = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
@@ -110,8 +193,65 @@ export function validateOrgPost(raw: unknown, requireBody: boolean): OrgPostVali
   }
 
   if (input.pinned !== undefined) {
-    if (typeof input.pinned !== 'boolean') errors.pinned = 'Must be true or false';
-    else value.pinned = input.pinned;
+    const pinned = readBool(input.pinned);
+    if (pinned === undefined) errors.pinned = 'Must be true or false';
+    else value.pinned = pinned;
+  }
+
+  // ---- LOOP-372 fields. Multipart sends everything as text, so booleans and
+  // ids are accepted as 'true' / '12' as well as true / 12.
+  if (input.type !== undefined) {
+    if (!(ORG_POST_TYPES as readonly unknown[]).includes(input.type)) {
+      errors.type = `Must be one of ${ORG_POST_TYPES.join(', ')}`;
+    } else value.type = input.type as OrgPostType;
+  }
+  if (input.title !== undefined) {
+    if (input.title === null || input.title === '') value.title = null;
+    else if (typeof input.title !== 'string') errors.title = 'Must be text';
+    else {
+      const title = input.title.replace(/\s+/g, ' ').trim();
+      if (title.length > MAX_ORG_POST_TITLE) {
+        errors.title = `Keep it under ${MAX_ORG_POST_TITLE} characters`;
+      } else value.title = title || null;
+    }
+  }
+  if (input.audience !== undefined) {
+    if (!(ORG_POST_AUDIENCES as readonly unknown[]).includes(input.audience)) {
+      errors.audience = `Must be one of ${ORG_POST_AUDIENCES.join(', ')}`;
+    } else value.audience = input.audience as OrgPostAudience;
+  }
+  for (const key of ['push', 'pin_48h'] as const) {
+    if (input[key] === undefined) continue;
+    const b = readBool(input[key]);
+    if (b === undefined) errors[key] = 'Must be true or false';
+    else value[key] = b;
+  }
+  if (value.pinned && value.pin_48h) errors.pin_48h = 'Pick one: pinned, or pinned for 48 hours';
+  for (const key of ['event_id', 'file_id'] as const) {
+    if (input[key] === undefined) continue;
+    if (input[key] === null || input[key] === '') {
+      value[key] = null;
+      continue;
+    }
+    const id = Number(input[key]);
+    if (!Number.isSafeInteger(id) || id <= 0) errors[key] = 'Must be an id';
+    else value[key] = id;
+  }
+  if (input.publish_at !== undefined) {
+    if (input.publish_at === null || input.publish_at === '') value.publish_at = null;
+    else {
+      const at = typeof input.publish_at === 'string' ? new Date(input.publish_at) : null;
+      const max = now.getTime() + MAX_ORG_POST_SCHEDULE_DAYS * 86_400_000;
+      if (!at || Number.isNaN(at.getTime())) errors.publish_at = 'Must be a date and time';
+      // A time already past (or within the minute) is "now", not an error:
+      // the composer's picker defaults to the current minute.
+      else if (at.getTime() > max) {
+        errors.publish_at = `Schedule at most ${MAX_ORG_POST_SCHEDULE_DAYS} days ahead`;
+      } else value.publish_at = at.getTime() <= now.getTime() + 60_000 ? null : at.toISOString();
+    }
+  }
+  if (requireBody && value.audience === 'going' && !value.event_id) {
+    errors.event_id = 'Pick the event whose guests should get this';
   }
 
   if (!requireBody && Object.keys(errors).length === 0 && Object.keys(value).length === 0) {

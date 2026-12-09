@@ -498,10 +498,23 @@ CREATE TABLE IF NOT EXISTS org_posts (
   body TEXT NOT NULL,
   pinned_at TEXT,
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
-  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  -- Post Update v2 (LOOP-372, migration 0036); see the migration for each.
+  type TEXT NOT NULL DEFAULT 'announcement',  -- announcement | reminder | recap
+  title TEXT,
+  image_key TEXT,                             -- R2, served via the post route
+  event_id INTEGER REFERENCES events(id) ON DELETE SET NULL,
+  file_id INTEGER REFERENCES org_files(id) ON DELETE SET NULL,
+  audience TEXT NOT NULL DEFAULT 'all',       -- all | going | officers
+  push INTEGER NOT NULL DEFAULT 1,
+  pinned_until TEXT,                          -- NULL = pinned until unpinned
+  publish_at TEXT,                            -- scheduled time; NULL = now
+  published_at TEXT                           -- NULL = still scheduled
 );
 
 CREATE INDEX IF NOT EXISTS idx_org_posts_org ON org_posts(org_id, id DESC);
+CREATE INDEX IF NOT EXISTS idx_org_posts_scheduled ON org_posts(publish_at)
+  WHERE published_at IS NULL;
 
 -- Per-org notification toggles (Figma Frame 470). One row per org; defaults
 -- match the design's on-by-default state.

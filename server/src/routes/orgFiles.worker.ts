@@ -349,7 +349,10 @@ orgFileRoutes.patch('/:orgId/files/:fileId', async (c) => {
 //
 // Row first, then the object: if the R2 delete fails the file is already
 // gone from every list and unreachable through download, which is what the
-// officer asked for; an orphaned object costs storage, not privacy.
+// officer asked for; an orphaned object costs storage, not privacy. Posts
+// that attached it (LOOP-372) keep their row with file_id cleared -- the
+// column's ON DELETE SET NULL, restated because D1 doesn't promise the
+// foreign_keys pragma is on.
 orgFileRoutes.delete('/:orgId/files/:fileId', async (c) => {
   const team = await resolveMembership(c);
   if (!team.ok) return c.json({ error: team.error }, team.status);
@@ -363,7 +366,10 @@ orgFileRoutes.delete('/:orgId/files/:fileId', async (c) => {
     .first<{ r2_key: string }>();
   if (!row) return c.json({ error: 'FILE_NOT_FOUND' }, 404);
 
-  await db.batch([db.prepare('DELETE FROM org_files WHERE id = ?').bind(fileId)]);
+  await db.batch([
+    db.prepare('UPDATE org_posts SET file_id = NULL WHERE file_id = ?').bind(fileId),
+    db.prepare('DELETE FROM org_files WHERE id = ?').bind(fileId),
+  ]);
   await c.env.EVENT_IMAGES?.delete(row.r2_key).catch((err) =>
     console.error(`[files] R2 delete failed for ${row.r2_key}:`, err),
   );
