@@ -184,6 +184,12 @@ CREATE TABLE IF NOT EXISTS events (
   -- and anything created before 0027; the profile chip filter falls back to
   -- event_tags for those rows.
   event_type TEXT,
+  -- Drafts, capacity and Maybe RSVPs (LOOP-360, migration 0028). status gains
+  -- 'draft' alongside 'active' / 'cancelled'; an undated draft stores '' in
+  -- start_datetime (see the migration). capacity NULL = no limit. maybe_count
+  -- is maintained beside rsvp_count, which stays going-only.
+  capacity INTEGER,
+  maybe_count INTEGER NOT NULL DEFAULT 0,
   UNIQUE(source, source_event_id)
 );
 
@@ -193,6 +199,8 @@ CREATE INDEX IF NOT EXISTS idx_events_created_by_user_id ON events(created_by_us
 CREATE INDEX idx_events_venue_type ON events(venue_type);
 -- Profile / org-console General / Academic / Social chips (LOOP-274)
 CREATE INDEX IF NOT EXISTS idx_events_event_type ON events(event_type);
+-- Org console Upcoming / Drafts / Past (LOOP-360)
+CREATE INDEX IF NOT EXISTS idx_events_host_status ON events(host_organization_id, status);
 
 -- User settings -- preferences, notification toggles, delivery channels
 -- (LOOP-184). Created lazily; absent row means "all defaults".
@@ -438,6 +446,9 @@ CREATE TABLE IF NOT EXISTS event_rsvps (
   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   event_id INTEGER NOT NULL REFERENCES events(id) ON DELETE CASCADE,
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  -- 'going' counts toward events.rsvp_count, 'maybe' toward maybe_count
+  -- (LOOP-360, migration 0028).
+  status TEXT NOT NULL DEFAULT 'going' CHECK (status IN ('going', 'maybe')),
   PRIMARY KEY (user_id, event_id)
 );
 CREATE INDEX IF NOT EXISTS idx_event_rsvps_event ON event_rsvps(event_id);

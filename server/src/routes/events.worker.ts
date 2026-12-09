@@ -7,6 +7,14 @@ import {
   normalizeBenefitName,
 } from '../../../shared/eventBenefits';
 import { EVENT_TYPE_IDS, isEventType, type EventTypeId } from '../../../shared/eventTypes';
+import {
+  MAX_EVENT_CAPACITY,
+  isRsvpStatus,
+  parseWritableEventStatus,
+  type RsvpStatus,
+  type WritableEventStatus,
+} from '../../../shared/eventStatus';
+import { presentEventDates } from '../lib/eventVisibility';
 import { checkExternalUrlInput } from '../../../shared/externalUrl';
 import { BUCKET_ID_SET, TAXONOMY_BUCKETS } from '../../../shared/taxonomy';
 import { classifyAspectRatio, parseImageDimensions } from '../events/normalize';
@@ -171,6 +179,43 @@ function parseEventType(body: CreateEventBody, errors: ValidationErrors): EventT
     return null;
   }
   return raw;
+}
+
+/**
+ * events.capacity (LOOP-360). Absent, null or "" mean "no limit" (NULL).
+ * Anything else must be a whole number in 1..MAX_EVENT_CAPACITY -- 0 is
+ * rejected rather than read as "no limit", because an officer who typed 0
+ * meant something and it is not obvious what.
+ *
+ * Not readIntegerField: that folds junk into null, which here would silently
+ * clear a capacity the caller was trying to set.
+ */
+function parseCapacity(body: CreateEventBody, errors: ValidationErrors): number | null {
+  const raw = body.capacity;
+  if (raw === undefined || raw === null) return null;
+  if (typeof raw === 'string' && raw.trim().length === 0) return null;
+  const value =
+    typeof raw === 'number' ? raw : typeof raw === 'string' ? Number(raw.trim()) : Number.NaN;
+  if (!Number.isInteger(value) || value < 1 || value > MAX_EVENT_CAPACITY) {
+    errors.capacity = `Must be a whole number from 1 to ${MAX_EVENT_CAPACITY}`;
+    return null;
+  }
+  return value;
+}
+
+/**
+ * The status a create body asks for (LOOP-360). Omitted means a normal,
+ * published event -- what every client before drafts sends.
+ */
+function parseCreateStatus(body: CreateEventBody, errors: ValidationErrors): WritableEventStatus {
+  const raw = body.status;
+  if (raw === undefined || raw === null || raw === '') return 'active';
+  const parsed = parseWritableEventStatus(raw);
+  if (!parsed) {
+    errors.status = "Must be 'active' or 'draft'";
+    return 'active';
+  }
+  return parsed;
 }
 
 function readIntegerField(body: CreateEventBody, keys: string[]): number | null {
@@ -828,7 +873,7 @@ async function getCreatedEvent(
     .all();
 
   return {
-    ...event,
+    ...presentEventDates(event),
     categories: categories.results.map((category: any) => ({
       id: category.category_id,
       name: category.category_name,
@@ -879,6 +924,13 @@ eventRoutes.post('/create', async (c) => {
   if (malformed || !body) return c.json({ error: 'INVALID_BODY' }, 400);
 
   const errors: ValidationErrors = {};
+  // Drafts (LOOP-360) relax the required fields to the title alone: an officer
+  // saving "Spring Social" before the room is booked has no date to give.
+  // Every field that IS sent is still validated exactly as for a published
+  // event, so a draft can never hold a value the publish step would reject on
+  // shape -- only on absence.
+  const status = parseCreateStatus(body, errors);
+  const isDraft = status === 'draft';
   const title = parseRequiredString(body, ['title'], 'title', MAX_TITLE_LENGTH, errors);
   const description = parseOptionalString(
     body,
@@ -890,7 +942,7 @@ eventRoutes.post('/create', async (c) => {
   const startDatetime = parseIsoDatetime(
     readStringField(body, ['start_datetime', 'startDatetime', 'datetime']),
     'start_datetime',
-    true,
+    !isDraft,
     errors,
   );
   const rawEndDatetime = parseIsoDatetime(
@@ -970,9 +1022,16 @@ eventRoutes.post('/create', async (c) => {
   // The wizard has sent this since the first create flow; until LOOP-274 it
   // was read by nothing and dropped on the floor.
   const eventType = parseEventType(body, errors);
+  const capacity = parseCapacity(body, errors);
   const categories = normalizeCategories(body, errors);
   const benefits = normalizeBenefits(body, errors);
   const hostOrg = await resolveHostOrganization(c.env.DB, body, user.id, errors);
+  // A draft is only ever visible in an org console's Drafts tab (GET
+  // /orgs/:orgId/events?tab=drafts). A personal draft would have nowhere to
+  // be found again, so it is refused rather than written and lost.
+  if (isDraft && !hostOrg && !errors.host_organization_id) {
+    errors.status = 'Drafts must be posted as an organization';
+  }
   const imageFields =
     Object.keys(errors).length === 0
       ? await resolveImageFields(c.env, user.id, body, uploadedImage, errors)
@@ -985,7 +1044,7 @@ eventRoutes.post('/create', async (c) => {
           imageAltText: null,
         };
 
-  if (Object.keys(errors).length > 0 || !title || !startDatetime || !endDatetime) {
+  if (Object.keys(errors).length > 0 || !title || (!isDraft && (!startDatetime || !endDatetime))) {
     return c.json({ error: 'VALIDATION_ERROR', fields: errors }, 400);
   }
 
@@ -993,7 +1052,12 @@ eventRoutes.post('/create', async (c) => {
   // Posting as an org names the org, not the person at the keyboard -- the
   // event belongs to the org on every surface that shows a host.
   const hostName = hostOrg?.name || getHostName(body, user);
-  const expiresAt = computeExpiresAt(endDatetime, startDatetime);
+  // An undated draft has nothing to expire from; the cleanup job's
+  // EXPIRED_CONDITION reads NULL as "not expired", so it is left alone until
+  // it is published with a date.
+  const expiresAt = startDatetime
+    ? computeExpiresAt(endDatetime ?? startDatetime, startDatetime)
+    : null;
 
   const result = await c.env.DB.prepare(
     `INSERT INTO events (
@@ -1004,7 +1068,7 @@ eventRoutes.post('/create', async (c) => {
        image_url, image_width, image_height,
        image_aspect_ratio, image_mime_type, image_alt_text,
        theme, visibility, rsvp_total, expires_at,
-       created_by_user_id, event_type
+       created_by_user_id, event_type, status, capacity
      ) VALUES (
        ?, ?, ?, ?,
        ?, ?, ?, ?, ?,
@@ -1013,7 +1077,7 @@ eventRoutes.post('/create', async (c) => {
        ?, ?, ?,
        ?, ?, ?,
        ?, 'Public', 0, ?,
-       ?, ?
+       ?, ?, ?, ?
      )`,
   )
     .bind(
@@ -1021,7 +1085,8 @@ eventRoutes.post('/create', async (c) => {
       sourceEventId,
       title,
       description,
-      startDatetime,
+      // '' for an undated draft: start_datetime is NOT NULL (migration 0028).
+      startDatetime ?? '',
       endDatetime,
       venueType,
       locationShort,
@@ -1042,6 +1107,8 @@ eventRoutes.post('/create', async (c) => {
       expiresAt,
       user.id,
       eventType,
+      status,
+      capacity,
     )
     .run();
 
@@ -1092,7 +1159,10 @@ eventRoutes.post('/create', async (c) => {
   // Awaited, but it can never fail the request. The event is already written;
   // a 500 now would tell the poster their post failed, they would post it
   // again, and the followers who did get notified would get it twice.
-  if (hostOrg) {
+  //
+  // Not for a draft (LOOP-360): nothing has been announced yet. The fan-out
+  // runs when PATCH /events/:id publishes it instead.
+  if (hostOrg && !isDraft) {
     try {
       await notifyFollowersOfNewEvent(c.env.DB, eventId);
     } catch (err) {
@@ -1137,6 +1207,14 @@ eventRoutes.post('/create', async (c) => {
 //                    alongside categories
 //   event_type       id from shared/eventTypes.ts; null / "" clears it
 //                    (LOOP-274, also eventType)
+//   capacity         positive integer <= MAX_EVENT_CAPACITY; null / "" clears
+//                    it (LOOP-360)
+//   status           'active' (or 'published') publishes a draft (LOOP-360).
+//                    Runs the publish checks -- a real start_datetime -- and
+//                    fires the follower notification create skipped. 'draft'
+//                    on a published event is 409 CANNOT_UNPUBLISH: people may
+//                    already have RSVP'd, saved or been notified, and pulling
+//                    it back would strand all three.
 //
 // Responses:
 //   200 { event }                        the updated row, shaped like create's
@@ -1203,7 +1281,7 @@ eventRoutes.patch('/:id', async (c) => {
   if (!Number.isFinite(eventId)) return c.json({ error: 'INVALID_EVENT_ID' }, 400);
 
   const existing = await c.env.DB.prepare(
-    `SELECT id, start_datetime, end_datetime, host_organization_id, created_by_user_id
+    `SELECT id, start_datetime, end_datetime, host_organization_id, created_by_user_id, status
        FROM events WHERE id = ?`,
   )
     .bind(eventId)
@@ -1231,6 +1309,26 @@ eventRoutes.patch('/:id', async (c) => {
   // and the keys are literals from this file, never strings off the request.
   const updates: Record<string, unknown> = {};
 
+  // Publish / unpublish (LOOP-360). Resolved first because publishing changes
+  // which fields are required below.
+  const wasDraft = existing.status === 'draft';
+  let publishing = false;
+  if (hasField(body, ['status'])) {
+    const requested = parseWritableEventStatus(body.status);
+    if (!requested) {
+      errors.status = "Must be 'active' or 'draft'";
+    } else if (requested === 'draft' && !wasDraft) {
+      return c.json({ error: 'CANNOT_UNPUBLISH' }, 409);
+    } else if (requested === 'active' && existing.status === 'cancelled') {
+      // A cancelled event's audience was already told it is off (DELETE
+      // /events/:id). Reviving it silently would leave them believing that.
+      return c.json({ error: 'EVENT_CANCELLED' }, 409);
+    } else if (requested === 'active' && wasDraft) {
+      publishing = true;
+      updates.status = 'active';
+    }
+  }
+
   if (hasField(body, ['title'])) {
     const title = parseRequiredString(body, ['title'], 'title', MAX_TITLE_LENGTH, errors);
     // Required-if-present: an event with a blank title is unusable in every
@@ -1255,7 +1353,8 @@ eventRoutes.patch('/:id', async (c) => {
   // instantaneous, matching the COALESCE the feed queries use.
   const patchesStart = hasField(body, START_KEYS);
   const patchesEnd = hasField(body, END_KEYS);
-  let effectiveStart = existing.start_datetime as string;
+  // '' is an undated draft (migration 0028), and stays '' until a start is sent.
+  let effectiveStart = (existing.start_datetime as string | null) ?? '';
   let effectiveEnd = (existing.end_datetime as string | null) ?? effectiveStart;
 
   if (patchesStart) {
@@ -1284,14 +1383,33 @@ eventRoutes.patch('/:id', async (c) => {
     }
   }
 
-  if (new Date(effectiveEnd).getTime() < new Date(effectiveStart).getTime()) {
+  if (
+    effectiveStart &&
+    effectiveEnd &&
+    new Date(effectiveEnd).getTime() < new Date(effectiveStart).getTime()
+  ) {
     errors.end_datetime = 'Must be on or after start_datetime';
+  }
+
+  // The full create-time requirement, applied at the moment a draft goes
+  // public: a published event with no start would sort as the oldest thing in
+  // every list and could never be RSVP'd to sensibly. The title cannot be
+  // missing -- it was required to save the draft at all.
+  if (publishing && !effectiveStart && !errors.start_datetime) {
+    errors.start_datetime = 'Required to publish';
   }
 
   // expires_at is derived, so moving either endpoint has to move it too or the
   // cleanup job (LOOP-150) purges a rescheduled event on its old schedule.
-  if (patchesStart || patchesEnd) {
-    updates.expires_at = computeExpiresAt(effectiveEnd, effectiveStart);
+  // Publishing sets it too: an undated draft was saved with NULL.
+  if (patchesStart || patchesEnd || publishing) {
+    updates.expires_at = effectiveStart
+      ? computeExpiresAt(effectiveEnd || effectiveStart, effectiveStart)
+      : null;
+  }
+
+  if (hasField(body, ['capacity'])) {
+    updates.capacity = parseCapacity(body, errors);
   }
 
   if (hasField(body, LOCATION_KEYS)) {
@@ -1423,6 +1541,18 @@ eventRoutes.patch('/:id', async (c) => {
           score: 1,
         })),
     );
+  }
+
+  // Tell the org's followers now that there is something to tell them about
+  // (LOOP-360): create skipped this for the draft. After every write, so a
+  // follower opening the notification finds the event as published. Same
+  // never-fail rule as create -- the publish has already happened.
+  if (publishing && existing.host_organization_id !== null) {
+    try {
+      await notifyFollowersOfNewEvent(c.env.DB, eventId);
+    } catch (err) {
+      console.error(`[events] follower notifications failed for event ${eventId}:`, err);
+    }
   }
 
   const event = await getCreatedEvent(c.env.DB, eventId);
@@ -1788,6 +1918,31 @@ eventRoutes.get('/:id', async (c) => {
     return c.json({ error: 'EVENT_NOT_FOUND' }, 404);
   }
 
+  // Whether the caller may edit this event, so the detail screen can offer the
+  // pencil to its creator and the host org's admins/editors (LOOP-282). The
+  // same canEditEvent PATCH enforces, so the affordance can't promise an edit
+  // the server would 403. Presentation only -- PATCH re-checks on every call.
+  const hostOrgId = event.host_organization_id as number | null;
+  const canEdit =
+    userId !== null
+      ? await canEditEvent(
+          c.env.DB,
+          {
+            host_organization_id: hostOrgId,
+            created_by_user_id: (event.created_by_user_id as number | null) ?? null,
+          },
+          userId,
+        )
+      : false;
+
+  // A draft (LOOP-360) is the org team's working copy. Anyone else -- a
+  // deep link, a guessed id -- gets the same 404 as a missing event, so the
+  // response doesn't even confirm the draft exists. The team gets it so the
+  // console's preview and edit overlay can load it by id.
+  if (event.status === 'draft' && !canEdit) {
+    return c.json({ error: 'EVENT_NOT_FOUND' }, 404);
+  }
+
   // Hide events the caller already reported, or that crossed the global
   // report threshold. Treat as not-found so the UI handles it cleanly.
   const reportCount = await c.env.DB.prepare(
@@ -1840,18 +1995,25 @@ eventRoutes.get('/:id', async (c) => {
     .bind(id)
     .all();
 
-  const isRsvped = userId
-    ? !!(await c.env.DB.prepare('SELECT 1 FROM event_rsvps WHERE user_id = ? AND event_id = ?')
+  // rsvp_status is the caller's answer (LOOP-360). is_rsvped stays "Going"
+  // only, because every client that predates Maybe renders it as the Going
+  // button's pressed state.
+  const rsvpRow = userId
+    ? await c.env.DB.prepare('SELECT status FROM event_rsvps WHERE user_id = ? AND event_id = ?')
         .bind(userId, id)
-        .first())
-    : false;
+        .first<{ status: string | null }>()
+    : null;
+  const rsvpStatus: RsvpStatus | null = rsvpRow
+    ? isRsvpStatus(rsvpRow.status)
+      ? rsvpRow.status
+      : 'going'
+    : null;
 
   // Whether the caller follows the host org, so the detail screen's Follow
   // button can render its state without a second GET /orgs/:id/profile per
   // page view. Same table the follow endpoints and the org profile read.
   // Scraped events have no host org row and signed-out callers have no
   // identity; both are simply "not following".
-  const hostOrgId = event.host_organization_id as number | null;
   const isFollowingOrg =
     userId !== null && hostOrgId !== null
       ? !!(await c.env.DB.prepare('SELECT 1 FROM org_followers WHERE org_id = ? AND user_id = ?')
@@ -1859,24 +2021,8 @@ eventRoutes.get('/:id', async (c) => {
           .first())
       : false;
 
-  // Whether the caller may edit this event, so the detail screen can offer the
-  // pencil to its creator and the host org's admins/editors (LOOP-282). The
-  // same canEditEvent PATCH enforces, so the affordance can't promise an edit
-  // the server would 403. Presentation only -- PATCH re-checks on every call.
-  const canEdit =
-    userId !== null
-      ? await canEditEvent(
-          c.env.DB,
-          {
-            host_organization_id: hostOrgId,
-            created_by_user_id: (event.created_by_user_id as number | null) ?? null,
-          },
-          userId,
-        )
-      : false;
-
   return c.json({
-    ...event,
+    ...presentEventDates(event),
     // 0/1 in the row; a boolean on the wire, as on the org and user event lists.
     org_verified: Number(event.org_verified) === 1,
     is_following_org: isFollowingOrg,
@@ -1887,11 +2033,36 @@ eventRoutes.get('/:id', async (c) => {
     })),
     benefits: benefits.results.map((b: any) => b.benefit_name),
     tags: tagRows.results.map((t: any) => t.tag as string),
-    is_rsvped: isRsvped,
+    is_rsvped: rsvpStatus === 'going',
+    rsvp_status: rsvpStatus,
   });
 });
 
+/**
+ * Does this event exist for the public, i.e. is it anything but a draft?
+ *
+ * The interaction endpoints -- RSVP, save, view, report, attendees -- each
+ * check existence before writing. A draft has to fail that check the same way
+ * a missing id does (LOOP-360): an RSVP row on a draft would put it in the
+ * RSVPer's Going tab and in the reminder cron's reach before the org has
+ * published anything, and a distinct error would confirm the id exists.
+ */
+export async function isPublicEvent(db: D1Database, eventId: number): Promise<boolean> {
+  const row = await db
+    .prepare('SELECT status FROM events WHERE id = ?')
+    .bind(eventId)
+    .first<{ status: string | null }>();
+  return !!row && row.status !== 'draft';
+}
+
 // POST /events/:id/rsvp -- auth-gated, idempotent RSVP for an event.
+//
+// Body (optional): { status: 'going' | 'maybe' }, default 'going' (LOOP-360).
+// No body at all is what every client before Maybe sends, and still means
+// Going. Re-POSTing with the other status switches the RSVP and moves one
+// count from rsvp_count to maybe_count (or back), so both stay distinct-user
+// counts. rsvp_count is going-only, deliberately: the feed's popularity term
+// and the headcount milestones were built on "people who said they're coming".
 eventRoutes.post('/:id/rsvp', async (c) => {
   const auth = await getAuthUser(c.req.header('Authorization'), c.env.JWT_SECRET);
   if (!auth) return c.json({ error: 'UNAUTHORIZED' }, 401);
@@ -1904,24 +2075,57 @@ eventRoutes.post('/:id/rsvp', async (c) => {
     return c.json({ error: 'INVALID_EVENT_ID' }, 400);
   }
 
-  const eventExists = await c.env.DB.prepare('SELECT 1 FROM events WHERE id = ?')
-    .bind(eventId)
-    .first();
-  if (!eventExists) return c.json({ error: 'EVENT_NOT_FOUND' }, 404);
+  const payload = await c.req.json().catch(() => null);
+  const rawStatus = isRecord(payload) ? payload.status : undefined;
+  if (rawStatus !== undefined && rawStatus !== null && !isRsvpStatus(rawStatus)) {
+    return c.json({ error: 'INVALID_RSVP_STATUS', valid: ['going', 'maybe'] }, 400);
+  }
+  const status: RsvpStatus = isRsvpStatus(rawStatus) ? rawStatus : 'going';
+
+  if (!(await isPublicEvent(c.env.DB, eventId))) {
+    return c.json({ error: 'EVENT_NOT_FOUND' }, 404);
+  }
 
   const inserted = await c.env.DB.prepare(
-    `INSERT OR IGNORE INTO event_rsvps (user_id, event_id) VALUES (?, ?)`,
+    `INSERT OR IGNORE INTO event_rsvps (user_id, event_id, status) VALUES (?, ?, ?)`,
   )
-    .bind(userId, eventId)
+    .bind(userId, eventId, status)
     .run();
 
-  // Bump the denormalized counter only when this RSVP is new (deduped per
-  // user), so re-POSTing the same RSVP doesn't inflate rsvp_count.
+  // Counter deltas, applied in one UPDATE so going and maybe can't drift
+  // apart between two statements. Only a NEW row or a real status change
+  // moves anything, so re-POSTing the same RSVP doesn't inflate either count.
+  let goingDelta = 0;
+  let maybeDelta = 0;
   if (inserted.meta.changes > 0) {
-    await c.env.DB.prepare(`UPDATE events SET rsvp_count = rsvp_count + 1 WHERE id = ?`)
-      .bind(eventId)
+    if (status === 'going') goingDelta = 1;
+    else maybeDelta = 1;
+  } else {
+    // The `status <> ?` guard is the switch's idempotency: two racing requests
+    // for the same switch cannot both see a change and double-move the count.
+    const switched = await c.env.DB.prepare(
+      `UPDATE event_rsvps SET status = ? WHERE user_id = ? AND event_id = ? AND status <> ?`,
+    )
+      .bind(status, userId, eventId, status)
       .run();
+    if (switched.meta.changes > 0) {
+      goingDelta = status === 'going' ? 1 : -1;
+      maybeDelta = -goingDelta;
+    }
+  }
 
+  if (goingDelta !== 0 || maybeDelta !== 0) {
+    await c.env.DB.prepare(
+      `UPDATE events
+          SET rsvp_count  = MAX(rsvp_count + ?, 0),
+              maybe_count = MAX(maybe_count + ?, 0)
+        WHERE id = ?`,
+    )
+      .bind(goingDelta, maybeDelta, eventId)
+      .run();
+  }
+
+  if (goingDelta > 0) {
     // Headcount milestones for the hosting org's officers (LOOP-345). Here,
     // where rsvp_count was just raised, and only when it was -- a repeat RSVP
     // changes nothing an officer needs to hear. Never fails the RSVP: the
@@ -1933,7 +2137,7 @@ eventRoutes.post('/:id/rsvp', async (c) => {
     }
   }
 
-  return c.json({ ok: true });
+  return c.json({ ok: true, status });
 });
 
 // DELETE /events/:id/rsvp -- auth-gated, removes the caller's RSVP.
@@ -1949,6 +2153,14 @@ eventRoutes.delete('/:id/rsvp', async (c) => {
     return c.json({ error: 'INVALID_EVENT_ID' }, 400);
   }
 
+  // Which counter this RSVP sits in (LOOP-360): a Maybe leaving must not take
+  // a Going with it.
+  const current = await c.env.DB.prepare(
+    'SELECT status FROM event_rsvps WHERE user_id = ? AND event_id = ?',
+  )
+    .bind(userId, eventId)
+    .first<{ status: string | null }>();
+
   const deleted = await c.env.DB.prepare(
     `DELETE FROM event_rsvps WHERE user_id = ? AND event_id = ?`,
   )
@@ -1956,9 +2168,10 @@ eventRoutes.delete('/:id/rsvp', async (c) => {
     .run();
 
   // Only decrement when a row was actually removed, so a repeat DELETE can't
-  // drive rsvp_count negative.
+  // drive a count negative.
   if (deleted.meta.changes > 0) {
-    await c.env.DB.prepare(`UPDATE events SET rsvp_count = rsvp_count - 1 WHERE id = ?`)
+    const counter = current?.status === 'maybe' ? 'maybe_count' : 'rsvp_count';
+    await c.env.DB.prepare(`UPDATE events SET ${counter} = MAX(${counter} - 1, 0) WHERE id = ?`)
       .bind(eventId)
       .run();
   }
@@ -1988,21 +2201,25 @@ eventRoutes.get('/:id/attendees', async (c) => {
 
   const viewerId = await getUserId(c.env.DB, auth.email);
 
-  const eventExists = await c.env.DB.prepare('SELECT 1 FROM events WHERE id = ?')
-    .bind(eventId)
-    .first();
-  if (!eventExists) return c.json({ error: 'EVENT_NOT_FOUND' }, 404);
+  if (!(await isPublicEvent(c.env.DB, eventId))) {
+    return c.json({ error: 'EVENT_NOT_FOUND' }, 404);
+  }
 
   // `count` is deliberately NOT block-filtered (LOOP-180). It is an aggregate
   // about the event — "23 going" — not a disclosure about any particular
   // person, and subtracting blocked attendees from it would tell the blocker
   // exactly when a blocked person RSVP'd by making the number move. The FACES
   // below are filtered, because those are the part that names someone.
+  //
+  // Going only (LOOP-360): the stack is labelled "N going", and a Maybe is
+  // precisely someone who has not said that. maybe_count rides alongside.
   const totalRow = await c.env.DB.prepare(
-    'SELECT COUNT(*) AS count FROM event_rsvps WHERE event_id = ?',
+    `SELECT SUM(CASE WHEN status = 'going' THEN 1 ELSE 0 END) AS count,
+            SUM(CASE WHEN status = 'maybe' THEN 1 ELSE 0 END) AS maybe
+       FROM event_rsvps WHERE event_id = ?`,
   )
     .bind(eventId)
-    .first<{ count: number }>();
+    .first<{ count: number | null; maybe: number | null }>();
 
   const notBlocked = blockedUserFilter(viewerId, 'r.user_id');
 
@@ -2013,6 +2230,7 @@ eventRoutes.get('/:id/attendees', async (c) => {
        FROM event_rsvps r
        JOIN users u ON u.id = r.user_id
       WHERE r.event_id = ?
+        AND r.status = 'going'
         ${notBlocked.sql}
       ORDER BY r.created_at DESC, u.id DESC
       LIMIT ?`,
@@ -2029,7 +2247,8 @@ eventRoutes.get('/:id/attendees', async (c) => {
       avatar_config: parseStoredAvatarConfig(u.avatar_config),
       profile_photo_url: (u.profile_photo_url as string | null) ?? null,
     })),
-    count: totalRow?.count ?? 0,
+    count: Number(totalRow?.count ?? 0),
+    maybe_count: Number(totalRow?.maybe ?? 0),
   });
 });
 
@@ -2047,10 +2266,9 @@ eventRoutes.post('/:id/view', async (c) => {
     return c.json({ error: 'INVALID_EVENT_ID' }, 400);
   }
 
-  const eventExists = await c.env.DB.prepare('SELECT 1 FROM events WHERE id = ?')
-    .bind(eventId)
-    .first();
-  if (!eventExists) return c.json({ error: 'EVENT_NOT_FOUND' }, 404);
+  if (!(await isPublicEvent(c.env.DB, eventId))) {
+    return c.json({ error: 'EVENT_NOT_FOUND' }, 404);
+  }
 
   const inserted = await c.env.DB.prepare(
     `INSERT OR IGNORE INTO event_views (user_id, event_id) VALUES (?, ?)`,
@@ -2299,11 +2517,11 @@ eventRoutes.post('/:id/report', async (c) => {
     return c.json({ error: 'INVALID_REASONS' }, 400);
   }
 
-  // Confirm the event exists before recording the report.
-  const eventExists = await c.env.DB.prepare('SELECT 1 FROM events WHERE id = ?')
-    .bind(eventId)
-    .first();
-  if (!eventExists) return c.json({ error: 'EVENT_NOT_FOUND' }, 404);
+  // Confirm the event exists (and is not a draft, LOOP-360) before recording
+  // the report.
+  if (!(await isPublicEvent(c.env.DB, eventId))) {
+    return c.json({ error: 'EVENT_NOT_FOUND' }, 404);
+  }
 
   try {
     await c.env.DB.prepare(

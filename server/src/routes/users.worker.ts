@@ -47,6 +47,7 @@ import {
 } from '../lib/blocks';
 import type { Env } from '../worker';
 import { SQL_NOW_ISO } from '../lib/eventDatetime';
+import { NOT_DRAFT_CONDITION } from '../lib/eventVisibility';
 import { profileEventFilterClause } from '../lib/profileEventFilter';
 
 export const userRoutes = new Hono<{ Bindings: Env }>();
@@ -710,7 +711,9 @@ userRoutes.delete('/me/socials/:platform', async (c) => {
  */
 const MY_EVENT_TABS = {
   going: {
-    join: 'JOIN event_rsvps r ON r.event_id = e.id AND r.user_id = ?',
+    // Going means Going (LOOP-360): a Maybe RSVP is not a plan, and the tab
+    // label says otherwise.
+    join: "JOIN event_rsvps r ON r.event_id = e.id AND r.user_id = ? AND r.status = 'going'",
     where: '1 = 1',
     // Nobody needs a list of parties they already went to.
     upcomingOnly: true,
@@ -749,8 +752,14 @@ type MyEventTab = keyof typeof MY_EVENT_TABS;
  * the profile, and a second copy would be a copy that drifts — the nullable
  * end_datetime fallback below is exactly the kind of detail one side would
  * quietly get wrong. The SQL assumes the events table is aliased `e`.
+ *
+ * Drafts are excluded here (LOOP-360) rather than at each caller, because every
+ * caller of this and PAST_EVENT_CONDITION / NOT_ARCHIVED_CONDITION is a grid
+ * somebody other than the org team can see -- the profile tabs, the public
+ * user and org profiles. The org console builds its own Drafts tab and does
+ * not use these.
  */
-export const UPCOMING_CONDITION = `(e.is_archived = 0 AND COALESCE(e.end_datetime, e.start_datetime) >= ${SQL_NOW_ISO})`;
+export const UPCOMING_CONDITION = `(e.is_archived = 0 AND ${NOT_DRAFT_CONDITION} AND COALESCE(e.end_datetime, e.start_datetime) >= ${SQL_NOW_ISO})`;
 
 /**
  * Posted's window: everything you have hosted that you have not deleted.
@@ -759,8 +768,11 @@ export const UPCOMING_CONDITION = `(e.is_archived = 0 AND COALESCE(e.end_datetim
  * status = 'cancelled' rather than archiving (LOOP-277), so a window that only
  * checked is_archived would leave a cancelled event sitting in the host's own
  * grid with a Manage button on it.
+ *
+ * Drafts too (LOOP-360): an org draft lives in the console's Drafts tab only,
+ * and must not surface in its author's Posted grid before it is published.
  */
-const NOT_ARCHIVED_CONDITION = `(e.is_archived = 0 AND e.status != 'cancelled')`;
+const NOT_ARCHIVED_CONDITION = `(e.is_archived = 0 AND e.status != 'cancelled' AND ${NOT_DRAFT_CONDITION})`;
 
 /** The time window for a tab, honouring its own upcomingOnly. */
 function windowFor(tab: MyEventTab): string {
@@ -1029,8 +1041,12 @@ userRoutes.delete('/:userId/follow', async (c) => {
  * the two are exact complements, so a caller that has already excluded
  * archived rows — the org console does — gets "has ended" out of this and
  * loses nothing. The SQL assumes the events table is aliased `e`.
+ *
+ * A draft is never past (LOOP-360). Without the guard an undated draft, whose
+ * start_datetime is '' (migration 0028), sorts below every real timestamp and
+ * would read as an event that ended long ago.
  */
-export const PAST_EVENT_CONDITION = `(e.is_archived = 1 OR COALESCE(e.end_datetime, e.start_datetime) < ${SQL_NOW_ISO})`;
+export const PAST_EVENT_CONDITION = `(${NOT_DRAFT_CONDITION} AND (e.is_archived = 1 OR COALESCE(e.end_datetime, e.start_datetime) < ${SQL_NOW_ISO}))`;
 
 /**
  * The three relationships that make an event part of a user's history. Each

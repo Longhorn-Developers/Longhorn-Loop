@@ -55,6 +55,7 @@ export const EXPECTED_MIGRATIONS: readonly string[] = [
   '0025_add_event_headcount_notifications.sql',
   '0026_add_org_follower_mute.sql',
   '0027_add_event_type.sql',
+  '0028_add_event_drafts_capacity_maybe.sql',
 ];
 
 export type MigrationStatus =

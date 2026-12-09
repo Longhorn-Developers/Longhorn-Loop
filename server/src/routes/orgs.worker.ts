@@ -62,6 +62,8 @@ import {
 } from '../lib/orgMeetings';
 import { MAX_MEETINGS_PER_ORG, validateMeeting } from '../../../shared/orgMeetings';
 import { SQL_NOW_ISO } from '../lib/eventDatetime';
+import { NOT_DRAFT_CONDITION, presentEventDates } from '../lib/eventVisibility';
+import { ORG_EVENT_TABS, isOrgEventTab, type OrgEventTab } from '../../../shared/eventStatus';
 import { profileEventFilterClause } from '../lib/profileEventFilter';
 import { createOrgPost, deleteOrgPost, listOrgPosts, updateOrgPost } from '../lib/orgPosts';
 import { notifyFollowersOfNewPost } from '../lib/orgFollowerNotifications';
@@ -147,7 +149,8 @@ orgRoutes.get('/mine', async (c) => {
 
   const { results } = await c.env.DB.prepare(
     `SELECT o.id, o.name, o.profile_picture, o.verified, m.role,
-            (SELECT COUNT(*) FROM events e WHERE e.host_organization_id = o.id) AS event_count
+            (SELECT COUNT(*) FROM events e
+              WHERE e.host_organization_id = o.id AND ${NOT_DRAFT_CONDITION}) AS event_count
      FROM org_members m
      JOIN organizations o ON o.id = m.org_id
      WHERE m.user_id = ?
@@ -984,8 +987,10 @@ orgRoutes.get('/:orgId', async (c) => {
        COALESCE(SUM(rsvp_count), 0) AS going,
        COALESCE(SUM(save_count), 0) AS saved,
        COUNT(*)                     AS event_count
-     FROM events
-     WHERE host_organization_id = ?`,
+     FROM events e
+     -- Published events only (LOOP-360): the header's event count is what the
+     -- org has put out, and a draft has no views or RSVPs to add anyway.
+     WHERE e.host_organization_id = ? AND ${NOT_DRAFT_CONDITION}`,
   )
     .bind(member.orgId)
     .first();
@@ -1371,6 +1376,17 @@ orgRoutes.post('/:orgId/leave', async (c) => {
 // (LOOP-150), not something a manager can act on. That means is_past reduces
 // to "has ended" here, and an archived event lands in NEITHER section rather
 // than silently falling into Past.
+//
+// TABS (LOOP-360). `tab=upcoming|drafts|past` narrows the list to one segment
+// of the redesigned console. Omitted keeps the pre-LOOP-360 behaviour -- every
+// PUBLISHED event, upcoming first -- so a client that has not learned about
+// drafts never sees one appear in its Upcoming section. Drafts are this
+// route's alone: it is team-only (resolveMembership), which is the whole of
+// "only the org team sees drafts". Each row carries status, capacity and
+// maybe_count; `counts` sizes all three segments regardless of q/filter, like
+// the profile's tab counts. Upcoming sorts soonest first, Past most recent
+// first, Drafts most recently edited first (a draft may have no date to sort
+// by). An undated draft's start_datetime is reported as null.
 orgRoutes.get('/:orgId/events', async (c) => {
   const member = await resolveMembership(c);
   if (!member.ok) return c.json({ error: member.error }, member.status);
@@ -1379,6 +1395,12 @@ orgRoutes.get('/:orgId/events', async (c) => {
   if (!isProfileEventFilter(rawFilter)) {
     return c.json({ error: 'INVALID_FILTER', valid: PROFILE_EVENT_FILTERS }, 400);
   }
+
+  const rawTab = c.req.query('tab');
+  if (rawTab !== undefined && !isOrgEventTab(rawTab)) {
+    return c.json({ error: 'INVALID_TAB', valid: ORG_EVENT_TABS }, 400);
+  }
+  const tab: OrgEventTab | null = rawTab ?? null;
 
   const sort = c.req.query('sort') === 'alpha' ? 'alpha' : 'date';
   const search = (c.req.query('q') ?? '').trim();
@@ -1409,12 +1431,31 @@ orgRoutes.get('/:orgId/events', async (c) => {
   // COLLATE NOCASE so "apex" doesn't land after "Zeta" — SQLite's default
   // BINARY compare puts every uppercase letter before every lowercase one. The
   // id tiebreak keeps duplicate titles in a stable order across requests.
-  const orderBy =
-    sort === 'alpha'
-      ? 'e.title COLLATE NOCASE ASC, e.id ASC'
-      : `CASE WHEN ${UPCOMING_CONDITION} THEN 0 ELSE 1 END ASC,
-         CASE WHEN ${UPCOMING_CONDITION} THEN e.start_datetime END ASC,
-         e.start_datetime DESC`;
+  // Ended-ness spelled out rather than via UPCOMING_CONDITION /
+  // PAST_EVENT_CONDITION: those now exclude drafts outright (they guard the
+  // public grids), and this route is the one place a draft must be listable.
+  const hasEnded = `COALESCE(e.end_datetime, e.start_datetime) < ${SQL_NOW_ISO}`;
+  const isDraft = `e.status = 'draft'`;
+  const tabClause =
+    tab === 'drafts'
+      ? ` AND ${isDraft}`
+      : tab === 'past'
+        ? ` AND ${NOT_DRAFT_CONDITION} AND ${hasEnded}`
+        : tab === 'upcoming'
+          ? ` AND ${NOT_DRAFT_CONDITION} AND NOT (${hasEnded})`
+          : ` AND ${NOT_DRAFT_CONDITION}`;
+
+  const dateOrder =
+    tab === 'drafts'
+      ? 'e.updated_at DESC, e.id DESC'
+      : tab === 'past'
+        ? 'e.start_datetime DESC, e.id DESC'
+        : tab === 'upcoming'
+          ? 'e.start_datetime ASC, e.id ASC'
+          : `CASE WHEN ${UPCOMING_CONDITION} THEN 0 ELSE 1 END ASC,
+             CASE WHEN ${UPCOMING_CONDITION} THEN e.start_datetime END ASC,
+             e.start_datetime DESC`;
+  const orderBy = sort === 'alpha' ? 'e.title COLLATE NOCASE ASC, e.id ASC' : dateOrder;
 
   const { results } = await c.env.DB.prepare(
     `SELECT e.id, e.title, e.description, e.start_datetime, e.end_datetime,
@@ -1427,6 +1468,9 @@ orgRoutes.get('/:orgId/events', async (c) => {
             -- for free.
             e.event_type,
             e.view_count, e.rsvp_count, e.save_count,
+            -- LOOP-360: the Drafts segment, the "42 / 60" capacity line and
+            -- the Maybe count beside Going.
+            e.status, e.capacity, e.maybe_count, e.updated_at,
             CASE WHEN ${PAST_EVENT_CONDITION} THEN 1 ELSE 0 END AS is_past,
             -- The bucket the edit overlay's tag picker should open on. A
             -- user-created event has exactly one; a scraped one may carry
@@ -1443,6 +1487,7 @@ orgRoutes.get('/:orgId/events', async (c) => {
        FROM events e
       WHERE e.host_organization_id = ?
         AND e.is_archived = 0
+        ${tabClause}
         ${searchClause}
         ${category.sql}
       ORDER BY ${orderBy}
@@ -1461,15 +1506,34 @@ orgRoutes.get('/:orgId/events', async (c) => {
       .bind(event.id)
       .all();
     events.push({
-      ...event,
+      ...presentEventDates(event),
       // SQLite has no boolean, and the client branches on this to pick a
       // section — send a real boolean rather than a 0/1 that reads as truthy.
       is_past: Number(event.is_past) === 1,
+      is_draft: event.status === 'draft',
+      maybe_count: Number(event.maybe_count ?? 0),
       tags: (tags as { tag: string }[]).map((t) => t.tag),
     });
   }
 
+  const countRow = await c.env.DB.prepare(
+    `SELECT
+       SUM(CASE WHEN ${isDraft} THEN 1 ELSE 0 END) AS drafts,
+       SUM(CASE WHEN ${NOT_DRAFT_CONDITION} AND NOT (${hasEnded}) THEN 1 ELSE 0 END) AS upcoming,
+       SUM(CASE WHEN ${NOT_DRAFT_CONDITION} AND ${hasEnded} THEN 1 ELSE 0 END) AS past
+       FROM events e
+      WHERE e.host_organization_id = ? AND e.is_archived = 0`,
+  )
+    .bind(member.orgId)
+    .first();
+
   return c.json({
+    tab,
+    counts: {
+      upcoming: Number(countRow?.upcoming ?? 0),
+      drafts: Number(countRow?.drafts ?? 0),
+      past: Number(countRow?.past ?? 0),
+    },
     events,
     role: member.role,
     // Both roles manage events — schema.sql: an editor "can post/manage
@@ -1533,6 +1597,7 @@ orgRoutes.get('/:orgId/analytics', async (c) => {
             view_count, rsvp_count, save_count
      FROM events e
      WHERE e.host_organization_id = ? ${scopeSql}
+       AND ${NOT_DRAFT_CONDITION}
      ORDER BY COALESCE(e.end_datetime, e.start_datetime) DESC
      LIMIT 50`,
   )

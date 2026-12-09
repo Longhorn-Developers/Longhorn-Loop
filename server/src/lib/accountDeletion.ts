@@ -247,10 +247,15 @@ const eventDisposition = (userId: number): SqlStatement[] => [
  * about to compensate for. Clamped at 0 so a counter that has already drifted
  * negative for some other reason can't be driven further down.
  */
-const COUNTER_COMPENSATIONS: [string, string][] = [
-  ['rsvp_count', 'event_rsvps'],
-  ['save_count', 'saved_events'],
-  ['view_count', 'event_views'],
+//
+// The third element narrows which of the user's rows feed the counter. RSVPs
+// split into Going and Maybe (LOOP-360): rsvp_count is going-only and
+// maybe_count holds the rest, so each is compensated from its own rows.
+const COUNTER_COMPENSATIONS: [string, string, string][] = [
+  ['rsvp_count', 'event_rsvps', "AND status = 'going'"],
+  ['maybe_count', 'event_rsvps', "AND status = 'maybe'"],
+  ['save_count', 'saved_events', ''],
+  ['view_count', 'event_views', ''],
 ];
 
 /** Tables emptied outright: rows that are meaningless without their user. */
@@ -296,10 +301,10 @@ export function accountDeletionStatements(
   const normalizedEmail = email.trim().toLowerCase();
   const statements: SqlStatement[] = [];
 
-  for (const [counter, table] of COUNTER_COMPENSATIONS) {
+  for (const [counter, table, filter] of COUNTER_COMPENSATIONS) {
     statements.push({
       sql: `UPDATE events SET ${counter} = MAX(${counter} - 1, 0)
-            WHERE id IN (SELECT event_id FROM ${table} WHERE user_id = ?)`,
+            WHERE id IN (SELECT event_id FROM ${table} WHERE user_id = ? ${filter})`,
       binds: [userId],
     });
   }
