@@ -88,6 +88,8 @@ function ThemedStack() {
         <Stack.Screen name="org/[id]/feedback/[eventId]" />
         {/* Point Requests review (LOOP-379), from the Points tab. */}
         <Stack.Screen name="org/[id]/point-requests" />
+        {/* Post Update composer (LOOP-377): Overview, Message going, Updates. */}
+        <Stack.Screen name="org/[id]/post" />
         {/* Member points (LOOP-380): Your points, then Select a point and
             Request Points. */}
         <Stack.Screen name="org/[id]/points/index" />

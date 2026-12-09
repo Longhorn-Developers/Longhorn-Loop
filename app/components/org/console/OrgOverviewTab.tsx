@@ -21,9 +21,7 @@
 // and opens the newest one's Feedback Form. A row that always read zero
 // would teach officers to ignore the list, so empty kinds are left out.
 //
-// QUICK ACTIONS route to the nearest real destination while their own screens
-// are built: Post update -> the org page, whose Updates tab has the composer
-// (LOOP-338); New event -> the create wizard; Check-in -> the next event's
+// QUICK ACTIONS: Post update -> the Post Update composer (LOOP-377); New event -> the create wizard; Check-in -> the next event's
 // check-in screen; Export roster -> People; Feedback -> the Feedback Form of
 // the latest past event (overview's latest_past_event, LOOP-375), or the
 // Events tab when there is none; Upload files -> the Files tab.
@@ -98,7 +96,7 @@ export default function OrgOverviewTab({
   const colors = useThemeColors();
   const router = useRouter();
   const enabled = !!token && Number.isFinite(orgId);
-  const message = useMessageGoing(token);
+  const message = useMessageGoing(orgId);
 
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
@@ -139,7 +137,7 @@ export default function OrgOverviewTab({
       key: 'post',
       label: 'Post update',
       icon: <BellOutlineIcon width={17} height={17} color={colors.accent} />,
-      onPress: () => router.push(`/org/${orgId}/profile`),
+      onPress: () => router.push(`/org/${orgId}/post`),
     },
     {
       key: 'new',
@@ -324,8 +322,6 @@ export default function OrgOverviewTab({
           )}
         </View>
       </View>
-
-      {message.modal}
     </View>
   );
 }

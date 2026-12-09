@@ -125,7 +125,7 @@ export default function OrgEventsTab({
   const colors = useThemeColors();
   const router = useRouter();
   const queryClient = useQueryClient();
-  const message = useMessageGoing(token);
+  const message = useMessageGoing(orgId);
 
   const [editing, setEditing] = useState<OrgEvent | null>(null);
   const [deleting, setDeleting] = useState<OrgEvent | null>(null);
@@ -283,8 +283,6 @@ export default function OrgEventsTab({
           if (deleting) remove.mutate(deleting);
         }}
       />
-
-      {message.modal}
     </View>
   );
 }
