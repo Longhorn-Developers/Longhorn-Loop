@@ -98,6 +98,12 @@ export async function buildCreateEventForm(
   // field the officer can fix when they come back.
   const capacity = parseCapacityInput(data.capacity);
   if (typeof capacity === 'number') form.append('capacity', String(capacity));
+  // LOOP-379. The server takes only one of the host org's own categories, so
+  // it goes over only with the org it belongs to; switching the poster back
+  // to "you" in step 1 leaves a stale id in context that must not be sent.
+  if (data.poster?.kind === 'org' && data.pointCategoryId !== null) {
+    form.append('point_category_id', String(data.pointCategoryId));
+  }
   if (data.benefits.length > 0) {
     form.append('benefits', JSON.stringify(data.benefits));
   }

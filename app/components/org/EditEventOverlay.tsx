@@ -49,7 +49,8 @@ import {
 } from '@/app/lib/queryKeys';
 import { MAX_INTEREST_TAGS } from '@/app/context/CreateEventContext';
 import { useThemeColors } from '@/app/lib/themeColors';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import PointCategoryPicker from '@/app/components/org/points/PointCategoryPicker';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
@@ -100,6 +101,12 @@ export interface EventEditSource {
   capacity?: number | null;
   /** True for a console draft; adds the Publish button. */
   is_draft?: boolean;
+  /**
+   * The org points category (LOOP-379). Undefined when the source does not
+   * carry it -- GET /orgs/:orgId/events rows do not -- in which case the
+   * overlay reads it off GET /events/:id; see pointCategory below.
+   */
+  point_category_id?: number | null;
 }
 
 function toForm(event: EventEditSource): EditableEvent {
@@ -220,7 +227,33 @@ export default function EditEventOverlay({
     setConfirmLeave(false);
   }, [initial]);
 
-  const patch = form && initial ? buildPatch(form, initial) : {};
+  // Point category (LOOP-379). Kept beside the form rather than in it because
+  // its starting value may arrive late: console rows do not carry
+  // point_category_id, so it is read off the event detail (the same key the
+  // event screen uses). `pointCategory` is undefined until the officer picks,
+  // and only a pick that differs from the saved value joins the patch.
+  const detail = useQuery({
+    queryKey: eventKeys.detail(event?.id ?? 0),
+    queryFn: () =>
+      api.get<{ point_category_id?: number | null }>(`/events/${event?.id}`, { token }),
+    enabled: visible && !!event && orgId != null && event.point_category_id === undefined,
+  });
+  const savedCategory =
+    event?.point_category_id !== undefined
+      ? event.point_category_id
+      : (detail.data?.point_category_id ?? null);
+  const [pointCategory, setPointCategory] = useState<number | null | undefined>(undefined);
+  const [categoryFor, setCategoryFor] = useState(event?.id);
+  if (categoryFor !== event?.id) {
+    setCategoryFor(event?.id);
+    setPointCategory(undefined);
+  }
+
+  const basePatch = form && initial ? buildPatch(form, initial) : {};
+  const patch =
+    pointCategory !== undefined && pointCategory !== savedCategory
+      ? { ...basePatch, point_category_id: pointCategory }
+      : basePatch;
   const isDirty = Object.keys(patch).length > 0;
   // A bad link keeps Save off rather than round-tripping to a 400; the hint
   // under the field says why.
@@ -443,6 +476,18 @@ export default function EditEventOverlay({
                 Enter a number from 1 to {CAPACITY_MAX.toLocaleString()}.
               </Text>
             ) : null}
+
+            {/* Points category (LOOP-379); renders nothing unless the org's
+                points program is on. */}
+            <View className="mt-[20px]">
+              <PointCategoryPicker
+                orgId={orgId}
+                token={token}
+                value={pointCategory !== undefined ? pointCategory : savedCategory}
+                onChange={setPointCategory}
+                label={<FieldLabel>Points category</FieldLabel>}
+              />
+            </View>
 
             <FieldLabel className="mt-[24px]">Category</FieldLabel>
             <View className="flex-row flex-wrap gap-[8px]">

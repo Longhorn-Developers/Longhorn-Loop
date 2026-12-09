@@ -86,6 +86,8 @@ function ThemedStack() {
         <Stack.Screen name="org/[id]/checkin/[eventId]" />
         {/* Feedback Form, the officer side (LOOP-375). */}
         <Stack.Screen name="org/[id]/feedback/[eventId]" />
+        {/* Point Requests review (LOOP-379), from the Points tab. */}
+        <Stack.Screen name="org/[id]/point-requests" />
         {/* Member check-in (LOOP-366): the door-QR scanner, and the result
             screen the scanner and the longhornloop://checkin/:id?t= deep
             link both land on. */}

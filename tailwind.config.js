@@ -68,6 +68,11 @@ module.exports = {
         lhlFillWarm: 'rgb(var(--lhl-fill-warm) / <alpha-value>)',
         lhlSageFill: 'rgb(var(--lhl-sage-fill) / <alpha-value>)',
         lhlSageText: 'rgb(var(--lhl-sage-text) / <alpha-value>)',
+        // Points status tiers (LOOP-379): medal dots and the Gold card fill.
+        lhlTierBronze: 'rgb(var(--lhl-tier-bronze) / <alpha-value>)',
+        lhlTierSilver: 'rgb(var(--lhl-tier-silver) / <alpha-value>)',
+        lhlTierGold: 'rgb(var(--lhl-tier-gold) / <alpha-value>)',
+        lhlTierGoldFill: 'rgb(var(--lhl-tier-gold-fill) / <alpha-value>)',
       },
       // Each weight is its own registered family (see app/_layout.tsx) because
       // React Native can't pick a weight off a single variable font. Use these

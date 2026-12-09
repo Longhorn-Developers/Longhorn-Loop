@@ -318,12 +318,16 @@ export function ConsoleToggle({
   onChange,
   accessibilityLabel,
   disabled,
+  size = 'default',
 }: {
   value: boolean;
   onChange: (next: boolean) => void;
   accessibilityLabel: string;
   disabled?: boolean;
+  /** 'small' is the 44x26 / 22pt-knob switch on the Points program card (10463:42513). */
+  size?: 'default' | 'small';
 }) {
+  const small = size === 'small';
   return (
     <Pressable
       accessibilityRole="switch"
@@ -332,12 +336,15 @@ export function ConsoleToggle({
       disabled={disabled}
       hitSlop={8}
       onPress={() => onChange(!value)}
-      className={`h-[28px] w-[48px] justify-center rounded-full px-[2px] ${
+      className={`${small ? 'h-[26px] w-[44px]' : 'h-[28px] w-[48px]'} justify-center rounded-full px-[2px] ${
         value ? 'items-end bg-lhlBurntOrange' : 'items-start bg-lhlPlaceholderGrey'
       } ${disabled ? 'opacity-50' : ''}`}
     >
       {/* theme-exempt: the knob is white on both the orange and grey track. */}
-      <View className="h-[24px] w-[24px] rounded-full" style={{ backgroundColor: '#FFFFFF' }} />
+      <View
+        className={`${small ? 'h-[22px] w-[22px]' : 'h-[24px] w-[24px]'} rounded-full`}
+        style={{ backgroundColor: '#FFFFFF' }}
+      />
     </Pressable>
   );
 }

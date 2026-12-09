@@ -119,6 +119,14 @@
      on sage fill is ~6.4:1. */
   --lhl-sage-fill: 228 235 221; /* #E4EBDD */
   --lhl-sage-text: 62 91 59; /* #3E5B3B */
+  /* Points status tiers (LOOP-379 / LOOP-380, Points & Status 10463:42475):
+     the medal dot beside each tier name, and the Gold card's fill. Bronze's
+     card is lhlBrandTint and Silver's lhlDivider (#D2DEE0), both already
+     tokens; only Gold's yellow had no home. Sampled off the frame. */
+  --lhl-tier-bronze: 204 116 42; /* #CC742A */
+  --lhl-tier-silver: 164 164 164; /* #A4A4A4 */
+  --lhl-tier-gold: 248 204 85; /* #F8CC55 */
+  --lhl-tier-gold-fill: 242 224 186; /* #F2E0BA */
 }
 
 /* NativeWind does not put a real `.dark` wrapper around native views.
@@ -191,4 +199,10 @@
   /* A deep moss under a pale sage, the light pair inverted; ~7:1. */
   --lhl-sage-fill: 38 53 43; /* #26352B */
   --lhl-sage-text: 163 196 156; /* #A3C49C */
+  /* Medals a step brighter so they hold on the dark card; the gold fill a
+     deep ochre that keeps ink text above 7:1. */
+  --lhl-tier-bronze: 224 138 69; /* #E08A45 */
+  --lhl-tier-silver: 180 186 194; /* #B4BAC2 */
+  --lhl-tier-gold: 242 201 76; /* #F2C94C */
+  --lhl-tier-gold-fill: 74 61 28; /* #4A3D1C */
 }

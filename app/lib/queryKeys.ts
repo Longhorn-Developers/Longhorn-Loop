@@ -175,6 +175,19 @@ export const org = {
   // (GET /orgs/:orgId/overview, LOOP-381). Sending a feedback form or
   // reviewing a point request invalidates it so its rows clear at once.
   overview: (id: number | string) => [...org.all, 'overview', String(id)] as const,
+  // Points program (LOOP-379 console, LOOP-380 member side). pointsAll(id) is
+  // the prefix a settings / tier / category edit drops, because the member's
+  // own total, tier and requestable list all derive from them; each key
+  // below hangs off it.
+  pointsAll: (id: number | string) => [...org.all, 'points', String(id)] as const,
+  pointsSettings: (id: number | string) => [...org.pointsAll(id), 'settings'] as const,
+  myPoints: (id: number | string) => [...org.pointsAll(id), 'me'] as const,
+  pointRequestable: (id: number | string) => [...org.pointsAll(id), 'requestable'] as const,
+  // The team's review queue, per status tab. pointRequestsAll() is what an
+  // approve / decline drops: it moves a card between two tabs.
+  pointRequestsAll: (id: number | string) => [...org.pointsAll(id), 'requests'] as const,
+  pointRequests: (id: number | string, status = 'pending') =>
+    [...org.pointRequestsAll(id), status] as const,
 };
 
 // Phase 3 personalized feed endpoints (/feed/*).

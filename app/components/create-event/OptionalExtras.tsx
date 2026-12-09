@@ -2,6 +2,7 @@ import SaveDraftButton from '@/app/components/create-event/SaveDraftButton';
 import { buildCreateEventForm } from '@/app/components/create-event/createEventForm';
 import StepIndicator from '@/app/components/create-event/StepIndicator';
 import { parseCapacityInput } from '@/app/components/org/EditEventOverlay';
+import PointCategoryPicker from '@/app/components/org/points/PointCategoryPicker';
 import { MAX_EVENT_CAPACITY } from '@/shared/eventStatus';
 import UrlInputHint from '@/app/components/create-event/UrlInputHint';
 import { checkExternalUrlInput } from '@/shared/externalUrl';
@@ -374,6 +375,20 @@ export default function OptionalExtras() {
               </Text>
             ) : null}
           </View>
+
+          {/* Points category (LOOP-379): only when posting as an org whose
+              points program is on; the picker renders nothing otherwise. */}
+          {data.poster?.kind === 'org' ? (
+            <View style={styles.field}>
+              <PointCategoryPicker
+                orgId={Number(data.poster.id)}
+                token={token}
+                value={data.pointCategoryId}
+                onChange={(pointCategoryId) => update({ pointCategoryId })}
+                label={<Text style={styles.fieldLabel}>Points category</Text>}
+              />
+            </View>
+          ) : null}
 
           <View style={styles.buttonRow}>
             <TouchableOpacity

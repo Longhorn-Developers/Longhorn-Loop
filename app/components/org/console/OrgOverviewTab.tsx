@@ -14,7 +14,8 @@
 //
 // NEEDS ATTENTION renders only rows whose data exists today. The frame draws
 // four (join requests, point requests, a feedback form not sent, insights
-// ready). Join requests read the join-requests list (LOOP-336); the feedback
+// ready). Join requests read the join-requests list (LOOP-336); point
+// requests (LOOP-379) and the feedback
 // row (LOOP-375) reads GET /orgs/:orgId/overview's feedback_not_sent --
 // events that ended recently, had check-ins and have no form saved yet --
 // and opens the newest one's Feedback Form. A row that always read zero
@@ -54,6 +55,7 @@ import AnalyticsIcon from '@/assets/images/analytics.svg';
 import BellOutlineIcon from '@/assets/images/bell-outline.svg';
 import CheckmarkIcon from '@/assets/images/checkmark.svg';
 import ChevronRightIcon from '@/assets/images/chevron-right.svg';
+import ImagePlusIcon from '@/assets/images/image-plus.svg';
 import MapIcon from '@/assets/images/map.svg';
 import PeopleIcon from '@/assets/images/people.svg';
 import ScanIcon from '@/assets/images/scan.svg';
@@ -124,6 +126,8 @@ export default function OrgOverviewTab({
   });
   const latestPast = overview.data?.latest_past_event ?? null;
   const unsentFeedback = overview.data?.feedback_not_sent;
+  const pointPending = overview.data?.point_requests.pending ?? 0;
+  const pointOldest = parseServerDate(overview.data?.point_requests.oldest_at);
   const openFeedback = (eventId: number) => router.push(`/org/${orgId}/feedback/${eventId}`);
 
   const next = withoutCancelled(upcoming.data?.events ?? []).find((e) => !!e.start_datetime);
@@ -183,6 +187,20 @@ export default function OrgOverviewTab({
             count: pending,
             icon: <PeopleIcon width={20} height={20} color={colors.accent} />,
             onPress: () => onNavigate({ tab: 'people', segment: 'requests' }),
+          },
+        ]
+      : []),
+    ...(pointPending > 0
+      ? [
+          {
+            key: 'points',
+            title: `${pointPending} point request${pointPending === 1 ? '' : 's'}`,
+            subtitle: pointOldest
+              ? `Oldest waiting ${waitingSince(pointOldest, now)}`
+              : 'Waiting for review',
+            count: pointPending,
+            icon: <ImagePlusIcon width={20} height={20} color={colors.accent} />,
+            onPress: () => router.push(`/org/${orgId}/point-requests`),
           },
         ]
       : []),

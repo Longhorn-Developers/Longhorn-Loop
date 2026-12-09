@@ -44,6 +44,7 @@ import OrgConsolePeopleTab, {
   type PeopleSegment,
 } from '@/app/components/org/console/OrgConsolePeopleTab';
 import OrgInsightsTab from '@/app/components/org/console/OrgInsightsTab';
+import OrgPointsTab from '@/app/components/org/console/OrgPointsTab';
 import OrgOverviewTab, {
   type OverviewDestination,
 } from '@/app/components/org/console/OrgOverviewTab';
@@ -455,14 +456,9 @@ export default function OrgConsoleScreen() {
             />
           ) : null}
 
-          {/* Points & Status (10463:42475) and Files (10463:42321) are their
-              own tickets; the tabs exist now so the row matches the frame. */}
-          {tab === 'points' ? (
-            <ConsoleEmptyState
-              title="Points are coming soon"
-              body="Award points for attendance and review members’ point requests here."
-            />
-          ) : null}
+          {/* Points & Status (10463:42475, LOOP-379). Files (10463:42321) is
+              its own ticket; the tab exists so the row matches the frame. */}
+          {tab === 'points' ? <OrgPointsTab orgId={orgId} token={token} /> : null}
           {tab === 'files' ? (
             <ConsoleEmptyState
               title="No files yet"
