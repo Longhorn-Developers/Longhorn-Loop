@@ -496,3 +496,34 @@ export function ConsoleBar({ ratio, trackClass }: { ratio: number; trackClass?: 
     </View>
   );
 }
+
+/**
+ * The modal-style header of the Request points flow (Select a point
+ * 10463:39929, Request Points 10463:40042): a 14pt orange "Cancel" on the
+ * left and the 19pt title centred on the full 362 width. The frame repeats
+ * "Cancel" at the right edge as an invisible balancing spacer, which is what
+ * the right-hand View stands in for.
+ */
+export function ConsoleCancelHeader({ title, onCancel }: { title: string; onCancel: () => void }) {
+  return (
+    <View className="h-[29px] flex-row items-center justify-between">
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Cancel"
+        hitSlop={12}
+        onPress={onCancel}
+        className="w-[43px]"
+      >
+        <Text className="font-roboto text-[14px] text-lhlAccent">Cancel</Text>
+      </Pressable>
+      <Text
+        accessibilityRole="header"
+        numberOfLines={1}
+        className="font-roboto-semibold shrink text-[19px] leading-[28.5px] text-lhlInk"
+      >
+        {title}
+      </Text>
+      <View className="w-[43px]" />
+    </View>
+  );
+}

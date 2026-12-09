@@ -59,6 +59,26 @@ interface MineOrg {
   verified: boolean;
   role: 'admin' | 'editor';
   event_count: number;
+  /** All-time points and tier name (LOOP-369); null while the program is off. */
+  points?: number | null;
+  tier?: string | null;
+}
+
+/** A row of GET /orgs/joined: only the points fields are read here. */
+interface JoinedOrg {
+  id: number;
+  points?: number | null;
+  tier?: string | null;
+}
+
+/**
+ * "Silver · 185 pts" (My Orgs member mode, 10463:38904), or null when the
+ * org runs no points program -- the row then keeps its usual subtitle.
+ */
+function pointsLine(o: { points?: number | null; tier?: string | null }): string | null {
+  if (o.points === null || o.points === undefined) return null;
+  const pts = `${o.points.toLocaleString()} pt${o.points === 1 ? '' : 's'}`;
+  return o.tier ? `${o.tier} · ${pts}` : pts;
 }
 
 interface FollowedOrg {
@@ -110,14 +130,26 @@ export function useMyOrgs(token: string | null) {
     retry: false,
   });
 
+  // Regular memberships (LOOP-336) carry the member's points too (LOOP-380):
+  // a followed org the caller is also a member of shows tier · points.
+  const joinedOrgs = useQuery({
+    queryKey: orgKeys.joined(),
+    queryFn: () => api.get<{ organizations: JoinedOrg[] }>('/orgs/joined', { token }),
+    enabled: !!token,
+    retry: false,
+  });
+
   const rows = useMemo<MyOrgRow[]>(() => {
+    const joinedPoints = new Map(
+      (joinedOrgs.data?.organizations ?? []).map((o) => [o.id, pointsLine(o)]),
+    );
     const joined = (mine.data?.organizations ?? []).map<MyOrgRow>((o) => ({
       id: o.id,
       name: o.name,
       profile_picture: o.profile_picture,
       verified: o.verified,
       relation: o.role,
-      subtitle: `You’re an ${o.role} · ${plural(o.event_count, 'event')}`,
+      subtitle: pointsLine(o) ?? `You’re an ${o.role} · ${plural(o.event_count, 'event')}`,
     }));
     const joinedIds = new Set(joined.map((o) => o.id));
     const followed = (following.data?.organizations ?? [])
@@ -128,10 +160,12 @@ export function useMyOrgs(token: string | null) {
         profile_picture: o.profile_picture,
         verified: o.verified,
         relation: 'following',
-        subtitle: [o.category, plural(o.follower_count, 'follower')].filter(Boolean).join(' · '),
+        subtitle:
+          joinedPoints.get(o.id) ??
+          [o.category, plural(o.follower_count, 'follower')].filter(Boolean).join(' · '),
       }));
     return [...joined, ...followed];
-  }, [mine.data, following.data]);
+  }, [mine.data, following.data, joinedOrgs.data]);
 
   return { rows, isLoading: mine.isLoading };
 }

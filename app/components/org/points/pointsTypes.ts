@@ -2,6 +2,7 @@
 // client LOOP-379 console, LOOP-380 member side). Rules, limits and
 // tierProgress are shared/orgPoints's, the ones the Worker applies.
 
+import { parseServerDate } from '@/app/components/org/console/eventTiming';
 import type {
   PointRequestKind,
   PointRequestStatus,
@@ -138,3 +139,11 @@ export const RULE_LABEL: Record<PointRule, string> = {
 };
 
 export const pts = (n: number) => `${n} pt${n === 1 ? '' : 's'}`;
+
+/** "Sat, Nov 15" -- the Select a point / Request Points event lines. */
+export function shortEventDate(iso: string | null | undefined): string {
+  const d = parseServerDate(iso);
+  return d
+    ? d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })
+    : '';
+}

@@ -61,6 +61,9 @@ import type { ApiEvent } from '@/app/components/EventCard';
 import SettingsDrawer from '@/app/components/SettingsDrawer';
 import OrgActionSheet from '@/app/components/org/OrgActionSheet';
 import MemberQuickActions from '@/app/components/org/MemberQuickActions';
+import PointsStatusCard from '@/app/components/org/points/PointsStatusCard';
+import type { MyPointsResponse } from '@/app/components/org/points/pointsTypes';
+import AnalyticsIcon from '@/assets/images/analytics.svg';
 import OrgMeetingsSection from '@/app/components/org/OrgMeetingsSection';
 import OrgPeopleTab, { type OrgLeader } from '@/app/components/org/OrgPeopleTab';
 import OrgUpdatesTab, { useOrgPosts } from '@/app/components/org/OrgUpdatesTab';
@@ -323,6 +326,7 @@ export default function PublicOrgProfileScreen() {
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [followersOpen, setFollowersOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [howPointsOpen, setHowPointsOpen] = useState(false);
   /** Scroll offset past which the sticky header shows: the actions row's bottom. */
   const [stickyAfter, setStickyAfter] = useState<number | null>(null);
   const [stuck, setStuck] = useState(false);
@@ -367,6 +371,16 @@ export default function PublicOrgProfileScreen() {
   const org = data?.org;
   const isFollowing = data?.is_following ?? false;
   const isTeam = !!data?.is_member;
+  const isMemberOrTeam = isTeam || data?.membership?.state === 'member';
+  // The member's points (LOOP-380). Only asked of members and officers --
+  // anyone else gets 403 NOT_A_MEMBER -- and `enabled:false` when the org
+  // runs no program, which hides the status card and the two points tiles.
+  const myPoints = useQuery({
+    queryKey: orgKeys.myPoints(orgId),
+    queryFn: () => api.get<MyPointsResponse>(`/orgs/${orgId}/me/points`, { token }),
+    enabled: enabled && isMemberOrTeam,
+    retry: false,
+  }).data;
   const events = eventsQuery.data?.events ?? [];
   const totalEvents = counts ? counts.upcoming + counts.past : undefined;
 
@@ -791,11 +805,33 @@ export default function PublicOrgProfileScreen() {
                 opens the door-QR scanner. Members and officers only: the
                 check-in itself is open to anyone with the code, but the
                 frame puts the shortcut on the member view, and a visitor
-                with the code can still use the OS camera's deep link. */}
-            {isTeam || data?.membership?.state === 'member' ? (
+                with the code can still use the OS camera's deep link.
+                My points / Request points (LOOP-380) join it only while the
+                org's points program is on. */}
+            {isMemberOrTeam ? (
               <View className="mt-[16px]">
                 <MemberQuickActions
                   actions={[
+                    ...(myPoints?.enabled
+                      ? [
+                          {
+                            key: 'points',
+                            label: 'My points',
+                            icon: <AnalyticsIcon width={20} height={20} color={colors.accent} />,
+                            onPress: () => router.push(`/org/${orgId}/points`),
+                          },
+                          {
+                            key: 'request',
+                            label: 'Request points',
+                            icon: (
+                              <Text className="font-roboto text-[20px] leading-[22px] text-lhlAccent">
+                                +
+                              </Text>
+                            ),
+                            onPress: () => router.push(`/org/${orgId}/points/select`),
+                          },
+                        ]
+                      : []),
                     {
                       key: 'checkin',
                       label: 'Check in',
@@ -804,6 +840,18 @@ export default function PublicOrgProfileScreen() {
                       onPress: () => router.push('/checkin/scan'),
                     },
                   ]}
+                />
+              </View>
+            ) : null}
+
+            {/* --- YOUR STATUS (10463:39675, LOOP-380), 16 below the actions --- */}
+            {isMemberOrTeam && myPoints?.enabled ? (
+              <View className="mt-[16px]">
+                <PointsStatusCard
+                  me={myPoints}
+                  variant="page"
+                  onRequest={() => router.push(`/org/${orgId}/points/select`)}
+                  onHowItWorks={() => setHowPointsOpen(true)}
                 />
               </View>
             ) : null}
@@ -941,6 +989,30 @@ export default function PublicOrgProfileScreen() {
         />
 
         <OpenLinkModal {...openLink.modalProps} />
+
+        {/* "How it works" on the status card (LOOP-380): the tiers, from
+            /me/points, and how points are earned. All-time, no reset. */}
+        <ProfileModal
+          visible={howPointsOpen}
+          onDismiss={() => setHowPointsOpen(false)}
+          title="How points work"
+          body={`Check in at ${org?.name ?? 'this org'}’s events to earn points automatically. For service and other photo-proof events, request points with a photo and an officer approves them. Points never reset.`}
+          actions={
+            <ModalAction label="Got it" variant="brand" onPress={() => setHowPointsOpen(false)} />
+          }
+        >
+          {myPoints?.tiers.length ? (
+            <View className="w-full gap-[4px]">
+              {[...myPoints.tiers]
+                .sort((a, b) => a.min_points - b.min_points)
+                .map((t) => (
+                  <Text key={t.id} className="font-roboto text-center text-[14px] text-lhlInk">
+                    {t.name} · {t.min_points}+ pts
+                  </Text>
+                ))}
+            </View>
+          ) : null}
+        </ProfileModal>
 
         {/* Request to join + the screening question (LOOP-367). */}
         <ProfileModal
