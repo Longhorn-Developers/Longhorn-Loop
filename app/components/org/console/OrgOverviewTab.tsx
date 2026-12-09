@@ -12,17 +12,18 @@
 // "TONIGHT"; the card says TOMORROW or the weekday when the next event is
 // further out rather than pretending every event is tonight.
 //
-// NEEDS ATTENTION renders only rows whose data exists today. The frame draws
-// four (join requests, point requests, a feedback form not sent, insights
-// ready). Join requests read the join-requests list (LOOP-336); point
-// requests (LOOP-379) and the feedback
-// row (LOOP-375) reads GET /orgs/:orgId/overview's feedback_not_sent --
-// events that ended recently, had check-ins and have no form saved yet --
-// and opens the newest one's Feedback Form. A row that always read zero
-// would teach officers to ignore the list, so empty kinds are left out.
+// NEEDS ATTENTION is GET /orgs/:orgId/overview's `attention` rows (LOOP-381),
+// in the server's order: join requests (admins only -- editors get none),
+// point requests, feedback forms not sent (events that ended in the last 14
+// days, had check-ins, and have no form saved or sent), and insights ready
+// (the latest event that ended in the last 7 days with check-ins). The server
+// leaves out kinds with nothing to do, because a row that always read zero
+// would teach officers to ignore the list. Each row opens where the work is:
+// People > Requests, Point Requests, the newest unsent Feedback Form, and
+// Insights scoped to that event.
 //
 // QUICK ACTIONS: Post update -> the Post Update composer (LOOP-377); New event -> the create wizard; Check-in -> the next event's
-// check-in screen; Export roster -> People; Feedback -> the Feedback Form of
+// check-in screen; Export roster -> the Export Roster screen; Feedback -> the Feedback Form of
 // the latest past event (overview's latest_past_event, LOOP-375), or the
 // Events tab when there is none; Upload files -> the Files tab.
 
@@ -34,12 +35,12 @@ import {
 } from '@/app/components/org/console/ConsoleUi';
 import {
   withoutCancelled,
-  type JoinRequestsResponse,
   type OrgEvent,
   type OrgEventsResponse,
 } from '@/app/components/org/console/consoleTypes';
 import {
   countdown,
+  editedAgo,
   eventEyebrow,
   parseServerDate,
   waitingSince,
@@ -68,8 +69,10 @@ import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 export type OverviewDestination =
   | { tab: 'events' }
   | { tab: 'people'; segment?: 'members' | 'officers' | 'requests' }
-  | { tab: 'insights' }
+  | { tab: 'insights'; eventId?: number }
   | { tab: 'files' };
+
+type AttentionKind = 'join_requests' | 'point_requests' | 'feedback_not_sent' | 'insights_ready';
 
 /** GET /orgs/:orgId/overview (LOOP-381), the parts this tab reads. */
 interface OverviewResponse {
@@ -77,8 +80,20 @@ interface OverviewResponse {
     count: number;
     events: { id: number; title: string; start_datetime: string | null; ended_at: string }[];
   };
-  point_requests: { pending: number; oldest_at: string | null };
-  latest_past_event: { id: number; title: string } | null;
+  latest_past_event: {
+    id: number;
+    title: string;
+    checkin_count: number;
+    rsvp_count: number;
+    /** Percent of going RSVPs who checked in. */
+    show_rate: number;
+  } | null;
+  attention: {
+    kind: AttentionKind;
+    count: number;
+    oldest_at: string | null;
+    event: { id: number; title: string; start_datetime: string | null } | null;
+  }[];
 }
 
 /** How often the countdown re-renders. Minutes are the smallest unit it shows. */
@@ -109,12 +124,6 @@ export default function OrgOverviewTab({
     queryFn: () => api.get<OrgEventsResponse>(`/orgs/${orgId}/events?tab=upcoming`, { token }),
     enabled,
   });
-  const requests = useQuery({
-    queryKey: orgKeys.joinRequests(orgId, 'pending'),
-    queryFn: () =>
-      api.get<JoinRequestsResponse>(`/orgs/${orgId}/join-requests?status=pending`, { token }),
-    enabled,
-  });
 
   // LOOP-381's endpoint; only the fields this tab reads are typed here.
   const overview = useQuery({
@@ -124,8 +133,6 @@ export default function OrgOverviewTab({
   });
   const latestPast = overview.data?.latest_past_event ?? null;
   const unsentFeedback = overview.data?.feedback_not_sent;
-  const pointPending = overview.data?.point_requests.pending ?? 0;
-  const pointOldest = parseServerDate(overview.data?.point_requests.oldest_at);
   const openFeedback = (eventId: number) => router.push(`/org/${orgId}/feedback/${eventId}`);
 
   const next = withoutCancelled(upcoming.data?.events ?? []).find((e) => !!e.start_datetime);
@@ -157,7 +164,7 @@ export default function OrgOverviewTab({
       key: 'roster',
       label: 'Export roster',
       icon: <SheetIcon width={18} height={18} color={colors.accent} />,
-      onPress: () => onNavigate({ tab: 'people', segment: 'members' }),
+      onPress: () => router.push(`/org/${orgId}/export`),
     },
     {
       key: 'feedback',
@@ -173,51 +180,64 @@ export default function OrgOverviewTab({
     },
   ];
 
-  const pending = requests.data?.counts.pending ?? 0;
-  const oldest = parseServerDate(requests.data?.requests[0]?.created_at);
-  const attention = [
-    ...(pending > 0
-      ? [
-          {
-            key: 'requests',
-            title: `${pending} join request${pending === 1 ? '' : 's'}`,
-            subtitle: oldest ? `Oldest waiting ${waitingSince(oldest, now)}` : 'Waiting for review',
-            count: pending,
-            icon: <PeopleIcon width={20} height={20} color={colors.accent} />,
-            onPress: () => onNavigate({ tab: 'people', segment: 'requests' }),
-          },
-        ]
-      : []),
-    ...(pointPending > 0
-      ? [
-          {
-            key: 'points',
-            title: `${pointPending} point request${pointPending === 1 ? '' : 's'}`,
-            subtitle: pointOldest
-              ? `Oldest waiting ${waitingSince(pointOldest, now)}`
-              : 'Waiting for review',
-            count: pointPending,
-            icon: <ImagePlusIcon width={20} height={20} color={colors.accent} />,
-            onPress: () => router.push(`/org/${orgId}/point-requests`),
-          },
-        ]
-      : []),
-    ...(unsentFeedback && unsentFeedback.count > 0 && unsentFeedback.events[0]
-      ? [
-          {
-            key: 'feedback',
-            title:
-              unsentFeedback.count === 1
-                ? 'Feedback form not sent'
-                : `${unsentFeedback.count} feedback forms not sent`,
-            subtitle: unsentFeedback.events[0].title,
-            count: unsentFeedback.count,
-            icon: <AnalyticsIcon width={20} height={20} color={colors.accent} />,
-            onPress: () => openFeedback(unsentFeedback.events[0].id),
-          },
-        ]
-      : []),
-  ];
+  const waiting = (iso: string | null) => {
+    const at = parseServerDate(iso);
+    return at ? `Oldest waiting ${waitingSince(at, now)}` : 'Waiting for review';
+  };
+  const attention = (overview.data?.attention ?? []).map((row) => {
+    const plural = row.count === 1 ? '' : 's';
+    switch (row.kind) {
+      case 'join_requests':
+        return {
+          key: row.kind,
+          title: `${row.count} join request${plural}`,
+          subtitle: waiting(row.oldest_at),
+          count: row.count,
+          icon: <PeopleIcon width={20} height={20} color={colors.accent} />,
+          onPress: () => onNavigate({ tab: 'people', segment: 'requests' }),
+        };
+      case 'point_requests':
+        return {
+          key: row.kind,
+          title: `${row.count} point request${plural}`,
+          subtitle: waiting(row.oldest_at),
+          count: row.count,
+          icon: <ImagePlusIcon width={20} height={20} color={colors.accent} />,
+          onPress: () => router.push(`/org/${orgId}/point-requests`),
+        };
+      case 'feedback_not_sent': {
+        // The row's event is the most recent unsent one; its ended_at lives
+        // on feedback_not_sent.events.
+        const ended = parseServerDate(
+          unsentFeedback?.events.find((e) => e.id === row.event?.id)?.ended_at,
+        );
+        return {
+          key: row.kind,
+          title:
+            row.count === 1 ? 'Feedback form not sent' : `${row.count} feedback forms not sent`,
+          subtitle: `${row.event?.title ?? 'Your last event'}${ended ? ` ended ${editedAgo(ended, now)}` : ''}`,
+          count: row.count,
+          icon: <AnalyticsIcon width={20} height={20} color={colors.accent} />,
+          onPress: () => (row.event ? openFeedback(row.event.id) : onNavigate({ tab: 'events' })),
+        };
+      }
+      case 'insights_ready': {
+        // "112 showed up · 72% of RSVPs" -- the frame's line, from
+        // latest_past_event when it is the same event (it is the same rule).
+        const past = latestPast && latestPast.id === row.event?.id ? latestPast : null;
+        return {
+          key: row.kind,
+          title: `${row.event?.title ?? 'Your last event'} insights ready`,
+          subtitle: past
+            ? `${past.checkin_count} showed up${past.rsvp_count > 0 ? ` · ${Math.round(past.show_rate)}% of RSVPs` : ''}`
+            : 'See who came and how they found it',
+          count: row.count,
+          icon: <AnalyticsIcon width={20} height={20} color={colors.accent} />,
+          onPress: () => onNavigate({ tab: 'insights', eventId: row.event?.id }),
+        };
+      }
+    }
+  });
 
   return (
     <View className="gap-[24px]">

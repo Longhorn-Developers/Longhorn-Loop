@@ -90,6 +90,8 @@ function ThemedStack() {
         <Stack.Screen name="org/[id]/point-requests" />
         {/* Post Update composer (LOOP-377): Overview, Message going, Updates. */}
         <Stack.Screen name="org/[id]/post" />
+        {/* Export Roster (LOOP-381), from the Overview quick action. */}
+        <Stack.Screen name="org/[id]/export" />
         {/* Member points (LOOP-380): Your points, then Select a point and
             Request Points. */}
         <Stack.Screen name="org/[id]/points/index" />

@@ -2,15 +2,22 @@
 //
 // Figma: "Orgs - My Orgs Toggle" (10087:45065). Top to bottom:
 //
+//   0. Member / Manage · N switch (LOOP-381, 10463:38904 / 10463:39093) --
+//      only for someone on at least one org's officer team. Manage mode is
+//      ManageOrgsPanel; N is the number of to-do rows across their teams.
 //   1. Up next  -- the soonest upcoming event across the user's orgs.
-//   2. NEEDS YOU -- NOT BUILT. Dues and join requests have no backend
-//      (LOOP-340, LOOP-336), and a section of fake to-dos is worse than none.
+//   2. NEEDS YOU -- officers only (10463:39415): up to two people-waiting rows
+//      from GET /orgs/mine/attention ("3 join requests · AIAA - you're an
+//      admin" + Review), the nudge that sends them to Manage. Dues (the
+//      frame's other row) have no backend and are not drawn.
 //   3. YOUR ORGS -- All / Joined / Following.
 //   4. UPCOMING -- events from those orgs.
 //
 // WHERE THE DATA COMES FROM
-//   Joined    GET /orgs/mine       the management team (admin | editor) --
-//                                  there is no regular-member role yet.
+//   Joined    GET /orgs/mine       the management team (admin | editor), plus
+//             GET /orgs/joined     regular memberships (LOOP-336), badged
+//                                  MEMBER. A member who does not follow the
+//                                  org appears from /joined alone (LOOP-380).
 //   Following GET /orgs/following  new with this ticket. Until the Worker is
 //                                  redeployed the deployed API 404s it, so an
 //                                  error reads as "follows nothing" rather than
@@ -27,6 +34,12 @@
 // (LOOP-340); its "12 min walk from GDC" needs a home building nobody has set.
 
 import type { ApiEvent } from '@/app/components/EventCard';
+import { SegmentedControl } from '@/app/components/org/console/ConsoleUi';
+import ManageOrgsPanel, {
+  describeAttention,
+  useMineAttention,
+} from '@/app/components/orgs/ManageOrgsPanel';
+import PeopleIcon from '@/assets/images/people.svg';
 import {
   Chip,
   OrgLogo,
@@ -64,9 +77,17 @@ interface MineOrg {
   tier?: string | null;
 }
 
-/** A row of GET /orgs/joined: only the points fields are read here. */
+/** A row of GET /orgs/joined (LOOP-336; is_following .. event_count LOOP-380). */
 interface JoinedOrg {
   id: number;
+  name: string;
+  profile_picture: string | null;
+  verified?: boolean;
+  /** Officer role when they are also on the team, else null. */
+  role?: 'admin' | 'editor' | null;
+  is_following?: boolean;
+  follower_count?: number;
+  event_count?: number;
   points?: number | null;
   tier?: string | null;
 }
@@ -96,7 +117,7 @@ export interface MyOrgRow {
   name: string;
   profile_picture: string | null;
   verified: boolean;
-  relation: 'admin' | 'editor' | 'following';
+  relation: 'admin' | 'editor' | 'member' | 'following';
   subtitle: string;
 }
 
@@ -140,9 +161,6 @@ export function useMyOrgs(token: string | null) {
   });
 
   const rows = useMemo<MyOrgRow[]>(() => {
-    const joinedPoints = new Map(
-      (joinedOrgs.data?.organizations ?? []).map((o) => [o.id, pointsLine(o)]),
-    );
     const joined = (mine.data?.organizations ?? []).map<MyOrgRow>((o) => ({
       id: o.id,
       name: o.name,
@@ -151,7 +169,21 @@ export function useMyOrgs(token: string | null) {
       relation: o.role,
       subtitle: pointsLine(o) ?? `You’re an ${o.role} · ${plural(o.event_count, 'event')}`,
     }));
-    const joinedIds = new Set(joined.map((o) => o.id));
+    const teamIds = new Set(joined.map((o) => o.id));
+    // Regular members (officers already came from /mine and win, as before).
+    const members = (joinedOrgs.data?.organizations ?? [])
+      .filter((o) => !teamIds.has(o.id))
+      .map<MyOrgRow>((o) => ({
+        id: o.id,
+        name: o.name,
+        profile_picture: o.profile_picture,
+        verified: !!o.verified,
+        relation: 'member',
+        subtitle:
+          pointsLine(o) ??
+          (o.event_count !== undefined ? `Member · ${plural(o.event_count, 'event')}` : 'Member'),
+      }));
+    const joinedIds = new Set([...teamIds, ...members.map((o) => o.id)]);
     const followed = (following.data?.organizations ?? [])
       .filter((o) => !joinedIds.has(o.id))
       .map<MyOrgRow>((o) => ({
@@ -160,14 +192,12 @@ export function useMyOrgs(token: string | null) {
         profile_picture: o.profile_picture,
         verified: o.verified,
         relation: 'following',
-        subtitle:
-          joinedPoints.get(o.id) ??
-          [o.category, plural(o.follower_count, 'follower')].filter(Boolean).join(' · '),
+        subtitle: [o.category, plural(o.follower_count, 'follower')].filter(Boolean).join(' · '),
       }));
-    return [...joined, ...followed];
+    return [...joined, ...members, ...followed];
   }, [mine.data, following.data, joinedOrgs.data]);
 
-  return { rows, isLoading: mine.isLoading };
+  return { rows, isLoading: mine.isLoading || joinedOrgs.isLoading };
 }
 
 function RelationBadge({ relation }: { relation: MyOrgRow['relation'] }) {
@@ -179,6 +209,13 @@ function RelationBadge({ relation }: { relation: MyOrgRow['relation'] }) {
         <Text className="font-roboto-medium text-[11px] text-lhlAccent">
           {relation === 'admin' ? 'ADMIN' : 'EDITOR'}
         </Text>
+      </View>
+    );
+  }
+  if (relation === 'member') {
+    return (
+      <View className="rounded-full bg-lhlFillWarm px-[5px] py-[2px]">
+        <Text className="font-roboto-medium text-[11px] text-lhlSecondaryTextGrey">MEMBER</Text>
       </View>
     );
   }
@@ -302,6 +339,11 @@ export default function MyOrgsPanel({
   const router = useRouter();
   const colors = useThemeColors();
   const [filter, setFilter] = useState<OrgFilter>('all');
+  const [mode, setMode] = useState<'member' | 'manage'>('member');
+  const [now] = useState(() => new Date());
+  const attention = useMineAttention(token);
+  // The switch exists only for officers: Manage mode is about their teams.
+  const isOfficer = (attention.data?.organizations.length ?? 0) > 0;
   const [showAllUpcoming, setShowAllUpcoming] = useState(false);
   const { rows, isLoading } = useMyOrgs(token);
   const going = useGoingEventIds(token);
@@ -375,9 +417,79 @@ export default function MyOrgsPanel({
   const nextUp = upcoming[0];
   const listed = showAllUpcoming ? upcoming : upcoming.slice(0, UPCOMING_PREVIEW);
 
+  // Member / Manage · N (10463:39103): the console's segmented control, 20 in.
+  const modeSwitch = isOfficer ? (
+    <View className="px-[20px]">
+      <SegmentedControl<'member' | 'manage'>
+        segments={[
+          { key: 'member', label: 'Member' },
+          {
+            key: 'manage',
+            label: attention.data?.counts.total
+              ? `Manage · ${attention.data.counts.total}`
+              : 'Manage',
+          },
+        ]}
+        value={mode}
+        onChange={setMode}
+      />
+    </View>
+  ) : null;
+
+  if (isOfficer && mode === 'manage') {
+    return (
+      <View className="gap-[24px] pt-[24px]">
+        {modeSwitch}
+        <ManageOrgsPanel token={token} />
+      </View>
+    );
+  }
+
+  // NEEDS YOU (10463:39415): people waiting on this officer, at most two.
+  const roles = new Map((attention.data?.organizations ?? []).map((o) => [o.id, o.role]));
+  const nudges = (attention.data?.attention ?? [])
+    .filter((row) => row.kind === 'join_requests' || row.kind === 'point_requests')
+    .slice(0, 2);
+
   return (
     <View className="gap-[24px] pt-[24px]">
+      {modeSwitch}
       {nextUp ? <UpNextCard event={nextUp} /> : null}
+
+      {nudges.length > 0 ? (
+        <View className="gap-[12px] px-[20px]">
+          <SectionHeading title="Needs you" count={nudges.length} />
+          {nudges.map((row) => {
+            const d = describeAttention(row, now);
+            const role = roles.get(row.org_id);
+            return (
+              <RowCard
+                key={`${row.kind}-${row.org_id}`}
+                accessibilityLabel={`${d.title}, ${row.org.name}. Review`}
+                onPress={() => router.push(d.href)}
+              >
+                <View className="h-[42px] w-[40px] items-center justify-center rounded-[8px] border border-lhlBurntOrange bg-lhlBrandTint">
+                  <PeopleIcon width={20} height={20} color={colors.accent} />
+                </View>
+                <View className="flex-1 gap-[2px]">
+                  <Text numberOfLines={1} style={TYPE.cardTitle} className="text-lhlInk">
+                    {d.title}
+                  </Text>
+                  <Text numberOfLines={1} style={TYPE.body} className="text-lhlSecondaryTextGrey">
+                    {row.org.name}
+                    {role ? ` - you’re an ${role}` : ''}
+                  </Text>
+                </View>
+                <View className="h-[30px] items-center justify-center rounded-[8px] border border-lhlDivider bg-lhlSurfaceGrey px-[10px]">
+                  <Text style={TYPE.button} className="text-lhlSecondaryTextGrey">
+                    Review
+                  </Text>
+                </View>
+              </RowCard>
+            );
+          })}
+        </View>
+      ) : null}
 
       <View className="gap-[12px] px-[20px]">
         <SectionHeading
@@ -405,7 +517,7 @@ export default function MyOrgsPanel({
         {visibleRows.length === 0 ? (
           <Text style={TYPE.body} className="text-lhlSecondaryTextGrey">
             {filter === 'joined'
-              ? 'You’re not on any org’s team yet.'
+              ? 'You haven’t joined any orgs yet.'
               : 'You’re not following any orgs yet.'}
           </Text>
         ) : (

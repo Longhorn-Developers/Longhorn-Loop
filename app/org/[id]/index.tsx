@@ -181,7 +181,13 @@ function BackOnlyScreen({ message }: { message: string }) {
 
 export default function OrgConsoleScreen() {
   const colors = useThemeColors();
-  const params = useLocalSearchParams<{ id: string; tab?: string; segment?: string }>();
+  const params = useLocalSearchParams<{
+    id: string;
+    tab?: string;
+    segment?: string;
+    /** Scopes Insights to one event (My Orgs' "insights ready", LOOP-381). */
+    event?: string;
+  }>();
   const orgId = Number(params.id);
   const router = useRouter();
   const { data: onboarding } = useOnboarding();
@@ -195,7 +201,10 @@ export default function OrgConsoleScreen() {
   const [eventSegment, setEventSegment] = useState<OrgEventTab>(() =>
     isOrgEventTab(params.segment) ? params.segment : 'upcoming',
   );
-  const [insightsFilter, setInsightsFilter] = useState<'all' | number>('all');
+  const [insightsFilter, setInsightsFilter] = useState<'all' | number>(() => {
+    const id = Number(params.event);
+    return Number.isInteger(id) && id > 0 ? id : 'all';
+  });
   const [editingProfile, setEditingProfile] = useState(false);
 
   const header = useQuery({
@@ -238,6 +247,10 @@ export default function OrgConsoleScreen() {
   const navigate = (destination: OverviewDestination) => {
     if (destination.tab === 'people' && destination.segment) {
       setPeopleSegment(destination.segment);
+    }
+    // "Insights ready" opens Insights on that event (LOOP-381).
+    if (destination.tab === 'insights' && destination.eventId) {
+      setInsightsFilter(destination.eventId);
     }
     setTab(destination.tab);
   };

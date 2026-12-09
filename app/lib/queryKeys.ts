@@ -175,6 +175,12 @@ export const org = {
   // (GET /orgs/:orgId/overview, LOOP-381). Sending a feedback form or
   // reviewing a point request invalidates it so its rows clear at once.
   overview: (id: number | string) => [...org.all, 'overview', String(id)] as const,
+  // My Orgs' Manage mode (GET /orgs/mine/attention, LOOP-381): attention rows,
+  // recent updates and the officer's orgs across every team they are on.
+  // Under mine(), so whatever drops the team list (a role change, leaving a
+  // team) drops this too; a review done in the console is picked up by the
+  // 30s staleTime on the next visit to My Orgs.
+  mineAttention: () => [...org.mine(), 'attention'] as const,
   // Points program (LOOP-379 console, LOOP-380 member side). pointsAll(id) is
   // the prefix a settings / tier / category edit drops, because the member's
   // own total, tier and requestable list all derive from them; each key
