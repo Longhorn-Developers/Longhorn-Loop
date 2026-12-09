@@ -12,6 +12,18 @@ export const events = {
   detail: (id: string | number) => [...events.details(), String(id)] as const,
   // Hangs off detail(id) so invalidating one event refreshes its attendees too.
   attendees: (id: string | number) => [...events.detail(id), 'attendees'] as const,
+  // Live Check-in (LOOP-366). The roster polls every 10 s while its screen is
+  // focused; a manual check-in or undo invalidates attendance(id) so the
+  // counts move at once instead of on the next tick. Under detail(id) like
+  // attendees, so an event edit (which invalidates the detail) refreshes the
+  // window the screen shows too.
+  attendance: (id: string | number) => [...events.detail(id), 'attendance'] as const,
+  // The walk-in picker's user search, keyed on the debounced query.
+  attendanceSearch: (id: string | number, q: string) =>
+    [...events.detail(id), 'attendance-search', q] as const,
+  // The door QR's rotating token. Its own key because it refetches on the
+  // token's schedule (refresh_in_ms), not the roster's.
+  checkinQr: (id: string | number) => [...events.detail(id), 'checkin-qr'] as const,
 };
 
 export const saved = {
@@ -136,6 +148,10 @@ export const org = {
     [...org.joinRequestsAll(id), status] as const,
   // Regular-member roster (LOOP-336), keyed on its search / activity filter.
   // The console's People tab reads counts.all off it for the Members segment.
+  // How people join (LOOP-367): GET/PATCH /orgs/:orgId/join-settings. The
+  // public profile carries the same fields as `join`, so a save invalidates
+  // publicProfile(id) too.
+  joinSettings: (id: number | string) => [...org.all, 'join-settings', String(id)] as const,
   membershipsAll: (id: number | string) => [...org.all, 'memberships', String(id)] as const,
   memberships: (id: number | string, params: Record<string, string> = {}) =>
     [...org.membershipsAll(id), params] as const,

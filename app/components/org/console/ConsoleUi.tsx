@@ -23,7 +23,11 @@
 import React from 'react';
 import { Pressable, Text, View } from 'react-native';
 
-/** A 36pt-tall console button (Figma "Button", 4853:1192 / 4853:1198). */
+/**
+ * A 36pt-tall console button (Figma "Button", 4853:1192 / 4853:1198), or the
+ * 45pt / 16pt "large" variant the Live Check-in screen and its QR overlay use
+ * for their full-width actions (4840:15583 / 4840:15587, LOOP-366).
+ */
 export function ConsoleButton({
   label,
   onPress,
@@ -33,9 +37,11 @@ export function ConsoleButton({
   grow = true,
   widthClass,
   accessibilityLabel,
+  size = 'default',
 }: {
   label: string;
   onPress: () => void;
+  size?: 'default' | 'large';
   /** primary = burnt orange fill; outline = white on grey edge; destructive = red tint. */
   variant?: 'primary' | 'outline' | 'destructive';
   icon?: React.ReactNode;
@@ -64,17 +70,26 @@ export function ConsoleButton({
       accessibilityState={{ disabled: !!disabled }}
       disabled={disabled}
       onPress={onPress}
-      className={`h-[36px] flex-row items-center justify-center gap-[8px] rounded-[8px] ${container} ${
+      className={`${size === 'large' ? 'h-[45px]' : 'h-[36px]'} flex-row items-center justify-center gap-[8px] rounded-[8px] ${container} ${
         grow ? 'flex-1' : ''
       } ${widthClass ?? ''} ${disabled ? 'opacity-50' : ''}`}
     >
       {icon}
-      <Text className={`font-roboto-semibold text-[14px] ${text}`}>{label}</Text>
+      <Text
+        className={`font-roboto-semibold ${size === 'large' ? 'text-[16px]' : 'text-[14px]'} ${text}`}
+      >
+        {label}
+      </Text>
     </Pressable>
   );
 }
 
-export type PillTone = 'brand' | 'tint' | 'sage' | 'neutral';
+/**
+ * `warm` is the neutral groove fill with INK text — the Live Check-in card's
+ * "+4 walk-ins" chip (10463:41644), where `neutral`'s grey text would read as
+ * disabled next to the orange "not yet" chip.
+ */
+export type PillTone = 'brand' | 'tint' | 'sage' | 'neutral' | 'warm';
 
 /**
  * The rounded-full label used for countdowns, statuses and role badges:
@@ -106,7 +121,9 @@ export function Pill({
         ? 'text-lhlAccent'
         : tone === 'sage'
           ? 'text-lhlSageText'
-          : 'text-lhlSecondaryTextGrey';
+          : tone === 'warm'
+            ? 'text-lhlInk'
+            : 'text-lhlSecondaryTextGrey';
   return (
     <View className={`self-start rounded-full px-[8px] py-[4px] ${fill}`}>
       <Text className={`${semibold ? 'font-roboto-semibold' : 'font-roboto'} text-[12px] ${text}`}>
@@ -170,7 +187,7 @@ export function IconTile({ children }: { children: React.ReactNode }) {
   );
 }
 
-/** Initials on a light-orange disc (officer cards 44, member rows 40). */
+/** Initials on a light-orange disc (officer cards 44, member rows 40, check-in roster 36). */
 export function InitialsAvatar({
   first,
   last,
@@ -178,13 +195,13 @@ export function InitialsAvatar({
 }: {
   first: string;
   last: string;
-  size: 40 | 44;
+  size: 36 | 40 | 44;
 }) {
   const initials = `${first.trim().charAt(0)}${last.trim().charAt(0)}`.toUpperCase();
   return (
     <View
       className={`items-center justify-center rounded-full bg-lhlBrandTint ${
-        size === 44 ? 'h-[44px] w-[44px]' : 'h-[40px] w-[40px]'
+        size === 44 ? 'h-[44px] w-[44px]' : size === 40 ? 'h-[40px] w-[40px]' : 'h-[36px] w-[36px]'
       }`}
     >
       <Text className="font-roboto-semibold text-[12px] text-lhlAccent">{initials || '?'}</Text>

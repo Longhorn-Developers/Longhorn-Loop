@@ -44,6 +44,7 @@
 import type { ApiEvent } from '@/app/components/EventCard';
 import SettingsDrawer from '@/app/components/SettingsDrawer';
 import OrgActionSheet from '@/app/components/org/OrgActionSheet';
+import MemberQuickActions from '@/app/components/org/MemberQuickActions';
 import OrgMeetingsSection from '@/app/components/org/OrgMeetingsSection';
 import OrgPeopleTab, { type OrgLeader } from '@/app/components/org/OrgPeopleTab';
 import OrgUpdatesTab, { useOrgPosts } from '@/app/components/org/OrgUpdatesTab';
@@ -72,7 +73,9 @@ import { MailIcon } from '@/assets/icons/LhlOrgIcons';
 import OpenLinkModal, { useOpenLinkGuard } from '@/app/components/modals/OpenLinkModal';
 import { getSocialPlatformUI, type LinkedSocial } from '@/app/lib/socialPlatforms';
 import ArrowLeftIcon from '@/assets/images/arrow-left.svg';
+import CheckmarkIcon from '@/assets/images/checkmark.svg';
 import VerifiedIcon from '@/assets/images/verified.svg';
+import type { MembershipState } from '@/shared/orgMembership';
 import type { PublicProfileTab } from '@/shared/profileEventFilters';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -123,6 +126,16 @@ interface OrgProfileResponse {
   is_muted?: boolean;
   is_member: boolean;
   role: 'admin' | 'editor' | null;
+  /**
+   * The viewer's REGULAR membership (LOOP-336). Distinct from is_member,
+   * which still means "on the officer team". Absent from an older Worker.
+   */
+  membership?: {
+    state: MembershipState;
+    source: string | null;
+    joined_at: string | null;
+    request_id: number | null;
+  };
 }
 
 interface OrgEventsResponse {
@@ -562,6 +575,27 @@ export default function PublicOrgProfileScreen() {
             {isTeam && data?.role ? (
               <View className="mt-[16px]">
                 <OrgMeetingsSection orgId={orgId} role={data.role} token={token} />
+              </View>
+            ) : null}
+
+            {/* --- Member quick actions (10463:39661) --- Check in (LOOP-366)
+                opens the door-QR scanner. Members and officers only: the
+                check-in itself is open to anyone with the code, but the
+                frame puts the shortcut on the member view, and a visitor
+                with the code can still use the OS camera's deep link. */}
+            {isTeam || data?.membership?.state === 'member' ? (
+              <View className="mt-[16px]">
+                <MemberQuickActions
+                  actions={[
+                    {
+                      key: 'checkin',
+                      label: 'Check in',
+                      accessibilityLabel: 'Check in to an event',
+                      icon: <CheckmarkIcon width={20} height={20} color={colors.accent} />,
+                      onPress: () => router.push('/checkin/scan'),
+                    },
+                  ]}
+                />
               </View>
             ) : null}
 

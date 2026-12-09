@@ -80,8 +80,13 @@ function ThemedStack() {
         {/* Org Management console + registration */}
         <Stack.Screen name="org/[id]/index" />
         <Stack.Screen name="org/[id]/notifications" />
-        {/* Live check-in (LOOP-361 placeholder route, filled in by LOOP-363). */}
+        {/* Live check-in, the officer side (LOOP-366). */}
         <Stack.Screen name="org/[id]/checkin/[eventId]" />
+        {/* Member check-in (LOOP-366): the door-QR scanner, and the result
+            screen the scanner and the longhornloop://checkin/:id?t= deep
+            link both land on. */}
+        <Stack.Screen name="checkin/scan" />
+        <Stack.Screen name="checkin/[eventId]" />
         <Stack.Screen name="org/register" />
 
         {/* Public profiles — somebody else's, and an org's (LOOP-180). The
