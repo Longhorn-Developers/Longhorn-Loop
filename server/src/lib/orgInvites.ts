@@ -105,8 +105,8 @@ export async function redeemPendingOrgInvites(
     statements.push(
       db
         .prepare(
-          `INSERT INTO notifications (user_id, type, title, subtitle, avatar_url)
-           VALUES (?, 'org_invite', ?, ?, ?)`,
+          `INSERT INTO notifications (user_id, type, title, subtitle, avatar_url, org_id)
+           VALUES (?, 'org_invite', ?, ?, ?, ?)`,
         )
         .bind(
           userId,
@@ -115,6 +115,7 @@ export async function redeemPendingOrgInvites(
             ? 'You can manage this organization and its events.'
             : 'You can post and edit events for this organization.',
           invite.profile_picture,
+          invite.org_id,
         ),
     );
   }

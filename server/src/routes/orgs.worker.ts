@@ -1414,14 +1414,15 @@ orgRoutes.post('/:orgId/transfer', async (c) => {
     // Tell the new admin, in the same transaction so a failed transfer can't
     // announce itself. Guarded the same way.
     c.env.DB.prepare(
-      `INSERT INTO notifications (user_id, type, title, subtitle, avatar_url)
-       SELECT ?, 'org_role_change', ?, 'You are now an admin of this organization.', ?
+      `INSERT INTO notifications (user_id, type, title, subtitle, avatar_url, org_id)
+       SELECT ?, 'org_role_change', ?, 'You are now an admin of this organization.', ?, ?
         WHERE EXISTS (SELECT 1 FROM org_members t
                        WHERE t.org_id = ? AND t.user_id = ? AND t.role = 'admin')`,
     ).bind(
       targetId,
       org?.name ?? 'Your organization',
       org?.profile_picture ?? null,
+      member.orgId,
       member.orgId,
       targetId,
     ),
@@ -3096,6 +3097,7 @@ orgRoutes.patch('/:orgId/join-requests/:requestId', async (c) => {
         `INSERT OR IGNORE INTO org_memberships (org_id, user_id, source) VALUES (?, ?, 'request')`,
       ).bind(member.orgId, request.user_id),
       joinApprovedNotificationStatement(c.env.DB, request.user_id, {
+        id: member.orgId,
         name: org?.name ?? 'Your organization',
         profile_picture: org?.profile_picture ?? null,
       }),

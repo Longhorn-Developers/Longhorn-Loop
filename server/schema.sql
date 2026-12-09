@@ -701,6 +701,10 @@ CREATE TABLE IF NOT EXISTS notifications (
   avatar_url TEXT,
   thumbnail_url TEXT,
   event_id INTEGER REFERENCES events(id) ON DELETE SET NULL,
+  -- The org the row is about (LOOP-367, migration 0038), so the client opens
+  -- it by id instead of searching for the org name in the title. NULL for
+  -- rows with no org (reminders, personal events).
+  org_id INTEGER REFERENCES organizations(id) ON DELETE SET NULL,
   read_at TEXT,
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );

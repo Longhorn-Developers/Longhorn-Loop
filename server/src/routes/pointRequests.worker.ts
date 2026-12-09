@@ -447,6 +447,7 @@ pointRequestRoutes.patch('/:orgId/point-requests/:requestId', async (c) => {
         avatarUrl: (request.profile_picture as string | null) ?? null,
         thumbnailUrl: null,
         eventId: Number(request.event_id),
+        orgId: team.orgId,
       },
     ]);
   } catch (err) {

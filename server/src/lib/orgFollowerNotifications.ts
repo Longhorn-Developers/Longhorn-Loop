@@ -172,6 +172,7 @@ export async function notifyFollowersOfNewEvent(db: D1Database, eventId: number)
       avatarUrl: event.org_picture,
       thumbnailUrl: event.image_url,
       eventId: event.id,
+      orgId: Number(event.host_organization_id),
     })),
   );
 }
@@ -234,6 +235,7 @@ export async function notifyFollowersOfNewPost(
       avatarUrl: org.profile_picture,
       thumbnailUrl: null,
       eventId: null,
+      orgId: post.org_id,
     })),
   );
 }
@@ -330,6 +332,7 @@ export async function notifyOrgPostAudience(
       avatarUrl: org.profile_picture,
       thumbnailUrl: null,
       eventId: post.event_id,
+      orgId: post.org_id,
     })),
   );
 }

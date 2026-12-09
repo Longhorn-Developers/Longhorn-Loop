@@ -97,12 +97,17 @@ export async function sendFeedbackForm(db: D1Database, eventId: number): Promise
   try {
     const event = await db
       .prepare(
-        `SELECT e.title, e.image_url, o.profile_picture
+        `SELECT e.title, e.image_url, e.host_organization_id, o.profile_picture
            FROM events e LEFT JOIN organizations o ON o.id = e.host_organization_id
           WHERE e.id = ?`,
       )
       .bind(eventId)
-      .first<{ title: string; image_url: string | null; profile_picture: string | null }>();
+      .first<{
+        title: string;
+        image_url: string | null;
+        host_organization_id: number | null;
+        profile_picture: string | null;
+      }>();
     const { results } = await db
       .prepare('SELECT user_id FROM event_attendance WHERE event_id = ?')
       .bind(eventId)
@@ -118,6 +123,7 @@ export async function sendFeedbackForm(db: D1Database, eventId: number): Promise
         avatarUrl: event?.profile_picture ?? null,
         thumbnailUrl: event?.image_url ?? null,
         eventId,
+        orgId: event?.host_organization_id == null ? null : Number(event.host_organization_id),
       })),
     );
     await db

@@ -123,6 +123,7 @@ export async function notifyAdminsOfJoinRequest(
       avatarUrl: org.profile_picture,
       thumbnailUrl: null,
       eventId: null,
+      orgId,
     })),
   );
 }
@@ -131,12 +132,12 @@ export async function notifyAdminsOfJoinRequest(
 export function joinApprovedNotificationStatement(
   db: D1Database,
   userId: number,
-  org: { name: string; profile_picture: string | null },
+  org: { id: number; name: string; profile_picture: string | null },
 ): D1PreparedStatement {
   return db
     .prepare(
-      `INSERT INTO notifications (user_id, type, title, subtitle, avatar_url)
-       VALUES (?, ?, ?, ?, ?)`,
+      `INSERT INTO notifications (user_id, type, title, subtitle, avatar_url, org_id)
+       VALUES (?, ?, ?, ?, ?, ?)`,
     )
     .bind(
       userId,
@@ -144,6 +145,7 @@ export function joinApprovedNotificationStatement(
       org.name,
       'Your request to join was approved',
       org.profile_picture,
+      org.id,
     );
 }
 

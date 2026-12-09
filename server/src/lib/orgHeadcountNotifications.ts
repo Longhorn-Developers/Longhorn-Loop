@@ -97,6 +97,7 @@ async function sendToOfficers(
       avatarUrl: event.org_picture,
       thumbnailUrl: event.image_url,
       eventId: event.id,
+      orgId: Number(event.host_organization_id),
     })),
   );
 }

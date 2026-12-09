@@ -14,9 +14,9 @@
 // untangling policy from storage.
 //
 // CHUNKING. D1 caps a statement at 100 bound parameters (the same limit the feed
-// works around in lib/scoring.ts). Seven columns per row means 14 rows would be
-// 98 -- legal, but one column added later breaks it. 12 rows is 84 and leaves
-// room for that column without anybody having to remember this comment.
+// works around in lib/scoring.ts). Eight columns per row (org_id joined in
+// LOOP-367) at 12 rows is 96 -- still legal, with no room left: a NINTH column
+// must drop this to 11 rows (99), or the fan-out 500s on the first chunk.
 
 export type NotificationRow = {
   userId: number;
@@ -26,9 +26,15 @@ export type NotificationRow = {
   avatarUrl: string | null;
   thumbnailUrl: string | null;
   eventId: number | null;
+  /**
+   * The org the row is about (LOOP-367, migration 0038). Required rather than
+   * optional so every new caller has to decide: the client opens the org by
+   * this id, and a row that silently omits it falls back to a by-name lookup.
+   */
+  orgId: number | null;
 };
 
-const COLUMNS_PER_ROW = 7;
+const COLUMNS_PER_ROW = 8;
 export const NOTIFICATION_ROWS_PER_STATEMENT = 12;
 
 /**
@@ -57,12 +63,13 @@ export async function insertNotifications(
       r.avatarUrl,
       r.thumbnailUrl,
       r.eventId,
+      r.orgId,
     ]);
     statements.push(
       db
         .prepare(
           `INSERT INTO notifications
-             (user_id, type, title, subtitle, avatar_url, thumbnail_url, event_id)
+             (user_id, type, title, subtitle, avatar_url, thumbnail_url, event_id, org_id)
            VALUES ${placeholders.join(', ')}`,
         )
         .bind(...params),
