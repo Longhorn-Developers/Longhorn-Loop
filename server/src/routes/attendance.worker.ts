@@ -124,8 +124,20 @@ function presentUser(u: Record<string, unknown>) {
     avatar: (u.avatar as number | null) ?? null,
     avatar_config: parseStoredAvatarConfig(u.avatar_config),
     profile_photo_url: (u.profile_photo_url as string | null) ?? null,
+    // The roster row subtitle ("Junior · Aerospace Engineering", LOOP-366),
+    // the same pair GET /orgs/:orgId/members and /join-requests return. Both
+    // nullable: onboarding lets people skip them, and the client falls back
+    // to the email.
+    year_classification: (u.year_classification as string | null) ?? null,
+    major: (u.major as string | null) ?? null,
   };
 }
+
+// The FIRST major only, as a correlated subquery: user_majors is one-to-many,
+// and a JOIN would repeat the attendee once per major. Same rule as the
+// officer list in orgs.worker.ts.
+const USER_YEAR_AND_MAJOR_SQL = `u.year_classification,
+            (SELECT major FROM user_majors WHERE user_id = u.id ORDER BY id ASC LIMIT 1) AS major`;
 
 function escapeLike(value: string): string {
   return value.replace(/[\\%_]/g, (ch) => `\\${ch}`);
@@ -253,7 +265,7 @@ attendanceRoutes.get('/:id/attendance', async (c) => {
        SELECT user_id FROM event_attendance WHERE event_id = ?
      )
      SELECT u.id, u.first_name, u.last_name, u.email, u.avatar, u.avatar_config,
-            u.profile_photo_url,
+            u.profile_photo_url, ${USER_YEAR_AND_MAJOR_SQL},
             r.status AS rsvp_status, a.method, a.checked_in_at, a.checked_in_by
        FROM roster x
        JOIN users u ON u.id = x.user_id
@@ -326,7 +338,7 @@ attendanceRoutes.get('/:id/attendance/search', async (c) => {
 
   const { results } = await c.env.DB.prepare(
     `SELECT u.id, u.first_name, u.last_name, u.email, u.avatar, u.avatar_config,
-            u.profile_photo_url,
+            u.profile_photo_url, ${USER_YEAR_AND_MAJOR_SQL},
             r.status AS rsvp_status,
             a.checked_in_at
        FROM users u

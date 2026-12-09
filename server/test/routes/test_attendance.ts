@@ -188,6 +188,26 @@ describeOrSkip('attendance + QR check-in (LOOP-363)', () => {
     expect((await h.json(U.going.email, 'GET', `/events/${LIVE}/attendance`)).status).toBe(403);
   });
 
+  it('gives roster users their year and first major (LOOP-366)', async () => {
+    h.db.prepare(`UPDATE users SET year_classification = 'Junior' WHERE id = ?`).run(U.going.id);
+    // Two majors: only the first (lowest id) shows, and the row isn't doubled.
+    h.db
+      .prepare('INSERT INTO user_majors (user_id, major) VALUES (?, ?), (?, ?)')
+      .run(U.going.id, 'Aerospace Engineering', U.going.id, 'Physics');
+
+    const roster = await h.json(U.admin.email, 'GET', `/events/${LIVE}/attendance`);
+    expect(roster.body.attendees).toHaveLength(2);
+    const users = Object.fromEntries(roster.body.attendees.map((a: any) => [a.user.id, a.user]));
+    expect(users[U.going.id]).toMatchObject({
+      year_classification: 'Junior',
+      major: 'Aerospace Engineering',
+    });
+    expect(users[U.maybe.id]).toMatchObject({ year_classification: null, major: null });
+
+    const found = await h.json(U.admin.email, 'GET', `/events/${LIVE}/attendance/search?q=going`);
+    expect(found.body.users[0]).toMatchObject({ major: 'Aerospace Engineering' });
+  });
+
   it('finds walk-ins by name or email for the team', async () => {
     const res = await h.json(U.admin.email, 'GET', `/events/${LIVE}/attendance/search?q=walkin@`);
     expect(res.body.users).toHaveLength(1);
