@@ -38,6 +38,8 @@ interface Notification {
   avatar_url: string | null;
   thumbnail_url: string | null;
   event_id: number | null;
+  /** The org a row is about (migration 0038); null on old rows and event-only types. */
+  org_id?: number | null;
   read_at: string | null;
   created_at: string;
 }
@@ -83,20 +85,41 @@ function groupByDate(items: Notification[]): Section[] {
  *   org_join_request   (to an admin)        People > Requests in the console
  *   org_role_change    (you're now admin)   the console
  *   org_join_approved  (to the requester)   the org page, now as a member
+ *   org_point_request  (to the team)         Point Requests review (LOOP-379)
+ *   org_point_request_decided (to the member) Your points (LOOP-380)
  *
- * The notifications table has an event_id but no org id, so the org is
- * resolved by NAME: every one of these is written with the org's name as its
- * title (server/src/lib/orgMemberships.ts, the transfer route), and matched
- * against the caller's own orgs — /orgs/mine for the officer-side types,
- * /orgs/joined for an approval. Two orgs sharing a name in one person's list
- * is the only miss, and it lands on the first. A renamed org (or one the
- * caller has since left) resolves to nothing and the tap does nothing.
+ * Rows carry `org_id` since migration 0038, which is what is opened. Rows the
+ * backfill could not match keep org_id null and fall back to resolving the
+ * org by NAME: these types are written with the org's name as their title,
+ * matched against the caller's own orgs — /orgs/mine for the officer-side
+ * types, /orgs/joined for the member-side ones. Two orgs sharing a name in
+ * one person's list is the only miss there, and it lands on the first.
  */
 const ORG_NOTIFICATION_TYPES = new Set([
   'org_join_request',
   'org_role_change',
   'org_join_approved',
+  'org_point_request',
+  'org_point_request_decided',
 ]);
+
+/** Officer-side types: the fallback looks the org up in /orgs/mine. */
+const OFFICER_SIDE_TYPES = new Set(['org_join_request', 'org_role_change', 'org_point_request']);
+
+function orgNotificationPath(type: string, orgId: number): string {
+  switch (type) {
+    case 'org_join_request':
+      return `/org/${orgId}?tab=people&segment=requests`;
+    case 'org_role_change':
+      return `/org/${orgId}`;
+    case 'org_point_request':
+      return `/org/${orgId}/point-requests`;
+    case 'org_point_request_decided':
+      return `/org/${orgId}/points`;
+    default:
+      return `/org/${orgId}/profile`;
+  }
+}
 
 interface OrgListRow {
   id: number;
@@ -390,26 +413,24 @@ export default function NotificationsScreen() {
   // LOOP-367: see ORG_NOTIFICATION_TYPES.
   const openOrgNotification = async (item: Notification) => {
     if (!token) return;
-    const approval = item.type === 'org_join_approved';
+    if (item.org_id) {
+      router.push(orgNotificationPath(item.type, item.org_id));
+      return;
+    }
+    const officerSide = OFFICER_SIDE_TYPES.has(item.type);
     try {
-      const list = approval
+      const list = officerSide
         ? await queryClient.fetchQuery({
-            queryKey: orgKeys.joined(),
-            queryFn: () => api.get<{ organizations: OrgListRow[] }>('/orgs/joined', { token }),
-          })
-        : await queryClient.fetchQuery({
             queryKey: orgKeys.mine(),
             queryFn: () => api.get<{ organizations: OrgListRow[] }>('/orgs/mine', { token }),
+          })
+        : await queryClient.fetchQuery({
+            queryKey: orgKeys.joined(),
+            queryFn: () => api.get<{ organizations: OrgListRow[] }>('/orgs/joined', { token }),
           });
       const match = list.organizations.find((o) => o.name === item.title);
       if (!match) return;
-      if (item.type === 'org_join_request') {
-        router.push(`/org/${match.id}?tab=people&segment=requests`);
-      } else if (item.type === 'org_role_change') {
-        router.push(`/org/${match.id}`);
-      } else {
-        router.push(`/org/${match.id}/profile`);
-      }
+      router.push(orgNotificationPath(item.type, match.id));
     } catch {
       // Offline or the list failed: the tap just doesn't navigate.
     }

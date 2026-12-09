@@ -33,13 +33,14 @@
 //    the door code instead. The row keeps the frame's 45pt geometry with
 //    "+ Add walk-in" alone, promoted to primary since it is the only action.
 //
-// 5. PAUSE / END are the check-in window, not a separate state. Pause closes
-//    the door now (PATCH /events/:id checkin_closes_at = now) and Resume
-//    clears the override back to the default window (start - 30 min .. end
-//    + 60 min); if that default has also passed, the door stays closed and
-//    the card keeps saying CLOSED. End & save attendance closes it and
-//    leaves: attendance is saved as it happens, so "save" is the reassurance,
-//    not a step. Officers can still check people in by hand after either —
+// 5. PAUSE / END are the server's door controls (POST /events/:id/checkin/
+//    pause | resume | end). Pause holds the door shut without touching the
+//    window -- scans get 409 CHECKIN_PAUSED -- and Resume reopens it (never
+//    past the window's close). End sets the close to now and leaves; it is
+//    idempotent, so ending an already-closed door just leaves. This replaced
+//    editing checkin_closes_at, which could not tell "paused" from "closed"
+//    and made Resume reset a custom window. Attendance is saved as it
+//    happens, so "save" is the reassurance, not a step. Officers can still check people in by hand after either —
 //    the manual route has no window check, by design.
 //
 // 6. The roster row's frame subtitle leads with major and class year
@@ -227,10 +228,10 @@ export default function EventCheckinScreen() {
     onSettled: () => setPendingUserId(null),
   });
 
-  // Note 5. null returns the close to the default window.
+  // Note 5.
   const setClose = useMutation({
-    mutationFn: (closesAt: string | null) =>
-      api.patch(`/events/${eventId}`, { token, body: { checkin_closes_at: closesAt } }),
+    mutationFn: (action: 'pause' | 'resume' | 'end') =>
+      api.post(`/events/${eventId}/checkin/${action}`, { token }),
     onSuccess: () => {
       refreshRoster();
       queryClient.invalidateQueries({ queryKey: eventKeys.checkinQr(eventId) });
@@ -265,9 +266,8 @@ export default function EventCheckinScreen() {
   const location = detail.data?.location_short?.trim() || null;
   const eventLine = [start ? relativePill(start, now) : null, location].filter(Boolean).join(' · ');
   const isOpen = data?.window.is_open ?? false;
-  // Note 5: once the door has opened, a closed door can be resumed.
-  const opensAt = parseServerDate(data?.window.opens_at ?? null);
-  const paused = !!data && !isOpen && !!opensAt && now >= opensAt;
+  // Note 5.
+  const paused = !!data?.window.paused;
 
   if (!token) {
     return (
@@ -474,7 +474,7 @@ export default function EventCheckinScreen() {
                   label={setClose.isPending ? 'Saving…' : paused ? 'Resume' : 'Pause'}
                   size="large"
                   disabled={setClose.isPending || (!isOpen && !paused)}
-                  onPress={() => setClose.mutate(paused ? null : new Date().toISOString())}
+                  onPress={() => setClose.mutate(paused ? 'resume' : 'pause')}
                 />
                 <ConsoleButton
                   label="End & save attendance"
@@ -557,11 +557,7 @@ export default function EventCheckinScreen() {
               variant="brand"
               onPress={() => {
                 setConfirmEnd(false);
-                if (!isOpen) {
-                  router.back();
-                  return;
-                }
-                setClose.mutate(new Date().toISOString(), { onSuccess: () => router.back() });
+                setClose.mutate('end', { onSuccess: () => router.back() });
               }}
             />
           </>

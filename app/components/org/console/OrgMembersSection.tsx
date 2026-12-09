@@ -27,11 +27,13 @@
 //    409 IS_OFFICER), the same demote-then-remove rule People > Officers
 //    follows.
 //
-// 4. "MAKE OFFICER" HAS NO ENDPOINT of its own. It sends the existing officer
-//    invite (POST /orgs/:orgId/invites {email}) to the member's email: they
-//    join the team as an editor once they accept, exactly as "+ Add officer"
-//    would. The confirm copy says it is an invite so nobody expects an
-//    instant promotion.
+// 4. "MAKE OFFICER" promotes in place: POST /orgs/:orgId/members {user_id,
+//    role:'editor'} (admin only) adds them to the officer team at once and
+//    sends them an org_role_change notification. It used to send the email
+//    invite, which made an existing member accept an invite to an org they
+//    were already in; invites remain for people who are not members yet
+//    (People > Officers' "+ Add officer"). Editor, not admin: admin is a
+//    second step from People > Officers, where the role is changed.
 //
 // 5. SHARE (the 44pt square right of the search field, 10463:40368) is the
 //    org link (shareOrg), the frame's way to recruit from the roster screen. Outcome is ignored: the sheet itself is the feedback, and
@@ -171,14 +173,27 @@ export default function OrgMembersSection({
   // Note 4.
   const promote = useMutation({
     mutationFn: (member: Membership) =>
-      api.post(`/orgs/${orgId}/invites`, { token, body: { email: member.user.email } }),
+      api.post(`/orgs/${orgId}/members`, {
+        token,
+        body: { user_id: member.user.id, role: 'editor' },
+      }),
     onMutate: () => setError(null),
     onSuccess: (_data, member) => {
       queryClient.invalidateQueries({ queryKey: orgKeys.members(orgId) });
-      setNotice(`Officer invite sent to ${member.user.first_name}.`);
+      queryClient.invalidateQueries({ queryKey: orgKeys.membershipsAll(orgId) });
+      setNotice(`${member.user.first_name} is now an officer (editor).`);
       closeAll();
     },
-    onError: (err) => setError(describeError(err, 'That invite could not be sent.')),
+    onError: (err) => {
+      const code = err instanceof ApiError ? (err.body as { error?: string } | null)?.error : null;
+      setError(
+        code === 'ALREADY_OFFICER'
+          ? 'They’re already on the officer team.'
+          : code === 'MEMBERSHIP_NOT_FOUND' || code === 'PROMOTE_FAILED'
+            ? 'They’re no longer a member of this org.'
+            : describeError(err, 'Could not make them an officer.'),
+      );
+    },
   });
 
   const remove = useMutation({
@@ -311,14 +326,14 @@ export default function OrgMembersSection({
         onDismiss={() => !busy && closeAll()}
         title={
           confirm === 'promote'
-            ? `Invite ${first} to the officer team?`
+            ? `Make ${first} an officer?`
             : confirm === 'remove'
               ? `Remove ${first}?`
               : `${first} ${menuFor?.user.last_name ?? ''}`
         }
         body={
           confirm === 'promote'
-            ? `We’ll send an officer invite to ${menuFor?.user.email ?? ''}. They join as an editor once they accept.`
+            ? 'They join the officer team as an editor right away, with access to events, check-in, updates and files.'
             : confirm === 'remove'
               ? 'They’ll no longer be a member. They can ask to join again.'
               : menuFor
@@ -351,8 +366,8 @@ export default function OrgMembersSection({
                 label={
                   confirm === 'promote'
                     ? promote.isPending
-                      ? 'Sending…'
-                      : 'Send invite'
+                      ? 'Saving…'
+                      : 'Make officer'
                     : remove.isPending
                       ? 'Removing…'
                       : 'Remove'

@@ -8,7 +8,11 @@ export interface CheckinWindow {
   /** ISO, or null for an event with no start time (no window at all). */
   opens_at: string | null;
   closes_at: string | null;
+  /** False while paused (LOOP-363 door controls). */
   is_open: boolean;
+  /** Officer pressed Pause; scans get 409 CHECKIN_PAUSED until Resume. */
+  paused?: boolean;
+  paused_at?: string | null;
 }
 
 export interface RosterUser {
@@ -82,6 +86,7 @@ export function windowLine(window: CheckinWindow | undefined): string {
 export function windowState(window: CheckinWindow | undefined, now: Date): string {
   if (!window) return 'CHECK-IN';
   if (window.is_open) return 'CHECK-IN · LIVE';
+  if (window.paused) return 'CHECK-IN · PAUSED';
   const opens = parseServerDate(window.opens_at);
   if (opens && now < opens) return 'CHECK-IN · NOT OPEN YET';
   return 'CHECK-IN · CLOSED';

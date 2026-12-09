@@ -31,7 +31,9 @@
 //                        route) -> POST /join { answer }
 //   external             the org's button label, opening the link in the
 //                        browser; with 'user_confirms' an "I applied" line
-//                        under the row POSTs /join { confirm_external }
+//                        under the row POSTs /join { confirm_external },
+//                        which files a PENDING request an admin confirms
+//                        (request_source 'external'), not a membership
 //   not accepting / an   Follow, as before LOOP-336
 //   older Worker
 // Whenever the primary is a membership action, the secondary is Follow /
@@ -174,6 +176,8 @@ interface OrgProfileResponse {
     source: string | null;
     joined_at: string | null;
     request_id: number | null;
+    /** Where a pending request came from: the in-app sheet or "I applied". */
+    request_source?: 'in_app' | 'external' | null;
   };
 }
 
@@ -782,6 +786,10 @@ export default function PublicOrgProfileScreen() {
                   <Text className="font-roboto-semibold text-lhlAccent">I applied</Text>
                 </Text>
               </Pressable>
+            ) : membershipState === 'pending' && data?.membership?.request_source === 'external' ? (
+              <Text className="font-roboto mt-[8px] text-[12px] text-lhlSecondaryTextGrey">
+                Waiting for an officer to confirm your application.
+              </Text>
             ) : showOfficerAddsHint ? (
               <Text className="font-roboto mt-[8px] text-[12px] text-lhlSecondaryTextGrey">
                 An officer adds you once your application is accepted.
@@ -1076,7 +1084,7 @@ export default function PublicOrgProfileScreen() {
               ? 'You’ll stop being a member and lose any member-only info. You can join again later.'
               : confirm === 'withdraw'
                 ? 'The officers won’t see it anymore. You can request again later.'
-                : `Confirm you finished ${orgLabel}’s application to join in Loop.`
+                : `Tell ${orgLabel} you finished its application. An officer confirms you in Loop.`
           }
           actions={
             <>
@@ -1085,7 +1093,7 @@ export default function PublicOrgProfileScreen() {
                 label={
                   confirm === 'applied'
                     ? joinMutation.isPending
-                      ? 'Joining…'
+                      ? 'Sending…'
                       : 'I applied'
                     : leaveMutation.isPending
                       ? 'Saving…'

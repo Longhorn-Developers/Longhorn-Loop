@@ -14,6 +14,7 @@
 //   already in       same screen, worded as a repeat — the server keeps the
 //                    first record, including an officer's manual check-in
 //   CHECKIN_NOT_OPEN "Check-in opens at 5:30 PM" (the 409 carries the window)
+//   CHECKIN_PAUSED   an officer paused the door: scan again shortly
 //   CHECKIN_CLOSED   closed — find an officer, who can still add you by hand
 //   INVALID_TOKEN    the code rotated or is for another event: scan again
 //   EVENT_NOT_FOUND  a draft, a deleted event, a mistyped link
@@ -84,6 +85,13 @@ function errorOutcome(err: unknown): Outcome {
         retry: true,
       };
     }
+    case 'CHECKIN_PAUSED':
+      return {
+        kind: 'error',
+        title: 'Check-in is paused',
+        body: 'The officers paused the door for a moment. Scan again shortly.',
+        retry: true,
+      };
     case 'CHECKIN_CLOSED':
       return {
         kind: 'error',

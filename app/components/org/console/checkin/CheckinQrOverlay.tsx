@@ -121,9 +121,11 @@ export default function CheckinQrOverlay({
           </View>
 
           <Text className="font-roboto text-center text-[14px] text-lhlSecondaryTextGrey">
-            {qr.data && !qr.data.window.is_open
-              ? 'Check-in isn’t open right now — scans will be refused'
-              : 'Members scan this at the door'}
+            {qr.data && qr.data.window.paused
+              ? 'Check-in is paused — scans will be refused until you resume'
+              : qr.data && !qr.data.window.is_open
+                ? 'Check-in isn’t open right now — scans will be refused'
+                : 'Members scan this at the door'}
           </Text>
           <Text className="font-roboto text-center text-[14px] text-lhlSecondaryTextGrey">
             {windowLine(qr.data?.window)}
