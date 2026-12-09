@@ -41,6 +41,12 @@ export interface FeedbackResultsResponse {
   average_rating: number | null;
   distribution: Record<string, number>;
   questions: FeedbackQuestionResult[];
+  /**
+   * One per non-empty text answer, still shuffled and anonymous (LOOP-368
+   * follow-up): `rating` is that response's headline rating, or null. Absent
+   * on an older Worker, where the screen falls back to questions[].answers.
+   */
+  quotes?: { question_id: string; text: string; rating: number | null }[];
 }
 
 /** GET /events/:id/feedback (the attendee). */

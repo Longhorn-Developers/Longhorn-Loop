@@ -29,8 +29,10 @@
 //
 // 3. ANONYMOUS. Results carry no user ids and text answers arrive shuffled
 //    (the route orders them randomly). The frame's caption "Anonymous · 5
-//    stars" would need each comment linked to its rating, which the results
-//    deliberately do not do; the caption names the question instead.
+//    stars" reads `quotes[].rating`, the headline rating from the same
+//    response -- still no id or timestamp, so nothing ties a quote to a
+//    person. A quote whose response gave no rating, or an older Worker
+//    without `quotes`, names the question instead.
 
 import FeedbackQuestionsForm from '@/app/components/event/FeedbackQuestionsForm';
 import ProfileModal, { ModalAction } from '@/app/components/modals/ProfileModal';
@@ -238,9 +240,18 @@ export default function FeedbackFormScreen() {
   const totalRatings = res
     ? Object.values(res.distribution).reduce((sum, n) => sum + Number(n), 0)
     : 0;
-  const comments = (res?.questions ?? []).flatMap((q) =>
-    q.type === 'text' ? (q.answers ?? []).map((text) => ({ text, label: q.label })) : [],
-  );
+  const questionLabel = new Map((res?.questions ?? []).map((q) => [q.id, q.label]));
+  const comments = res?.quotes
+    ? res.quotes.map((quote) => ({
+        text: quote.text,
+        label:
+          quote.rating !== null
+            ? `${quote.rating} star${quote.rating === 1 ? '' : 's'}`
+            : (questionLabel.get(quote.question_id) ?? 'Comment'),
+      }))
+    : (res?.questions ?? []).flatMap((q) =>
+        q.type === 'text' ? (q.answers ?? []).map((text) => ({ text, label: q.label })) : [],
+      );
 
   return (
     <SafeAreaView className="flex-1 bg-lhlBackgroundColor" edges={['top']}>

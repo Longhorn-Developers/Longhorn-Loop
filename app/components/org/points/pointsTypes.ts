@@ -13,6 +13,12 @@ import type {
 
 export interface PointTier extends Tier {
   sort: number;
+  /**
+   * Active members whose all-time total falls in this tier's band (LOOP-369,
+   * server-computed). On GET /points/settings and /points/tiers only -- the
+   * POST / PATCH {tier} responses omit it.
+   */
+  member_count?: number;
 }
 
 export interface PointCategory {

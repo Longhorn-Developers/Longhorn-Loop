@@ -19,11 +19,10 @@
 //    the card's note promises. The first enable seeds Bronze / Silver / Gold
 //    and five categories (server-side, once).
 //
-// 2. "N MEMBERS" PER TIER has no endpoint of its own. It is counted here
-//    from the roster (GET /orgs/:orgId/memberships, which carries each
-//    member's all-time points when the program is on) with shared
-//    tierProgress, the same rule the server uses for points_status -- and
-//    the same memberships(id, {}) cache entry People > Members reads.
+// 2. "N MEMBERS" PER TIER is each tier's `member_count` from GET
+//    /points/settings (server-side since LOOP-369's follow-up). It used to be
+//    counted here from the whole roster, which meant fetching every member
+//    just to draw three numbers.
 //
 // 3. WRITES ARE ADMIN-ONLY (can_manage). Editors see the tab read-only: no
 //    switch, no Edit / Category + pills, rows that do not open. Point
@@ -40,7 +39,6 @@ import {
   Pill,
   SegmentedControl,
 } from '@/app/components/org/console/ConsoleUi';
-import type { MembershipsResponse } from '@/app/components/org/console/consoleTypes';
 import { describeError } from '@/app/components/org/console/OrgOfficersSection';
 import {
   RULE_LABEL,
@@ -62,7 +60,6 @@ import {
   MAX_POINTS_PER_CATEGORY,
   MAX_TIER_MIN_POINTS,
   MAX_TIERS,
-  tierProgress,
   type PointRule,
 } from '@/shared/orgPoints';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -126,12 +123,6 @@ export default function OrgPointsTab({ orgId, token }: { orgId: number; token: s
   const programOn = settings.data?.settings.enabled ?? false;
   const canManage = settings.data?.can_manage ?? false;
 
-  // Note 2.
-  const roster = useQuery({
-    queryKey: orgKeys.memberships(orgId, {}),
-    queryFn: () => api.get<MembershipsResponse>(`/orgs/${orgId}/memberships`, { token }),
-    enabled: enabled && programOn,
-  });
   const requests = useQuery({
     queryKey: orgKeys.pointRequests(orgId, 'pending'),
     queryFn: () =>
@@ -247,12 +238,6 @@ export default function OrgPointsTab({ orgId, token }: { orgId: number; token: s
   const tiers = [...settings.data.tiers].sort((a, b) => a.min_points - b.min_points || a.id - b.id);
   const categories = settings.data.categories;
 
-  // Note 2.
-  const tierCounts = new Map<number, number>();
-  for (const m of roster.data?.members ?? []) {
-    const current = tierProgress(m.points ?? 0, tiers).current;
-    if (current) tierCounts.set(current.id, (tierCounts.get(current.id) ?? 0) + 1);
-  }
   const pending = requests.data?.counts.pending ?? 0;
 
   const openTiers = () => {
@@ -326,7 +311,8 @@ export default function OrgPointsTab({ orgId, token }: { orgId: number; token: s
             <View className="flex-row flex-wrap gap-[12px]">
               {tiers.map((tier) => {
                 const tone = tierTone(tier.id, tiers);
-                const count = tierCounts.get(tier.id) ?? 0;
+                // Note 2. Undefined right after a tier edit, until the refetch.
+                const count = tier.member_count;
                 return (
                   <View
                     key={tier.id}
@@ -347,7 +333,7 @@ export default function OrgPointsTab({ orgId, token }: { orgId: number; token: s
                       {tier.min_points}+ pts
                     </Text>
                     <Text className="font-roboto mt-[2px] text-[12px] text-lhlSecondaryTextGrey">
-                      {roster.data ? `${count} member${count === 1 ? '' : 's'}` : ' '}
+                      {count === undefined ? ' ' : `${count} member${count === 1 ? '' : 's'}`}
                     </Text>
                   </View>
                 );

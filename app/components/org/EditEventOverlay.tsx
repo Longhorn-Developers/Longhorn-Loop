@@ -103,8 +103,9 @@ export interface EventEditSource {
   is_draft?: boolean;
   /**
    * The org points category (LOOP-379). Undefined when the source does not
-   * carry it -- GET /orgs/:orgId/events rows do not -- in which case the
-   * overlay reads it off GET /events/:id; see pointCategory below.
+   * carry it (the profile's My Events rows), in which case the overlay reads
+   * it off GET /events/:id; see pointCategory below. GET /orgs/:orgId/events
+   * rows carry it, so the console never makes that extra request.
    */
   point_category_id?: number | null;
 }
@@ -228,9 +229,8 @@ export default function EditEventOverlay({
   }, [initial]);
 
   // Point category (LOOP-379). Kept beside the form rather than in it because
-  // its starting value may arrive late: console rows do not carry
-  // point_category_id, so it is read off the event detail (the same key the
-  // event screen uses). `pointCategory` is undefined until the officer picks,
+  // its starting value may arrive late: a source without point_category_id
+  // has it read off the event detail (the same key the event screen uses). `pointCategory` is undefined until the officer picks,
   // and only a pick that differs from the saved value joins the patch.
   const detail = useQuery({
     queryKey: eventKeys.detail(event?.id ?? 0),

@@ -45,6 +45,14 @@ export interface OrgEvent {
   tags: string[];
   /** Server-computed (PAST_EVENT_CONDITION); end_datetime is nullable on scraped events. */
   is_past: boolean;
+  /**
+   * The event's points category (LOOP-369/365 follow-up); all three null when
+   * it has none. Carrying the id is what lets the edit overlay skip its
+   * GET /events/:id fallback for console rows.
+   */
+  point_category_id: number | null;
+  point_category_name: string | null;
+  point_category_points: number | null;
 }
 
 // Shared with the Worker's ?tab= validation, so the two cannot disagree.
