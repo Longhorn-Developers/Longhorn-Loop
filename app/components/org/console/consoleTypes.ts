@@ -2,6 +2,8 @@
 // Overview and Events tabs read the SAME GET /orgs/:orgId/events?tab=upcoming
 // cache entry and must agree on what is in it.
 
+import type { OrgEventTab } from '@/shared/eventStatus';
+
 /** One row of GET /orgs/:orgId/events. */
 export interface OrgEvent {
   id: number;
@@ -37,7 +39,8 @@ export interface OrgEvent {
   is_past: boolean;
 }
 
-export type OrgEventTab = 'upcoming' | 'drafts' | 'past';
+// Shared with the Worker's ?tab= validation, so the two cannot disagree.
+export type { OrgEventTab };
 
 export interface OrgEventsResponse {
   tab: OrgEventTab | null;

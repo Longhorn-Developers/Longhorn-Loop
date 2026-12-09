@@ -6,7 +6,7 @@
 // create flow:
 //
 //   IN  — title, description, start/end datetime, location, RSVP link
-//         (LOOP-282), interest tags.
+//         (LOOP-282), interest tags, capacity (LOOP-365).
 //   OUT — image replacement. Swapping a flyer means an authenticated upload to
 //         R2 and orphaning the old object; PATCH /events/:id takes JSON only
 //         and never touches image_url, so an event keeps the poster it was
@@ -24,9 +24,19 @@
 // unchanged field is an absent key rather than a re-send — which is what keeps
 // an overlay that knows about six fields from ever writing over the thirty it
 // doesn't.
+//
+// DRAFTS (LOOP-365). The console's Drafts segment opens this same overlay for
+// "Continue editing" — a draft is an event row with status 'draft', and the
+// fields are the same fields. What differs is the way out: a draft gets a
+// "Publish event" button under the form, which sends the pending edits plus
+// status 'active' in ONE PATCH. Two requests (save, then publish) could leave
+// an event published without the date the officer just typed. Publishing
+// needs a start time (the server answers 400 fields.start_datetime without
+// one), so the button says so up front instead of round-tripping to find out.
 
 import DateTimeField from '@/app/components/create-event/DateTimeField';
 import UrlInputHint from '@/app/components/create-event/UrlInputHint';
+import { MAX_EVENT_CAPACITY } from '@/shared/eventStatus';
 import { checkExternalUrlInput, toExternalHttpUrl } from '@/shared/externalUrl';
 import LeaveWithoutSavingModal from '@/app/components/modals/LeaveWithoutSavingModal';
 import { ApiError, api } from '@/app/lib/api';
@@ -57,6 +67,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 const TITLE_MAX = 80;
 const DESCRIPTION_MAX = 500;
 const LOCATION_MAX = 200;
+/** The same cap events.worker.ts's parseCapacity enforces. */
+const CAPACITY_MAX = MAX_EVENT_CAPACITY;
 
 interface EditableEvent {
   title: string;
@@ -67,6 +79,8 @@ interface EditableEvent {
   rsvpUrl: string;
   bucket: string | null;
   tags: string[];
+  /** Digits as typed; "" means no limit. */
+  capacity: string;
 }
 
 export interface EventEditSource {
@@ -74,13 +88,18 @@ export interface EventEditSource {
   host_organization_id?: number | null;
   title: string;
   description: string | null;
-  start_datetime: string;
+  /** Null for an undated draft (LOOP-360). */
+  start_datetime: string | null;
   end_datetime: string | null;
   location_short: string | null;
   location_full: string | null;
   rsvp_url?: string | null;
   discovery_bucket?: string | null;
   tags: string[];
+  /** Null = no limit (LOOP-360). Absent on sources that predate it. */
+  capacity?: number | null;
+  /** True for a console draft; adds the Publish button. */
+  is_draft?: boolean;
 }
 
 function toForm(event: EventEditSource): EditableEvent {
@@ -93,7 +112,21 @@ function toForm(event: EventEditSource): EditableEvent {
     rsvpUrl: event.rsvp_url ?? '',
     bucket: event.discovery_bucket ?? null,
     tags: event.tags ?? [],
+    capacity: event.capacity ? String(event.capacity) : '',
   };
+}
+
+/**
+ * The capacity field's value as the API wants it: null to clear, a whole
+ * number otherwise, or 'invalid' to hold Save off. The server re-validates
+ * (parseCapacity), so this is about not round-tripping to a 400.
+ */
+export function parseCapacityInput(raw: string): number | null | 'invalid' {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  if (!/^\d+$/.test(trimmed)) return 'invalid';
+  const value = Number(trimmed);
+  return value >= 1 && value <= CAPACITY_MAX ? value : 'invalid';
 }
 
 function sameTags(a: string[], b: string[]): boolean {
@@ -129,6 +162,11 @@ function buildPatch(form: EditableEvent, initial: EditableEvent): Record<string,
   if (form.bucket !== initial.bucket || !sameTags(form.tags, initial.tags)) {
     patch.categories = form.tags;
     if (form.bucket) patch.discovery_bucket = form.bucket;
+  }
+
+  if (form.capacity.trim() !== initial.capacity.trim()) {
+    const capacity = parseCapacityInput(form.capacity);
+    if (capacity !== 'invalid') patch.capacity = capacity;
   }
 
   return patch;
@@ -187,7 +225,10 @@ export default function EditEventOverlay({
   // A bad link keeps Save off rather than round-tripping to a 400; the hint
   // under the field says why.
   const rsvpInvalid = checkExternalUrlInput(form?.rsvpUrl).kind === 'invalid';
-  const canSave = isDirty && !rsvpInvalid;
+  const capacityInvalid = parseCapacityInput(form?.capacity ?? '') === 'invalid';
+  const canSave = isDirty && !rsvpInvalid && !capacityInvalid;
+  const isDraft = !!event?.is_draft;
+  const canPublish = isDraft && !!form?.startDatetime && !rsvpInvalid && !capacityInvalid;
 
   const bucket = useMemo(
     () => INTEREST_CATEGORIES.find((category) => category.id === form?.bucket) ?? null,
@@ -195,9 +236,12 @@ export default function EditEventOverlay({
   );
 
   const save = useMutation({
-    mutationFn: () => {
+    mutationFn: ({ publish }: { publish: boolean }) => {
       if (!event) throw new Error('NO_EVENT');
-      return api.patch(`/events/${event.id}`, { token, body: patch });
+      return api.patch(`/events/${event.id}`, {
+        token,
+        body: publish ? { ...patch, status: 'active' } : patch,
+      });
     },
     onSuccess: () => {
       // Every cached view of this event is now stale: the console list, the
@@ -274,7 +318,7 @@ export default function EditEventOverlay({
           </Pressable>
 
           <Text className="font-['Roboto-Flex'] text-[16px] font-semibold text-lhlInk">
-            Edit Event
+            {isDraft ? 'Edit Draft' : 'Edit Event'}
           </Text>
 
           <Pressable
@@ -284,7 +328,7 @@ export default function EditEventOverlay({
             disabled={!canSave || save.isPending}
             onPress={() => {
               setError(null);
-              save.mutate();
+              save.mutate({ publish: false });
             }}
             hitSlop={10}
           >
@@ -381,6 +425,25 @@ export default function EditEventOverlay({
             />
             <UrlInputHint value={form?.rsvpUrl ?? ''} />
 
+            {/* Capacity (LOOP-360 / LOOP-365). Shown on the console cards as
+                "34 going · 60 capacity"; blank means no limit. */}
+            <FieldLabel className="mt-[20px]">Capacity</FieldLabel>
+            <TextInput
+              value={form?.capacity ?? ''}
+              onChangeText={(text) => update({ capacity: text.replace(/[^0-9]/g, '') })}
+              placeholder="No limit"
+              placeholderTextColor={colors.inkMuted}
+              keyboardType="number-pad"
+              maxLength={6}
+              accessibilityLabel="Capacity"
+              className="rounded-[8px] border border-lhlMutedBorder bg-lhlSurface px-[16px] py-[12px] text-[14px] text-lhlInk"
+            />
+            {capacityInvalid ? (
+              <Text className="font-roboto mt-[6px] text-[12px] text-lhlDestructiveRed">
+                Enter a number from 1 to {CAPACITY_MAX.toLocaleString()}.
+              </Text>
+            ) : null}
+
             <FieldLabel className="mt-[24px]">Category</FieldLabel>
             <View className="flex-row flex-wrap gap-[8px]">
               {INTEREST_CATEGORIES.map((category) => {
@@ -460,6 +523,32 @@ export default function EditEventOverlay({
             <Text className="font-['Roboto-Flex'] mt-[26px] text-[11px] leading-[16px] text-lhlSecondaryTextGrey">
               Event images and repeating schedules can’t be changed here yet.
             </Text>
+
+            {isDraft ? (
+              <View className="mt-[20px]">
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityState={{ disabled: !canPublish || save.isPending }}
+                  disabled={!canPublish || save.isPending}
+                  onPress={() => {
+                    setError(null);
+                    save.mutate({ publish: true });
+                  }}
+                  className={`h-[45px] items-center justify-center rounded-[8px] bg-lhlBurntOrange ${
+                    canPublish ? '' : 'opacity-50'
+                  }`}
+                >
+                  <Text className="font-roboto-semibold text-[16px] text-white">
+                    {save.isPending ? 'Publishing…' : 'Publish event'}
+                  </Text>
+                </Pressable>
+                {!form?.startDatetime ? (
+                  <Text className="font-roboto mt-[6px] text-center text-[12px] text-lhlSecondaryTextGrey">
+                    Add a start date and time to publish.
+                  </Text>
+                ) : null}
+              </View>
+            ) : null}
           </ScrollView>
         </KeyboardAvoidingView>
       </View>
@@ -474,14 +563,16 @@ export default function EditEventOverlay({
         }}
         onSave={() => {
           // "Save" from the leave prompt bypasses the header button's disabled
-          // state, so the RSVP check has to be repeated here.
-          if (rsvpInvalid) {
+          // state, so the RSVP and capacity checks have to be repeated here.
+          if (rsvpInvalid || capacityInvalid) {
             setConfirmLeave(false);
-            setError('Fix the RSVP link before saving.');
+            setError(
+              rsvpInvalid ? 'Fix the RSVP link before saving.' : 'Fix the capacity before saving.',
+            );
             return;
           }
           setError(null);
-          save.mutate();
+          save.mutate({ publish: false });
         }}
       />
     </Modal>

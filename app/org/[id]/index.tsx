@@ -36,6 +36,7 @@
 
 import EditOrgProfileModal from '@/app/components/org/EditOrgProfileModal';
 import OrgEventsTab from '@/app/components/org/OrgEventsTab';
+import { isOrgEventTab, type OrgEventTab } from '@/shared/eventStatus';
 import OrgLinksEditor from '@/app/components/org/OrgLinksEditor';
 import { ConsoleEmptyState } from '@/app/components/org/console/ConsoleUi';
 import OrgConsolePeopleTab, {
@@ -189,6 +190,9 @@ export default function OrgConsoleScreen() {
   const [tab, setTab] = useState<Tab>(() => resolveTab(params.tab));
   const [peopleSegment, setPeopleSegment] = useState<PeopleSegment>(() =>
     isPeopleSegment(params.segment) ? params.segment : 'officers',
+  );
+  const [eventSegment, setEventSegment] = useState<OrgEventTab>(() =>
+    isOrgEventTab(params.segment) ? params.segment : 'upcoming',
   );
   const [insightsFilter, setInsightsFilter] = useState<'all' | number>('all');
   const [editingProfile, setEditingProfile] = useState(false);
@@ -418,7 +422,18 @@ export default function OrgConsoleScreen() {
             </View>
           ) : null}
 
-          {tab === 'events' ? <OrgEventsTab orgId={orgId} token={token} /> : null}
+          {tab === 'events' ? (
+            <OrgEventsTab
+              orgId={orgId}
+              token={token}
+              segment={eventSegment}
+              onSegmentChange={setEventSegment}
+              onOpenInsights={(eventId) => {
+                setInsightsFilter(eventId);
+                setTab('insights');
+              }}
+            />
+          ) : null}
 
           {tab === 'people' ? (
             <OrgConsolePeopleTab

@@ -1,0 +1,111 @@
+// The POST /events/create form body, built from the create wizard's answers.
+//
+// Its own module (LOOP-365) because two screens now submit it: Post Event on
+// the Extras step, and Save as draft on the last two steps. A draft is the
+// same form plus status=draft, so both go through this one builder rather
+// than a second copy that would drift from it.
+
+import { parseCapacityInput } from '@/app/components/org/EditEventOverlay';
+import type { CreateEventData } from '@/app/context/CreateEventContext';
+import { appendImageFile } from '@/app/lib/imageForm';
+import { searchPlace } from '@/app/lib/localSearch';
+import { toExternalHttpUrl } from '@/shared/externalUrl';
+
+function appendOptional(form: FormData, key: string, value: string | null | undefined) {
+  const trimmed = value?.trim();
+  if (trimmed) form.append(key, trimmed);
+}
+
+async function appendImageToForm(form: FormData, data: CreateEventData): Promise<void> {
+  if (!data.imageUrl) return;
+  await appendImageFile(form, 'image', {
+    uri: data.imageUrl,
+    name: data.imageName,
+    mimeType: data.imageMimeType,
+  });
+}
+
+/**
+ * The POST /events/create body. Exported for SaveDraftButton (LOOP-365): a
+ * draft is the same form with status=draft, so every field the officer has
+ * filled so far is kept rather than re-listed in a second builder that would
+ * drift from this one.
+ */
+export async function buildCreateEventForm(
+  data: CreateEventData,
+  options: { draft?: boolean } = {},
+): Promise<FormData> {
+  const form = new FormData();
+
+  // The server relaxes its required fields to the title alone for a draft
+  // (LOOP-360) and keeps it out of every feed until it is published.
+  if (options.draft) form.append('status', 'draft');
+
+  form.append('title', data.title.trim());
+  // Who the wizard's first step said is posting (LOOP-281).
+  //
+  // This form never sent it. Step 1 asks the question, stores the answer in
+  // CreateEventContext, and the preview screen reads poster.name off it -- but
+  // the request went out with no poster at all, so the server fell back to the
+  // caller's own name for host_organization_name and left
+  // host_organization_id NULL. GET /orgs/:orgId/events filters on that column,
+  // so an event an admin posted as their org appeared under Posted on their
+  // personal profile and nowhere in the org console. The org side of the app
+  // was effectively broken for anything created in-app.
+  //
+  // Only the id goes over the wire. The name is resolved from the
+  // organizations row server-side: the client's copy is a display string from
+  // a cached /orgs/mine response and would go stale the moment an org renamed
+  // itself, and trusting it would let a caller label an event with any org
+  // name they liked.
+  if (data.poster?.kind === 'org') {
+    form.append('host_organization_id', String(data.poster.id));
+  }
+  appendOptional(form, 'description', data.description);
+  if (data.startDatetime) form.append('start_datetime', data.startDatetime);
+  if (data.dateMode === 'range' && data.endDatetime) {
+    form.append('end_datetime', data.endDatetime);
+  }
+  appendOptional(form, 'location', data.locationFull);
+  // Not appendOptional: the column is NOT NULL and the server validates the
+  // value, so it is always sent.
+  form.append('venue_type', data.venueType);
+  // Resolve the typed location to coordinates now (iOS MKLocalSearch), so the
+  // event is stored with a real pin instead of relying on a viewer to backfill
+  // it later. No-op on non-iOS or when the place can't be resolved.
+  //
+  // Only for in-person events. An online event's "location" is a meeting link,
+  // and geocoding a URL either misses or -- worse -- matches something and
+  // drops a pin on a Zoom call. LOOP-275 makes the same point for the server
+  // side: venue_type = 'online' has no physical location and must not be pinned.
+  const location = data.venueType === 'in_person' ? data.locationFull.trim() : '';
+  if (location) {
+    const place = await searchPlace(location);
+    if (place) {
+      form.append('latitude', String(place.latitude));
+      form.append('longitude', String(place.longitude));
+    }
+  }
+  // Normalised, not raw (LOOP-282): "evenue.net/mha" goes over as
+  // "https://evenue.net/mha". The server applies the same rule, so this is
+  // belt-and-braces -- but it means the stored value is exactly what the
+  // inline hint promised. onPost has already refused an invalid link.
+  appendOptional(form, 'rsvp_url', toExternalHttpUrl(data.rsvpUrl));
+  if (data.discoveryBucket) form.append('discoveryBucket', data.discoveryBucket);
+  if (data.eventType) form.append('event_type', data.eventType);
+  // Only a valid number goes over. An invalid one is refused before submit
+  // (onPost), and a draft drops it rather than failing the whole save over a
+  // field the officer can fix when they come back.
+  const capacity = parseCapacityInput(data.capacity);
+  if (typeof capacity === 'number') form.append('capacity', String(capacity));
+  if (data.benefits.length > 0) {
+    form.append('benefits', JSON.stringify(data.benefits));
+  }
+  if (data.interestTags.length > 0) {
+    form.append('categories', JSON.stringify(data.interestTags));
+  }
+
+  await appendImageToForm(form, data);
+
+  return form;
+}
