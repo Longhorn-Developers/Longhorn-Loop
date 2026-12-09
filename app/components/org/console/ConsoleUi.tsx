@@ -88,8 +88,11 @@ export function ConsoleButton({
  * `warm` is the neutral groove fill with INK text — the Live Check-in card's
  * "+4 walk-ins" chip (10463:41644), where `neutral`'s grey text would read as
  * disabled next to the orange "not yet" chip.
+ *
+ * `danger` is the light-red fill with red text — the Members roster's
+ * "Inactive" badge (10463:40413, fill LHL Light Red #FCE9EC).
  */
-export type PillTone = 'brand' | 'tint' | 'sage' | 'neutral' | 'warm';
+export type PillTone = 'brand' | 'tint' | 'sage' | 'neutral' | 'warm' | 'danger';
 
 /**
  * The rounded-full label used for countdowns, statuses and role badges:
@@ -113,7 +116,9 @@ export function Pill({
         ? 'bg-lhlBrandTint'
         : tone === 'sage'
           ? 'bg-lhlSageFill'
-          : 'bg-lhlFillWarm';
+          : tone === 'danger'
+            ? 'bg-lhlDestructiveSoft'
+            : 'bg-lhlFillWarm';
   const text =
     tone === 'brand'
       ? 'text-white'
@@ -123,7 +128,9 @@ export function Pill({
           ? 'text-lhlSageText'
           : tone === 'warm'
             ? 'text-lhlInk'
-            : 'text-lhlSecondaryTextGrey';
+            : tone === 'danger'
+              ? 'text-lhlDestructiveRed'
+              : 'text-lhlSecondaryTextGrey';
   return (
     <View className={`self-start rounded-full px-[8px] py-[4px] ${fill}`}>
       <Text className={`${semibold ? 'font-roboto-semibold' : 'font-roboto'} text-[12px] ${text}`}>

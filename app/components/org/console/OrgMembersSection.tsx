@@ -1,9 +1,10 @@
 // Members segment of the console's People tab (LOOP-378).
 //
-// Figma: "Org Console · People · Members" 10463:40325. A count head with a
-// share button, a search field, All / Active / Casual / Inactive chips with
-// counts, then one row per member: initials, name, tier · points (or major ·
-// year when the points program is off), and an activity badge.
+// Figma: "Org Console · People · Members" 10463:40325. A search field with a
+// share button beside it, All / Active / Casual / Inactive chips with counts,
+// then one row per member: initials, name, tier · points (or major · year
+// when the points program is off), and an activity badge. The three blocks
+// sit 24 apart (search row y=233, chips 302, list 360 in the frame).
 //
 // Calls that are not obvious from the markup:
 //
@@ -19,9 +20,12 @@
 //    3+ Active, 1-2 Casual, 0 Inactive. Computed by the route, not here.
 //
 // 3. THE ROW MENU is admin-only (POST/DELETE memberships are; the route's
-//    can_manage says so). Officers on the roster show their role instead of
-//    a menu: they are removed from the team first (DELETE answers 409
-//    IS_OFFICER), the same demote-then-remove rule People > Officers follows.
+//    can_manage says so). The frame draws no menu glyph -- the badge sits
+//    16 from the card edge -- so for an admin the whole row is the button
+//    and opens the sheet. Officers on the roster show their role instead and
+//    are not tappable: they are removed from the team first (DELETE answers
+//    409 IS_OFFICER), the same demote-then-remove rule People > Officers
+//    follows.
 //
 // 4. "MAKE OFFICER" HAS NO ENDPOINT of its own. It sends the existing officer
 //    invite (POST /orgs/:orgId/invites {email}) to the member's email: they
@@ -29,8 +33,8 @@
 //    would. The confirm copy says it is an invite so nobody expects an
 //    instant promotion.
 //
-// 5. SHARE is the org link (shareOrg), the frame's way to recruit from the
-//    roster screen. Outcome is ignored: the sheet itself is the feedback, and
+// 5. SHARE (the 44pt square right of the search field, 10463:40368) is the
+//    org link (shareOrg), the frame's way to recruit from the roster screen. Outcome is ignored: the sheet itself is the feedback, and
 //    the web fallback copies the link.
 
 import ProfileModal, { ModalAction } from '@/app/components/modals/ProfileModal';
@@ -41,8 +45,6 @@ import { ApiError, api } from '@/app/lib/api';
 import { org as orgKeys } from '@/app/lib/queryKeys';
 import { shareOrg } from '@/app/lib/shareOrg';
 import { useThemeColors } from '@/app/lib/themeColors';
-import { DotsIcon } from '@/assets/icons/LhlOrgsIcons';
-import LhlSearchIcon from '@/assets/icons/LhlSearchIcon';
 import ShareIcon from '@/assets/images/share.svg';
 import type { ActivityLevel } from '@/shared/orgMembership';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -68,12 +70,17 @@ function memberSubtitle(member: Membership): string {
   return parts.length > 0 ? parts.join(' · ') : member.user.email;
 }
 
+/**
+ * The frame's three badges (10463:40386 / 40404 / 40413): Active on light
+ * orange, Casual on the warm grey groove, Inactive on light red.
+ */
 function ActivityBadge({ activity }: { activity: ActivityLevel }) {
-  if (activity === 'active') return <Pill label="Active" tone="sage" semibold />;
-  if (activity === 'casual') return <Pill label="Casual" tone="warm" semibold />;
-  return <Pill label="Inactive" tone="neutral" semibold />;
+  if (activity === 'active') return <Pill label="Active" tone="tint" />;
+  if (activity === 'casual') return <Pill label="Casual" tone="neutral" />;
+  return <Pill label="Inactive" tone="danger" />;
 }
 
+/** Row 10463:40380: 64 tall -- 12 / 40pt avatar / 12, 16 sides, 12 gaps. */
 function MemberRow({
   member,
   canManage,
@@ -83,10 +90,18 @@ function MemberRow({
   canManage: boolean;
   onMenu: () => void;
 }) {
-  const colors = useThemeColors();
   const officer = member.role !== null;
+  const tappable = canManage && !officer;
   return (
-    <View className="flex-row items-center gap-[12px] px-[16px] py-[12px]">
+    <Pressable
+      accessibilityRole={tappable ? 'button' : undefined}
+      accessibilityLabel={
+        tappable ? `${member.user.first_name} ${member.user.last_name}, options` : undefined
+      }
+      disabled={!tappable}
+      onPress={onMenu}
+      className="flex-row items-center gap-[12px] px-[16px] py-[12px]"
+    >
       <InitialsAvatar first={member.user.first_name} last={member.user.last_name} size={40} />
       <View className="flex-1 gap-[2px]">
         <Text numberOfLines={1} className="font-roboto-semibold text-[16px] text-lhlInk">
@@ -97,28 +112,11 @@ function MemberRow({
         </Text>
       </View>
       {officer ? (
-        <Pill label={member.title || (member.role === 'admin' ? 'Admin' : 'Officer')} tone="tint" />
+        <Pill label={member.title || (member.role === 'admin' ? 'Admin' : 'Officer')} tone="warm" />
       ) : (
         <ActivityBadge activity={member.activity} />
       )}
-      {/* Note 3: officers get no menu. A same-width spacer keeps the badges
-          in one column down the list. */}
-      {canManage ? (
-        officer ? (
-          <View className="h-[24px] w-[24px]" />
-        ) : (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={`Options for ${member.user.first_name}`}
-            hitSlop={10}
-            onPress={onMenu}
-            className="h-[24px] w-[24px] items-center justify-center"
-          >
-            <DotsIcon size={16} color={colors.ink} />
-          </Pressable>
-        )
-      ) : null}
-    </View>
+    </Pressable>
   );
 }
 
@@ -206,38 +204,39 @@ export default function OrgMembersSection({
   const first = menuFor?.user.first_name ?? '';
 
   return (
-    <View className="gap-[16px]">
-      <View className="flex-row items-center justify-between">
-        <Text className="font-roboto-semibold text-[16px] text-lhlInk">
-          {counts ? `${counts.all} member${counts.all === 1 ? '' : 's'}` : 'Members'}
-        </Text>
+    <View className="gap-[24px]">
+      {/* Search row 10463:40365: a 45pt field (12 inset + 1 edge, 16pt
+          placeholder, no glyph in the frame) and the 44pt share square 8 to
+          its right. */}
+      <View className="flex-row items-center gap-[8px]">
+        <View className="h-[45px] flex-1 justify-center rounded-[8px] border border-lhlBorderSoft bg-lhlSurface px-[12px]">
+          <TextInput
+            value={search}
+            onChangeText={setSearch}
+            placeholder="Search members"
+            placeholderTextColor={colors.inkSecondary}
+            autoCapitalize="none"
+            autoCorrect={false}
+            accessibilityLabel="Search members"
+            className="font-roboto p-0 text-[16px] text-lhlInk"
+          />
+        </View>
         {/* Note 5. */}
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Share organization link"
-          hitSlop={10}
           onPress={() => void shareOrg({ id: orgId, name: orgName })}
-          className="h-[24px] w-[24px] items-center justify-center"
+          className="h-[44px] w-[44px] items-center justify-center rounded-[8px] border border-lhlBorderSoft bg-lhlSurface"
         >
-          <ShareIcon width={20} height={20} color={colors.ink} />
+          <ShareIcon width={16} height={18} color={colors.ink} />
         </Pressable>
       </View>
 
-      <View className="flex-row items-center gap-[8px] rounded-[8px] border border-lhlBorderSoft bg-lhlSurface px-[16px] py-[12px]">
-        <LhlSearchIcon size={15} color={colors.ink} />
-        <TextInput
-          value={search}
-          onChangeText={setSearch}
-          placeholder="Search members..."
-          placeholderTextColor={colors.inkSecondary}
-          autoCapitalize="none"
-          autoCorrect={false}
-          accessibilityLabel="Search members"
-          className="font-roboto flex-1 p-0 text-[16px] text-lhlInk"
-        />
-      </View>
-
-      <View accessibilityRole="tablist" className="flex-row flex-wrap gap-[8px]">
+      {/* Filters 10463:40370: 14pt chips 8 apart, "All 142" with no dot.
+          The selected chip is a borderless 32pt orange pill (12 / 8 inset);
+          the rest are 34pt white pills with a 1pt beige edge (13 / 9 to the
+          text), which is why the two classes differ by the border alone. */}
+      <View accessibilityRole="tablist" className="flex-row flex-wrap items-start gap-[8px]">
         {FILTERS.map(({ key, label }) => {
           const selected = filter === key;
           const count = counts?.[key];
@@ -247,10 +246,8 @@ export default function OrgMembersSection({
               accessibilityRole="tab"
               accessibilityState={{ selected }}
               onPress={() => setFilter(key)}
-              className={`rounded-full border px-[12px] py-[6px] ${
-                selected
-                  ? 'border-lhlBurntOrange bg-lhlBurntOrange'
-                  : 'border-lhlBorderSoft bg-lhlSurface'
+              className={`rounded-full px-[12px] py-[8px] ${
+                selected ? 'bg-lhlBurntOrange' : 'border border-lhlBorderSoft bg-lhlSurface'
               }`}
             >
               <Text
@@ -258,7 +255,7 @@ export default function OrgMembersSection({
                   selected ? 'font-roboto-medium text-white' : 'font-roboto text-lhlInk'
                 }`}
               >
-                {count === undefined ? label : `${label} · ${count}`}
+                {count === undefined ? label : `${label} ${count}`}
               </Text>
             </Pressable>
           );
