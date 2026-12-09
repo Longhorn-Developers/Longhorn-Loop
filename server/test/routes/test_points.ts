@@ -309,4 +309,27 @@ describeOrSkip('points program (LOOP-369)', () => {
     // Nothing was deleted.
     expect(ledger()).toHaveLength(2);
   });
+
+  it('counts active members per tier band in settings and the tier list (LOOP-369)', async () => {
+    await enable();
+    const award = (userId: number, points: number) =>
+      h.db
+        .prepare(
+          `INSERT INTO org_point_ledger (org_id, user_id, event_id, points, source)
+           VALUES (?, ?, NULL, ?, 'manual')`,
+        )
+        .run(ORG, userId, points);
+    award(U.member.id, 200);
+    award(U.member.id, 60); // 260 all-time: Gold, summed across rows
+    award(U.editor.id, 99); // one short of Silver: still Bronze
+    // Points left behind by someone who is no longer a member count nowhere.
+    award(U.outsider.id, 150);
+
+    const counts = (tiers: { name: string; member_count: number }[]) =>
+      Object.fromEntries(tiers.map((t) => [t.name, t.member_count]));
+    const settings = await h.json(U.editor.email, 'GET', `/orgs/${ORG}/points/settings`);
+    expect(counts(settings.body.tiers)).toEqual({ Bronze: 2, Silver: 0, Gold: 1 });
+    const list = await h.json(U.editor.email, 'GET', `/orgs/${ORG}/points/tiers`);
+    expect(counts(list.body.tiers)).toEqual({ Bronze: 2, Silver: 0, Gold: 1 });
+  });
 });

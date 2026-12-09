@@ -36,7 +36,12 @@ import {
   tierProgress,
   validatePointName,
 } from '../../../shared/orgPoints';
-import { listTiers, pointsEnabled, seedDefaultsStatements } from '../lib/orgPoints';
+import {
+  listTiers,
+  pointsEnabled,
+  seedDefaultsStatements,
+  tiersWithMemberCounts,
+} from '../lib/orgPoints';
 import { getAuthUser, getUserId } from '../lib/utils';
 import type { Env } from '../worker';
 import { resolveMembership } from './orgs.worker';
@@ -73,7 +78,8 @@ async function settingsPayload(db: D1Database, orgId: number, role: string) {
     .first<{ enabled: number; seeded_at: string | null }>();
   return {
     settings: { enabled: Number(row?.enabled ?? 0) === 1, seeded: Boolean(row?.seeded_at) },
-    tiers: await listTiers(db, orgId),
+    // member_count per tier (LOOP-369): see tiersWithMemberCounts.
+    tiers: await tiersWithMemberCounts(db, orgId),
     categories: await listCategories(db, orgId),
     can_manage: role === 'admin',
   };
@@ -166,7 +172,7 @@ pointsRoutes.patch('/:orgId/points/settings', async (c) => {
 pointsRoutes.get('/:orgId/points/tiers', async (c) => {
   const member = await resolveMembership(c);
   if (!member.ok) return c.json({ error: member.error }, member.status);
-  return c.json({ tiers: await listTiers(c.env.DB, member.orgId) });
+  return c.json({ tiers: await tiersWithMemberCounts(c.env.DB, member.orgId) });
 });
 
 /** Validate tier fields; `partial` for PATCH (absent = unchanged). */

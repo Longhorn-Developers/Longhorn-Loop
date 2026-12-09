@@ -128,6 +128,45 @@ export async function listTiers(
   }));
 }
 
+/**
+ * Tiers with how many members currently sit in each band (LOOP-369, Points &
+ * Status 10463:42475: "Silver · 100+ pts · 12 members").
+ *
+ * A band is [tier.min_points, next tier's min_points). Counted over ACTIVE
+ * memberships only -- the ledger keeps points for people who have left (so a
+ * returning member gets their total back), but they aren't in a tier of this
+ * org right now. Members with no ledger rows count as 0 points, so with the
+ * default Bronze-at-0 tier every member lands somewhere; a member below an
+ * org's lowest threshold is in no band and counted nowhere, the same "no
+ * tier" the roster shows them with.
+ *
+ * Computed with the program on or off: the console shows the tiers either
+ * way, and the counts are what turning it on would show.
+ */
+export async function tiersWithMemberCounts(
+  db: D1Database,
+  orgId: number,
+): Promise<(Tier & { sort: number; member_count: number })[]> {
+  const tiers = await listTiers(db, orgId);
+  if (tiers.length === 0) return [];
+  const { results } = await db
+    .prepare(
+      `SELECT ms.user_id, COALESCE(SUM(l.points), 0) AS total
+         FROM org_memberships ms
+         LEFT JOIN org_point_ledger l ON l.org_id = ms.org_id AND l.user_id = ms.user_id
+        WHERE ms.org_id = ? AND ms.status = 'active'
+        GROUP BY ms.user_id`,
+    )
+    .bind(orgId)
+    .all<{ user_id: number; total: number }>();
+  const counts = new Map<number, number>();
+  for (const r of results ?? []) {
+    const current = tierProgress(Number(r.total ?? 0), tiers).current;
+    if (current) counts.set(current.id, (counts.get(current.id) ?? 0) + 1);
+  }
+  return tiers.map((t) => ({ ...t, member_count: counts.get(t.id) ?? 0 }));
+}
+
 /** Every member's all-time total in one org, for the member list. */
 export async function memberPointTotals(
   db: D1Database,
