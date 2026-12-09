@@ -40,9 +40,16 @@ export type JoinRequestStatus = (typeof JOIN_REQUEST_STATUSES)[number];
 export const isJoinRequestStatus = (v: unknown): v is JoinRequestStatus =>
   (JOIN_REQUEST_STATUSES as readonly unknown[]).includes(v);
 
-export const MAX_JOIN_QUESTION = 200;
+/**
+ * Join Method limits, from the design's counters (LOOP-336): the question
+ * field reads "31/140" (10463:40814) and the button label "13/24"
+ * (10463:40936). 24 is also about what fits on the org page's full-width
+ * button at 402 px before the label truncates. The answer has no counter in
+ * the design and stays at 500.
+ */
+export const MAX_JOIN_QUESTION = 140;
 export const MAX_JOIN_ANSWER = 500;
-export const MAX_JOIN_BUTTON_LABEL = 30;
+export const MAX_JOIN_BUTTON_LABEL = 24;
 
 /**
  * Member activity (LOOP-359 brief default): check-ins at the org's events in

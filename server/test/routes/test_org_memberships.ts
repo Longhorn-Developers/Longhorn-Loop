@@ -199,8 +199,14 @@ describeOrSkip('org memberships + join methods (LOOP-336)', () => {
       notify_join_requests: true,
     });
     expect((await settings({ join_method: 'open' }, U.editor)).status).toBe(403);
-    const bad = await settings({ join_method: 'lottery', join_button_label: 'x'.repeat(31) });
+    const bad = await settings({ join_method: 'lottery', join_button_label: 'x'.repeat(25) });
     expect(Object.keys(bad.body.fields).sort()).toEqual(['join_button_label', 'join_method']);
+    // The design's counters (LOOP-336): question 140, button label 24.
+    expect((await settings({ join_question: 'q'.repeat(141) })).body.fields).toEqual({
+      join_question: 'Must be 140 characters or fewer',
+    });
+    expect((await settings({ join_question: 'q'.repeat(140) })).status).toBe(200);
+    expect((await settings({ join_button_label: 'b'.repeat(24) })).status).toBe(200);
 
     // Turning notifications off silences new-request notifications.
     await settings({ notify_join_requests: false });
