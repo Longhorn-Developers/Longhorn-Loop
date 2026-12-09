@@ -332,4 +332,24 @@ describeOrSkip('points program (LOOP-369)', () => {
     const list = await h.json(U.editor.email, 'GET', `/orgs/${ORG}/points/tiers`);
     expect(counts(list.body.tiers)).toEqual({ Bronze: 2, Silver: 0, Gold: 1 });
   });
+
+  it("lists each console event's point category (LOOP-369/365)", async () => {
+    await enable();
+    await setCategory('Workshops');
+    const row = async () =>
+      (await h.json(U.editor.email, 'GET', `/orgs/${ORG}/events?tab=upcoming`)).body.events.find(
+        (e: { id: number }) => e.id === LIVE,
+      );
+    expect(await row()).toMatchObject({
+      point_category_id: categoryId('Workshops'),
+      point_category_name: 'Workshops',
+      point_category_points: 20,
+    });
+    await setCategory(null);
+    expect(await row()).toMatchObject({
+      point_category_id: null,
+      point_category_name: null,
+      point_category_points: null,
+    });
+  });
 });

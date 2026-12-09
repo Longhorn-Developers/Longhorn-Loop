@@ -1805,6 +1805,18 @@ orgRoutes.get('/:orgId/events', async (c) => {
             -- LOOP-360: the Drafts segment, the "42 / 60" capacity line and
             -- the Maybe count beside Going.
             e.status, e.capacity, e.maybe_count, e.updated_at,
+            -- The point category (LOOP-369/365): the edit overlay prefills its
+            -- picker from the id, and the row's "Workshops � 20 pts" chip reads
+            -- the name and value without a second request to
+            -- /points/categories. Subselects rather than a JOIN so the FROM
+            -- clause stays one table like the rest of this query. Deleting a
+            -- category clears it from its events, so name/points are null
+            -- exactly when the id is.
+            e.point_category_id,
+            (SELECT pc.name FROM org_point_categories pc
+              WHERE pc.id = e.point_category_id) AS point_category_name,
+            (SELECT pc.points FROM org_point_categories pc
+              WHERE pc.id = e.point_category_id) AS point_category_points,
             -- Distinct people checked in (LOOP-363), for the Past row and
             -- the tonight card.
             (SELECT COUNT(*) FROM event_attendance a WHERE a.event_id = e.id) AS checkin_count,
@@ -1850,6 +1862,9 @@ orgRoutes.get('/:orgId/events', async (c) => {
       is_past: Number(event.is_past) === 1,
       is_draft: event.status === 'draft',
       maybe_count: Number(event.maybe_count ?? 0),
+      point_category_id: event.point_category_id === null ? null : Number(event.point_category_id),
+      point_category_points:
+        event.point_category_points === null ? null : Number(event.point_category_points),
       tags: (tags as { tag: string }[]).map((t) => t.tag),
     });
   }
