@@ -34,7 +34,7 @@ import { openExternalUrl, toExternalHttpUrl, useExternalLinkHandoff } from '@/ap
 import { events as eventsKeys, saved as savedKeys } from '@/app/lib/queryKeys';
 import { addRsvp, removeRsvp } from '@/app/lib/rsvpStore';
 import { shareEvent } from '@/app/lib/shareEvent';
-import { recordView } from '@/app/lib/signals';
+import { recordView, viewSourceParam } from '@/app/lib/signals';
 import type { ThemeColors } from '@/app/lib/themeColors';
 import { useThemeColors } from '@/app/lib/themeColors';
 import { useEventLocation, type EventLocation } from '@/app/lib/useEventLocation';
@@ -297,7 +297,10 @@ export default function EventDetailScreen() {
   const colors = useThemeColors();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const insets = useSafeAreaInsets();
-  const { id } = useLocalSearchParams<{ id: string }>();
+  // `src` is the view-source hint (LOOP-376): which entry point opened this
+  // screen, for the host org's "Where they found you". See eventHref.
+  const { id, src } = useLocalSearchParams<{ id: string; src?: string }>();
+  const viewSource = viewSourceParam(src);
   const router = useRouter();
   const { data: onboarding } = useOnboarding();
   const token = onboarding.token || null;
@@ -420,9 +423,9 @@ export default function EventDetailScreen() {
   // Record a view once the event resolves. Deduped per user server-side
   useEffect(() => {
     if (event?.id) {
-      recordView(event.id, token);
+      recordView(event.id, token, viewSource);
     }
-  }, [event?.id, token]);
+  }, [event?.id, token, viewSource]);
 
   // Map the query state to the existing loading / error / event UI.
   const loading = eventQuery.isPending;

@@ -25,7 +25,12 @@ export type ShareableEvent = Pick<
 
 export function eventShareUrl(event: ShareableEvent): string {
   const external = event.event_url?.trim();
-  return external || Linking.createURL(`/event/${event.id}`);
+  // src=shared_link tags the view this link produces for the host org's
+  // Insights (LOOP-376). Only on our own deep link: an external page is not
+  // ours to add parameters to.
+  return (
+    external || Linking.createURL(`/event/${event.id}`, { queryParams: { src: 'shared_link' } })
+  );
 }
 
 // Title / date / location, without the URL. iOS wants the link as its own

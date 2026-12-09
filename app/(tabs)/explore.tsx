@@ -23,6 +23,7 @@ import { useOnboarding } from '@/app/context/OnboardingContext';
 import { api } from '@/app/lib/api';
 import { INTEREST_CATEGORIES } from '@/app/lib/interestCategories';
 import { type ClusterMarker } from '@/app/lib/mapClusters';
+import { eventHref } from '@/app/lib/signals';
 import {
   EMPTY_ORG_FILTERS,
   activeOrgFilterCount,
@@ -610,9 +611,9 @@ export default function ExploreScreen() {
 
   const handleViewDetails = useCallback(
     (eventId: number) => {
-      router.push(`/event/${eventId}`);
+      router.push(eventHref(eventId, isSearching ? 'search' : 'explore'));
     },
-    [router],
+    [router, isSearching],
   );
 
   /**
@@ -694,9 +695,10 @@ export default function ExploreScreen() {
         onToggleSave={handleToggleSave}
         width={cardWidth}
         placeholderVariant="fractalGlass"
+        viewSource={isSearching ? 'search' : 'explore'}
       />
     ),
-    [savedIds, handleToggleSave, cardWidth],
+    [savedIds, handleToggleSave, cardWidth, isSearching],
   );
 
   const selectedEvent =

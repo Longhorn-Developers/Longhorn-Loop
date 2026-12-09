@@ -5,6 +5,7 @@ import { formatDay, formatMonthDay, formatTime } from '@/app/components/home/whe
 import { useThemeColors } from '@/app/lib/themeColors';
 import { FONT, TYPE } from '@/app/lib/typography';
 import { useRouter } from 'expo-router';
+import { eventHref } from '@/app/lib/signals';
 import { CaretRightIcon } from 'phosphor-react-native';
 import { useState } from 'react';
 import {
@@ -249,7 +250,7 @@ function TrendingCard({
       }}
     >
       <Pressable
-        onPress={() => router.push(`/event/${event.id}`)}
+        onPress={() => router.push(eventHref(event.id, 'explore'))}
         accessibilityRole="button"
         accessibilityLabel={`${when ? `${event.title}, ${when}` : event.title}. Trending, ${position}`}
         style={{

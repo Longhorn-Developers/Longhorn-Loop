@@ -919,9 +919,14 @@ export default function PublicOrgProfileScreen() {
                 ) : (
                   events.map((event) =>
                     eventTab === 'upcoming' ? (
-                      <UpcomingEventRow key={event.id} event={event} going={going.has(event.id)} />
+                      <UpcomingEventRow
+                        key={event.id}
+                        event={event}
+                        going={going.has(event.id)}
+                        viewSource="org_page"
+                      />
                     ) : (
-                      <PastEventRow key={event.id} event={event} />
+                      <PastEventRow key={event.id} event={event} viewSource="org_page" />
                     ),
                   )
                 )}
