@@ -298,6 +298,46 @@ describeOrSkip('org memberships + join methods (LOOP-336)', () => {
     expect(adminJoined[0].role).toBe('admin');
   });
 
+  it('lists a member who does not follow the org in /orgs/joined, row complete (LOOP-380)', async () => {
+    // Added by an admin, never followed: absent from /mine and /following.
+    h.db
+      .prepare(`INSERT INTO org_memberships (org_id, user_id, source) VALUES (?, ?, 'added')`)
+      .run(ORG, U.other.id);
+    h.db
+      .prepare('INSERT INTO org_followers (org_id, user_id) VALUES (?, ?)')
+      .run(ORG, U.student.id);
+    h.db
+      .prepare(
+        `INSERT INTO events (id, source, source_event_id, title, start_datetime, host_organization_id)
+         VALUES (1, 'user_created', 'e1', 'GM', ?, ?)`,
+      )
+      .run(hoursFromNow(24), ORG);
+
+    expect((await h.json(U.other.email, 'GET', '/orgs/mine')).body.organizations).toEqual([]);
+    expect((await h.json(U.other.email, 'GET', '/orgs/following')).body.organizations).toEqual([]);
+    const joined = (await h.json(U.other.email, 'GET', '/orgs/joined')).body.organizations;
+    expect(joined).toEqual([
+      expect.objectContaining({
+        id: ORG,
+        name: 'AIAA',
+        role: null,
+        source: 'added',
+        membership_state: 'member',
+        is_following: false,
+        follower_count: 1,
+        event_count: 1,
+        member_count: 3,
+        // The program is off for this org, so the points pair is null, not absent.
+        points: null,
+        tier: null,
+      }),
+    ]);
+
+    h.db.prepare('INSERT INTO org_followers (org_id, user_id) VALUES (?, ?)').run(ORG, U.other.id);
+    const after = (await h.json(U.other.email, 'GET', '/orgs/joined')).body.organizations;
+    expect(after[0]).toMatchObject({ is_following: true, follower_count: 2 });
+  });
+
   it('lists members with activity from check-ins at this org in the last 60 days', async () => {
     h.db
       .prepare(`INSERT INTO org_memberships (org_id, user_id, source) VALUES (?, ?, 'open')`)

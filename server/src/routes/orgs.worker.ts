@@ -299,6 +299,14 @@ orgRoutes.get('/following', async (c) => {
 // the three lists by id. `pending_requests` lists open join requests so the
 // tab can show "Requested" on orgs the caller is waiting on.
 //
+// SELF-SUFFICIENT ROWS (LOOP-380/331). My Orgs' member mode lists every org
+// the caller is in, followed or not. A member who never followed (joined from
+// an invite link, or added by an admin) has no /following row to borrow the
+// subtitle from, so each row here carries what the row renders on its own:
+// follower_count, event_count, is_following, plus membership_state and the
+// points / tier pair. Without them the client could only show such an org as
+// a bare name, or (as it did) drop it.
+//
 // MUST stay above /:orgId, like /mine.
 orgRoutes.get('/joined', async (c) => {
   const auth = await getAuthUser(c.req.header('Authorization'), c.env.JWT_SECRET);
@@ -311,7 +319,12 @@ orgRoutes.get('/joined', async (c) => {
     `SELECT o.id, o.name, o.profile_picture, o.verified, o.category,
             ms.source, ms.joined_at, om.role,
             (SELECT COUNT(*) FROM org_memberships x
-              WHERE x.org_id = o.id AND x.status = 'active') AS member_count
+              WHERE x.org_id = o.id AND x.status = 'active') AS member_count,
+            (SELECT COUNT(*) FROM org_followers f2 WHERE f2.org_id = o.id) AS follower_count,
+            (SELECT COUNT(*) FROM events e
+              WHERE e.host_organization_id = o.id AND ${NOT_DRAFT_CONDITION}) AS event_count,
+            EXISTS (SELECT 1 FROM org_followers f
+                     WHERE f.org_id = o.id AND f.user_id = ms.user_id) AS is_following
        FROM org_memberships ms
        JOIN organizations o ON o.id = ms.org_id
        LEFT JOIN org_members om ON om.org_id = ms.org_id AND om.user_id = ms.user_id
@@ -343,6 +356,9 @@ orgRoutes.get('/joined', async (c) => {
       ...o,
       verified: Number(o.verified) === 1,
       member_count: Number(o.member_count ?? 0),
+      follower_count: Number(o.follower_count ?? 0),
+      event_count: Number(o.event_count ?? 0),
+      is_following: Number(o.is_following) === 1,
       points: points.get(Number(o.id))?.points ?? null,
       tier: points.get(Number(o.id))?.tier ?? null,
       role: (o.role as string | null) ?? null,
