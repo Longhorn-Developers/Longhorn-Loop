@@ -3,6 +3,12 @@
 // cache entry and must agree on what is in it.
 
 import type { OrgEventTab } from '@/shared/eventStatus';
+import type {
+  JoinExternalConfirm,
+  JoinMethod,
+  JoinRequestStatus,
+  JoinUrlType,
+} from '@/shared/orgMembership';
 
 /** One row of GET /orgs/:orgId/events. */
 export interface OrgEvent {
@@ -50,11 +56,50 @@ export interface OrgEventsResponse {
   can_manage: boolean;
 }
 
-/** GET /orgs/:orgId/join-requests (LOOP-336), only the fields the console reads. */
+/** One row of GET /orgs/:orgId/join-requests (LOOP-336). */
+export interface JoinRequest {
+  id: number;
+  /** The screening answer, or null when the org asks none / it was optional. */
+  answer: string | null;
+  status: JoinRequestStatus;
+  created_at: string;
+  reviewed_at: string | null;
+  reviewed_by: number | null;
+  user: {
+    id: number;
+    first_name: string;
+    last_name: string;
+    email: string;
+    year_classification: string | null;
+    major: string | null;
+  };
+}
+
+/** GET /orgs/:orgId/join-requests (LOOP-336). */
 export interface JoinRequestsResponse {
-  requests: { id: number; created_at: string; user: { first_name: string; last_name: string } }[];
+  status?: JoinRequestStatus;
+  requests: JoinRequest[];
   counts: { pending: number };
+  /** Admins only: people decisions are admin-only (LOOP-359 brief). */
   can_manage: boolean;
+}
+
+/** GET / PATCH /orgs/:orgId/join-settings (LOOP-336). */
+export interface JoinSettings {
+  join_method: JoinMethod;
+  accepting_members: boolean;
+  join_question: string | null;
+  join_question_required: boolean;
+  join_url: string | null;
+  join_url_type: JoinUrlType | null;
+  join_button_label: string | null;
+  join_external_confirm: JoinExternalConfirm;
+  notify_join_requests: boolean;
+}
+
+export interface JoinSettingsResponse {
+  settings: JoinSettings;
+  can_manage?: boolean;
 }
 
 /** GET /orgs/:orgId/memberships (LOOP-336), only the counts. */

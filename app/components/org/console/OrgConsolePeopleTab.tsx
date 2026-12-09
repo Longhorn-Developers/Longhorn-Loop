@@ -7,12 +7,12 @@
 // people who joined the club). The old console's Members tab was only ever
 // the officer team, which is why its content lands under Officers.
 //
-// Members and Requests are rebuilt by their own tickets; until then they say
-// so instead of showing a half-built list. Their COUNTS are real already —
-// the segment labels read them off /memberships and /join-requests — so an
-// admin can see there is something waiting even before the list exists.
+// Requests is OrgJoinRequestsSection (LOOP-367). Members is rebuilt by its
+// own ticket; until then it says so instead of showing a half-built list. Its
+// COUNT is real already — the segment label reads it off /memberships.
 
 import { ConsoleEmptyState, SegmentedControl } from '@/app/components/org/console/ConsoleUi';
+import OrgJoinRequestsSection from '@/app/components/org/console/OrgJoinRequestsSection';
 import OrgOfficersSection from '@/app/components/org/console/OrgOfficersSection';
 import type {
   JoinRequestsResponse,
@@ -88,14 +88,7 @@ export default function OrgConsolePeopleTab({
           body="Everyone who has joined will be listed here with their activity and points."
         />
       ) : (
-        <ConsoleEmptyState
-          title={
-            requests.data?.counts.pending
-              ? `${requests.data.counts.pending} waiting to join`
-              : 'No pending requests'
-          }
-          body="Reviewing join requests from the console is on its way."
-        />
+        <OrgJoinRequestsSection orgId={orgId} token={token} />
       )}
     </View>
   );

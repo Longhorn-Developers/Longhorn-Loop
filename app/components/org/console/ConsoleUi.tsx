@@ -192,10 +192,13 @@ export function InitialsAvatar({
   first,
   last,
   size,
+  large = false,
 }: {
   first: string;
   last: string;
   size: 36 | 40 | 44;
+  /** 16pt initials — the Join Requests card (10463:40712); the officer card uses 12. */
+  large?: boolean;
 }) {
   const initials = `${first.trim().charAt(0)}${last.trim().charAt(0)}`.toUpperCase();
   return (
@@ -204,7 +207,11 @@ export function InitialsAvatar({
         size === 44 ? 'h-[44px] w-[44px]' : size === 40 ? 'h-[40px] w-[40px]' : 'h-[36px] w-[36px]'
       }`}
     >
-      <Text className="font-roboto-semibold text-[12px] text-lhlAccent">{initials || '?'}</Text>
+      <Text
+        className={`font-roboto-semibold ${large ? 'text-[16px]' : 'text-[12px]'} text-lhlAccent`}
+      >
+        {initials || '?'}
+      </Text>
     </View>
   );
 }
@@ -278,5 +285,58 @@ export function ConsoleEmptyState({ title, body }: { title: string; body?: strin
         </Text>
       ) : null}
     </View>
+  );
+}
+
+/**
+ * The 48x28 switch from the Join Method frames (10463:40855): a burnt-orange
+ * pill with a 24pt white knob, or the light-grey pill when off. Drawn rather
+ * than RN's Switch because the platform switches differ in size and colour
+ * from the frame on both OSes.
+ */
+export function ConsoleToggle({
+  value,
+  onChange,
+  accessibilityLabel,
+  disabled,
+}: {
+  value: boolean;
+  onChange: (next: boolean) => void;
+  accessibilityLabel: string;
+  disabled?: boolean;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="switch"
+      accessibilityLabel={accessibilityLabel}
+      accessibilityState={{ checked: value, disabled: !!disabled }}
+      disabled={disabled}
+      hitSlop={8}
+      onPress={() => onChange(!value)}
+      className={`h-[28px] w-[48px] justify-center rounded-full px-[2px] ${
+        value ? 'items-end bg-lhlBurntOrange' : 'items-start bg-lhlPlaceholderGrey'
+      } ${disabled ? 'opacity-50' : ''}`}
+    >
+      {/* theme-exempt: the knob is white on both the orange and grey track. */}
+      <View className="h-[24px] w-[24px] rounded-full" style={{ backgroundColor: '#FFFFFF' }} />
+    </Pressable>
+  );
+}
+
+/**
+ * The 22pt radio (10463:40825): selected is a 2pt burnt-orange ring around a
+ * 10pt dot; unselected a 1.5pt light-grey ring (LHL Light Grey #D9D9D9 ->
+ * lhlPlaceholderGrey). Presentational — the row it sits in is the control.
+ */
+export function ConsoleRadio({ selected }: { selected: boolean }) {
+  return selected ? (
+    <View className="h-[22px] w-[22px] items-center justify-center rounded-full border-2 border-lhlBurntOrange">
+      <View className="h-[10px] w-[10px] rounded-full bg-lhlBurntOrange" />
+    </View>
+  ) : (
+    <View
+      className="h-[22px] w-[22px] rounded-full border-lhlPlaceholderGrey"
+      style={{ borderWidth: 1.5 }}
+    />
   );
 }

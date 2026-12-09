@@ -80,6 +80,8 @@ function ThemedStack() {
         {/* Org Management console + registration */}
         <Stack.Screen name="org/[id]/index" />
         <Stack.Screen name="org/[id]/notifications" />
+        {/* How people join (LOOP-367), from People > Requests. */}
+        <Stack.Screen name="org/[id]/join-settings" />
         {/* Live check-in, the officer side (LOOP-366). */}
         <Stack.Screen name="org/[id]/checkin/[eventId]" />
         {/* Member check-in (LOOP-366): the door-QR scanner, and the result

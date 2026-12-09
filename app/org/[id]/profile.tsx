@@ -19,11 +19,27 @@
 // for you", an event's "Posted by". NOT app/org/[id]/index.tsx, which is the
 // members-only management console; members reach it from the Manage button.
 //
+// THE PRIMARY BUTTON (LOOP-367) follows the viewer's regular membership
+// (`membership`, LOOP-336) and the org's join method (`join`), both on the
+// profile response:
+//   team                 Manage (is_member still means the officer team)
+//   member               Member -> confirm -> DELETE /membership (leave)
+//   pending              Pending -> confirm -> DELETE /membership (withdraw)
+//   open                 Join -> POST /join
+//   request              Request to join -> the question sheet when the org
+//                        asks one (its Required rule enforced here and by the
+//                        route) -> POST /join { answer }
+//   external             the org's button label, opening the link in the
+//                        browser; with 'user_confirms' an "I applied" line
+//                        under the row POSTs /join { confirm_external }
+//   not accepting / an   Follow, as before LOOP-336
+//   older Worker
+// Whenever the primary is a membership action, the secondary is Follow /
+// Following (Figma 10463:39650) and Share moves to the ••• sheet.
+//
 // WHAT THE FRAMES DRAW THAT IS NOT BUILT -- each needs a backend that doesn't
 // exist, and an empty or fake control is worse than none (the LOOP-312 rule):
-//   * "Request To Join" / "Join" and the "Open to new members" chip: there is
-//     no regular membership, only the admin/editor team (LOOP-336). The
-//     primary slot is Follow for visitors and Manage for the team.
+//   * The "Open to new members" chip (10463:39632).
 //   * "Ask a question" on the People tab: a relay that keeps the asker's email
 //     private needs abuse limits and an officer delivery path decided first
 //     (LOOP-337). The social squares, "Email the org" and officer titles from
@@ -75,7 +91,16 @@ import { getSocialPlatformUI, type LinkedSocial } from '@/app/lib/socialPlatform
 import ArrowLeftIcon from '@/assets/images/arrow-left.svg';
 import CheckmarkIcon from '@/assets/images/checkmark.svg';
 import VerifiedIcon from '@/assets/images/verified.svg';
-import type { MembershipState } from '@/shared/orgMembership';
+import {
+  type JoinExternalConfirm,
+  type JoinMethod,
+  type JoinUrlType,
+  MAX_JOIN_ANSWER,
+  type MembershipState,
+} from '@/shared/orgMembership';
+import ProfileModal, { ModalAction } from '@/app/components/modals/ProfileModal';
+import TextInputField from '@/app/components/inputs/TextInputField';
+import ExternalLinkIcon from '@/assets/images/external-link.svg';
 import type { PublicProfileTab } from '@/shared/profileEventFilters';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -130,6 +155,17 @@ interface OrgProfileResponse {
    * The viewer's REGULAR membership (LOOP-336). Distinct from is_member,
    * which still means "on the officer team". Absent from an older Worker.
    */
+  /** How this org takes members (LOOP-336). Absent from an older Worker. */
+  join?: {
+    method: JoinMethod;
+    accepting_members: boolean;
+    question: string | null;
+    question_required: boolean;
+    url: string | null;
+    url_type: JoinUrlType | null;
+    button_label: string | null;
+    external_confirm: JoinExternalConfirm;
+  };
   membership?: {
     state: MembershipState;
     source: string | null;
@@ -367,6 +403,69 @@ export default function PublicOrgProfileScreen() {
   });
   // Offered only to followers, and only when the Worker reports the field --
   // an older one without PUT /mute would 404 every tap.
+  // --- Membership (LOOP-367, see the header) ---
+  const [requestOpen, setRequestOpen] = useState(false);
+  const [answer, setAnswer] = useState('');
+  const [answerError, setAnswerError] = useState<string | null>(null);
+  const [confirm, setConfirm] = useState<'leave' | 'withdraw' | 'applied' | null>(null);
+
+  const refreshMembership = () => {
+    // The page's button, the Members stat, and My Orgs' joined / pending lists.
+    queryClient.invalidateQueries({ queryKey: orgKeys.publicProfile(orgId) });
+    queryClient.invalidateQueries({ queryKey: orgKeys.joined() });
+  };
+
+  const joinMutation = useMutation({
+    mutationFn: (body: { answer?: string; confirm_external?: boolean }) =>
+      api.post<{ state: MembershipState }>(`/orgs/${orgId}/join`, { token, body }),
+    onMutate: () => {
+      setActionError(null);
+      setAnswerError(null);
+    },
+    onSuccess: () => {
+      setRequestOpen(false);
+      setConfirm(null);
+      refreshMembership();
+    },
+    onError: (err) => {
+      const body = err instanceof ApiError ? (err.body as Record<string, unknown> | null) : null;
+      const fieldAnswer = (body?.fields as Record<string, string> | undefined)?.answer;
+      if (fieldAnswer) {
+        setAnswerError(fieldAnswer === 'Required' ? 'An answer is required.' : fieldAnswer);
+        return;
+      }
+      setRequestOpen(false);
+      setConfirm(null);
+      if (body?.error === 'NOT_ACCEPTING_MEMBERS') {
+        setActionError('This organization isn’t taking new members right now.');
+      } else if (body?.error === 'JOIN_VIA_EXTERNAL_LINK') {
+        setActionError('This organization takes members through its own link.');
+      } else {
+        setActionError('Could not send that. Try again.');
+      }
+      // Whatever changed server-side (settings, an earlier request), show it.
+      refreshMembership();
+    },
+  });
+
+  const leaveMutation = useMutation({
+    mutationFn: () => api.delete(`/orgs/${orgId}/membership`, { token }),
+    onMutate: () => setActionError(null),
+    onSuccess: () => {
+      setConfirm(null);
+      refreshMembership();
+    },
+    onError: (err) => {
+      setConfirm(null);
+      const code = err instanceof ApiError ? (err.body as { error?: string } | null)?.error : null;
+      setActionError(
+        code === 'OFFICER_LEAVE_TEAM_FIRST'
+          ? 'Leave the officer team first, from the console’s People tab.'
+          : 'Could not update your membership. Try again.',
+      );
+    },
+  });
+
   const muteControl =
     isFollowing && data?.is_muted !== undefined
       ? { muted: data.is_muted, pending: mute.isPending, onChange: mute.mutate }
@@ -418,23 +517,109 @@ export default function PublicOrgProfileScreen() {
     );
   }
 
-  // The primary action. Team members manage; everyone else follows. Following
-  // drops to the outline style so "you already did this" reads at a glance.
+  // The primary action (header: THE PRIMARY BUTTON). Following and the
+  // membership states drop to the outline style so "you already did this"
+  // reads at a glance.
+  const orgLabel = org?.name ?? 'organization';
+  const join = data?.join;
+  const membershipState: MembershipState = data?.membership?.state ?? 'none';
+  const followPrimary = {
+    label: isFollowing ? 'Following' : 'Follow',
+    a11y: isFollowing ? `Unfollow ${orgLabel}` : `Follow ${orgLabel}`,
+    filled: !isFollowing,
+    icon: null as React.ReactNode,
+    busy: follow.isPending,
+    onPress: toggleFollow,
+  };
+  const membershipPrimary = (() => {
+    if (isTeam) return null;
+    if (membershipState === 'member') {
+      return {
+        label: 'Member',
+        a11y: `Member of ${orgLabel}. Leave`,
+        filled: false,
+        icon: null as React.ReactNode,
+        busy: leaveMutation.isPending,
+        onPress: () => setConfirm('leave'),
+      };
+    }
+    if (membershipState === 'pending') {
+      return {
+        label: 'Pending',
+        a11y: `Request to join ${orgLabel} pending. Withdraw`,
+        filled: false,
+        icon: null as React.ReactNode,
+        busy: leaveMutation.isPending,
+        onPress: () => setConfirm('withdraw'),
+      };
+    }
+    if (!join || !join.accepting_members) return null;
+    if (join.method === 'open') {
+      return {
+        label: 'Join',
+        a11y: `Join ${orgLabel}`,
+        filled: true,
+        icon: null as React.ReactNode,
+        busy: joinMutation.isPending,
+        onPress: () => joinMutation.mutate({}),
+      };
+    }
+    if (join.method === 'external') {
+      if (!join.url) return null;
+      const url = join.url;
+      return {
+        label:
+          join.button_label?.trim() || (join.url_type === 'website' ? 'Visit website' : 'Apply'),
+        a11y: `${join.button_label?.trim() || 'Apply'}, opens in your browser`,
+        filled: true,
+        icon: (<ExternalLinkIcon width={16} height={16} />) as React.ReactNode,
+        busy: false,
+        onPress: () => openLink.request(url),
+      };
+    }
+    return {
+      label: 'Request to join',
+      a11y: `Request to join ${orgLabel}`,
+      filled: true,
+      icon: null as React.ReactNode,
+      busy: joinMutation.isPending,
+      onPress: () => {
+        if (join.question) {
+          setAnswer('');
+          setAnswerError(null);
+          setRequestOpen(true);
+        } else {
+          joinMutation.mutate({});
+        }
+      },
+    };
+  })();
   const primary = isTeam
     ? {
         label: 'Manage',
         a11y: 'Manage this organization',
         filled: true,
+        icon: null as React.ReactNode,
+        busy: false,
         onPress: () => router.push(`/org/${orgId}?tab=events`),
       }
-    : {
-        label: isFollowing ? 'Following' : 'Follow',
-        a11y: isFollowing
-          ? `Unfollow ${org?.name ?? 'organization'}`
-          : `Follow ${org?.name ?? 'organization'}`,
-        filled: !isFollowing,
-        onPress: toggleFollow,
-      };
+    : (membershipPrimary ?? followPrimary);
+  // Follow sits in the secondary slot whenever it isn't the primary.
+  const secondaryIsFollow = isTeam || membershipPrimary !== null;
+  const showIApplied =
+    !isTeam &&
+    membershipState === 'none' &&
+    join?.accepting_members &&
+    join.method === 'external' &&
+    !!join.url &&
+    join.external_confirm === 'user_confirms';
+  const showOfficerAddsHint =
+    !isTeam &&
+    membershipState === 'none' &&
+    join?.accepting_members &&
+    join.method === 'external' &&
+    !!join.url &&
+    join.external_confirm === 'officer_adds';
 
   return (
     <SettingsDrawer
@@ -523,16 +708,19 @@ export default function PublicOrgProfileScreen() {
                 setStickyAfter(COVER_HEIGHT - AVATAR_OVERLAP + y + height);
               }}
             >
+              {/* 222 : 124 is Figma 10463:39650's split of the row. */}
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={primary.a11y}
-                accessibilityState={{ busy: follow.isPending }}
-                disabled={follow.isPending}
+                accessibilityState={{ busy: primary.busy }}
+                disabled={primary.busy}
                 onPress={primary.onPress}
-                className={`h-[36px] flex-[1.6] items-center justify-center rounded-[8px] ${
+                style={{ flex: 222 }}
+                className={`h-[36px] flex-row items-center justify-center gap-[8px] rounded-[8px] ${
                   primary.filled ? 'bg-lhlBurntOrange' : 'border border-lhlDivider bg-lhlSurface'
                 }`}
               >
+                {primary.icon}
                 <Text
                   className={`font-roboto-semibold text-[12px] ${
                     primary.filled ? 'text-white' : 'text-lhlSecondaryTextGrey'
@@ -542,28 +730,49 @@ export default function PublicOrgProfileScreen() {
                 </Text>
               </Pressable>
 
-              {/* Secondary: Follow for the team (they can follow their own org
-                  too), Share for everyone else. */}
+              {/* Secondary: Follow whenever the primary is Manage or a
+                  membership action (the team can follow their own org too),
+                  Share when Follow is the primary. */}
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={
-                  isTeam ? (isFollowing ? 'Unfollow' : 'Follow') : 'Share organization'
+                  secondaryIsFollow ? (isFollowing ? 'Unfollow' : 'Follow') : 'Share organization'
                 }
-                disabled={isTeam && follow.isPending}
+                disabled={secondaryIsFollow && follow.isPending}
                 onPress={
-                  isTeam
+                  secondaryIsFollow
                     ? toggleFollow
                     : () => {
                         if (org) void shareOrg({ id: org.id, name: org.name });
                       }
                 }
-                className="h-[36px] flex-1 items-center justify-center rounded-[8px] border border-lhlDivider bg-lhlSurface"
+                style={{ flex: 124 }}
+                className="h-[36px] items-center justify-center rounded-[8px] border border-lhlDivider bg-lhlSurface"
               >
                 <Text className="font-roboto-semibold text-[12px] text-lhlSecondaryTextGrey">
-                  {isTeam ? (isFollowing ? 'Following' : 'Follow') : 'Share'}
+                  {secondaryIsFollow ? (isFollowing ? 'Following' : 'Follow') : 'Share'}
                 </Text>
               </Pressable>
             </View>
+
+            {showIApplied ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="I applied — confirm my membership"
+                hitSlop={8}
+                onPress={() => setConfirm('applied')}
+                className="mt-[8px] self-start"
+              >
+                <Text className="font-roboto text-[12px] text-lhlSecondaryTextGrey">
+                  Already applied?{' '}
+                  <Text className="font-roboto-semibold text-lhlAccent">I applied</Text>
+                </Text>
+              </Pressable>
+            ) : showOfficerAddsHint ? (
+              <Text className="font-roboto mt-[8px] text-[12px] text-lhlSecondaryTextGrey">
+                An officer adds you once your application is accepted.
+              </Text>
+            ) : null}
 
             {actionError ? (
               <Text className="font-roboto mt-[8px] text-[12px] text-lhlDestructiveRed">
@@ -702,12 +911,13 @@ export default function PublicOrgProfileScreen() {
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={primary.a11y}
-              disabled={follow.isPending}
+              disabled={primary.busy}
               onPress={primary.onPress}
-              className={`h-[32px] items-center justify-center rounded-[8px] px-[14px] ${
+              className={`h-[32px] flex-row items-center justify-center gap-[6px] rounded-[8px] px-[14px] ${
                 primary.filled ? 'bg-lhlBurntOrange' : 'border border-lhlDivider bg-lhlSurface'
               }`}
             >
+              {primary.icon}
               <Text
                 className={`font-roboto-semibold text-[12px] ${
                   primary.filled ? 'text-white' : 'text-lhlSecondaryTextGrey'
@@ -731,6 +941,96 @@ export default function PublicOrgProfileScreen() {
         />
 
         <OpenLinkModal {...openLink.modalProps} />
+
+        {/* Request to join + the screening question (LOOP-367). */}
+        <ProfileModal
+          visible={requestOpen}
+          onDismiss={() => setRequestOpen(false)}
+          dismissOnBackdropPress={false}
+          wide
+          title={`Request to join ${orgLabel}`}
+          body={join?.question ?? undefined}
+          actions={
+            <>
+              <ModalAction label="Cancel" variant="outline" onPress={() => setRequestOpen(false)} />
+              <ModalAction
+                label={joinMutation.isPending ? 'Sending…' : 'Send request'}
+                variant="brand"
+                disabled={joinMutation.isPending || (!!join?.question_required && !answer.trim())}
+                onPress={() => {
+                  const trimmed = answer.trim();
+                  if (join?.question_required && !trimmed) {
+                    setAnswerError('An answer is required.');
+                    return;
+                  }
+                  joinMutation.mutate(trimmed ? { answer: trimmed } : {});
+                }}
+              />
+            </>
+          }
+        >
+          <TextInputField
+            value={answer}
+            onChangeText={(v) => {
+              setAnswer(v);
+              setAnswerError(null);
+            }}
+            placeholder={join?.question_required ? 'Your answer' : 'Your answer (optional)'}
+            maxLength={MAX_JOIN_ANSWER}
+            multiline
+            height={88}
+            borderRadius={8}
+            accessibilityLabel="Your answer"
+          />
+          {answerError ? (
+            <Text className="font-roboto mt-[6px] text-[12px] text-lhlDestructiveRed">
+              {answerError}
+            </Text>
+          ) : null}
+        </ProfileModal>
+
+        <ProfileModal
+          visible={confirm !== null}
+          onDismiss={() => setConfirm(null)}
+          title={
+            confirm === 'leave'
+              ? `Leave ${orgLabel}?`
+              : confirm === 'withdraw'
+                ? 'Withdraw your request?'
+                : 'Did you apply?'
+          }
+          body={
+            confirm === 'leave'
+              ? 'You’ll stop being a member and lose any member-only info. You can join again later.'
+              : confirm === 'withdraw'
+                ? 'The officers won’t see it anymore. You can request again later.'
+                : `Confirm you finished ${orgLabel}’s application to join in Loop.`
+          }
+          actions={
+            <>
+              <ModalAction label="Cancel" variant="outline" onPress={() => setConfirm(null)} />
+              <ModalAction
+                label={
+                  confirm === 'applied'
+                    ? joinMutation.isPending
+                      ? 'Joining…'
+                      : 'I applied'
+                    : leaveMutation.isPending
+                      ? 'Saving…'
+                      : confirm === 'leave'
+                        ? 'Leave'
+                        : 'Withdraw'
+                }
+                variant={confirm === 'applied' ? 'brand' : 'ink'}
+                disabled={joinMutation.isPending || leaveMutation.isPending}
+                onPress={() => {
+                  if (confirm === 'applied') joinMutation.mutate({ confirm_external: true });
+                  else leaveMutation.mutate();
+                }}
+              />
+            </>
+          }
+        />
 
         {org ? (
           <FollowListSheet

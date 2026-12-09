@@ -5,6 +5,7 @@ import {
   ActivityIndicator,
   Dimensions,
   Image,
+  Pressable,
   SectionList,
   Text,
   TouchableOpacity,
@@ -23,7 +24,8 @@ import { useRouter } from 'expo-router';
 import { useOnboarding } from '@/app/context/OnboardingContext';
 import { useThemeColors } from '@/app/lib/themeColors';
 import { API_BASE_URL } from '@/app/config/api';
-import { notifications as notificationKeys } from '@/app/lib/queryKeys';
+import { api } from '@/app/lib/api';
+import { notifications as notificationKeys, org as orgKeys } from '@/app/lib/queryKeys';
 import { useQueryClient } from '@tanstack/react-query';
 
 // ---------- Types ----------
@@ -73,6 +75,34 @@ function groupByDate(items: Notification[]): Section[] {
   return sections;
 }
 
+// ---------- Org notification targets (LOOP-367) ----------
+
+/**
+ * Where an org membership notification goes when tapped.
+ *
+ *   org_join_request   (to an admin)        People > Requests in the console
+ *   org_role_change    (you're now admin)   the console
+ *   org_join_approved  (to the requester)   the org page, now as a member
+ *
+ * The notifications table has an event_id but no org id, so the org is
+ * resolved by NAME: every one of these is written with the org's name as its
+ * title (server/src/lib/orgMemberships.ts, the transfer route), and matched
+ * against the caller's own orgs — /orgs/mine for the officer-side types,
+ * /orgs/joined for an approval. Two orgs sharing a name in one person's list
+ * is the only miss, and it lands on the first. A renamed org (or one the
+ * caller has since left) resolves to nothing and the tap does nothing.
+ */
+const ORG_NOTIFICATION_TYPES = new Set([
+  'org_join_request',
+  'org_role_change',
+  'org_join_approved',
+]);
+
+interface OrgListRow {
+  id: number;
+  name: string;
+}
+
 // ---------- NotificationRow ----------
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
@@ -82,9 +112,12 @@ const DELETE_THRESHOLD = SCREEN_WIDTH * 0.35; // full-swipe delete
 function NotificationRow({
   item,
   onDelete,
+  onPress,
 }: {
   item: Notification;
   onDelete: (id: number) => void;
+  /** Set for notifications that lead somewhere (LOOP-367's org types). */
+  onPress?: () => void;
 }) {
   const colors = useThemeColors();
   const isUnread = !item.read_at;
@@ -223,7 +256,14 @@ function NotificationRow({
         {/* Foreground row that slides */}
         <GestureDetector gesture={panGesture}>
           <Animated.View style={rowAnimatedStyle}>
-            <View className="flex-row items-center px-5 py-3 bg-lhlBackgroundColor gap-3">
+            {/* The pan only activates past 15px sideways, so a tap reaches
+                this Pressable. */}
+            <Pressable
+              disabled={!onPress}
+              onPress={onPress}
+              accessibilityRole={onPress ? 'button' : undefined}
+              className="flex-row items-center px-5 py-3 bg-lhlBackgroundColor gap-3"
+            >
               {/* Unread dot */}
               {isUnread && (
                 <View
@@ -293,7 +333,7 @@ function NotificationRow({
               ) : (
                 <View className="w-14 h-14 rounded-lg shrink-0 bg-lhlPlaceholderGrey" />
               )}
-            </View>
+            </Pressable>
           </Animated.View>
         </GestureDetector>
       </View>
@@ -346,6 +386,34 @@ export default function NotificationsScreen() {
 
     fetchNotifications();
   }, [token]);
+
+  // LOOP-367: see ORG_NOTIFICATION_TYPES.
+  const openOrgNotification = async (item: Notification) => {
+    if (!token) return;
+    const approval = item.type === 'org_join_approved';
+    try {
+      const list = approval
+        ? await queryClient.fetchQuery({
+            queryKey: orgKeys.joined(),
+            queryFn: () => api.get<{ organizations: OrgListRow[] }>('/orgs/joined', { token }),
+          })
+        : await queryClient.fetchQuery({
+            queryKey: orgKeys.mine(),
+            queryFn: () => api.get<{ organizations: OrgListRow[] }>('/orgs/mine', { token }),
+          });
+      const match = list.organizations.find((o) => o.name === item.title);
+      if (!match) return;
+      if (item.type === 'org_join_request') {
+        router.push(`/org/${match.id}?tab=people&segment=requests`);
+      } else if (item.type === 'org_role_change') {
+        router.push(`/org/${match.id}`);
+      } else {
+        router.push(`/org/${match.id}/profile`);
+      }
+    } catch {
+      // Offline or the list failed: the tap just doesn't navigate.
+    }
+  };
 
   const sections = groupByDate(notifications);
   const isEmpty = notifications.length === 0;
@@ -491,7 +559,17 @@ export default function NotificationsScreen() {
           <SectionList
             sections={sections}
             keyExtractor={(item) => item.id.toString()}
-            renderItem={({ item }) => <NotificationRow item={item} onDelete={handleDelete} />}
+            renderItem={({ item }) => (
+              <NotificationRow
+                item={item}
+                onDelete={handleDelete}
+                onPress={
+                  ORG_NOTIFICATION_TYPES.has(item.type)
+                    ? () => void openOrgNotification(item)
+                    : undefined
+                }
+              />
+            )}
             renderSectionHeader={({ section: { title } }) => (
               <Text className="text-[13px] font-semibold text-lhlAccent px-5 pt-4 pb-2 bg-lhlBackgroundColor">
                 {title}

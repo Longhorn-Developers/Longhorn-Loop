@@ -85,6 +85,10 @@ export const org = {
   // Orgs" list merges it with mine(). Under org.all so a follow from anywhere
   // (which invalidates the tree via useOrgFollow) refreshes the list.
   following: () => [...org.all, 'following'] as const,
+  // Orgs the caller is a regular MEMBER of, plus their pending join requests
+  // (GET /orgs/joined, LOOP-336). The org page's Join / Leave / Withdraw
+  // invalidates it; notifications read it to resolve an approved request's org.
+  joined: () => [...org.all, 'joined'] as const,
   // Orgs per category (GET /orgs/category-counts) for the Orgs tab's Browse by
   // Category tiles. Under org.all so registering or re-filing an org, which
   // invalidates the tree, refreshes the counts too.
