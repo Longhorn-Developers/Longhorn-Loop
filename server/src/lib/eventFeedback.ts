@@ -195,6 +195,20 @@ type QuestionResult =
   | { id: string; type: 'yes_no'; label: string; enabled: boolean; yes: number; no: number }
   | { id: string; type: 'text'; label: string; enabled: boolean; answers: string[] };
 
+/**
+ * One text answer with the headline rating from the SAME response (LOOP-368:
+ * the results screen's quote cards show the star rating beside the quote).
+ * Deliberately nothing else -- no user, no timestamp, no response index -- and
+ * listed in the caller's random response order, so the pair can't be lined up
+ * with the check-in list. The rating is already in the distribution, so a
+ * quote reveals at most which star bucket its author is in.
+ */
+export interface FeedbackQuote {
+  question_id: string;
+  text: string;
+  rating: number | null;
+}
+
 function emptyDistribution(): Record<string, number> {
   const d: Record<string, number> = {};
   for (let n = FEEDBACK_RATING_MIN; n <= FEEDBACK_RATING_MAX; n++) d[String(n)] = 0;
@@ -216,6 +230,7 @@ export function aggregateFeedback(
   average_rating: number | null;
   distribution: Record<string, number>;
   questions: QuestionResult[];
+  quotes: FeedbackQuote[];
 } {
   const parsed: Record<string, FeedbackAnswer>[] = responses.map((r) => {
     try {
@@ -275,11 +290,26 @@ export function aggregateFeedback(
     };
   });
 
+  // Walk responses (not questions) so quotes keep the caller's shuffled
+  // response order; within one response, questions go in form order.
+  const textQuestions = questions.filter((q) => q.type === 'text');
+  const quotes: FeedbackQuote[] = [];
+  parsed.forEach((a, i) => {
+    const raw = responses[i].rating;
+    const rating = raw === null || raw === undefined ? null : Number(raw);
+    for (const q of textQuestions) {
+      const v = a[q.id];
+      if (typeof v === 'string' && v.length > 0)
+        quotes.push({ question_id: q.id, text: v, rating });
+    }
+  });
+
   return {
     response_count: responses.length,
     average_rating: ratingCount ? round1(ratingSum / ratingCount) : null,
     distribution,
     questions: perQuestion,
+    quotes,
   };
 }
 

@@ -235,6 +235,14 @@ describeOrSkip('feedback forms (LOOP-368)', () => {
     expect(byId.come_again).toMatchObject({ yes: 1, no: 1 });
     expect(byId.enjoyed.answers).toEqual(['The pizza']);
     expect(byId.suggestions.answers).toEqual(['Bigger room']);
+    // LOOP-368: each text answer carries its own response's headline rating.
+    expect(res.body.quotes).toHaveLength(2);
+    expect(res.body.quotes).toEqual(
+      expect.arrayContaining([
+        { question_id: 'enjoyed', text: 'The pizza', rating: 4 },
+        { question_id: 'suggestions', text: 'Bigger room', rating: 2 },
+      ]),
+    );
 
     // Anonymity: no user ids, no user objects, no timestamps per answer.
     expect(containsUserId(res.body, [U.came1.id, U.came2.id])).toBe(false);
