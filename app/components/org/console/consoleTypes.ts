@@ -4,10 +4,12 @@
 
 import type { OrgEventTab } from '@/shared/eventStatus';
 import type {
+  ActivityLevel,
   JoinExternalConfirm,
   JoinMethod,
   JoinRequestStatus,
   JoinUrlType,
+  MembershipSource,
 } from '@/shared/orgMembership';
 
 /** One row of GET /orgs/:orgId/events. */
@@ -102,9 +104,38 @@ export interface JoinSettingsResponse {
   can_manage?: boolean;
 }
 
-/** GET /orgs/:orgId/memberships (LOOP-336), only the counts. */
+/** One row of GET /orgs/:orgId/memberships (LOOP-336; points LOOP-369). */
+export interface Membership {
+  user: {
+    id: number;
+    first_name: string;
+    last_name: string;
+    email: string;
+    year_classification: string | null;
+    major: string | null;
+  };
+  source: MembershipSource;
+  joined_at: string;
+  /** Officer role when they are also on the team, else null. */
+  role: 'admin' | 'editor' | null;
+  title: string | null;
+  checkins_60d: number;
+  activity: ActivityLevel;
+  /** Both null while the org's points program is off. */
+  points: number | null;
+  points_status: string | null;
+}
+
+/**
+ * GET /orgs/:orgId/memberships. `counts` is over the WHOLE roster, before the
+ * q / activity filters, which is what lets the chips keep their numbers while
+ * a search narrows the list. The People tab's count query reads only counts.
+ */
 export interface MembershipsResponse {
+  members?: Membership[];
   counts: { all: number; active: number; casual: number; inactive: number };
+  can_manage?: boolean;
+  points_enabled?: boolean;
 }
 
 /**

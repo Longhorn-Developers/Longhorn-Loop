@@ -7,12 +7,13 @@
 // people who joined the club). The old console's Members tab was only ever
 // the officer team, which is why its content lands under Officers.
 //
-// Requests is OrgJoinRequestsSection (LOOP-367). Members is rebuilt by its
-// own ticket; until then it says so instead of showing a half-built list. Its
-// COUNT is real already — the segment label reads it off /memberships.
+// Requests is OrgJoinRequestsSection (LOOP-367); Members is
+// OrgMembersSection (LOOP-378). The segment label's member count reads the
+// unfiltered /memberships entry, the same cache entry Members opens on.
 
-import { ConsoleEmptyState, SegmentedControl } from '@/app/components/org/console/ConsoleUi';
+import { SegmentedControl } from '@/app/components/org/console/ConsoleUi';
 import OrgJoinRequestsSection from '@/app/components/org/console/OrgJoinRequestsSection';
+import OrgMembersSection from '@/app/components/org/console/OrgMembersSection';
 import OrgOfficersSection from '@/app/components/org/console/OrgOfficersSection';
 import type {
   JoinRequestsResponse,
@@ -32,12 +33,15 @@ export function isPeopleSegment(value: string | undefined): value is PeopleSegme
 
 export default function OrgConsolePeopleTab({
   orgId,
+  orgName,
   token,
   segment,
   onSegmentChange,
   onLeft,
 }: {
   orgId: number;
+  /** For the Members segment's share sheet. */
+  orgName: string;
   token: string | null;
   segment: PeopleSegment;
   onSegmentChange: (segment: PeopleSegment) => void;
@@ -47,7 +51,7 @@ export default function OrgConsolePeopleTab({
   const enabled = !!token && Number.isFinite(orgId);
 
   const memberships = useQuery({
-    queryKey: orgKeys.memberships(orgId),
+    queryKey: orgKeys.memberships(orgId, {}),
     queryFn: () => api.get<MembershipsResponse>(`/orgs/${orgId}/memberships`, { token }),
     enabled,
   });
@@ -83,10 +87,7 @@ export default function OrgConsolePeopleTab({
       {segment === 'officers' ? (
         <OrgOfficersSection orgId={orgId} token={token} onLeft={onLeft} />
       ) : segment === 'members' ? (
-        <ConsoleEmptyState
-          title="Member roster coming soon"
-          body="Everyone who has joined will be listed here with their activity and points."
-        />
+        <OrgMembersSection orgId={orgId} orgName={orgName} token={token} />
       ) : (
         <OrgJoinRequestsSection orgId={orgId} token={token} />
       )}

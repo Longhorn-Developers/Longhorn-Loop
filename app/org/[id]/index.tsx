@@ -438,6 +438,7 @@ export default function OrgConsoleScreen() {
           {tab === 'people' ? (
             <OrgConsolePeopleTab
               orgId={orgId}
+              orgName={org?.name ?? ''}
               token={token}
               segment={peopleSegment}
               onSegmentChange={setPeopleSegment}
