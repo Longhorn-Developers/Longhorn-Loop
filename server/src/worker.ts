@@ -9,6 +9,7 @@ import { authRoutes } from './routes/auth.worker';
 import { eventRoutes } from './routes/events.worker';
 import { feedRoutes } from './routes/feed.worker';
 import { notificationRoutes } from './routes/notifications.worker';
+import { orgFileRoutes } from './routes/orgFiles.worker';
 import { orgRoutes } from './routes/orgs.worker';
 import { pointRequestRoutes } from './routes/pointRequests.worker';
 import { pointsRoutes } from './routes/points.worker';
@@ -109,6 +110,8 @@ app.route('/orgs', orgRoutes);
 app.route('/orgs', pointsRoutes);
 // Point requests with photo proof (LOOP-373), same shape of paths.
 app.route('/orgs', pointRequestRoutes);
+// Files library (LOOP-364): /orgs/:orgId/files...
+app.route('/orgs', orgFileRoutes);
 app.route('/settings', settingsRoutes);
 
 // Cron: ONE trigger, "*/15 * * * *" in wrangler.toml [triggers] (LOOP-295).

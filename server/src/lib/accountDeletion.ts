@@ -376,6 +376,11 @@ export function accountDeletionStatements(
     sql: 'UPDATE org_point_requests SET reviewed_by = NULL WHERE reviewed_by = ?',
     binds: [userId],
   });
+  // Files they uploaded are the org's (LOOP-364): they stay, unattributed.
+  statements.push({
+    sql: 'UPDATE org_files SET uploaded_by = NULL WHERE uploaded_by = ?',
+    binds: [userId],
+  });
   // Requests they decided as an admin stay in the org's history (LOOP-336).
   statements.push({
     sql: 'UPDATE org_join_requests SET reviewed_by = NULL WHERE reviewed_by = ?',

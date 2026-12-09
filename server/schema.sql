@@ -387,6 +387,25 @@ CREATE TABLE IF NOT EXISTS org_point_requests (
 );
 CREATE INDEX IF NOT EXISTS idx_org_point_requests_org ON org_point_requests(org_id, status, created_at);
 
+-- Org files library (LOOP-364, migration 0034). r2_key is never sent to a
+-- client: downloads are Worker-proxied and re-check audience every request.
+CREATE TABLE IF NOT EXISTS org_files (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  org_id      INTEGER NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  r2_key      TEXT    NOT NULL UNIQUE,
+  name        TEXT    NOT NULL,
+  mime        TEXT    NOT NULL,
+  size_bytes  INTEGER NOT NULL,
+  kind        TEXT    NOT NULL DEFAULT 'other'
+              CHECK (kind IN ('slides', 'pdf', 'form', 'other')),
+  audience    TEXT    NOT NULL DEFAULT 'members'
+              CHECK (audience IN ('public', 'members', 'officers')),
+  uploaded_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  created_at  TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  updated_at  TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+CREATE INDEX IF NOT EXISTS idx_org_files_org ON org_files(org_id, audience, created_at);
+
 -- An org's linked socials (LOOP-337). Same platform ids and URL rules as
 -- user_socials.
 CREATE TABLE IF NOT EXISTS org_socials (
