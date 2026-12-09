@@ -50,6 +50,57 @@ import { resolveOrgMember } from './points.worker';
 export const pointRequestRoutes = new Hono<{ Bindings: Env }>();
 
 export const POINT_REQUEST_DECIDED_NOTIFICATION = 'org_point_request_decided';
+export const POINT_REQUEST_NEW_NOTIFICATION = 'org_point_request';
+
+/**
+ * Tell the org's officers -- admins AND editors, because the review queue is
+ * the team's (any officer but the requester may decide) -- that a request is
+ * waiting (LOOP-373). Never the requester: an officer can hold points too
+ * (LOOP-359 brief) and can't review their own request, so pinging them about
+ * it would be noise. Not gated by org_notification_settings: none of its
+ * toggles is about this, and a queue nobody hears about is one nobody works.
+ * One row per officer, through the batched insert.
+ */
+export async function notifyOfficersOfPointRequest(
+  db: D1Database,
+  orgId: number,
+  requesterId: number,
+  eventId: number,
+  eventTitle: string,
+): Promise<number> {
+  const org = await db
+    .prepare('SELECT name, profile_picture FROM organizations WHERE id = ?')
+    .bind(orgId)
+    .first<{ name: string; profile_picture: string | null }>();
+  if (!org) return 0;
+  const requester = await db
+    .prepare('SELECT first_name, last_name FROM users WHERE id = ?')
+    .bind(requesterId)
+    .first<{ first_name: string | null; last_name: string | null }>();
+  const name =
+    [requester?.first_name, requester?.last_name].filter(Boolean).join(' ').trim() || 'Someone';
+  const { results } = await db
+    .prepare(
+      `SELECT user_id FROM org_members
+        WHERE org_id = ? AND role IN ('admin', 'editor') AND user_id <> ?
+        ORDER BY user_id`,
+    )
+    .bind(orgId, requesterId)
+    .all<{ user_id: number }>();
+  return insertNotifications(
+    db,
+    (results ?? []).map((r) => ({
+      userId: Number(r.user_id),
+      type: POINT_REQUEST_NEW_NOTIFICATION,
+      title: org.name,
+      subtitle: `${name} requested points for ${eventTitle}`,
+      avatarUrl: org.profile_picture,
+      thumbnailUrl: null,
+      eventId,
+      orgId,
+    })),
+  );
+}
 
 type RequestableRow = {
   id: number;
@@ -312,6 +363,14 @@ pointRequestRoutes.post('/:orgId/point-requests', async (c) => {
     if (photoKey) await c.env.EVENT_IMAGES!.delete(photoKey).catch(() => undefined);
     if (String(err).includes('UNIQUE')) return c.json({ error: 'ALREADY_REQUESTED' }, 409);
     throw err;
+  }
+
+  // After the request is committed, and never failing it: the request is
+  // recorded, and a 500 here would make the member submit (and upload) again.
+  try {
+    await notifyOfficersOfPointRequest(db, me.orgId, me.userId, eventId, target.title);
+  } catch (err) {
+    console.error(`[points] new-request notification failed for request ${insertedId}:`, err);
   }
 
   const row = await db

@@ -286,6 +286,45 @@ describeOrSkip('point requests (LOOP-373)', () => {
     expect(mine.body.points).toBe(30);
   });
 
+  it('tells the officers -- admins and editors, never the requester -- about a new request', async () => {
+    const newRequestNotes = () =>
+      h.db
+        .prepare(
+          `SELECT user_id, title, subtitle, event_id, org_id FROM notifications
+            WHERE type = 'org_point_request' ORDER BY user_id`,
+        )
+        .all();
+
+    expect(
+      (await submit(U.member, { event_id: String(SERVICE) }, { type: 'image/png' })).status,
+    ).toBe(201);
+    expect(newRequestNotes()).toEqual(
+      [U.admin.id, U.editor.id].map((userId) => ({
+        user_id: userId,
+        title: 'AIAA',
+        subtitle: 'Member Test requested points for Food bank',
+        event_id: SERVICE,
+        org_id: ORG,
+      })),
+    );
+
+    // An officer's own request reaches the other officers only.
+    h.db
+      .prepare(`INSERT INTO event_rsvps (user_id, event_id, status) VALUES (?, ?, 'going')`)
+      .run(U.editor.id, GM);
+    h.db.exec(`DELETE FROM notifications`);
+    expect(
+      (await h.json(U.editor.email, 'POST', `/orgs/${ORG}/point-requests`, { event_id: GM }))
+        .status,
+    ).toBe(201);
+    expect(newRequestNotes().map((n: any) => n.user_id)).toEqual([U.admin.id]);
+
+    // A refused submission notifies nobody.
+    h.db.exec(`DELETE FROM notifications`);
+    await submit(U.member, { event_id: String(SERVICE) }, { type: 'image/png' });
+    expect(newRequestNotes()).toEqual([]);
+  });
+
   it('refuses reviewing your own request and declines without points', async () => {
     h.db
       .prepare(`INSERT INTO event_rsvps (user_id, event_id, status) VALUES (?, ?, 'going')`)
