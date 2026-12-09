@@ -1209,6 +1209,9 @@ eventRoutes.post('/create', async (c) => {
 //                    (LOOP-274, also eventType)
 //   capacity         positive integer <= MAX_EVENT_CAPACITY; null / "" clears
 //                    it (LOOP-360)
+//   checkin_opens_at / checkin_closes_at
+//                    ISO 8601 window override; null / "" restores the default
+//                    (LOOP-363)
 //   status           'active' (or 'published') publishes a draft (LOOP-360).
 //                    Runs the publish checks -- a real start_datetime -- and
 //                    fires the follower notification create skipped. 'draft'
@@ -1410,6 +1413,24 @@ eventRoutes.patch('/:id', async (c) => {
 
   if (hasField(body, ['capacity'])) {
     updates.capacity = parseCapacity(body, errors);
+  }
+
+  // Check-in window override (LOOP-363). null / "" returns that end to the
+  // default (30 min before start / 60 min after end, lib/checkinToken.ts), so
+  // only an officer's deliberate override is ever stored and moving the event
+  // keeps moving its window.
+  for (const column of ['checkin_opens_at', 'checkin_closes_at'] as const) {
+    if (hasField(body, [column])) {
+      const raw = readStringField(body, [column]);
+      updates[column] = raw === null ? null : parseIsoDatetime(raw, column, false, errors);
+    }
+  }
+  if (
+    typeof updates.checkin_opens_at === 'string' &&
+    typeof updates.checkin_closes_at === 'string' &&
+    updates.checkin_closes_at <= updates.checkin_opens_at
+  ) {
+    errors.checkin_closes_at = 'Must be after checkin_opens_at';
   }
 
   if (hasField(body, LOCATION_KEYS)) {

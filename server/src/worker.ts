@@ -3,6 +3,7 @@ import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 import type { SendEmailBinding } from './email/send';
 import { runEventCleanup } from './lib/eventCleanup';
+import { attendanceRoutes } from './routes/attendance.worker';
 import { authRoutes } from './routes/auth.worker';
 import { eventRoutes } from './routes/events.worker';
 import { feedRoutes } from './routes/feed.worker';
@@ -89,6 +90,9 @@ app.get('/health/schema', async (c) => {
 // Routes
 app.route('/auth', authRoutes);
 app.route('/users', userRoutes);
+// Attendance / QR check-in (LOOP-363) shares the /events prefix. Every one of
+// its paths is deeper than eventRoutes' `/:id`, so the two never compete.
+app.route('/events', attendanceRoutes);
 app.route('/events', eventRoutes);
 app.route('/feed', feedRoutes);
 app.route('/notifications', notificationRoutes);

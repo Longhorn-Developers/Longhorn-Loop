@@ -274,6 +274,9 @@ const USER_OWNED_TABLES = [
   'followed_org_notification_settings',
   'org_followers',
   'org_members',
+  // Their own check-ins (LOOP-363). Rows they recorded for OTHER people as
+  // an officer survive with checked_in_by cleared, below.
+  'event_attendance',
 ];
 
 /**
@@ -347,6 +350,10 @@ export function accountDeletionStatements(
   statements.push({ sql: 'UPDATE feedback SET user_id = NULL WHERE user_id = ?', binds: [userId] });
   statements.push({
     sql: 'UPDATE org_invites SET invited_by = NULL WHERE invited_by = ?',
+    binds: [userId],
+  });
+  statements.push({
+    sql: 'UPDATE event_attendance SET checked_in_by = NULL WHERE checked_in_by = ?',
     binds: [userId],
   });
 

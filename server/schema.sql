@@ -190,6 +190,10 @@ CREATE TABLE IF NOT EXISTS events (
   -- is maintained beside rsvp_count, which stays going-only.
   capacity INTEGER,
   maybe_count INTEGER NOT NULL DEFAULT 0,
+  -- Check-in window override (LOOP-363, migration 0029). NULL = the default,
+  -- 30 min before start to 60 min after end (lib/checkinToken.ts).
+  checkin_opens_at TEXT,
+  checkin_closes_at TEXT,
   UNIQUE(source, source_event_id)
 );
 
@@ -452,6 +456,21 @@ CREATE TABLE IF NOT EXISTS event_rsvps (
   PRIMARY KEY (user_id, event_id)
 );
 CREATE INDEX IF NOT EXISTS idx_event_rsvps_event ON event_rsvps(event_id);
+
+-- Attendance (LOOP-363, migration 0029). One row per person who showed up,
+-- by door-QR scan ('qr'), officer check-in of an RSVP ('manual') or officer
+-- check-in of a Loop user with no RSVP ('walk_in'). The PK keeps check-ins
+-- distinct per user. ISO timestamps, like the event datetimes.
+CREATE TABLE IF NOT EXISTS event_attendance (
+  event_id      INTEGER NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+  user_id       INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  method        TEXT    NOT NULL CHECK (method IN ('qr', 'manual', 'walk_in')),
+  checked_in_at TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  checked_in_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  PRIMARY KEY (event_id, user_id)
+);
+-- Member activity buckets (LOOP-336): check-ins per user over 60 days.
+CREATE INDEX IF NOT EXISTS idx_event_attendance_user ON event_attendance(user_id, checked_in_at);
 
 -- Event views -- deduped per user (Phase 1). Drives view_count.
 CREATE TABLE IF NOT EXISTS event_views (

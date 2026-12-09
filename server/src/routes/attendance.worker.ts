@@ -1,0 +1,401 @@
+// Attendance and QR check-in (LOOP-363). Frames: Live Check-in 10463:41625,
+// self check-in QR overlay 10463:41788.
+//
+//   GET    /events/:id/checkin-qr               org team: the rotating door code
+//   POST   /events/:id/checkin { token }        any signed-in user: scan the door
+//   GET    /events/:id/attendance?q=            org team: live roster + counts
+//   GET    /events/:id/attendance/search?q=     org team: find a walk-in
+//   POST   /events/:id/attendance/:userId       org team: manual / walk-in check-in
+//   DELETE /events/:id/attendance/:userId       org team: undo a check-in
+//
+// Mounted at /events in worker.ts beside eventRoutes. Its own file because
+// events.worker.ts is already the largest route file and nothing here touches
+// event editing; Hono matches across both sub-apps by path, and every route
+// here is deeper than eventRoutes' single-segment `/:id`.
+//
+// WHO IS "THE ORG TEAM". The host org's org_members rows -- admins AND
+// editors. The LOOP-359 brief fixes the editor permission summary as "Events,
+// check-in, updates, files", so this is deliberately the same gate as editing
+// the event, not the admin-only people gate. An event with no host org (a
+// personal post) has no team and no check-in.
+//
+// Defaults until design answers (see shared/checkin.ts): members scan the door
+// QR; officers check people in by hand; "Scan a member" is deferred; walk-ins
+// must be existing Loop users.
+
+import { Hono } from 'hono';
+import { parseStoredAvatarConfig } from '../../../shared/avatar';
+import { buildCheckinDeepLink, CHECKIN_TOKEN_ROTATION_MS } from '../../../shared/checkin';
+import {
+  checkinSlot,
+  checkinWindow,
+  signCheckinToken,
+  verifyCheckinToken,
+} from '../lib/checkinToken';
+import { getAuthUser, getUserId } from '../lib/utils';
+import type { Env } from '../worker';
+
+export const attendanceRoutes = new Hono<{ Bindings: Env }>();
+
+type EventRow = {
+  id: number;
+  title: string;
+  status: string | null;
+  host_organization_id: number | null;
+  start_datetime: string | null;
+  end_datetime: string | null;
+  checkin_opens_at: string | null;
+  checkin_closes_at: string | null;
+  capacity: number | null;
+};
+
+type Ctx = {
+  req: { header: (k: string) => string | undefined; param: (k: string) => string };
+  env: Env;
+};
+
+/** Signed-in caller + the event, or the failure to send. */
+async function loadCallerAndEvent(
+  c: Ctx,
+): Promise<
+  | { ok: true; userId: number; event: EventRow }
+  | { ok: false; status: 400 | 401 | 404; error: string }
+> {
+  const auth = await getAuthUser(c.req.header('Authorization'), c.env.JWT_SECRET);
+  if (!auth) return { ok: false, status: 401, error: 'UNAUTHORIZED' };
+  const userId = await getUserId(c.env.DB, auth.email);
+  if (!userId) return { ok: false, status: 401, error: 'USER_NOT_FOUND' };
+
+  const eventId = Number(c.req.param('id'));
+  if (!Number.isSafeInteger(eventId) || eventId <= 0) {
+    return { ok: false, status: 400, error: 'INVALID_EVENT_ID' };
+  }
+
+  const event = await c.env.DB.prepare(
+    `SELECT id, title, status, host_organization_id, start_datetime, end_datetime,
+            checkin_opens_at, checkin_closes_at, capacity
+       FROM events WHERE id = ?`,
+  )
+    .bind(eventId)
+    .first<EventRow>();
+  // A draft has no attendees and no door (LOOP-360), so it is "not found"
+  // here exactly as on every other public-facing event endpoint.
+  if (!event || event.status === 'draft') {
+    return { ok: false, status: 404, error: 'EVENT_NOT_FOUND' };
+  }
+  return { ok: true, userId, event };
+}
+
+/** loadCallerAndEvent, then require the caller to be on the host org's team. */
+async function requireEventTeam(
+  c: Ctx,
+): Promise<
+  | { ok: true; userId: number; event: EventRow; role: 'admin' | 'editor' }
+  | { ok: false; status: 400 | 401 | 403 | 404; error: string }
+> {
+  const loaded = await loadCallerAndEvent(c);
+  if (!loaded.ok) return loaded;
+  const { event, userId } = loaded;
+  if (event.host_organization_id === null) {
+    return { ok: false, status: 403, error: 'NOT_AN_ORG_EVENT' };
+  }
+  const row = await c.env.DB.prepare(
+    'SELECT role FROM org_members WHERE org_id = ? AND user_id = ?',
+  )
+    .bind(event.host_organization_id, userId)
+    .first<{ role: 'admin' | 'editor' }>();
+  if (!row) return { ok: false, status: 403, error: 'NOT_A_MEMBER' };
+  return { ok: true, userId, event, role: row.role };
+}
+
+function presentUser(u: Record<string, unknown>) {
+  return {
+    id: Number(u.id),
+    first_name: String(u.first_name ?? ''),
+    last_name: String(u.last_name ?? ''),
+    // The roster is team-only, and the console's Export Roster is name + UT
+    // email (LOOP-359 brief), so the email is part of what an officer sees.
+    email: String(u.email ?? ''),
+    avatar: (u.avatar as number | null) ?? null,
+    avatar_config: parseStoredAvatarConfig(u.avatar_config),
+    profile_photo_url: (u.profile_photo_url as string | null) ?? null,
+  };
+}
+
+function escapeLike(value: string): string {
+  return value.replace(/[\\%_]/g, (ch) => `\\${ch}`);
+}
+
+// GET /events/:id/checkin-qr -- the code the officer's phone shows at the door.
+//
+// Returns the token for the CURRENT slot and when it rotates, so the overlay
+// can refetch on its own schedule instead of polling blindly. Answers outside
+// the window too, with window.is_open = false: an officer setting up early
+// should be able to see the overlay, and a scan before opening is refused by
+// POST /checkin regardless.
+attendanceRoutes.get('/:id/checkin-qr', async (c) => {
+  const team = await requireEventTeam(c);
+  if (!team.ok) return c.json({ error: team.error }, team.status);
+  if (team.event.status === 'cancelled') return c.json({ error: 'EVENT_CANCELLED' }, 409);
+
+  const now = Date.now();
+  const slot = checkinSlot(now);
+  const token = await signCheckinToken(c.env.JWT_SECRET, team.event.id, slot);
+  const rotatesAt = (slot + 1) * CHECKIN_TOKEN_ROTATION_MS;
+
+  return c.json({
+    event_id: team.event.id,
+    token,
+    deep_link: buildCheckinDeepLink(team.event.id, token),
+    expires_at: new Date(rotatesAt).toISOString(),
+    refresh_in_ms: rotatesAt - now,
+    window: checkinWindow(team.event, now),
+  });
+});
+
+// POST /events/:id/checkin { token } -- a member scanned the door code.
+//
+// Refused outside the window (409 CHECKIN_NOT_OPEN / CHECKIN_CLOSED, with the
+// window so the app can say when) and for a token that is not this event's
+// current or previous code (403 INVALID_TOKEN) -- which is what a screenshot
+// from an earlier rotation, or a code for a different event, is.
+//
+// Idempotent: a second scan answers 200 with already_checked_in and keeps the
+// first row, including an officer's earlier manual check-in.
+attendanceRoutes.post('/:id/checkin', async (c) => {
+  const loaded = await loadCallerAndEvent(c);
+  if (!loaded.ok) return c.json({ error: loaded.error }, loaded.status);
+  const { event, userId } = loaded;
+  if (event.status === 'cancelled') return c.json({ error: 'EVENT_CANCELLED' }, 409);
+
+  const body = await c.req.json().catch(() => null);
+  const token =
+    body && typeof body === 'object' && typeof (body as { token?: unknown }).token === 'string'
+      ? (body as { token: string }).token.trim()
+      : '';
+  if (!token) return c.json({ error: 'MISSING_TOKEN' }, 400);
+
+  const now = Date.now();
+  const window = checkinWindow(event, now);
+  if (!window.is_open) {
+    const notYet = window.opens_at !== null && now < Date.parse(window.opens_at);
+    return c.json({ error: notYet ? 'CHECKIN_NOT_OPEN' : 'CHECKIN_CLOSED', window }, 409);
+  }
+
+  if (!(await verifyCheckinToken(c.env.JWT_SECRET, event.id, token, now))) {
+    return c.json({ error: 'INVALID_TOKEN' }, 403);
+  }
+
+  const inserted = await c.env.DB.prepare(
+    `INSERT OR IGNORE INTO event_attendance (event_id, user_id, method) VALUES (?, ?, 'qr')`,
+  )
+    .bind(event.id, userId)
+    .run();
+
+  const row = await c.env.DB.prepare(
+    'SELECT method, checked_in_at FROM event_attendance WHERE event_id = ? AND user_id = ?',
+  )
+    .bind(event.id, userId)
+    .first<{ method: string; checked_in_at: string }>();
+
+  return c.json({
+    checked_in: true,
+    already_checked_in: inserted.meta.changes === 0,
+    event: { id: event.id, title: event.title },
+    attendance: row,
+  });
+});
+
+// GET /events/:id/attendance?q= -- the Live Check-in roster.
+//
+// The roster is everyone who RSVP'd (going or maybe) UNION everyone checked
+// in, so a walk-in appears the moment they are added. Checked-in rows first
+// (most recent at the top, the "just arrived" feel of the frame), then the
+// rest alphabetically. `q` narrows rows by name or email; counts never narrow.
+//
+// counts:
+//   going / maybe   RSVPs by status
+//   checked_in      distinct people checked in, by any method
+//   walk_ins        of those, method 'walk_in'
+//   show_rate       percent of GOING RSVPs that checked in, one decimal;
+//                   null with no Going RSVPs rather than a divide by zero
+attendanceRoutes.get('/:id/attendance', async (c) => {
+  const team = await requireEventTeam(c);
+  if (!team.ok) return c.json({ error: team.error }, team.status);
+  const eventId = team.event.id;
+
+  const q = (c.req.query('q') ?? '').trim().toLowerCase();
+  const binds: unknown[] = [eventId, eventId, eventId, eventId];
+  let search = '';
+  if (q) {
+    const needle = `%${escapeLike(q)}%`;
+    search = `WHERE (lower(u.first_name || ' ' || u.last_name) LIKE ? ESCAPE '\\'
+                     OR lower(u.email) LIKE ? ESCAPE '\\')`;
+    binds.push(needle, needle);
+  }
+
+  const { results } = await c.env.DB.prepare(
+    `WITH roster AS (
+       SELECT user_id FROM event_rsvps WHERE event_id = ?
+       UNION
+       SELECT user_id FROM event_attendance WHERE event_id = ?
+     )
+     SELECT u.id, u.first_name, u.last_name, u.email, u.avatar, u.avatar_config,
+            u.profile_photo_url,
+            r.status AS rsvp_status, a.method, a.checked_in_at, a.checked_in_by
+       FROM roster x
+       JOIN users u ON u.id = x.user_id
+       LEFT JOIN event_rsvps r ON r.event_id = ? AND r.user_id = u.id
+       LEFT JOIN event_attendance a ON a.event_id = ? AND a.user_id = u.id
+       ${search}
+      ORDER BY (a.checked_in_at IS NULL) ASC, a.checked_in_at DESC,
+               u.first_name COLLATE NOCASE ASC, u.last_name COLLATE NOCASE ASC, u.id ASC
+      LIMIT 1000`,
+  )
+    .bind(...binds)
+    .all();
+
+  const counts = await c.env.DB.prepare(
+    `SELECT
+       (SELECT COUNT(*) FROM event_rsvps WHERE event_id = ? AND status = 'going') AS going,
+       (SELECT COUNT(*) FROM event_rsvps WHERE event_id = ? AND status = 'maybe') AS maybe,
+       (SELECT COUNT(*) FROM event_attendance WHERE event_id = ?) AS checked_in,
+       (SELECT COUNT(*) FROM event_attendance WHERE event_id = ? AND method = 'walk_in') AS walk_ins,
+       (SELECT COUNT(*) FROM event_attendance a
+          JOIN event_rsvps r ON r.event_id = a.event_id AND r.user_id = a.user_id
+         WHERE a.event_id = ? AND r.status = 'going') AS going_checked_in`,
+  )
+    .bind(eventId, eventId, eventId, eventId, eventId)
+    .first<Record<string, number>>();
+
+  const going = Number(counts?.going ?? 0);
+  const goingCheckedIn = Number(counts?.going_checked_in ?? 0);
+
+  return c.json({
+    event: {
+      id: eventId,
+      title: team.event.title,
+      start_datetime: team.event.start_datetime || null,
+      end_datetime: team.event.end_datetime,
+      capacity: team.event.capacity,
+      status: team.event.status,
+    },
+    window: checkinWindow(team.event, Date.now()),
+    counts: {
+      going,
+      maybe: Number(counts?.maybe ?? 0),
+      checked_in: Number(counts?.checked_in ?? 0),
+      walk_ins: Number(counts?.walk_ins ?? 0),
+      show_rate: going > 0 ? Math.round((goingCheckedIn / going) * 1000) / 10 : null,
+    },
+    attendees: (results as Record<string, unknown>[]).map((row) => ({
+      user: presentUser(row),
+      rsvp_status: (row.rsvp_status as 'going' | 'maybe' | null) ?? null,
+      checked_in: row.checked_in_at !== null,
+      method: (row.method as string | null) ?? null,
+      checked_in_at: (row.checked_in_at as string | null) ?? null,
+      checked_in_by: (row.checked_in_by as number | null) ?? null,
+    })),
+  });
+});
+
+// GET /events/:id/attendance/search?q= -- find a walk-in to check in.
+//
+// Walk-ins must be existing Loop users, found by name or UT email. Team-only,
+// like the roster, because it returns emails. At least two characters, at
+// most 20 results: this is a picker, not a directory.
+attendanceRoutes.get('/:id/attendance/search', async (c) => {
+  const team = await requireEventTeam(c);
+  if (!team.ok) return c.json({ error: team.error }, team.status);
+
+  const q = (c.req.query('q') ?? '').trim().toLowerCase();
+  if (q.length < 2) return c.json({ users: [] });
+  const needle = `%${escapeLike(q)}%`;
+
+  const { results } = await c.env.DB.prepare(
+    `SELECT u.id, u.first_name, u.last_name, u.email, u.avatar, u.avatar_config,
+            u.profile_photo_url,
+            r.status AS rsvp_status,
+            a.checked_in_at
+       FROM users u
+       LEFT JOIN event_rsvps r ON r.event_id = ? AND r.user_id = u.id
+       LEFT JOIN event_attendance a ON a.event_id = ? AND a.user_id = u.id
+      WHERE lower(u.first_name || ' ' || u.last_name) LIKE ? ESCAPE '\\'
+         OR lower(u.email) LIKE ? ESCAPE '\\'
+      ORDER BY u.first_name COLLATE NOCASE ASC, u.last_name COLLATE NOCASE ASC, u.id ASC
+      LIMIT 20`,
+  )
+    .bind(team.event.id, team.event.id, needle, needle)
+    .all();
+
+  return c.json({
+    users: (results as Record<string, unknown>[]).map((row) => ({
+      ...presentUser(row),
+      rsvp_status: (row.rsvp_status as string | null) ?? null,
+      checked_in: row.checked_in_at !== null,
+    })),
+  });
+});
+
+// POST /events/:id/attendance/:userId -- an officer checks someone in.
+//
+// method is derived, never sent: 'manual' when the person has an RSVP (going
+// or maybe), 'walk_in' when they have none. No window check -- officers
+// correct the record after the fact, which is the point of a manual path.
+// Idempotent: an existing check-in (including a QR scan) is kept and returned.
+attendanceRoutes.post('/:id/attendance/:userId', async (c) => {
+  const team = await requireEventTeam(c);
+  if (!team.ok) return c.json({ error: team.error }, team.status);
+  if (team.event.status === 'cancelled') return c.json({ error: 'EVENT_CANCELLED' }, 409);
+
+  const targetId = Number(c.req.param('userId'));
+  if (!Number.isSafeInteger(targetId) || targetId <= 0) {
+    return c.json({ error: 'INVALID_USER_ID' }, 400);
+  }
+  const target = await c.env.DB.prepare('SELECT id FROM users WHERE id = ?').bind(targetId).first();
+  if (!target) return c.json({ error: 'USER_NOT_FOUND' }, 404);
+
+  const rsvp = await c.env.DB.prepare(
+    'SELECT status FROM event_rsvps WHERE event_id = ? AND user_id = ?',
+  )
+    .bind(team.event.id, targetId)
+    .first();
+  const method = rsvp ? 'manual' : 'walk_in';
+
+  const inserted = await c.env.DB.prepare(
+    `INSERT OR IGNORE INTO event_attendance (event_id, user_id, method, checked_in_by)
+     VALUES (?, ?, ?, ?)`,
+  )
+    .bind(team.event.id, targetId, method, team.userId)
+    .run();
+
+  const row = await c.env.DB.prepare(
+    `SELECT user_id, method, checked_in_at, checked_in_by
+       FROM event_attendance WHERE event_id = ? AND user_id = ?`,
+  )
+    .bind(team.event.id, targetId)
+    .first();
+
+  return c.json(
+    { attendance: row, already_checked_in: inserted.meta.changes === 0 },
+    inserted.meta.changes === 0 ? 200 : 201,
+  );
+});
+
+// DELETE /events/:id/attendance/:userId -- undo a check-in (any method).
+attendanceRoutes.delete('/:id/attendance/:userId', async (c) => {
+  const team = await requireEventTeam(c);
+  if (!team.ok) return c.json({ error: team.error }, team.status);
+
+  const targetId = Number(c.req.param('userId'));
+  if (!Number.isSafeInteger(targetId) || targetId <= 0) {
+    return c.json({ error: 'INVALID_USER_ID' }, 400);
+  }
+
+  const deleted = await c.env.DB.prepare(
+    'DELETE FROM event_attendance WHERE event_id = ? AND user_id = ?',
+  )
+    .bind(team.event.id, targetId)
+    .run();
+  return c.json({ removed: deleted.meta.changes > 0 });
+});

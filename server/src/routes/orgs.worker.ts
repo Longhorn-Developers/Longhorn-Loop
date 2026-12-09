@@ -1471,6 +1471,9 @@ orgRoutes.get('/:orgId/events', async (c) => {
             -- LOOP-360: the Drafts segment, the "42 / 60" capacity line and
             -- the Maybe count beside Going.
             e.status, e.capacity, e.maybe_count, e.updated_at,
+            -- Distinct people checked in (LOOP-363), for the Past row and
+            -- the tonight card.
+            (SELECT COUNT(*) FROM event_attendance a WHERE a.event_id = e.id) AS checkin_count,
             CASE WHEN ${PAST_EVENT_CONDITION} THEN 1 ELSE 0 END AS is_past,
             -- The bucket the edit overlay's tag picker should open on. A
             -- user-created event has exactly one; a scraped one may carry
