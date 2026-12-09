@@ -10,6 +10,7 @@ import { eventRoutes } from './routes/events.worker';
 import { feedRoutes } from './routes/feed.worker';
 import { notificationRoutes } from './routes/notifications.worker';
 import { orgRoutes } from './routes/orgs.worker';
+import { pointRequestRoutes } from './routes/pointRequests.worker';
 import { pointsRoutes } from './routes/points.worker';
 import { savedRoutes } from './routes/saved.worker';
 import { settingsRoutes } from './routes/settings.worker';
@@ -106,6 +107,8 @@ app.route('/orgs', orgRoutes);
 // Points program (LOOP-369). Every path is /:orgId/<two or more segments>, so
 // it never competes with orgRoutes.
 app.route('/orgs', pointsRoutes);
+// Point requests with photo proof (LOOP-373), same shape of paths.
+app.route('/orgs', pointRequestRoutes);
 app.route('/settings', settingsRoutes);
 
 // Cron: ONE trigger, "*/15 * * * *" in wrangler.toml [triggers] (LOOP-295).

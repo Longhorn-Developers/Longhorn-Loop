@@ -286,6 +286,9 @@ const USER_OWNED_TABLES = [
   'event_feedback_responses',
   // Their points (LOOP-369). Awards they GAVE as an officer stay, detached.
   'org_point_ledger',
+  // Their point requests (LOOP-373). The proof photos in R2 are not removed
+  // here -- this module is SQL only; see the LOOP-373 notes.
+  'org_point_requests',
 ];
 
 /**
@@ -367,6 +370,10 @@ export function accountDeletionStatements(
   });
   statements.push({
     sql: 'UPDATE org_point_ledger SET awarded_by = NULL WHERE awarded_by = ?',
+    binds: [userId],
+  });
+  statements.push({
+    sql: 'UPDATE org_point_requests SET reviewed_by = NULL WHERE reviewed_by = ?',
     binds: [userId],
   });
   // Requests they decided as an admin stay in the org's history (LOOP-336).

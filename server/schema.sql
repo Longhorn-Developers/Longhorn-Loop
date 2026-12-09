@@ -364,6 +364,29 @@ CREATE TABLE IF NOT EXISTS org_point_ledger (
 );
 CREATE INDEX IF NOT EXISTS idx_org_point_ledger_user ON org_point_ledger(user_id, org_id);
 
+-- Point requests with photo proof (LOOP-373, migration 0033). kind /
+-- category_id / points are snapshots at submission. photo_key is an R2 key
+-- served only through the auth-checked photo route, never as a public URL.
+-- One request per member per event; approval writes the ledger.
+CREATE TABLE IF NOT EXISTS org_point_requests (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  org_id      INTEGER NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  event_id    INTEGER NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+  category_id INTEGER REFERENCES org_point_categories(id) ON DELETE SET NULL,
+  kind        TEXT    NOT NULL CHECK (kind IN ('photo_proof', 'missed_checkin')),
+  points      INTEGER NOT NULL,
+  reason      TEXT,
+  photo_key   TEXT,
+  status      TEXT    NOT NULL DEFAULT 'pending'
+              CHECK (status IN ('pending', 'approved', 'declined')),
+  reviewed_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  reviewed_at TEXT,
+  created_at  TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  UNIQUE (org_id, user_id, event_id)
+);
+CREATE INDEX IF NOT EXISTS idx_org_point_requests_org ON org_point_requests(org_id, status, created_at);
+
 -- An org's linked socials (LOOP-337). Same platform ids and URL rules as
 -- user_socials.
 CREATE TABLE IF NOT EXISTS org_socials (

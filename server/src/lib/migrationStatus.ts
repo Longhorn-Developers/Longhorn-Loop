@@ -60,6 +60,7 @@ export const EXPECTED_MIGRATIONS: readonly string[] = [
   '0030_add_org_memberships_and_join.sql',
   '0031_add_event_feedback_forms.sql',
   '0032_add_org_points.sql',
+  '0033_add_org_point_requests.sql',
 ];
 
 export type MigrationStatus =

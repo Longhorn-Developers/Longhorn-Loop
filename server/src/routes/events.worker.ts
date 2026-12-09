@@ -20,12 +20,7 @@ import { BUCKET_ID_SET, TAXONOMY_BUCKETS } from '../../../shared/taxonomy';
 import { classifyAspectRatio, parseImageDimensions } from '../events/normalize';
 import type { ImageAspectRatio } from '../events/types';
 import { blockedAuthorFilter, blockedUserFilter, isBlockedBetween } from '../lib/blocks';
-import {
-  ALLOWED_IMAGE_MIME_TYPES,
-  extensionForMimeType,
-  isFileLike,
-  MAX_IMAGE_BYTES,
-} from '../lib/images';
+import { imageUploadProblem, isFileLike, putImageBytes } from '../lib/images';
 import { parsePointCategoryId } from '../lib/orgPoints';
 import { getAuthUser, getUserId } from '../lib/utils';
 import { isCronAuthorized } from '../lib/cronAuth';
@@ -567,12 +562,9 @@ async function storeImageBytes(
   altText: string | null,
   errors: ValidationErrors,
 ): Promise<ImageFields> {
-  if (!ALLOWED_IMAGE_MIME_TYPES.has(mimeType)) {
-    errors.image = 'Must be a JPEG, PNG, GIF, or WebP image';
-  } else if (bytes.byteLength > MAX_IMAGE_BYTES) {
-    errors.image = 'Must be 5 MB or smaller';
-  } else if (!env.EVENT_IMAGES) {
-    errors.image = 'Image upload storage is not configured';
+  const problem = imageUploadProblem(env.EVENT_IMAGES, mimeType, bytes.byteLength);
+  if (problem) {
+    errors.image = problem;
   } else if (!env.EVENT_IMAGE_PUBLIC_BASE_URL) {
     errors.image = 'Image public URL base is not configured';
   }
@@ -588,12 +580,16 @@ async function storeImageBytes(
     };
   }
 
-  const extension = extensionForMimeType(mimeType, filename);
-  const key = `events/user-created/${userId}/${crypto.randomUUID()}.${extension}`;
-  await env.EVENT_IMAGES!.put(key, bytes, {
-    httpMetadata: { contentType: mimeType },
-    customMetadata: { createdByUserId: String(userId) },
-  });
+  // Storage is lib/images.ts's putImageBytes, shared with point-request
+  // proof photos (LOOP-373); this function adds the public URL and dimensions.
+  const key = await putImageBytes(
+    env.EVENT_IMAGES!,
+    `events/user-created/${userId}`,
+    bytes,
+    mimeType,
+    filename,
+    { createdByUserId: String(userId) },
+  );
 
   const dimensions = parseImageDimensions(bytes);
   const imageWidth = dimensions?.width ?? null;
