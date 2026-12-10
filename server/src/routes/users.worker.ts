@@ -49,6 +49,7 @@ import type { Env } from '../worker';
 import { SQL_NOW_ISO } from '../lib/eventDatetime';
 import { NOT_DRAFT_CONDITION } from '../lib/eventVisibility';
 import { profileEventFilterClause } from '../lib/profileEventFilter';
+import { deleteUserR2Objects, runAfterResponse, userOwnedR2Keys } from '../lib/r2Cleanup';
 
 export const userRoutes = new Hono<{ Bindings: Env }>();
 
@@ -1320,6 +1321,12 @@ userRoutes.post('/me/delete/confirm', async (c) => {
     successorUserId: row.successor_user_id === null ? null : Number(row.successor_user_id),
   }));
 
+  // R2 keys, also read BEFORE the cascade: the rows that name them are about
+  // to go, and the keys are random UUIDs nothing else records (LOOP-382).
+  // Only the user's own proof photos -- org files and post images they
+  // uploaded belong to the org and stay; see userOwnedR2Keys.
+  const r2Keys = await userOwnedR2Keys(c.env.DB, userId);
+
   const statements = accountDeletionStatements(userId, email, succession);
 
   // batch() runs the whole cascade in one implicit transaction. A partial
@@ -1327,6 +1334,10 @@ userRoutes.post('/me/delete/confirm', async (c) => {
   // harmless, but a deleted users row with live event_rsvps rows shows phantom
   // attendees on somebody else's event forever.
   await c.env.DB.batch(statements.map((s) => c.env.DB.prepare(s.sql).bind(...s.binds)));
+
+  // Objects only after the batch committed: had it thrown, the rows would
+  // still point at them. Never fails the response -- the account is gone.
+  await runAfterResponse(c, deleteUserR2Objects(c.env.EVENT_IMAGES, userId, r2Keys));
 
   // The JWT is stateless and stays valid until it expires, but every route
   // resolves the caller through getUserId(), which now returns null — so the

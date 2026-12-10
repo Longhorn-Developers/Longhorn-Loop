@@ -287,7 +287,8 @@ const USER_OWNED_TABLES = [
   // Their points (LOOP-369). Awards they GAVE as an officer stay, detached.
   'org_point_ledger',
   // Their point requests (LOOP-373). The proof photos in R2 are not removed
-  // here -- this module is SQL only; see the LOOP-373 notes.
+  // here -- this module is SQL only. The confirm route reads their keys
+  // first and deletes them after the batch (lib/r2Cleanup.ts, LOOP-382).
   'org_point_requests',
 ];
 
