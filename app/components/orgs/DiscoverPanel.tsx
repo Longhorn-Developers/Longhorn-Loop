@@ -35,7 +35,7 @@ import OrgResultRow, {
 } from '@/app/components/explore/OrgResultRow';
 import { Chip, OrgLogo, SectionHeading } from '@/app/components/orgs/OrgsUi';
 import { api } from '@/app/lib/api';
-import { elevation } from '@/app/lib/elevation';
+import { useElevation } from '@/app/lib/elevation';
 import { org as orgKeys } from '@/app/lib/queryKeys';
 import { useDebounced } from '@/app/lib/useDebounced';
 import { useOrgFollow } from '@/app/lib/useOrgFollow';
@@ -76,6 +76,7 @@ const CATEGORY_LABEL: Record<OrgCategory, string> = {
 };
 
 function TrendingCard({ org, token }: { org: DiscoverOrg; token: string | null }) {
+  const elevation = useElevation();
   const router = useRouter();
   const colors = useThemeColors();
   const [following, setFollowing] = useState(!!org.is_following);
@@ -91,7 +92,7 @@ function TrendingCard({ org, token }: { org: DiscoverOrg; token: string | null }
   // Featured: Discover's one hero, the counterpart of My Orgs' Up next card.
   return (
     <View
-      className="overflow-hidden rounded-[10px] border border-lhlBorderSoft bg-lhlSurface"
+      className="overflow-hidden rounded-[10px] border border-lhlBorderSoft bg-lhlSurfaceRaised"
       style={elevation.featured}
     >
       <Pressable
@@ -224,6 +225,7 @@ function CategoryTile({
   count?: number;
   onPress: () => void;
 }) {
+  const elevation = useElevation();
   const colors = useThemeColors();
   return (
     <Pressable

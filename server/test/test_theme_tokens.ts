@@ -62,6 +62,7 @@ const PAIRS: [string, string][] = [
   ['background', 'background'],
   ['surface', 'surface'],
   ['surface-muted', 'surfaceMuted'],
+  ['surface-raised', 'surfaceRaised'],
   ['ink', 'ink'],
   ['ink-secondary', 'inkSecondary'],
   ['ink-muted', 'inkMuted'],
@@ -182,6 +183,12 @@ describe('theme meets WCAG AA', () => {
           return;
         }
         expect(contrast(c.surface, c.background)).toBeGreaterThan(1.02);
+      });
+
+      it('a raised card is distinguishable from a card in dark', () => {
+        // In light the shadow separates them; in dark the fill has to.
+        if (which === 'LIGHT') return;
+        expect(contrast(c.surfaceRaised, c.surface)).toBeGreaterThan(1.08);
       });
 
       it('an inset fill is distinguishable from a card', () => {

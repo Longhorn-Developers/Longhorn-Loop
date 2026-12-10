@@ -48,7 +48,7 @@ import {
   UpcomingEventRow,
 } from '@/app/components/orgs/OrgsUi';
 import { api } from '@/app/lib/api';
-import { elevation } from '@/app/lib/elevation';
+import { useElevation } from '@/app/lib/elevation';
 import { org as orgKeys } from '@/app/lib/queryKeys';
 import { useGoingEventIds } from '@/app/lib/useGoingEventIds';
 import { useThemeColors } from '@/app/lib/themeColors';
@@ -268,6 +268,7 @@ function openDirections(event: ApiEvent) {
 }
 
 function UpNextCard({ event }: { event: ApiEvent }) {
+  const elevation = useElevation();
   const router = useRouter();
   const colors = useThemeColors();
   const where = event.location_short || event.location_full;
@@ -275,7 +276,7 @@ function UpNextCard({ event }: { event: ApiEvent }) {
   return (
     // The screen's one featured card: it leads the tab, so it alone sits higher.
     <View
-      className="mx-[20px] gap-[10px] rounded-[10px] border border-lhlBrandTint bg-lhlSurface px-[12px] py-[14px]"
+      className="mx-[20px] gap-[10px] rounded-[10px] border border-lhlBrandTint bg-lhlSurfaceRaised px-[12px] py-[14px]"
       style={elevation.featured}
     >
       {/* The card's own small-caps eyebrow reads as Home's page eyebrow, brand
@@ -341,6 +342,7 @@ export default function MyOrgsPanel({
   /** Switches the screen to Discover -- the empty state's way out. */
   onDiscover: () => void;
 }) {
+  const elevation = useElevation();
   const router = useRouter();
   const colors = useThemeColors();
   const [filter, setFilter] = useState<OrgFilter>('all');

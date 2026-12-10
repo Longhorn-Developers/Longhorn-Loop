@@ -43,7 +43,7 @@ import {
 } from '@/app/components/org/console/ConsoleUi';
 import { parseServerDate } from '@/app/components/org/console/eventTiming';
 import { ApiError, api } from '@/app/lib/api';
-import { elevation } from '@/app/lib/elevation';
+import { useElevation } from '@/app/lib/elevation';
 import { downloadAndShare } from '@/app/lib/fileDownload';
 import { appendDocumentFile } from '@/app/lib/imageForm';
 import { org as orgKeys } from '@/app/lib/queryKeys';
@@ -176,6 +176,7 @@ export function FileRow({
   showAudience?: boolean;
   busy?: boolean;
 }) {
+  const elevation = useElevation();
   const colors = useThemeColors();
   return (
     <Pressable
@@ -257,6 +258,7 @@ function baseName(name: string): string {
 }
 
 export default function OrgFilesTab({ orgId, token }: { orgId: number; token: string | null }) {
+  const elevation = useElevation();
   const colors = useThemeColors();
   const queryClient = useQueryClient();
   const enabled = !!token && Number.isFinite(orgId);

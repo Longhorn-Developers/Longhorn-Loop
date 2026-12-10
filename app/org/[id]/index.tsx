@@ -50,7 +50,7 @@ import OrgOverviewTab, {
 } from '@/app/components/org/console/OrgOverviewTab';
 import { useOnboarding } from '@/app/context/OnboardingContext';
 import { ApiError, api } from '@/app/lib/api';
-import { elevation } from '@/app/lib/elevation';
+import { useElevation } from '@/app/lib/elevation';
 import { org as orgKeys } from '@/app/lib/queryKeys';
 import { useThemeColors } from '@/app/lib/themeColors';
 import { PeopleIcon } from '@/assets/icons/LhlOrgIcons';
@@ -108,6 +108,7 @@ interface OrgHeaderResponse {
  * over label, so three near-identical numbers stay scannable.
  */
 function StatTile({ label, value, icon }: { label: string; value: number; icon: React.ReactNode }) {
+  const elevation = useElevation();
   return (
     <View
       className="flex-1 items-center rounded-[10px] border border-lhlMutedBorder bg-lhlSurface py-[10px]"

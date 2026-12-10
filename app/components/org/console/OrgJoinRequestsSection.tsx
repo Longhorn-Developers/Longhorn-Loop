@@ -38,7 +38,7 @@ import type {
 } from '@/app/components/org/console/consoleTypes';
 import { editedAgo, parseServerDate } from '@/app/components/org/console/eventTiming';
 import { api } from '@/app/lib/api';
-import { elevation } from '@/app/lib/elevation';
+import { useElevation } from '@/app/lib/elevation';
 import { org as orgKeys } from '@/app/lib/queryKeys';
 import { useThemeColors } from '@/app/lib/themeColors';
 import ChevronRightIcon from '@/assets/images/chevron-right.svg';
@@ -86,6 +86,7 @@ function RequestCard({
   busy: boolean;
   onDecide: (status: 'approved' | 'declined') => void;
 }) {
+  const elevation = useElevation();
   const now = new Date();
   const decided = request.status !== 'pending';
   return (
@@ -160,6 +161,7 @@ export default function OrgJoinRequestsSection({
   orgId: number;
   token: string | null;
 }) {
+  const elevation = useElevation();
   const colors = useThemeColors();
   const router = useRouter();
   const queryClient = useQueryClient();

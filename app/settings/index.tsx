@@ -17,7 +17,7 @@ import { useRouter } from 'expo-router';
 import React from 'react';
 import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { elevation } from '@/app/lib/elevation';
+import { useElevation } from '@/app/lib/elevation';
 import { useThemeColors } from '@/app/lib/themeColors';
 import { useTabBarOverlap } from '@/app/lib/glassTabBar';
 
@@ -44,6 +44,7 @@ export interface SettingsEntryScreenProps {
 }
 
 export default function SettingsEntryScreen({ onBack }: SettingsEntryScreenProps = {}) {
+  const elevation = useElevation();
   const colors = useThemeColors();
   // 0 on the standalone /settings route; the floating bar's height when this
   // hub is opened as Profile's drawer, inside the tabs (LOOP-328).

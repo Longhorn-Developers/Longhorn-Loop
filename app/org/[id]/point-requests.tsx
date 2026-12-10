@@ -40,7 +40,7 @@ import type {
 import { API_BASE_URL } from '@/app/config/api';
 import { useOnboarding } from '@/app/context/OnboardingContext';
 import { ApiError, api } from '@/app/lib/api';
-import { elevation } from '@/app/lib/elevation';
+import { useElevation } from '@/app/lib/elevation';
 import { org as orgKeys } from '@/app/lib/queryKeys';
 import { useThemeColors } from '@/app/lib/themeColors';
 import type { PointRequestStatus } from '@/shared/orgPoints';
@@ -88,6 +88,7 @@ function RequestCard({
   now: Date;
   onDecide: (status: 'approved' | 'declined') => void;
 }) {
+  const elevation = useElevation();
   return (
     <View
       className="gap-[12px] rounded-[16px] border border-lhlBorderSoft bg-lhlSurface p-[16px]"
@@ -162,6 +163,7 @@ function RequestCard({
 }
 
 export default function PointRequestsScreen() {
+  const elevation = useElevation();
   const colors = useThemeColors();
   const queryClient = useQueryClient();
   const { id } = useLocalSearchParams<{ id: string }>();

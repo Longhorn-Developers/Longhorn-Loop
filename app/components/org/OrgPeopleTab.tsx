@@ -27,7 +27,7 @@
 // that case, and the tab says it can't show the team rather than claiming the
 // org has none.
 
-import { elevation } from '@/app/lib/elevation';
+import { useElevation } from '@/app/lib/elevation';
 import { MIN_TAP_TARGET } from '@/app/lib/tapTarget';
 import { useThemeColors } from '@/app/lib/themeColors';
 import { MailIcon } from '@/assets/icons/LhlOrgIcons';
@@ -94,6 +94,7 @@ export default function OrgPeopleTab({
   /** Present only when the org published a contact email. */
   onEmailOrg?: () => void;
 }) {
+  const elevation = useElevation();
   const colors = useThemeColors();
   if (leadership === undefined) {
     return (

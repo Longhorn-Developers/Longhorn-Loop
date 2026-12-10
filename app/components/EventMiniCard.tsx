@@ -30,7 +30,7 @@ import BookmarkGlyph from '@/app/components/icons/BookmarkGlyph';
 import LocationIcon from '@/assets/images/location.svg';
 import XCloseIcon from '@/assets/images/x-close.svg';
 import { ApiEvent, formatEventDate } from '@/app/components/EventCard';
-import { elevation } from '@/app/lib/elevation';
+import { useElevation } from '@/app/lib/elevation';
 import { useThemeColors } from '@/app/lib/themeColors';
 import React from 'react';
 import { Image, Text, TouchableOpacity, View } from 'react-native';
@@ -54,6 +54,7 @@ export default function EventMiniCard({
   onDismiss,
   onViewDetails,
 }: EventMiniCardProps) {
+  const elevation = useElevation();
   const colors = useThemeColors();
 
   return (

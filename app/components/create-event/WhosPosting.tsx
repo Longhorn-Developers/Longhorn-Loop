@@ -7,7 +7,7 @@ import { useCreateEvent } from '@/app/context/CreateEventContext';
 import type { CreateEventPoster } from '@/app/context/CreateEventContext';
 import { useOnboarding } from '@/app/context/OnboardingContext';
 import { api } from '@/app/lib/api';
-import { elevation } from '@/app/lib/elevation';
+import { type Elevation, useElevation } from '@/app/lib/elevation';
 import { org as orgKeys, user as userKeys } from '@/app/lib/queryKeys';
 import type { ThemeColors } from '@/app/lib/themeColors';
 import { useThemeColors, withAlpha } from '@/app/lib/themeColors';
@@ -48,8 +48,9 @@ interface MyOrgsResponse {
 const roleLabel = (role: MyOrg['role']) => (role === 'admin' ? 'Admin' : 'Editor');
 
 export default function WhosPosting() {
+  const elevation = useElevation();
   const colors = useThemeColors();
-  const styles = useMemo(() => makeStyles(colors), [colors]);
+  const styles = useMemo(() => makeStyles(colors, elevation), [colors, elevation]);
   const { data, update, goNext } = useCreateEvent();
   const { data: onboarding } = useOnboarding();
   const token = onboarding.token || null;
@@ -204,7 +205,7 @@ export default function WhosPosting() {
   );
 }
 
-const makeStyles = (c: ThemeColors) =>
+const makeStyles = (c: ThemeColors, elevation: Elevation) =>
   StyleSheet.create({
     container: {
       flex: 1,

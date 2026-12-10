@@ -34,7 +34,7 @@ import React, { useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, Switch, Text, View } from 'react-native';
 import LhlCaretDownIcon from '@/assets/icons/LhlCaretDownIcon';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { elevation } from '@/app/lib/elevation';
+import { useElevation } from '@/app/lib/elevation';
 import { useThemeColors } from '@/app/lib/themeColors';
 
 type ToggleKey =
@@ -153,6 +153,7 @@ const SECTIONS: { title: string; rows: Row[] }[] = [
 ];
 
 export default function SettingsPreferencesScreen() {
+  const elevation = useElevation();
   const colors = useThemeColors();
   const router = useRouter();
   const { data: onboarding, reset } = useOnboarding();

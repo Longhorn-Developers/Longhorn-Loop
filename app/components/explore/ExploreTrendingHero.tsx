@@ -2,7 +2,7 @@ import type { ApiEvent } from '@/app/components/EventCard';
 import EventFlyerPlaceholder from '@/app/components/EventFlyerPlaceholder';
 import { OVERLAY_TEXT } from '@/app/components/home/overlay';
 import { formatDay, formatMonthDay, formatTime } from '@/app/components/home/when';
-import { elevation } from '@/app/lib/elevation';
+import { useElevation } from '@/app/lib/elevation';
 import { useThemeColors } from '@/app/lib/themeColors';
 import { FONT, TYPE } from '@/app/lib/typography';
 import { useRouter } from 'expo-router';
@@ -220,6 +220,7 @@ function TrendingCard({
   width: number;
   position: string;
 }) {
+  const elevation = useElevation();
   const colors = useThemeColors();
   const router = useRouter();
 

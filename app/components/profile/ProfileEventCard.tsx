@@ -11,7 +11,7 @@ import BookmarkGlyph from '@/app/components/icons/BookmarkGlyph';
 import PencilIcon from '@/assets/images/pencil.svg';
 import LocationIcon from '@/assets/images/location.svg';
 import { formatEventDate, type ApiEvent } from '@/app/components/EventCard';
-import { elevation } from '@/app/lib/elevation';
+import { useElevation } from '@/app/lib/elevation';
 import { useThemeColors, type ThemeColors } from '@/app/lib/themeColors';
 import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
@@ -71,6 +71,7 @@ function CornerButton({
   colors: ThemeColors;
   children: React.ReactNode;
 }) {
+  const elevation = useElevation();
   const [pressed, setPressed] = useState(false);
 
   return (
@@ -114,6 +115,7 @@ export default function ProfileEventCard({
   onManage,
   managing,
 }: ProfileEventCardProps) {
+  const elevation = useElevation();
   const router = useRouter();
   const colors = useThemeColors();
   const isSaved = !!event.is_saved;

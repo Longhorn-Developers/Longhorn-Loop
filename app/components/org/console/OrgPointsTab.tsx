@@ -62,7 +62,7 @@ import {
   type PointsSettingsResponse,
 } from '@/app/components/org/points/pointsTypes';
 import { ApiError, api } from '@/app/lib/api';
-import { elevation } from '@/app/lib/elevation';
+import { useElevation } from '@/app/lib/elevation';
 import { org as orgKeys } from '@/app/lib/queryKeys';
 import { useThemeColors } from '@/app/lib/themeColors';
 import ChevronRightIcon from '@/assets/images/chevron-right.svg';
@@ -126,6 +126,7 @@ function SheetField({
 }
 
 export default function OrgPointsTab({ orgId, token }: { orgId: number; token: string | null }) {
+  const elevation = useElevation();
   const colors = useThemeColors();
   const router = useRouter();
   const queryClient = useQueryClient();

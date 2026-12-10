@@ -12,7 +12,7 @@
 // app/globals.css for why the tint is its own token and not lhlBrandSoft.
 
 import type { ApiEvent } from '@/app/components/EventCard';
-import { elevation } from '@/app/lib/elevation';
+import { useElevation } from '@/app/lib/elevation';
 import { eventHref } from '@/app/lib/signals';
 import { hitSlopFor } from '@/app/lib/tapTarget';
 import { useThemeColors } from '@/app/lib/themeColors';
@@ -222,6 +222,7 @@ export function SegmentedToggle<K extends string>({
   value: K;
   onChange: (key: K) => void;
 }) {
+  const elevation = useElevation();
   return (
     <View
       accessibilityRole="tablist"
@@ -309,6 +310,7 @@ export function RowCard({
   onPress?: () => void;
   accessibilityLabel?: string;
 }) {
+  const elevation = useElevation();
   const className =
     'min-h-[64px] flex-row items-center gap-[16px] rounded-[16px] border border-lhlBorderSoft bg-lhlSurface px-[12px] py-[10px]';
   if (!onPress)

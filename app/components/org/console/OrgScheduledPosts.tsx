@@ -31,7 +31,7 @@ import {
   parseServerDate,
 } from '@/app/components/org/console/eventTiming';
 import { ApiError, api } from '@/app/lib/api';
-import { elevation } from '@/app/lib/elevation';
+import { useElevation } from '@/app/lib/elevation';
 import { org as orgKeys } from '@/app/lib/queryKeys';
 import { hitSlopFor } from '@/app/lib/tapTarget';
 import { useThemeColors } from '@/app/lib/themeColors';
@@ -87,6 +87,7 @@ export default function OrgScheduledPosts({
   token: string | null;
   now: Date;
 }) {
+  const elevation = useElevation();
   const colors = useThemeColors();
   const router = useRouter();
   const queryClient = useQueryClient();

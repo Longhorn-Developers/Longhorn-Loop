@@ -33,7 +33,7 @@ import { formatTimeRange, formatWeekdayDate } from '@/app/lib/eventDateTime';
 import { openExternalUrl, toExternalHttpUrl, useExternalLinkHandoff } from '@/app/lib/externalLink';
 import { events as eventsKeys, saved as savedKeys } from '@/app/lib/queryKeys';
 import { addRsvp, removeRsvp } from '@/app/lib/rsvpStore';
-import { elevation } from '@/app/lib/elevation';
+import { type Elevation, useElevation } from '@/app/lib/elevation';
 import { shareEvent } from '@/app/lib/shareEvent';
 import { recordView, viewSourceParam } from '@/app/lib/signals';
 import type { ThemeColors } from '@/app/lib/themeColors';
@@ -96,7 +96,8 @@ function InfoCard({
 }) {
   const walkMinutes = location.walkMinutes;
   const colors = useThemeColors();
-  const styles = useMemo(() => makeStyles(colors), [colors]);
+  const elevation = useElevation();
+  const styles = useMemo(() => makeStyles(colors, elevation), [colors, elevation]);
   const [mapOpen, setMapOpen] = useState(false);
 
   return (
@@ -296,7 +297,8 @@ type SavedListResponse = { events: ApiEvent[] };
 
 export default function EventDetailScreen() {
   const colors = useThemeColors();
-  const styles = useMemo(() => makeStyles(colors), [colors]);
+  const elevation = useElevation();
+  const styles = useMemo(() => makeStyles(colors, elevation), [colors, elevation]);
   const insets = useSafeAreaInsets();
   // `src` is the view-source hint (LOOP-376): which entry point opened this
   // screen, for the host org's "Where they found you". See eventHref.
@@ -928,7 +930,7 @@ export default function EventDetailScreen() {
   );
 }
 
-const makeStyles = (c: ThemeColors) => ({
+const makeStyles = (c: ThemeColors, elevation: Elevation) => ({
   // Bare arrow on the hero, no disc behind it, as in the redesign.
   backButton: {
     position: 'absolute' as const,
@@ -979,11 +981,12 @@ const makeStyles = (c: ThemeColors) => ({
     color: c.ink,
     marginBottom: 12,
   },
-  // Shared by the date/location card and the About card. White on the white
-  // sheet, lifted by the standard card shadow. It used to be surfaceMuted (a
-  // cream #F8F5F2) for separation, which the white-first refresh drops.
+  // Shared by the date/location card and the About card. These sit on the
+  // sheet, which is already the card colour, so they use surfaceRaised: white
+  // in light (the card shadow separates them) and a step lighter in dark,
+  // where a shadow can't. It used to be surfaceMuted, a cream in light.
   card: {
-    backgroundColor: c.surface,
+    backgroundColor: c.surfaceRaised,
     borderRadius: 12,
     marginBottom: 16,
     ...elevation.card,

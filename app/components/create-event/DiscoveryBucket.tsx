@@ -2,7 +2,7 @@ import StepIndicator from '@/app/components/create-event/StepIndicator';
 import { FieldError, RequiredMark } from '@/app/components/create-event/RequiredField';
 import { useCreateEvent } from '@/app/context/CreateEventContext';
 import type { DiscoveryBucketId } from '@/app/context/CreateEventContext';
-import { elevation } from '@/app/lib/elevation';
+import { type Elevation, useElevation } from '@/app/lib/elevation';
 import { INTEREST_CATEGORIES } from '@/app/lib/interestCategories';
 import type { ThemeColors } from '@/app/lib/themeColors';
 import { useThemeColors } from '@/app/lib/themeColors';
@@ -59,8 +59,9 @@ const BUCKETS = [...INTEREST_CATEGORIES]
   }));
 
 export default function DiscoveryBucket() {
+  const elevation = useElevation();
   const colors = useThemeColors();
-  const styles = useMemo(() => makeStyles(colors), [colors]);
+  const styles = useMemo(() => makeStyles(colors, elevation), [colors, elevation]);
   const { data, update, goNext, goBack } = useCreateEvent();
   const selectedId = data.discoveryBucket;
   const canContinue = selectedId !== null;
@@ -203,7 +204,7 @@ export default function DiscoveryBucket() {
   );
 }
 
-const makeStyles = (c: ThemeColors) =>
+const makeStyles = (c: ThemeColors, elevation: Elevation) =>
   StyleSheet.create({
     container: {
       flex: 1,

@@ -30,7 +30,7 @@ import {
 } from '@/app/components/org/console/eventTiming';
 import { OrgLogo } from '@/app/components/orgs/OrgsUi';
 import { api } from '@/app/lib/api';
-import { elevation } from '@/app/lib/elevation';
+import { useElevation } from '@/app/lib/elevation';
 import { org as orgKeys } from '@/app/lib/queryKeys';
 import { useThemeColors } from '@/app/lib/themeColors';
 import ChevronRightIcon from '@/assets/images/chevron-right.svg';
@@ -217,6 +217,7 @@ function GroupRow({
 }
 
 function Group({ children }: { children: React.ReactNode[] }) {
+  const elevation = useElevation();
   return (
     // The rows inside share this one card's shadow; they get none of their own.
     <View
@@ -249,6 +250,7 @@ function Head({ title, right }: { title: string; right?: React.ReactNode }) {
 }
 
 export default function ManageOrgsPanel({ token }: { token: string | null }) {
+  const elevation = useElevation();
   const colors = useThemeColors();
   const router = useRouter();
   const query = useMineAttention(token);

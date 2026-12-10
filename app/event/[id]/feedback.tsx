@@ -19,7 +19,7 @@ import { describeError } from '@/app/components/org/console/OrgOfficersSection';
 import { useOnboarding } from '@/app/context/OnboardingContext';
 import { ApiError, api } from '@/app/lib/api';
 import { events as eventKeys } from '@/app/lib/queryKeys';
-import { elevation } from '@/app/lib/elevation';
+import { useElevation } from '@/app/lib/elevation';
 import { useThemeColors } from '@/app/lib/themeColors';
 import type { FeedbackAnswer } from '@/shared/eventFeedback';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -39,6 +39,7 @@ function errorCode(err: unknown): string | null {
 }
 
 export default function EventFeedbackScreen() {
+  const elevation = useElevation();
   const colors = useThemeColors();
   const router = useRouter();
   const queryClient = useQueryClient();

@@ -21,7 +21,7 @@ import TextInputField from '@/app/components/inputs/TextInputField';
 import DragDismissSheet from '@/app/components/modals/DragDismissSheet';
 import ProfileModal, { ModalAction } from '@/app/components/modals/ProfileModal';
 import { ApiError, api } from '@/app/lib/api';
-import { elevation } from '@/app/lib/elevation';
+import { useElevation } from '@/app/lib/elevation';
 import { org as orgKeys } from '@/app/lib/queryKeys';
 import { MIN_TAP_TARGET, hitSlopFor } from '@/app/lib/tapTarget';
 import { useThemeColors } from '@/app/lib/themeColors';
@@ -47,6 +47,7 @@ export interface OrgMeetingsSectionProps {
 }
 
 export default function OrgMeetingsSection({ orgId, role, token }: OrgMeetingsSectionProps) {
+  const elevation = useElevation();
   const colors = useThemeColors();
   const isAdmin = role === 'admin';
   /** null = closed; 'new' = adding; a meeting = editing it. */
@@ -177,11 +178,12 @@ function MeetingCard({
   featured: boolean;
   onEdit?: () => void;
 }) {
+  const elevation = useElevation();
   const colors = useThemeColors();
   const label = m.label?.trim();
   return (
     <View
-      className="min-h-[68px] flex-row items-center gap-[12px] rounded-[16px] border border-lhlBorderSoft bg-lhlSurface p-[12px]"
+      className={`min-h-[68px] flex-row items-center gap-[12px] rounded-[16px] border border-lhlBorderSoft ${featured ? 'bg-lhlSurfaceRaised' : 'bg-lhlSurface'} p-[12px]`}
       style={featured ? elevation.featured : elevation.card}
     >
       <View className="h-[40px] w-[40px] items-center justify-center rounded-[8px] border border-lhlBorderSoft bg-lhlBrandTint">

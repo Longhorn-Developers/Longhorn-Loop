@@ -28,7 +28,7 @@
 import { useOnboarding } from '@/app/context/OnboardingContext';
 import { ApiError, api } from '@/app/lib/api';
 import { settings as settingsKeys } from '@/app/lib/queryKeys';
-import { elevation } from '@/app/lib/elevation';
+import { useElevation } from '@/app/lib/elevation';
 import { useThemeColors } from '@/app/lib/themeColors';
 import ArrowLeftIcon from '@/assets/images/arrow-left.svg';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -77,6 +77,7 @@ export interface FollowedOrgNotificationsScreenProps {
 export default function FollowedOrgNotificationsScreen({
   onBack,
 }: FollowedOrgNotificationsScreenProps = {}) {
+  const elevation = useElevation();
   const colors = useThemeColors();
   const router = useRouter();
   const queryClient = useQueryClient();

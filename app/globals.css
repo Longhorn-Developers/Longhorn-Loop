@@ -34,6 +34,11 @@
   --lhl-surface: 255 255 255; /* #FFFFFF */
   /* Inset fills: search fields, disabled tiles. */
   --lhl-surface-muted: 248 245 242; /* #F8F5F2 */
+  /* A card that has to stand off something that is ALREADY a card colour:
+     the cards inside the event sheet, and each screen's one featured card.
+     White in light, where the shadow does the separating. Lighter in dark,
+     where a shadow can't, so the step has to come from the fill. */
+  --lhl-surface-raised: 255 255 255; /* #FFFFFF */
 
   --lhl-ink: 9 9 11; /* #09090B  primary text */
   --lhl-ink-secondary: 72 86 86; /* #485656  secondary text */
@@ -145,6 +150,9 @@
   --lhl-background: 20 23 28; /* #14171C */
   --lhl-surface: 29 33 40; /* #1D2128 */
   --lhl-surface-muted: 38 43 51; /* #262B33 */
+  /* Same value as surface-muted here but a different job (a raised card, not
+     an inset), which is why it's its own token. ~1.13:1 off the dark card. */
+  --lhl-surface-raised: 38 43 51; /* #262B33 */
 
   --lhl-ink: 242 244 247; /* #F2F4F7  not pure #FFF — less glare */
   --lhl-ink-secondary: 164 174 187; /* #A4AEBB */

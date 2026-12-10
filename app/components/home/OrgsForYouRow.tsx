@@ -27,7 +27,7 @@
 import { HEADER_GAP, SECTION_GAP } from '@/app/components/home/layout';
 import SectionHeader from '@/app/components/home/SectionHeader';
 import { api } from '@/app/lib/api';
-import { elevation } from '@/app/lib/elevation';
+import { type Elevation, useElevation } from '@/app/lib/elevation';
 import { org as orgKeys } from '@/app/lib/queryKeys';
 import { useThemeColors, type ThemeColors } from '@/app/lib/themeColors';
 import { useOrgFollow } from '@/app/lib/useOrgFollow';
@@ -62,7 +62,8 @@ function formatCount(n: number): string {
 
 function OrgCard({ org, token }: { org: OrgForYou; token: string | null }) {
   const colors = useThemeColors();
-  const styles = useMemo(() => makeStyles(colors), [colors]);
+  const elevation = useElevation();
+  const styles = useMemo(() => makeStyles(colors, elevation), [colors, elevation]);
   const router = useRouter();
   const queryClient = useQueryClient();
 
@@ -204,7 +205,7 @@ export default function OrgsForYouRow({ token }: { token: string | null }) {
   );
 }
 
-const makeStyles = (c: ThemeColors) =>
+const makeStyles = (c: ThemeColors, elevation: Elevation) =>
   StyleSheet.create({
     card: {
       width: 116,

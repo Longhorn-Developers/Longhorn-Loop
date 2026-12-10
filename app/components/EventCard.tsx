@@ -2,7 +2,7 @@ import EventFlyerPlaceholder from '@/app/components/EventFlyerPlaceholder';
 import BookmarkGlyph from '@/app/components/icons/BookmarkGlyph';
 import LocationIcon from '@/assets/images/location.svg';
 import VerifiedIcon from '@/assets/images/verified.svg';
-import { elevation } from '@/app/lib/elevation';
+import { useElevation } from '@/app/lib/elevation';
 import { useThemeColors } from '@/app/lib/themeColors';
 import { useRouter } from 'expo-router';
 import { type ViewStyle } from 'react-native';
@@ -85,6 +85,7 @@ interface EventCardProps {
 }
 
 export default function EventCard({ item, isSaved, onToggleSave, style }: EventCardProps) {
+  const elevation = useElevation();
   const colors = useThemeColors();
   const router = useRouter();
   const hasImage = !!item.image_url;

@@ -1,4 +1,4 @@
-import { elevation } from '@/app/lib/elevation';
+import { useElevation } from '@/app/lib/elevation';
 import { useThemeColors } from '@/app/lib/themeColors';
 import { FONT, TYPE } from '@/app/lib/typography';
 import { CaretDownIcon, CheckIcon } from 'phosphor-react-native';
@@ -32,6 +32,7 @@ type Props = {
 };
 
 export default function ExploreSortControl({ count, sort, categoryLabel, onChange }: Props) {
+  const elevation = useElevation();
   const colors = useThemeColors();
   const { width: screenWidth } = useWindowDimensions();
   // RN 0.8x types: `View` is a function component now, so `useRef<View>` no longer

@@ -30,7 +30,7 @@ import {
 import { describeError } from '@/app/components/org/console/OrgOfficersSection';
 import { scheduledWhen } from '@/app/components/org/console/OrgScheduledPosts';
 import { ApiError, api } from '@/app/lib/api';
-import { elevation } from '@/app/lib/elevation';
+import { useElevation } from '@/app/lib/elevation';
 import { org as orgKeys } from '@/app/lib/queryKeys';
 import { hitSlopFor } from '@/app/lib/tapTarget';
 import { useThemeColors } from '@/app/lib/themeColors';
@@ -63,6 +63,7 @@ export function PollBuilder({
   /** When the poll goes live (the schedule time, else now): the close floor. */
   opensAt: string;
 }) {
+  const elevation = useElevation();
   const colors = useThemeColors();
   const setAt = (i: number, label: string) =>
     onOptionsChange(options.map((o, j) => (j === i ? label : o)));

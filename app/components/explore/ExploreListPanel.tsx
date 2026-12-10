@@ -32,7 +32,7 @@
 import type { ApiEvent } from '@/app/components/EventCard';
 import { formatEventDate } from '@/app/components/EventCard';
 import EventFlyerPlaceholder from '@/app/components/EventFlyerPlaceholder';
-import { elevation } from '@/app/lib/elevation';
+import { useElevation } from '@/app/lib/elevation';
 import { useThemeColors } from '@/app/lib/themeColors';
 import { useTabBarOverlap } from '@/app/lib/glassTabBar';
 import { FONT, TYPE } from '@/app/lib/typography';
@@ -110,6 +110,7 @@ export default function ExploreListPanel({
   onClose,
   onSelectEvent,
 }: ExploreListPanelProps) {
+  const elevation = useElevation();
   const colors = useThemeColors();
   const tabBarOverlap = useTabBarOverlap();
   const { height: windowHeight } = useWindowDimensions();

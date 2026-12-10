@@ -13,7 +13,7 @@
 import { ConsoleButton } from '@/app/components/org/console/ConsoleUi';
 import type { AttendeeFeedbackResponse } from '@/app/components/org/console/feedbackTypes';
 import { api } from '@/app/lib/api';
-import { elevation } from '@/app/lib/elevation';
+import { useElevation } from '@/app/lib/elevation';
 import { events as eventKeys } from '@/app/lib/queryKeys';
 import { useQuery } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
@@ -31,6 +31,7 @@ export default function EventFeedbackPrompt({
   hasHostOrg: boolean;
   token: string | null;
 }) {
+  const elevation = useElevation();
   const router = useRouter();
   const start = startDatetime ? Date.parse(startDatetime) : NaN;
   // Read once per mount: the page is reopened far more often than it sits

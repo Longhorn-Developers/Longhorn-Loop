@@ -30,7 +30,7 @@ import { useOnboarding } from '@/app/context/OnboardingContext';
 import { ApiError, api } from '@/app/lib/api';
 import { appendImageFile } from '@/app/lib/imageForm';
 import { user as userKeys } from '@/app/lib/queryKeys';
-import { elevation } from '@/app/lib/elevation';
+import { useElevation } from '@/app/lib/elevation';
 import { useThemeColors } from '@/app/lib/themeColors';
 import { DEFAULT_AVATAR_CONFIG, type AvatarConfig } from '@/shared/avatar';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -89,6 +89,7 @@ function OptionRow({
   onPress: () => void;
   bareIcon?: boolean;
 }) {
+  const elevation = useElevation();
   const colors = useThemeColors();
   return (
     <Pressable

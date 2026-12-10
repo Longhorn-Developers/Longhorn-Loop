@@ -20,7 +20,7 @@ import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
 import { ActivityIndicator, Image, Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { elevation } from '@/app/lib/elevation';
+import { useElevation } from '@/app/lib/elevation';
 import { useThemeColors } from '@/app/lib/themeColors';
 
 type PastGroup = 'created' | 'attended' | 'saved';
@@ -38,6 +38,7 @@ interface PastEventsResponse {
 }
 
 function PastEventCard({ event, onPress }: { event: ApiEvent; onPress: () => void }) {
+  const elevation = useElevation();
   const ended = event.end_datetime ?? event.start_datetime;
 
   return (

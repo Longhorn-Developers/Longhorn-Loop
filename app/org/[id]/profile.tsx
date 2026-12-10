@@ -84,7 +84,7 @@ import PublicProfileTopBar from '@/app/components/profile/PublicProfileTopBar';
 import FollowedOrgNotificationsScreen from '@/app/settings/followed-orgs';
 import { useOnboarding } from '@/app/context/OnboardingContext';
 import { ApiError, api } from '@/app/lib/api';
-import { elevation } from '@/app/lib/elevation';
+import { useElevation } from '@/app/lib/elevation';
 import { org as orgKeys } from '@/app/lib/queryKeys';
 import { shareOrg } from '@/app/lib/shareOrg';
 import { MIN_TAP_TARGET } from '@/app/lib/tapTarget';
@@ -239,6 +239,7 @@ function RoundButton({
   outlined?: boolean;
   children: React.ReactNode;
 }) {
+  const elevation = useElevation();
   return (
     <Pressable
       accessibilityRole="button"
@@ -322,6 +323,7 @@ function SocialSquares({
 }
 
 export default function PublicOrgProfileScreen() {
+  const elevation = useElevation();
   const colors = useThemeColors();
   const router = useRouter();
   const insets = useSafeAreaInsets();

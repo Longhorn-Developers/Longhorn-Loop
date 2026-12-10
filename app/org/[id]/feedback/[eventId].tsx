@@ -56,7 +56,7 @@ import {
 import { describeError } from '@/app/components/org/console/OrgOfficersSection';
 import { useOnboarding } from '@/app/context/OnboardingContext';
 import { ApiError, api } from '@/app/lib/api';
-import { elevation } from '@/app/lib/elevation';
+import { useElevation } from '@/app/lib/elevation';
 import { events as eventKeys, org as orgKeys } from '@/app/lib/queryKeys';
 import { useThemeColors } from '@/app/lib/themeColors';
 import {
@@ -99,6 +99,7 @@ const SEND_ERRORS: Record<string, string> = {
 };
 
 export default function FeedbackFormScreen() {
+  const elevation = useElevation();
   const colors = useThemeColors();
   const queryClient = useQueryClient();
   const params = useLocalSearchParams<{ id: string; eventId: string }>();

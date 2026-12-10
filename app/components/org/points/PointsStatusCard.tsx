@@ -13,7 +13,7 @@
 // toward the NEXT tier from the start of the current one (the frame's 200 of
 // 330 for 185 pts between Silver 100 and Gold 250), and full at the top tier.
 
-import { elevation } from '@/app/lib/elevation';
+import { useElevation } from '@/app/lib/elevation';
 import { ConsoleBar, ConsoleButton } from '@/app/components/org/console/ConsoleUi';
 import { TIER_DOT, tierTone, type MyPointsResponse } from '@/app/components/org/points/pointsTypes';
 import React from 'react';
@@ -45,6 +45,7 @@ export default function PointsStatusCard({
   onRequest: () => void;
   onHowItWorks?: () => void;
 }) {
+  const elevation = useElevation();
   const page = variant === 'page';
   const tone = tierTone(me.tier?.id, me.tiers);
   return (

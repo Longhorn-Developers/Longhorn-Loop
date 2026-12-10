@@ -37,7 +37,7 @@ import ProfileModal, { ModalAction } from '@/app/components/modals/ProfileModal'
 import TextInputField from '@/app/components/inputs/TextInputField';
 import { InitialsAvatar, Pill } from '@/app/components/org/console/ConsoleUi';
 import { ApiError, api } from '@/app/lib/api';
-import { elevation } from '@/app/lib/elevation';
+import { useElevation } from '@/app/lib/elevation';
 import { org as orgKeys, user as userKeys } from '@/app/lib/queryKeys';
 import { useThemeColors } from '@/app/lib/themeColors';
 import TransferIcon from '@/assets/images/transfer.svg';
@@ -180,6 +180,7 @@ export default function OrgOfficersSection({
   token: string | null;
   onLeft: () => void;
 }) {
+  const elevation = useElevation();
   const colors = useThemeColors();
   const queryClient = useQueryClient();
   const [showInvite, setShowInvite] = useState(false);

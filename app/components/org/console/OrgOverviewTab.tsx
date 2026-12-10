@@ -51,7 +51,7 @@ import {
 import OrgScheduledPosts from '@/app/components/org/console/OrgScheduledPosts';
 import { useMessageGoing } from '@/app/components/org/console/useMessageGoing';
 import { api } from '@/app/lib/api';
-import { elevation } from '@/app/lib/elevation';
+import { useElevation } from '@/app/lib/elevation';
 import { org as orgKeys } from '@/app/lib/queryKeys';
 import { useThemeColors } from '@/app/lib/themeColors';
 import AddEventIcon from '@/assets/images/add-event.svg';
@@ -113,6 +113,7 @@ export default function OrgOverviewTab({
   token: string | null;
   onNavigate: (destination: OverviewDestination) => void;
 }) {
+  const elevation = useElevation();
   const colors = useThemeColors();
   const router = useRouter();
   const enabled = !!token && Number.isFinite(orgId);
@@ -251,7 +252,7 @@ export default function OrgOverviewTab({
           states take the same depth so the slot doesn't change on load. */}
       {upcoming.isLoading ? (
         <View
-          className="items-center rounded-[16px] border border-lhlBorderSoft bg-lhlSurface p-[16px]"
+          className="items-center rounded-[16px] border border-lhlBorderSoft bg-lhlSurfaceRaised p-[16px]"
           style={elevation.featured}
         >
           <ActivityIndicator color={colors.brand} />
@@ -265,7 +266,7 @@ export default function OrgOverviewTab({
         />
       ) : (
         <View
-          className="gap-[16px] rounded-[16px] border border-lhlBorderSoft bg-lhlSurface p-[16px]"
+          className="gap-[16px] rounded-[16px] border border-lhlBorderSoft bg-lhlSurfaceRaised p-[16px]"
           style={elevation.featured}
         >
           <View className="gap-[4px]">
@@ -388,6 +389,7 @@ function NextEventCard({
   onCheckin: () => void;
   onMessage: () => void;
 }) {
+  const elevation = useElevation();
   const colors = useThemeColors();
   const start = parseServerDate(event.start_datetime) ?? now;
   const end = parseServerDate(event.end_datetime);
@@ -396,7 +398,7 @@ function NextEventCard({
 
   return (
     <View
-      className="gap-[16px] rounded-[16px] border border-lhlBorderSoft bg-lhlSurface p-[16px]"
+      className="gap-[16px] rounded-[16px] border border-lhlBorderSoft bg-lhlSurfaceRaised p-[16px]"
       style={elevation.featured}
     >
       <View className="flex-row items-center justify-between">

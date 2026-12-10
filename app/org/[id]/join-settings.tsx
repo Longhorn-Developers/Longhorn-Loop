@@ -39,7 +39,7 @@ import {
 import type { JoinSettings, JoinSettingsResponse } from '@/app/components/org/console/consoleTypes';
 import { useOnboarding } from '@/app/context/OnboardingContext';
 import { ApiError, api } from '@/app/lib/api';
-import { elevation } from '@/app/lib/elevation';
+import { useElevation } from '@/app/lib/elevation';
 import { org as orgKeys } from '@/app/lib/queryKeys';
 import { useThemeColors } from '@/app/lib/themeColors';
 import ArrowLeftIcon from '@/assets/images/arrow-left.svg';
@@ -90,6 +90,7 @@ const CONFIRM_OPTIONS: { key: JoinExternalConfirm; title: string; body: string }
 
 /** A grouped white card of rows split by beige hairlines. */
 function Group({ children }: { children: React.ReactNode }) {
+  const elevation = useElevation();
   const rows = React.Children.toArray(children);
   return (
     <View
@@ -235,6 +236,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 }
 
 export default function JoinSettingsScreen() {
+  const elevation = useElevation();
   const colors = useThemeColors();
   const router = useRouter();
   const queryClient = useQueryClient();

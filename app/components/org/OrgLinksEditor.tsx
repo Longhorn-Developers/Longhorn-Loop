@@ -25,7 +25,7 @@ import TextInputField from '@/app/components/inputs/TextInputField';
 import AddSocialUrlModal from '@/app/components/modals/AddSocialUrlModal';
 import ChooseApplicationModal from '@/app/components/modals/ChooseApplicationModal';
 import { ApiError, api } from '@/app/lib/api';
-import { elevation } from '@/app/lib/elevation';
+import { useElevation } from '@/app/lib/elevation';
 import { org as orgKeys } from '@/app/lib/queryKeys';
 import {
   getSocialPlatformUI,
@@ -55,6 +55,7 @@ function apiMessage(err: unknown): string | undefined {
 }
 
 export default function OrgLinksEditor({ orgId, token }: { orgId: number; token: string | null }) {
+  const elevation = useElevation();
   const colors = useThemeColors();
   const queryClient = useQueryClient();
   const [showPicker, setShowPicker] = useState(false);

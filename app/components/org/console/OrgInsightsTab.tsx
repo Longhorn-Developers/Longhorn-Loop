@@ -32,7 +32,7 @@
 
 import { ConsoleBar, Pill, SegmentedControl } from '@/app/components/org/console/ConsoleUi';
 import { api } from '@/app/lib/api';
-import { elevation } from '@/app/lib/elevation';
+import { useElevation } from '@/app/lib/elevation';
 import { org as orgKeys } from '@/app/lib/queryKeys';
 import { useThemeColors } from '@/app/lib/themeColors';
 import ChipCloseIcon from '@/assets/images/chip-close.svg';
@@ -210,6 +210,7 @@ function InsightsBody({
   scopedTitle: string | null;
   onScope: (eventId: number) => void;
 }) {
+  const elevation = useElevation();
   // The tip is the best-time card (only ever computed across every event);
   // low-conversion cards are the callouts at the foot of the tab.
   const tip = data.insights.find((card) => card.id === 'best_time');
@@ -338,6 +339,7 @@ function InsightsBody({
 }
 
 function InsightCard({ eyebrow, children }: { eyebrow: string; children: React.ReactNode }) {
+  const elevation = useElevation();
   return (
     <View
       className="gap-[12px] rounded-[16px] border border-lhlBorderSoft bg-lhlSurface p-[16px]"
@@ -397,6 +399,7 @@ const CHART_LABEL_WIDTH = 36;
  * only every Nth label is drawn.
  */
 function ViewsCard({ data }: { data: InsightsResponse }) {
+  const elevation = useElevation();
   const colors = useThemeColors();
   const [width, setWidth] = useState(0);
   const series = data.series;
