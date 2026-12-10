@@ -20,6 +20,11 @@
 //
 // 3. Program off (or turned off later) shows a single line: points are
 //    hidden, not deleted, and come back with the program.
+//
+// 4. MANUAL ENTRIES (LOOP-383) have no event, so the officer's reason is the
+//    row's title -- it is the only thing that says why the total moved -- and
+//    may wrap to two lines rather than truncate at one. A deduction reads
+//    "Deducted by an officer" and shows its minus sign.
 
 import {
   ConsoleGroup,
@@ -56,6 +61,8 @@ interface Row {
   title: string;
   subtitle: string;
   points: number | null;
+  /** Note 4: a manual entry's reason may wrap. */
+  titleLines?: number;
 }
 
 const dateOf = (iso: string | null | undefined) => {
@@ -104,11 +111,15 @@ export default function YourPointsScreen() {
   };
   for (const c of data?.by_category ?? []) group(c.name).total = c.points;
   for (const h of data?.history ?? []) {
+    const label =
+      h.source === 'manual' && h.points < 0 ? 'Deducted by an officer' : SOURCE_LABEL[h.source];
     group(h.category?.name ?? 'Other').rows.push({
       key: `l${h.id}`,
-      title: h.event?.title ?? 'Points',
-      subtitle: [SOURCE_LABEL[h.source], dateOf(h.created_at)].filter(Boolean).join(' · '),
+      // Note 4.
+      title: h.event?.title ?? h.reason ?? 'Points',
+      subtitle: [label, dateOf(h.created_at)].filter(Boolean).join(' · '),
       points: h.points,
+      titleLines: h.event ? 1 : 2,
     });
   }
   for (const r of requestable.data?.requests ?? []) {
@@ -184,7 +195,7 @@ export default function YourPointsScreen() {
                       >
                         <View className="flex-1 gap-[2px]">
                           <Text
-                            numberOfLines={1}
+                            numberOfLines={row.titleLines ?? 1}
                             className="font-roboto-semibold text-[16px] text-lhlInk"
                           >
                             {row.title}

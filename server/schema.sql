@@ -365,6 +365,9 @@ CREATE TABLE IF NOT EXISTS org_point_ledger (
   points      INTEGER NOT NULL,
   source      TEXT    NOT NULL CHECK (source IN ('checkin', 'request', 'manual')),
   awarded_by  INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  -- Officer's note on a manual award / deduction (LOOP-383, migration 0042).
+  -- Required for source 'manual' by the route; NULL for check-in / request.
+  reason      TEXT,
   created_at  TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
   UNIQUE (org_id, user_id, event_id)
 );

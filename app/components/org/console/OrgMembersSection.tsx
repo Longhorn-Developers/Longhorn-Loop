@@ -38,11 +38,27 @@
 // 5. SHARE (the 44pt square right of the search field, 10463:40368) is the
 //    org link (shareOrg), the frame's way to recruit from the roster screen. Outcome is ignored: the sheet itself is the feedback, and
 //    the web fallback copies the link.
+//
+// 6. "AWARD POINTS" (LOOP-383) is the whole TEAM's, editors included, and
+//    works on officers too -- only never on your own row (the server's
+//    CANNOT_AWARD_SELF; viewer_user_id comes from the points settings read).
+//    So a row is tappable when it has a menu (note 3) OR can be awarded. For
+//    an admin on a non-officer row the menu gains "Award points"; everywhere
+//    else the tap opens the award sheet directly, rather than a menu of one.
+//
+// 6. "AWARD POINTS" (LOOP-383) is the whole TEAM's, editors included, and
+//    works on officers too -- only never on your own row (the server's
+//    CANNOT_AWARD_SELF; viewer_user_id comes from the points settings read).
+//    So a row is tappable when it has a menu (note 3) OR can be awarded. For
+//    an admin on a non-officer row the menu gains "Award points"; everywhere
+//    else the tap opens the award sheet directly, rather than a menu of one.
 
 import ProfileModal, { ModalAction } from '@/app/components/modals/ProfileModal';
 import { InitialsAvatar, Pill } from '@/app/components/org/console/ConsoleUi';
 import { describeError } from '@/app/components/org/console/OrgOfficersSection';
 import type { Membership, MembershipsResponse } from '@/app/components/org/console/consoleTypes';
+import AwardPointsSheet, { type AwardTarget } from '@/app/components/org/points/AwardPointsSheet';
+import type { PointsSettingsResponse } from '@/app/components/org/points/pointsTypes';
 import { ApiError, api } from '@/app/lib/api';
 import { org as orgKeys } from '@/app/lib/queryKeys';
 import { shareOrg } from '@/app/lib/shareOrg';
@@ -86,22 +102,29 @@ function ActivityBadge({ activity }: { activity: ActivityLevel }) {
 function MemberRow({
   member,
   canManage,
+  canAward,
   onMenu,
+  onAward,
 }: {
   member: Membership;
   canManage: boolean;
+  /** Note 6. */
+  canAward: boolean;
   onMenu: () => void;
+  onAward: () => void;
 }) {
   const officer = member.role !== null;
-  const tappable = canManage && !officer;
+  const hasMenu = canManage && !officer;
+  const tappable = hasMenu || canAward;
+  const name = `${member.user.first_name} ${member.user.last_name}`;
   return (
     <Pressable
       accessibilityRole={tappable ? 'button' : undefined}
       accessibilityLabel={
-        tappable ? `${member.user.first_name} ${member.user.last_name}, options` : undefined
+        hasMenu ? `${name}, options` : canAward ? `${name}, award points` : undefined
       }
       disabled={!tappable}
-      onPress={onMenu}
+      onPress={hasMenu ? onMenu : onAward}
       className="flex-row items-center gap-[12px] px-[16px] py-[12px]"
     >
       <InitialsAvatar first={member.user.first_name} last={member.user.last_name} size={40} />
@@ -140,6 +163,7 @@ export default function OrgMembersSection({
   const [confirm, setConfirm] = useState<'promote' | 'remove' | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [awardFor, setAwardFor] = useState<AwardTarget | null>(null);
   const enabled = !!token && Number.isFinite(orgId);
 
   useEffect(() => {
@@ -164,6 +188,23 @@ export default function OrgMembersSection({
   const counts = roster.data?.counts;
   const members = roster.data?.members ?? [];
   const canManage = roster.data?.can_manage ?? false;
+  const pointsOn = roster.data?.points_enabled ?? false;
+
+  // Note 6: only for viewer_user_id; the same key the Points tab reads.
+  const pointsSettings = useQuery({
+    queryKey: orgKeys.pointsSettings(orgId),
+    queryFn: () => api.get<PointsSettingsResponse>(`/orgs/${orgId}/points/settings`, { token }),
+    enabled: enabled && pointsOn,
+  });
+  const viewerId = pointsSettings.data?.viewer_user_id ?? null;
+  const canAward = (member: Membership) =>
+    pointsOn && viewerId !== null && member.user.id !== viewerId;
+  const openAward = (member: Membership) => {
+    setNotice(null);
+    setMenuFor(null);
+    setConfirm(null);
+    setAwardFor(member.user);
+  };
 
   const closeAll = () => {
     setMenuFor(null);
@@ -308,6 +349,8 @@ export default function OrgMembersSection({
               <MemberRow
                 member={member}
                 canManage={canManage}
+                canAward={canAward(member)}
+                onAward={() => openAward(member)}
                 onMenu={() => {
                   setError(null);
                   setNotice(null);
@@ -384,12 +427,32 @@ export default function OrgMembersSection({
           )
         }
       >
+        {/* Note 6: its own full-width row, since the action row holds two. */}
+        {confirm === null && menuFor && canAward(menuFor) ? (
+          <View className="w-full flex-row">
+            <ModalAction
+              label="Award points"
+              variant="brand"
+              fullWidth
+              onPress={() => openAward(menuFor)}
+            />
+          </View>
+        ) : null}
         {error ? (
           <Text className="font-roboto text-center text-[12px] text-lhlDestructiveRed">
             {error}
           </Text>
         ) : null}
       </ProfileModal>
+
+      <AwardPointsSheet
+        key={awardFor?.id ?? 'closed'}
+        orgId={orgId}
+        token={token}
+        target={awardFor}
+        onClose={() => setAwardFor(null)}
+        onAwarded={setNotice}
+      />
     </View>
   );
 }

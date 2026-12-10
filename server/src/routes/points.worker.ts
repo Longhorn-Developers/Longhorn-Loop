@@ -11,6 +11,7 @@
 //   POST   /orgs/:orgId/points/categories          admin
 //   PATCH  /orgs/:orgId/points/categories/:id      admin
 //   DELETE /orgs/:orgId/points/categories/:id      admin
+//   POST   /orgs/:orgId/points/awards              org team: manual award / deduction
 //   GET    /orgs/:orgId/me/points                  member: total, tier, history
 //
 // Mounted at /orgs beside orgRoutes (worker.ts). Every path has at least two
@@ -23,19 +24,25 @@
 // the event. Which category an event is in is set through PATCH /events/:id.
 //
 // Awarding lives in lib/orgPoints.ts and is called from the check-in routes.
+// Manual awards (LOOP-383) are the TEAM's, like reviewing a point request:
+// handing out points is event work, not configuring the program.
 
 import { Hono } from 'hono';
 import {
   DEFAULT_TIERS,
+  isManualAwardPoints,
   isPointRule,
   isWholeNumberIn,
+  MAX_MANUAL_AWARD_POINTS,
   MAX_POINT_CATEGORIES,
   MAX_POINTS_PER_CATEGORY,
   MAX_TIER_MIN_POINTS,
   MAX_TIERS,
   tierProgress,
+  validateAwardReason,
   validatePointName,
 } from '../../../shared/orgPoints';
+import { insertNotifications } from '../lib/notifications';
 import {
   listTiers,
   pointsEnabled,
@@ -71,7 +78,7 @@ async function listCategories(db: D1Database, orgId: number) {
   }));
 }
 
-async function settingsPayload(db: D1Database, orgId: number, role: string) {
+async function settingsPayload(db: D1Database, orgId: number, role: string, userId: number) {
   const row = await db
     .prepare('SELECT enabled, seeded_at FROM org_points_settings WHERE org_id = ?')
     .bind(orgId)
@@ -82,6 +89,9 @@ async function settingsPayload(db: D1Database, orgId: number, role: string) {
     tiers: await tiersWithMemberCounts(db, orgId),
     categories: await listCategories(db, orgId),
     can_manage: role === 'admin',
+    // So member rows can hide "Award points" on the viewer's own row
+    // (CANNOT_AWARD_SELF, LOOP-383) without another request.
+    viewer_user_id: userId,
   };
 }
 
@@ -110,7 +120,7 @@ function parseId(raw: string): number | null {
 pointsRoutes.get('/:orgId/points/settings', async (c) => {
   const member = await resolveMembership(c);
   if (!member.ok) return c.json({ error: member.error }, member.status);
-  return c.json(await settingsPayload(c.env.DB, member.orgId, member.role));
+  return c.json(await settingsPayload(c.env.DB, member.orgId, member.role, member.userId));
 });
 
 // PATCH /orgs/:orgId/points/settings { enabled }
@@ -164,7 +174,7 @@ pointsRoutes.patch('/:orgId/points/settings', async (c) => {
     );
   }
   await db.batch(statements);
-  return c.json(await settingsPayload(db, admin.orgId, admin.role));
+  return c.json(await settingsPayload(db, admin.orgId, admin.role, admin.userId));
 });
 
 // ---- Tiers -----------------------------------------------------------------
@@ -392,6 +402,189 @@ pointsRoutes.delete('/:orgId/points/categories/:categoryId', async (c) => {
   return c.json({ removed: true });
 });
 
+// ---- Manual awards (LOOP-383) ------------------------------------------------
+
+export const POINTS_AWARDED_NOTIFICATION = 'org_points_awarded';
+
+// POST /orgs/:orgId/points/awards { user_id, points, category_id?, reason }
+//
+// 201 { entry, points, tier }: the ledger row, and the member's new total and
+// tier name. points is a non-zero whole number within ±MAX_MANUAL_AWARD_POINTS
+// (negative = deduction); reason is required, because a member whose total
+// moved for no visible event deserves to know why. category_id is a label for
+// "points by category" -- the officer's number is what is awarded, not the
+// category's value.
+//
+// WHO. The org team (admins AND editors) -- the same resolveMembership gate as
+// reviewing a point request. Nobody awards themselves (403
+// CANNOT_AWARD_SELF), for the reason nobody reviews their own request:
+// officers hold points too, and a self-award is a review of one.
+//
+// TARGET. An active member (org_memberships) or an officer (org_members).
+// Officers normally have a membership row too; checking both means a legacy
+// officer row without one isn't unawardable.
+//
+// BELOW ZERO IS REJECTED, NOT CLAMPED (409 WOULD_GO_NEGATIVE, with the current
+// total). Clamping would write a different number than the officer typed and
+// the reason describes ("-50 for missing the retreat" recorded as -20), and
+// the history would no longer explain the total. Tiers start at 0, so a
+// negative total also has no meaning on the member's screen. The check lives
+// IN the INSERT ... SELECT, so two officers deducting at once can't both pass
+// a read-then-write check and land the member below zero together.
+//
+// event_id stays NULL, so the ledger's UNIQUE (org, user, event) never limits
+// manual rows (NULLs are distinct) and undoing a check-in, which deletes
+// source 'checkin' only, never touches them.
+pointsRoutes.post('/:orgId/points/awards', async (c) => {
+  const team = await resolveMembership(c);
+  if (!team.ok) return c.json({ error: team.error }, team.status);
+  const db = c.env.DB;
+  const body = await readBody(c);
+  if (!body) return c.json({ error: 'INVALID_BODY' }, 400);
+
+  const fields: Record<string, string> = {};
+  const userId = body.user_id;
+  if (typeof userId !== 'number' || !Number.isSafeInteger(userId) || userId <= 0) {
+    fields.user_id = 'Required';
+  }
+  if (!isManualAwardPoints(body.points)) {
+    fields.points = `Must be a non-zero whole number from -${MAX_MANUAL_AWARD_POINTS} to ${MAX_MANUAL_AWARD_POINTS}`;
+  }
+  const reason = validateAwardReason(body.reason);
+  if (!reason.ok) fields.reason = reason.error;
+  let categoryId: number | null = null;
+  if (body.category_id !== undefined && body.category_id !== null) {
+    const id = body.category_id;
+    if (typeof id !== 'number' || !Number.isSafeInteger(id) || id <= 0) {
+      fields.category_id = 'Must be a category id';
+    } else categoryId = id;
+  }
+  if (Object.keys(fields).length) return c.json({ error: 'VALIDATION_ERROR', fields }, 400);
+  const targetId = userId as number;
+  const points = body.points as number;
+
+  if (targetId === team.userId) return c.json({ error: 'CANNOT_AWARD_SELF' }, 403);
+  if (!(await pointsEnabled(db, team.orgId))) return c.json({ error: 'POINTS_DISABLED' }, 409);
+
+  const target = await db
+    .prepare(
+      `SELECT 1 AS hit WHERE
+         EXISTS (SELECT 1 FROM org_memberships
+                  WHERE org_id = ? AND user_id = ? AND status = 'active')
+         OR EXISTS (SELECT 1 FROM org_members WHERE org_id = ? AND user_id = ?)`,
+    )
+    .bind(team.orgId, targetId, team.orgId, targetId)
+    .first();
+  if (!target) return c.json({ error: 'MEMBER_NOT_FOUND' }, 404);
+
+  if (categoryId !== null) {
+    // Org-scoped: another org's category id is a validation error here, so an
+    // officer of two orgs can't file one org's points under the other's label.
+    const cat = await db
+      .prepare('SELECT 1 AS hit FROM org_point_categories WHERE id = ? AND org_id = ?')
+      .bind(categoryId, team.orgId)
+      .first();
+    if (!cat) {
+      return c.json(
+        {
+          error: 'VALIDATION_ERROR',
+          fields: { category_id: "Not one of this organization's point categories" },
+        },
+        400,
+      );
+    }
+  }
+
+  const res = await db
+    .prepare(
+      `INSERT INTO org_point_ledger
+         (org_id, user_id, event_id, category_id, points, source, awarded_by, reason)
+       SELECT ?, ?, NULL, ?, ?, 'manual', ?, ?
+        WHERE (SELECT COALESCE(SUM(points), 0) FROM org_point_ledger
+                WHERE org_id = ? AND user_id = ?) + ? >= 0`,
+    )
+    .bind(
+      team.orgId,
+      targetId,
+      categoryId,
+      points,
+      team.userId,
+      reason.ok ? reason.reason : null,
+      team.orgId,
+      targetId,
+      points,
+    )
+    .run();
+
+  const totalRow = await db
+    .prepare(
+      'SELECT COALESCE(SUM(points), 0) AS total FROM org_point_ledger WHERE org_id = ? AND user_id = ?',
+    )
+    .bind(team.orgId, targetId)
+    .first<{ total: number }>();
+  const total = Number(totalRow?.total ?? 0);
+  if (res.meta.changes === 0) {
+    return c.json({ error: 'WOULD_GO_NEGATIVE', points: total }, 409);
+  }
+
+  const entryId = Number(res.meta.last_row_id);
+  const entry = await db
+    .prepare(
+      `SELECT l.id, l.points, l.source, l.reason, l.awarded_by, l.created_at,
+              c.id AS category_id, c.name AS category_name
+         FROM org_point_ledger l
+         LEFT JOIN org_point_categories c ON c.id = l.category_id
+        WHERE l.id = ?`,
+    )
+    .bind(entryId)
+    .first<Record<string, unknown>>();
+  const tier = tierProgress(total, await listTiers(db, team.orgId)).current;
+
+  // After the award is committed and never failing it: a 500 here would make
+  // the officer tap again and award twice.
+  try {
+    const org = await db
+      .prepare('SELECT name, profile_picture FROM organizations WHERE id = ?')
+      .bind(team.orgId)
+      .first<{ name: string; profile_picture: string | null }>();
+    const what = points > 0 ? `You were awarded ${points} pts` : `${-points} pts were deducted`;
+    await insertNotifications(db, [
+      {
+        userId: targetId,
+        type: POINTS_AWARDED_NOTIFICATION,
+        title: org?.name ?? '',
+        subtitle: `${what}: ${reason.ok ? reason.reason : ''}`,
+        avatarUrl: org?.profile_picture ?? null,
+        thumbnailUrl: null,
+        eventId: null,
+        orgId: team.orgId,
+      },
+    ]);
+  } catch (err) {
+    console.error(`[points] award notification failed for ledger row ${entryId}:`, err);
+  }
+
+  return c.json(
+    {
+      entry: {
+        id: entryId,
+        user_id: targetId,
+        points: Number(entry?.points ?? points),
+        source: 'manual',
+        reason: (entry?.reason as string | null) ?? null,
+        awarded_by: team.userId,
+        created_at: (entry?.created_at as string) ?? null,
+        category: entry?.category_id
+          ? { id: Number(entry.category_id), name: String(entry.category_name) }
+          : null,
+      },
+      points: total,
+      tier: tier ? { id: tier.id, name: tier.name, min_points: tier.min_points } : null,
+    },
+    201,
+  );
+});
+
 // ---- Member view -------------------------------------------------------------
 
 /**
@@ -470,7 +663,7 @@ pointsRoutes.get('/:orgId/me/points', async (c) => {
 
   const { results: history } = await db
     .prepare(
-      `SELECT l.id, l.points, l.source, l.created_at,
+      `SELECT l.id, l.points, l.source, l.reason, l.created_at,
               e.id AS event_id, e.title AS event_title, e.start_datetime,
               c.id AS category_id, c.name AS category_name
          FROM org_point_ledger l
@@ -495,6 +688,9 @@ pointsRoutes.get('/:orgId/me/points', async (c) => {
       id: Number(r.id),
       points: Number(r.points),
       source: r.source as string,
+      // The officer's note on a manual award / deduction (LOOP-383); null
+      // for check-in and request rows, which the event explains.
+      reason: (r.reason as string | null) ?? null,
       created_at: r.created_at as string,
       event: r.event_id
         ? {

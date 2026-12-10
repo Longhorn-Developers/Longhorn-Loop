@@ -112,3 +112,28 @@ export const MAX_POINT_REQUEST_PHOTO_BYTES = 10 * 1024 * 1024;
  *                   no check-in on record ("Missed check-in" in the frame)
  */
 export type PointRequestKind = 'photo_proof' | 'missed_checkin';
+
+/**
+ * Manual awards (LOOP-383): an officer adding or taking away points by hand,
+ * with a reason the member sees in Your Points. The bound keeps a typo
+ * ("10000" for "100") from rewriting a member's standing in one tap; it
+ * matches the most a category may be worth, so one manual entry can't
+ * outweigh any single event.
+ */
+export const MAX_MANUAL_AWARD_POINTS = MAX_POINTS_PER_CATEGORY;
+export const MAX_MANUAL_AWARD_REASON = 200;
+
+/** Reason 1..MAX_MANUAL_AWARD_REASON after trimming, or an error message. */
+export function validateAwardReason(
+  v: unknown,
+): { ok: true; reason: string } | { ok: false; error: string } {
+  const reason = typeof v === 'string' ? v.trim() : '';
+  if (!reason || reason.length > MAX_MANUAL_AWARD_REASON) {
+    return { ok: false, error: `Must be 1-${MAX_MANUAL_AWARD_REASON} characters` };
+  }
+  return { ok: true, reason };
+}
+
+/** A non-zero whole number within ±MAX_MANUAL_AWARD_POINTS. */
+export const isManualAwardPoints = (v: unknown): v is number =>
+  isWholeNumberIn(v, -MAX_MANUAL_AWARD_POINTS, MAX_MANUAL_AWARD_POINTS) && v !== 0;

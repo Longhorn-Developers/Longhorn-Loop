@@ -37,6 +37,24 @@ export interface PointsSettingsResponse {
   categories: PointCategory[];
   /** Admins only; the team can read. */
   can_manage: boolean;
+  /** The caller, so their own row offers no "Award points" (LOOP-383). */
+  viewer_user_id: number;
+}
+
+/** POST /orgs/:orgId/points/awards (LOOP-383): the row and the member's new standing. */
+export interface PointAwardResponse {
+  entry: {
+    id: number;
+    user_id: number;
+    points: number;
+    source: 'manual';
+    reason: string | null;
+    awarded_by: number;
+    created_at: string | null;
+    category: { id: number; name: string } | null;
+  };
+  points: number;
+  tier: { id: number; name: string; min_points: number } | null;
 }
 
 /** One request, as both the member and the team see it. */
@@ -86,6 +104,8 @@ export interface MyPointsResponse {
     id: number;
     points: number;
     source: PointSource;
+    /** The officer's note on a manual award / deduction (LOOP-383), else null. */
+    reason: string | null;
     created_at: string;
     event: { id: number; title: string; start_datetime: string | null } | null;
     category: { id: number; name: string } | null;

@@ -31,15 +31,27 @@
 // 4. CATEGORY EDITS ARE NOT RETROACTIVE (server rule): changing a
 //    category's points changes what the NEXT check-in earns. The edit sheet
 //    says so, so nobody expects old totals to move.
+//
+// 5. MEMBER POINTS (LOOP-383) lists the roster by total, highest first, each
+//    row with an "Award" pill that opens AwardPointsSheet -- awarding by hand
+//    is the whole team's (editors too), so unlike the config above it is not
+//    gated on can_manage. Never on the viewer's own row (CANNOT_AWARD_SELF).
+//    It reads the unfiltered memberships(id, {}) entry People › Members also
+//    uses, so switching tabs costs no second request; the frame has no such
+//    block, so it sits last, after the program's own configuration, and
+//    shows the top MEMBER_PREVIEW until "Show all".
 
 import ProfileModal, { ModalAction } from '@/app/components/modals/ProfileModal';
 import {
   ConsoleSectionHead,
   ConsoleToggle,
+  InitialsAvatar,
   Pill,
   SegmentedControl,
 } from '@/app/components/org/console/ConsoleUi';
 import { describeError } from '@/app/components/org/console/OrgOfficersSection';
+import AwardPointsSheet, { type AwardTarget } from '@/app/components/org/points/AwardPointsSheet';
+import type { MembershipsResponse } from '@/app/components/org/console/consoleTypes';
 import {
   RULE_LABEL,
   TIER_DOT,
@@ -66,6 +78,9 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
 import { ActivityIndicator, Pressable, Text, TextInput, View } from 'react-native';
+
+/** Note 5: rows shown before "Show all". */
+const MEMBER_PREVIEW = 10;
 
 function errorMessage(err: unknown, fallback: string): string {
   const body = err instanceof ApiError ? (err.body as Record<string, unknown> | null) : null;
@@ -141,6 +156,16 @@ export default function OrgPointsTab({ orgId, token }: { orgId: number; token: s
     rule: PointRule;
   } | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [awardFor, setAwardFor] = useState<AwardTarget | null>(null);
+  const [awardNotice, setAwardNotice] = useState<string | null>(null);
+  const [showAllMembers, setShowAllMembers] = useState(false);
+
+  // Note 5: the same unfiltered entry People › Members reads.
+  const roster = useQuery({
+    queryKey: orgKeys.memberships(orgId, {}),
+    queryFn: () => api.get<MembershipsResponse>(`/orgs/${orgId}/memberships`, { token }),
+    enabled: enabled && programOn,
+  });
 
   const refreshPoints = () => {
     queryClient.invalidateQueries({ queryKey: orgKeys.pointsAll(orgId) });
@@ -239,6 +264,12 @@ export default function OrgPointsTab({ orgId, token }: { orgId: number; token: s
   const categories = settings.data.categories;
 
   const pending = requests.data?.counts.pending ?? 0;
+  const viewerId = settings.data.viewer_user_id;
+  const ranked = [...(roster.data?.members ?? [])].sort(
+    (a, b) =>
+      (b.points ?? 0) - (a.points ?? 0) || a.user.first_name.localeCompare(b.user.first_name),
+  );
+  const shownMembers = showAllMembers ? ranked : ranked.slice(0, MEMBER_PREVIEW);
 
   const openTiers = () => {
     setError(null);
@@ -412,8 +443,92 @@ export default function OrgPointsTab({ orgId, token }: { orgId: number; token: s
             ) : null}
             <ChevronRightIcon width={18} height={19} color={colors.inkSecondary} />
           </Pressable>
+
+          {/* --- Member points (note 5) --- */}
+          <View className="gap-[20px]">
+            <ConsoleSectionHead
+              title="Member Points"
+              action={
+                ranked.length > MEMBER_PREVIEW
+                  ? {
+                      label: showAllMembers ? 'Show less' : 'Show all',
+                      onPress: () => setShowAllMembers((v) => !v),
+                    }
+                  : undefined
+              }
+            />
+            {awardNotice ? (
+              <Text className="font-roboto text-center text-[12px] text-lhlSageText">
+                {awardNotice}
+              </Text>
+            ) : null}
+            {roster.isLoading ? (
+              <ActivityIndicator color={colors.brand} />
+            ) : ranked.length === 0 ? (
+              <Text className="font-roboto text-[14px] text-lhlSecondaryTextGrey">
+                No members yet.
+              </Text>
+            ) : (
+              <View className="overflow-hidden rounded-[16px] border border-lhlBorderSoft bg-lhlSurface">
+                {shownMembers.map((m, index) => {
+                  const pts = m.points ?? 0;
+                  const self = m.user.id === viewerId;
+                  return (
+                    <View key={m.user.id}>
+                      {index > 0 ? <View className="h-px bg-lhlBorderSoft" /> : null}
+                      <View className="flex-row items-center gap-[12px] px-[16px] py-[12px]">
+                        <InitialsAvatar
+                          first={m.user.first_name}
+                          last={m.user.last_name}
+                          size={40}
+                        />
+                        <View className="flex-1 gap-[2px]">
+                          <Text
+                            numberOfLines={1}
+                            className="font-roboto-semibold text-[16px] text-lhlInk"
+                          >
+                            {m.user.first_name} {m.user.last_name}
+                          </Text>
+                          <Text
+                            numberOfLines={1}
+                            className="font-roboto text-[14px] text-lhlSecondaryTextGrey"
+                          >
+                            {m.points_status ? `${m.points_status} · ` : ''}
+                            {pts} pt{pts === 1 ? '' : 's'}
+                          </Text>
+                        </View>
+                        {self ? null : (
+                          <Pressable
+                            accessibilityRole="button"
+                            accessibilityLabel={`Award points to ${m.user.first_name} ${m.user.last_name}`}
+                            hitSlop={8}
+                            onPress={() => {
+                              setAwardNotice(null);
+                              setAwardFor(m.user);
+                            }}
+                            className="rounded-full bg-lhlBrandTint px-[8px] py-[4px]"
+                          >
+                            <Text className="font-roboto text-[12px] text-lhlAccent">Award</Text>
+                          </Pressable>
+                        )}
+                      </View>
+                    </View>
+                  );
+                })}
+              </View>
+            )}
+          </View>
         </>
       ) : null}
+
+      <AwardPointsSheet
+        key={awardFor?.id ?? 'closed'}
+        orgId={orgId}
+        token={token}
+        target={awardFor}
+        onClose={() => setAwardFor(null)}
+        onAwarded={setAwardNotice}
+      />
 
       {/* --- Edit tiers --- */}
       <ProfileModal

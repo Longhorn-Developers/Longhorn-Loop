@@ -87,6 +87,8 @@ function groupByDate(items: Notification[]): Section[] {
  *   org_join_approved  (to the requester)   the org page, now as a member
  *   org_point_request  (to the team)         Point Requests review (LOOP-379)
  *   org_point_request_decided (to the member) Your points (LOOP-380)
+ *   org_points_awarded (to the member)  Your points: an officer's manual
+ *                                        award / deduction (LOOP-383)
  *
  * Rows carry `org_id` since migration 0038, which is what is opened. Rows the
  * backfill could not match keep org_id null and fall back to resolving the
@@ -101,6 +103,7 @@ const ORG_NOTIFICATION_TYPES = new Set([
   'org_join_approved',
   'org_point_request',
   'org_point_request_decided',
+  'org_points_awarded',
 ]);
 
 /** Officer-side types: the fallback looks the org up in /orgs/mine. */
@@ -115,6 +118,7 @@ function orgNotificationPath(type: string, orgId: number): string {
     case 'org_point_request':
       return `/org/${orgId}/point-requests`;
     case 'org_point_request_decided':
+    case 'org_points_awarded':
       return `/org/${orgId}/points`;
     default:
       return `/org/${orgId}/profile`;
