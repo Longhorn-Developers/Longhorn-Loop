@@ -27,6 +27,7 @@
 import { HEADER_GAP, SECTION_GAP } from '@/app/components/home/layout';
 import SectionHeader from '@/app/components/home/SectionHeader';
 import { api } from '@/app/lib/api';
+import { elevation } from '@/app/lib/elevation';
 import { org as orgKeys } from '@/app/lib/queryKeys';
 import { useThemeColors, type ThemeColors } from '@/app/lib/themeColors';
 import { useOrgFollow } from '@/app/lib/useOrgFollow';
@@ -211,6 +212,7 @@ const makeStyles = (c: ThemeColors) =>
       paddingHorizontal: 10,
       paddingTop: 14,
       paddingBottom: 12,
+      ...elevation.card,
     },
     logo: {
       width: 64,

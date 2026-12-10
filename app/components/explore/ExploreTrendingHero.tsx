@@ -2,6 +2,7 @@ import type { ApiEvent } from '@/app/components/EventCard';
 import EventFlyerPlaceholder from '@/app/components/EventFlyerPlaceholder';
 import { OVERLAY_TEXT } from '@/app/components/home/overlay';
 import { formatDay, formatMonthDay, formatTime } from '@/app/components/home/when';
+import { elevation } from '@/app/lib/elevation';
 import { useThemeColors } from '@/app/lib/themeColors';
 import { FONT, TYPE } from '@/app/lib/typography';
 import { useRouter } from 'expo-router';
@@ -235,18 +236,16 @@ function TrendingCard({
   const badge = event.is_featured ? 'FEATURED' : 'POPULAR';
 
   return (
-    // Shadow on the outer view, clipping on the inner one: iOS drops a shadow
-    // from a view that also has overflow: 'hidden'.
+    // Shadow on the outer view, clipping on the inner one. The split dates from
+    // the iOS shadow* props, which a view with overflow: 'hidden' drops;
+    // boxShadow does not, but the split is harmless and left as it was.
+    // featured: this carousel is Explore's one hero card.
     <View
       style={{
         width,
         borderRadius: 16,
         backgroundColor: colors.placeholder,
-        shadowColor: colors.ink,
-        shadowOpacity: 0.1,
-        shadowRadius: 4,
-        shadowOffset: { width: 0, height: 3 },
-        elevation: 3,
+        ...elevation.featured,
       }}
     >
       <Pressable

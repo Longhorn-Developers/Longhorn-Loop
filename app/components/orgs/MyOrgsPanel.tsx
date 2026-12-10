@@ -48,6 +48,7 @@ import {
   UpcomingEventRow,
 } from '@/app/components/orgs/OrgsUi';
 import { api } from '@/app/lib/api';
+import { elevation } from '@/app/lib/elevation';
 import { org as orgKeys } from '@/app/lib/queryKeys';
 import { useGoingEventIds } from '@/app/lib/useGoingEventIds';
 import { useThemeColors } from '@/app/lib/themeColors';
@@ -272,7 +273,11 @@ function UpNextCard({ event }: { event: ApiEvent }) {
   const where = event.location_short || event.location_full;
   const canDirect = (event.latitude != null && event.longitude != null) || !!where;
   return (
-    <View className="mx-[20px] gap-[10px] rounded-[10px] border border-lhlBrandTint bg-lhlSurface px-[12px] py-[14px]">
+    // The screen's one featured card: it leads the tab, so it alone sits higher.
+    <View
+      className="mx-[20px] gap-[10px] rounded-[10px] border border-lhlBrandTint bg-lhlSurface px-[12px] py-[14px]"
+      style={elevation.featured}
+    >
       {/* The card's own small-caps eyebrow reads as Home's page eyebrow, brand
           on the white surface (accent is kept for text on the tint fill). */}
       <Text style={TYPE.pageEyebrow} className="text-lhlAccent">
@@ -390,7 +395,10 @@ export default function MyOrgsPanel({
 
   if (rows.length === 0) {
     return (
-      <View className="mx-[20px] mt-[32px] items-center rounded-[16px] border border-lhlBorderSoft bg-lhlSurface px-[20px] py-[28px]">
+      <View
+        className="mx-[20px] mt-[32px] items-center rounded-[16px] border border-lhlBorderSoft bg-lhlSurface px-[20px] py-[28px]"
+        style={elevation.card}
+      >
         <Text style={TYPE.cardTitle} className="text-center text-lhlInk">
           No orgs yet
         </Text>

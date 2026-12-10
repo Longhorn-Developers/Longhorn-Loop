@@ -35,6 +35,7 @@ import OrgResultRow, {
 } from '@/app/components/explore/OrgResultRow';
 import { Chip, OrgLogo, SectionHeading } from '@/app/components/orgs/OrgsUi';
 import { api } from '@/app/lib/api';
+import { elevation } from '@/app/lib/elevation';
 import { org as orgKeys } from '@/app/lib/queryKeys';
 import { useDebounced } from '@/app/lib/useDebounced';
 import { useOrgFollow } from '@/app/lib/useOrgFollow';
@@ -87,8 +88,12 @@ function TrendingCard({ org, token }: { org: DiscoverOrg; token: string | null }
   // The Follow pill is a SIBLING of the card's Pressable, laid over it, not a
   // child: a button inside a button is invalid HTML on web (React warns, and
   // some browsers swallow the inner tap) and ambiguous to screen readers.
+  // Featured: Discover's one hero, the counterpart of My Orgs' Up next card.
   return (
-    <View className="overflow-hidden rounded-[10px] border border-lhlBorderSoft bg-lhlSurface">
+    <View
+      className="overflow-hidden rounded-[10px] border border-lhlBorderSoft bg-lhlSurface"
+      style={elevation.featured}
+    >
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`${org.name}, trending this week`}
@@ -205,7 +210,8 @@ function CategoryArt({ category, label }: { category: OrgCategory; label: string
 
 // The frame's Interest Card: a 50pt white card with a soft shadow, the art on
 // the left, the name over a grey count. No border; the shadow separates it from
-// the page as on Home's compact rows.
+// the page as on Home's compact rows. The frame's "Card Drop Shadow" (0 1 4 at
+// 10%) is now the app-wide elevation.card, so it matches every other card.
 function CategoryTile({
   category,
   label,
@@ -224,24 +230,21 @@ function CategoryTile({
       accessibilityRole="button"
       accessibilityLabel={`Browse ${label} orgs`}
       onPress={onPress}
-      style={{
-        flex: 1,
-        // minHeight, not height: name + count at Roboto's default line height is
-        // ~52pt with the padding, a hair over the frame's 50.
-        minHeight: 50,
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 10,
-        padding: 10,
-        borderRadius: 16,
-        backgroundColor: colors.surface,
-        // Figma "Card Drop Shadow": 0 1 4 at 10% black.
-        shadowColor: '#000', // theme-exempt: a shadow is black in both themes
-        shadowOpacity: 0.1,
-        shadowRadius: 4,
-        shadowOffset: { width: 0, height: 1 },
-        elevation: 1,
-      }}
+      style={[
+        elevation.card,
+        {
+          flex: 1,
+          // minHeight, not height: name + count at Roboto's default line height is
+          // ~52pt with the padding, a hair over the frame's 50.
+          minHeight: 50,
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: 10,
+          padding: 10,
+          borderRadius: 16,
+          backgroundColor: colors.surface,
+        },
+      ]}
     >
       <CategoryArt category={category} label={label} />
       <View style={{ flexShrink: 1, gap: 2 }}>

@@ -1,4 +1,5 @@
 import type { InterestCategory } from '@/app/lib/interestCategories';
+import { elevation } from '@/app/lib/elevation';
 import { useThemeColors } from '@/app/lib/themeColors';
 import { FONT, TYPE } from '@/app/lib/typography';
 import { CaretRightIcon } from 'phosphor-react-native';
@@ -81,6 +82,7 @@ export default function ExploreInterestGrid({ tiles, onSeeAll, onSelect }: Props
                     borderWidth: 1,
                     borderColor: colors.borderSoft,
                     backgroundColor: colors.surface,
+                    ...elevation.card,
                   }}
                 >
                   <View

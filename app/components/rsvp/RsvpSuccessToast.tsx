@@ -3,6 +3,7 @@
 
 import CelebrationIcon from '@/assets/images/celebration.svg';
 import XCloseIcon from '@/assets/images/x-close.svg';
+import { elevation } from '@/app/lib/elevation';
 import type { ThemeColors } from '@/app/lib/themeColors';
 import { useThemeColors } from '@/app/lib/themeColors';
 import { FONT } from '@/app/lib/typography';
@@ -111,11 +112,8 @@ const makeStyles = (c: ThemeColors) => ({
     paddingHorizontal: 18,
     paddingTop: 16,
     paddingBottom: 18,
-    shadowColor: '#000',
-    shadowOpacity: 0.12,
-    shadowRadius: 12,
-    shadowOffset: { width: 0, height: 4 },
-    elevation: 5,
+    // floating: a toast over whatever is scrolling underneath.
+    ...elevation.floating,
   },
   closeButton: {
     position: 'absolute' as const,

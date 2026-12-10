@@ -13,6 +13,7 @@
 import { ConsoleButton } from '@/app/components/org/console/ConsoleUi';
 import type { AttendeeFeedbackResponse } from '@/app/components/org/console/feedbackTypes';
 import { api } from '@/app/lib/api';
+import { elevation } from '@/app/lib/elevation';
 import { events as eventKeys } from '@/app/lib/queryKeys';
 import { useQuery } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
@@ -48,7 +49,10 @@ export default function EventFeedbackPrompt({
   if (!data?.available || data.answered) return null;
 
   return (
-    <View className="mb-[16px] gap-[12px] rounded-[16px] border border-lhlBorderSoft bg-lhlSurface p-[16px]">
+    <View
+      className="mb-[16px] gap-[12px] rounded-[16px] border border-lhlBorderSoft bg-lhlSurface p-[16px]"
+      style={elevation.card}
+    >
       <View className="gap-[2px]">
         <Text className="font-roboto-semibold text-[16px] text-lhlInk">How was it?</Text>
         <Text className="font-roboto text-[14px] text-lhlSecondaryTextGrey">

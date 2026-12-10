@@ -30,6 +30,7 @@ import {
 } from '@/app/components/org/console/eventTiming';
 import { OrgLogo } from '@/app/components/orgs/OrgsUi';
 import { api } from '@/app/lib/api';
+import { elevation } from '@/app/lib/elevation';
 import { org as orgKeys } from '@/app/lib/queryKeys';
 import { useThemeColors } from '@/app/lib/themeColors';
 import ChevronRightIcon from '@/assets/images/chevron-right.svg';
@@ -217,7 +218,11 @@ function GroupRow({
 
 function Group({ children }: { children: React.ReactNode[] }) {
   return (
-    <View className="overflow-hidden rounded-[16px] border border-lhlBorderSoft bg-lhlSurface">
+    // The rows inside share this one card's shadow; they get none of their own.
+    <View
+      className="overflow-hidden rounded-[16px] border border-lhlBorderSoft bg-lhlSurface"
+      style={elevation.card}
+    >
       {children.map((child, i) => (
         <View key={i}>
           {i > 0 ? <View className="h-px bg-lhlBorderSoft" /> : null}
@@ -270,7 +275,10 @@ export default function ManageOrgsPanel({ token }: { token: string | null }) {
           right={todo > 0 ? <Pill label={`${todo} to do`} tone="tint" /> : undefined}
         />
         {todo === 0 ? (
-          <View className="rounded-[16px] border border-lhlBorderSoft bg-lhlSurface px-[16px] py-[12px]">
+          <View
+            className="rounded-[16px] border border-lhlBorderSoft bg-lhlSurface px-[16px] py-[12px]"
+            style={elevation.card}
+          >
             <Text className="font-roboto text-[14px] text-lhlSecondaryTextGrey">
               You’re all caught up.
             </Text>
@@ -344,6 +352,7 @@ export default function ManageOrgsPanel({ token }: { token: string | null }) {
           <View
             key={org.id}
             className="gap-[12px] rounded-[16px] border border-lhlBorderSoft bg-lhlSurface p-[16px]"
+            style={elevation.card}
           >
             <View className="flex-row items-center gap-[12px]">
               <OrgLogo name={org.name} uri={org.profile_picture} size={44} radius={8} />

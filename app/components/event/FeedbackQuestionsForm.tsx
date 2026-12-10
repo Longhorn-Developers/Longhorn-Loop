@@ -12,6 +12,7 @@
 // extra "star" vocabulary; the results card labels its bars 5..1 the same way.
 
 import { ConsoleButton } from '@/app/components/org/console/ConsoleUi';
+import { elevation } from '@/app/lib/elevation';
 import { useThemeColors } from '@/app/lib/themeColors';
 import {
   FEEDBACK_RATING_MAX,
@@ -51,6 +52,7 @@ export default function FeedbackQuestionsForm({
           <View
             key={q.id}
             className="gap-[12px] rounded-[16px] border border-lhlBorderSoft bg-lhlSurface p-[16px]"
+            style={elevation.card}
           >
             <Text className="font-roboto-semibold text-[16px] text-lhlInk">{q.label}</Text>
             {q.type === 'rating' ? (

@@ -2,6 +2,7 @@ import StepIndicator from '@/app/components/create-event/StepIndicator';
 import { FieldError, RequiredMark } from '@/app/components/create-event/RequiredField';
 import { useCreateEvent } from '@/app/context/CreateEventContext';
 import type { DiscoveryBucketId } from '@/app/context/CreateEventContext';
+import { elevation } from '@/app/lib/elevation';
 import { INTEREST_CATEGORIES } from '@/app/lib/interestCategories';
 import type { ThemeColors } from '@/app/lib/themeColors';
 import { useThemeColors } from '@/app/lib/themeColors';
@@ -297,6 +298,7 @@ const makeStyles = (c: ThemeColors) =>
       borderWidth: 1,
       borderColor: c.border,
       backgroundColor: c.surface,
+      ...elevation.card,
     },
     // Filled, not tinted, and no checkmark. A tick beside a tinted row is the
     // universal shape of a multi-select list, and people were reading these as

@@ -7,6 +7,7 @@ import { useCreateEvent } from '@/app/context/CreateEventContext';
 import type { CreateEventPoster } from '@/app/context/CreateEventContext';
 import { useOnboarding } from '@/app/context/OnboardingContext';
 import { api } from '@/app/lib/api';
+import { elevation } from '@/app/lib/elevation';
 import { org as orgKeys, user as userKeys } from '@/app/lib/queryKeys';
 import type { ThemeColors } from '@/app/lib/themeColors';
 import { useThemeColors, withAlpha } from '@/app/lib/themeColors';
@@ -270,6 +271,7 @@ const makeStyles = (c: ThemeColors) =>
       borderWidth: 1,
       borderColor: c.border,
       backgroundColor: c.surface,
+      ...elevation.card,
     },
     posterCardSelected: {
       borderColor: c.brand,

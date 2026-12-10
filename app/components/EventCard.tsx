@@ -2,6 +2,7 @@ import EventFlyerPlaceholder from '@/app/components/EventFlyerPlaceholder';
 import BookmarkGlyph from '@/app/components/icons/BookmarkGlyph';
 import LocationIcon from '@/assets/images/location.svg';
 import VerifiedIcon from '@/assets/images/verified.svg';
+import { elevation } from '@/app/lib/elevation';
 import { useThemeColors } from '@/app/lib/themeColors';
 import { useRouter } from 'expo-router';
 import { type ViewStyle } from 'react-native';
@@ -96,7 +97,7 @@ export default function EventCard({ item, isSaved, onToggleSave, style }: EventC
   return (
     <Pressable
       onPress={handlePress}
-      style={[{ width: 180 }, style]}
+      style={[elevation.card, { width: 180 }, style]}
       className="mr-4 rounded-2xl overflow-hidden bg-lhlSurface border border-lhlMutedBorder"
     >
       <View
@@ -183,10 +184,9 @@ export default function EventCard({ item, isSaved, onToggleSave, style }: EventC
             height: 34,
             alignItems: 'center',
             justifyContent: 'center',
-            shadowColor: '#000',
-            shadowOpacity: 0.15,
-            shadowRadius: 4,
-            elevation: 3,
+            // control, not floating: a small raised button on the card's own
+            // flyer, the case elevation.ts names for this level.
+            ...elevation.control,
           }}
         >
           <BookmarkGlyph saved={isSaved} width={10} height={14} />

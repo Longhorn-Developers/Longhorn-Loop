@@ -12,6 +12,7 @@
 // the per-tab copy the screens already shipped; the layout follows the V4
 // type scale (SemiBold 14 title, Regular 14 body, a 36pt brand button).
 
+import { elevation } from '@/app/lib/elevation';
 import { MIN_TAP_TARGET } from '@/app/lib/tapTarget';
 import React from 'react';
 import { Pressable, Text, View } from 'react-native';
@@ -24,7 +25,10 @@ export interface ProfileEmptyStateProps {
 
 export default function ProfileEmptyState({ title, body, action }: ProfileEmptyStateProps) {
   return (
-    <View className="w-full items-center rounded-[20px] border border-lhlBorderSoft bg-lhlSurface px-[24px] py-[28px]">
+    <View
+      className="w-full items-center rounded-[20px] border border-lhlBorderSoft bg-lhlSurface px-[24px] py-[28px]"
+      style={elevation.card}
+    >
       <Text className="font-roboto-semibold text-center text-[14px] leading-[18px] text-lhlInk">
         {title}
       </Text>
