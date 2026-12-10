@@ -34,6 +34,7 @@ import React, { useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, Switch, Text, View } from 'react-native';
 import LhlCaretDownIcon from '@/assets/icons/LhlCaretDownIcon';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { elevation } from '@/app/lib/elevation';
 import { useThemeColors } from '@/app/lib/themeColors';
 
 type ToggleKey =
@@ -309,6 +310,7 @@ export default function SettingsPreferencesScreen() {
             return (
               <View
                 key={section.title}
+                style={elevation.card}
                 className="mb-[12px] overflow-hidden rounded-[12px] border border-lhlMutedBorder bg-lhlSurface"
               >
                 <Pressable
@@ -403,6 +405,7 @@ export default function SettingsPreferencesScreen() {
                                     accessibilityRole="radio"
                                     accessibilityState={{ selected: isActive }}
                                     accessibilityLabel={option.accessibilityLabel}
+                                    style={isActive ? elevation.control : undefined}
                                     className={`flex-1 items-center rounded-[8px] py-[8px] ${
                                       isActive ? 'bg-lhlSurface' : ''
                                     }`}

@@ -33,6 +33,7 @@ import { formatTimeRange, formatWeekdayDate } from '@/app/lib/eventDateTime';
 import { openExternalUrl, toExternalHttpUrl, useExternalLinkHandoff } from '@/app/lib/externalLink';
 import { events as eventsKeys, saved as savedKeys } from '@/app/lib/queryKeys';
 import { addRsvp, removeRsvp } from '@/app/lib/rsvpStore';
+import { elevation } from '@/app/lib/elevation';
 import { shareEvent } from '@/app/lib/shareEvent';
 import { recordView, viewSourceParam } from '@/app/lib/signals';
 import type { ThemeColors } from '@/app/lib/themeColors';
@@ -959,21 +960,17 @@ const makeStyles = (c: ThemeColors) => ({
     marginTop: -24,
     paddingHorizontal: 20,
     paddingTop: 24,
-    shadowColor: '#000', // theme-exempt: a shadow is black in both themes
-    shadowOpacity: 0.08,
-    shadowRadius: 12,
-    shadowOffset: { width: 0, height: -4 },
-    elevation: 6,
+    // floating, not card: the sheet sits over the hero photo with no scrim
+    // between them, so it needs the level meant to separate from busy content.
+    ...elevation.floating,
   },
   poster: {
     // Aspect ratio and width come from posterAspectRatio() / posterWidth() at render time.
     borderRadius: 12,
     overflow: 'hidden' as const,
-    shadowColor: '#000',
-    shadowOpacity: 0.12,
-    shadowRadius: 12,
-    shadowOffset: { width: 0, height: 4 },
-    elevation: 4,
+    // The poster is this screen's one hero, so it takes the featured level.
+    // overflow-hidden clips the image to the radius, not this outer shadow.
+    ...elevation.featured,
     marginTop: 24,
   },
   title: {
@@ -988,11 +985,7 @@ const makeStyles = (c: ThemeColors) => ({
     backgroundColor: c.surfaceMuted,
     borderRadius: 12,
     marginBottom: 16,
-    shadowColor: '#000', // theme-exempt: a shadow is black in both themes
-    shadowOpacity: 0.06,
-    shadowRadius: 6,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 2,
+    ...elevation.card,
   },
   aboutCard: {
     padding: 16,

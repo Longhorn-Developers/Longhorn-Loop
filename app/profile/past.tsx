@@ -20,6 +20,7 @@ import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
 import { ActivityIndicator, Image, Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { elevation } from '@/app/lib/elevation';
 import { useThemeColors } from '@/app/lib/themeColors';
 
 type PastGroup = 'created' | 'attended' | 'saved';
@@ -45,6 +46,7 @@ function PastEventCard({ event, onPress }: { event: ApiEvent; onPress: () => voi
       accessibilityLabel={`${event.title}, ended ${formatEventDate(ended)}`}
       onPress={onPress}
       // Muted treatment marks the whole card as past without hiding content.
+      style={elevation.card}
       className="mb-[12px] flex-row items-center gap-[12px] rounded-[12px] border border-lhlMutedBorder bg-lhlSurface p-[10px]"
     >
       <View className="h-[64px] w-[64px] overflow-hidden rounded-[10px] bg-lhlPlaceholderGrey">

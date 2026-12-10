@@ -25,6 +25,7 @@ import FlowLayout from '@/app/components/layouts/FlowLayout';
 import BevoAvatar from '@/app/components/avatar/BevoAvatar';
 import BevoAvatarBadge from '@/app/components/avatar/BevoAvatarBadge';
 import { useOnboarding } from '@/app/context/OnboardingContext';
+import { elevation } from '@/app/lib/elevation';
 import { useThemeColors } from '@/app/lib/themeColors';
 import * as ImagePicker from 'expo-image-picker';
 import { useRouter } from 'expo-router';
@@ -63,6 +64,7 @@ function OptionRow({
       accessibilityRole="button"
       accessibilityLabel={title}
       onPress={onPress}
+      style={elevation.card}
       className="flex-row items-center gap-[12px] rounded-[12px] border border-lhlMutedBorder bg-lhlSurface px-[14px] py-[12px]"
     >
       {bareIcon ? (

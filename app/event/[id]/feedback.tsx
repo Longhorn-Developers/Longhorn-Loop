@@ -19,6 +19,7 @@ import { describeError } from '@/app/components/org/console/OrgOfficersSection';
 import { useOnboarding } from '@/app/context/OnboardingContext';
 import { ApiError, api } from '@/app/lib/api';
 import { events as eventKeys } from '@/app/lib/queryKeys';
+import { elevation } from '@/app/lib/elevation';
 import { useThemeColors } from '@/app/lib/themeColors';
 import type { FeedbackAnswer } from '@/shared/eventFeedback';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -120,7 +121,10 @@ export default function EventFeedbackScreen() {
             </View>
 
             {data.answered ? (
-              <View className="items-center gap-[16px] rounded-[16px] border border-lhlBorderSoft bg-lhlSurface px-[16px] py-[24px]">
+              <View
+                className="items-center gap-[16px] rounded-[16px] border border-lhlBorderSoft bg-lhlSurface px-[16px] py-[24px]"
+                style={elevation.card}
+              >
                 <View className="gap-[4px]">
                   <Text className="font-roboto-semibold text-center text-[16px] text-lhlInk">
                     Thanks for the feedback

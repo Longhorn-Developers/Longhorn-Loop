@@ -17,6 +17,7 @@ import { useRouter } from 'expo-router';
 import React from 'react';
 import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { elevation } from '@/app/lib/elevation';
 import { useThemeColors } from '@/app/lib/themeColors';
 import { useTabBarOverlap } from '@/app/lib/glassTabBar';
 
@@ -79,6 +80,7 @@ export default function SettingsEntryScreen({ onBack }: SettingsEntryScreenProps
         <Pressable
           accessibilityRole="button"
           onPress={() => router.push('/settings/preferences')}
+          style={elevation.card}
           className="flex-row items-center justify-between rounded-[12px] border border-lhlMutedBorder bg-lhlSurface px-[14px] py-[14px]"
         >
           <View>
@@ -99,6 +101,7 @@ export default function SettingsEntryScreen({ onBack }: SettingsEntryScreenProps
         <Pressable
           accessibilityRole="button"
           onPress={() => router.push('/settings/followed-orgs')}
+          style={elevation.card}
           className="mt-[10px] flex-row items-center justify-between rounded-[12px] border border-lhlMutedBorder bg-lhlSurface px-[14px] py-[14px]"
         >
           <View>
@@ -129,6 +132,7 @@ export default function SettingsEntryScreen({ onBack }: SettingsEntryScreenProps
               orgs.data?.organizations.map((o) => (
                 <View
                   key={o.id}
+                  style={elevation.card}
                   className="mb-[10px] rounded-[12px] border border-lhlMutedBorder bg-lhlSurface px-[14px] py-[12px]"
                 >
                   <View className="flex-row items-center">

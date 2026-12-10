@@ -30,6 +30,7 @@ import { useOnboarding } from '@/app/context/OnboardingContext';
 import { ApiError, api } from '@/app/lib/api';
 import { appendImageFile } from '@/app/lib/imageForm';
 import { user as userKeys } from '@/app/lib/queryKeys';
+import { elevation } from '@/app/lib/elevation';
 import { useThemeColors } from '@/app/lib/themeColors';
 import { DEFAULT_AVATAR_CONFIG, type AvatarConfig } from '@/shared/avatar';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -94,6 +95,7 @@ function OptionRow({
       accessibilityRole="button"
       accessibilityLabel={title}
       onPress={onPress}
+      style={elevation.card}
       className="flex-row items-center gap-[12px] rounded-[12px] border border-lhlMutedBorder bg-lhlSurface px-[14px] py-[12px]"
     >
       {bareIcon ? (
