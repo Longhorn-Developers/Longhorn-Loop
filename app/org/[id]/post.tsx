@@ -594,7 +594,7 @@ function PostComposer({
                 hitSlop={8}
                 onPress={() => setExistingImage(null)}
                 className="absolute right-[4px] top-[4px] h-[20px] w-[20px] items-center justify-center rounded-full bg-lhlSurface"
-                style={elevation.floating}
+                style={elevation.control}
               >
                 <ChipCloseIcon width={8} height={8} color={colors.ink} />
               </Pressable>
@@ -614,7 +614,7 @@ function PostComposer({
                 hitSlop={8}
                 onPress={() => setPhoto(null)}
                 className="absolute right-[4px] top-[4px] h-[20px] w-[20px] items-center justify-center rounded-full bg-lhlSurface"
-                style={elevation.floating}
+                style={elevation.control}
               >
                 <ChipCloseIcon width={8} height={8} color={colors.ink} />
               </Pressable>

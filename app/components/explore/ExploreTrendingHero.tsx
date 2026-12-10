@@ -164,8 +164,11 @@ export default function ExploreTrendingHero({ events, now, onSeeAll }: Props) {
             onScroll={onScroll}
             scrollEventThrottle={32}
             // Room below the cards for their shadow, which the scroll view
-            // would otherwise clip.
-            contentContainerStyle={{ gap: CARD_GAP, paddingBottom: 6 }}
+            // would otherwise clip. elevation.featured reaches ~12pt below a
+            // card (4pt offset + half its 16pt blur); the negative margin
+            // gives that room back so the layout below doesn't move.
+            contentContainerStyle={{ gap: CARD_GAP, paddingBottom: 14 }}
+            style={{ marginBottom: -8 }}
           >
             {cards.map((event, i) => (
               <TrendingCard

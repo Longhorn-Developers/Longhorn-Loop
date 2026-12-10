@@ -979,10 +979,11 @@ const makeStyles = (c: ThemeColors) => ({
     color: c.ink,
     marginBottom: 12,
   },
-  // Shared by the date/location card and the About card. surfaceMuted sits a
-  // shade off the sheet's surface, with a soft shadow, as in the design.
+  // Shared by the date/location card and the About card. White on the white
+  // sheet, lifted by the standard card shadow. It used to be surfaceMuted (a
+  // cream #F8F5F2) for separation, which the white-first refresh drops.
   card: {
-    backgroundColor: c.surfaceMuted,
+    backgroundColor: c.surface,
     borderRadius: 12,
     marginBottom: 16,
     ...elevation.card,

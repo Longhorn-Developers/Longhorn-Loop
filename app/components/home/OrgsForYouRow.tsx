@@ -192,7 +192,11 @@ export default function OrgsForYouRow({ token }: { token: string | null }) {
         data={orgs}
         horizontal
         showsHorizontalScrollIndicator={false}
-        contentContainerStyle={{ paddingHorizontal: 20, gap: 12 }}
+        // A horizontal list clips at its own bounds, which would cut off the
+        // cards' elevation.card shadow. Pad for it and give the space back with
+        // a negative margin so the row's spacing is unchanged.
+        contentContainerStyle={{ paddingHorizontal: 20, paddingVertical: 6, gap: 12 }}
+        style={{ marginVertical: -6 }}
         keyExtractor={(o) => String(o.id)}
         renderItem={({ item }) => <OrgCard org={item} token={token} />}
       />
