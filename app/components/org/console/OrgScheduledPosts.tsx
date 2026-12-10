@@ -31,6 +31,7 @@ import {
   parseServerDate,
 } from '@/app/components/org/console/eventTiming';
 import { ApiError, api } from '@/app/lib/api';
+import { useElevation } from '@/app/lib/elevation';
 import { org as orgKeys } from '@/app/lib/queryKeys';
 import { hitSlopFor } from '@/app/lib/tapTarget';
 import { useThemeColors } from '@/app/lib/themeColors';
@@ -86,6 +87,7 @@ export default function OrgScheduledPosts({
   token: string | null;
   now: Date;
 }) {
+  const elevation = useElevation();
   const colors = useThemeColors();
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -125,7 +127,10 @@ export default function OrgScheduledPosts({
         <Text className="font-roboto text-[12px] text-lhlDestructiveRed">{error}</Text>
       ) : null}
       {posts.length > 0 ? (
-        <View className="overflow-hidden rounded-[16px] border border-lhlBorderSoft bg-lhlSurface">
+        <View
+          className="overflow-hidden rounded-[16px] border border-lhlBorderSoft bg-lhlSurface"
+          style={elevation.card}
+        >
           {posts.map((post, i) => {
             const headline = scheduledHeadline(post);
             const subtitle = `${POST_TYPE_LABELS[post.type ?? 'announcement']} · ${scheduledWhen(

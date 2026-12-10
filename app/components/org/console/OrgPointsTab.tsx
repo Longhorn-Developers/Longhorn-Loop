@@ -62,6 +62,7 @@ import {
   type PointsSettingsResponse,
 } from '@/app/components/org/points/pointsTypes';
 import { ApiError, api } from '@/app/lib/api';
+import { useElevation } from '@/app/lib/elevation';
 import { org as orgKeys } from '@/app/lib/queryKeys';
 import { useThemeColors } from '@/app/lib/themeColors';
 import ChevronRightIcon from '@/assets/images/chevron-right.svg';
@@ -125,6 +126,7 @@ function SheetField({
 }
 
 export default function OrgPointsTab({ orgId, token }: { orgId: number; token: string | null }) {
+  const elevation = useElevation();
   const colors = useThemeColors();
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -400,6 +402,7 @@ export default function OrgPointsTab({ orgId, token }: { orgId: number; token: s
                     disabled={!canManage}
                     onPress={() => openCategory(c)}
                     className="h-[59px] flex-row items-center gap-[12px] rounded-[12px] border border-lhlBorderSoft bg-lhlSurface px-[12px]"
+                    style={elevation.card}
                   >
                     <View className="flex-1 gap-[2px]">
                       <Text
@@ -426,6 +429,7 @@ export default function OrgPointsTab({ orgId, token }: { orgId: number; token: s
             accessibilityLabel={`Point requests, ${pending} waiting for review`}
             onPress={() => router.push(`/org/${orgId}/point-requests`)}
             className="h-[63px] flex-row items-center gap-[12px] rounded-[12px] border border-lhlBorderSoft bg-lhlSurface px-[12px]"
+            style={elevation.card}
           >
             <View className="h-[36px] w-[36px] items-center justify-center rounded-[8px] bg-lhlBrandTint">
               <ImagePlusIcon width={17} height={17} color={colors.accent} />
@@ -469,7 +473,10 @@ export default function OrgPointsTab({ orgId, token }: { orgId: number; token: s
                 No members yet.
               </Text>
             ) : (
-              <View className="overflow-hidden rounded-[16px] border border-lhlBorderSoft bg-lhlSurface">
+              <View
+                className="overflow-hidden rounded-[16px] border border-lhlBorderSoft bg-lhlSurface"
+                style={elevation.card}
+              >
                 {shownMembers.map((m, index) => {
                   const pts = m.points ?? 0;
                   const self = m.user.id === viewerId;

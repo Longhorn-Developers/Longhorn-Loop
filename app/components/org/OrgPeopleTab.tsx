@@ -27,6 +27,7 @@
 // that case, and the tab says it can't show the team rather than claiming the
 // org has none.
 
+import { useElevation } from '@/app/lib/elevation';
 import { MIN_TAP_TARGET } from '@/app/lib/tapTarget';
 import { useThemeColors } from '@/app/lib/themeColors';
 import { MailIcon } from '@/assets/icons/LhlOrgIcons';
@@ -93,6 +94,7 @@ export default function OrgPeopleTab({
   /** Present only when the org published a contact email. */
   onEmailOrg?: () => void;
 }) {
+  const elevation = useElevation();
   const colors = useThemeColors();
   if (leadership === undefined) {
     return (
@@ -114,13 +116,19 @@ export default function OrgPeopleTab({
           Leadership
         </Text>
         {leadership.length === 0 ? (
-          <View className="rounded-[16px] border border-lhlBorderSoft bg-lhlSurface px-[12px] py-[14px]">
+          <View
+            className="rounded-[16px] border border-lhlBorderSoft bg-lhlSurface px-[12px] py-[14px]"
+            style={elevation.card}
+          >
             <Text className="font-roboto text-[13px] leading-[18px] text-lhlSecondaryTextGrey">
               Nobody has claimed this org on Loop yet.
             </Text>
           </View>
         ) : (
-          <View className="rounded-[16px] border border-lhlBorderSoft bg-lhlSurface px-[12px]">
+          <View
+            className="rounded-[16px] border border-lhlBorderSoft bg-lhlSurface px-[12px]"
+            style={elevation.card}
+          >
             {leadership.map((l, i) => (
               <LeaderRow
                 key={`${l.first_name}-${l.last_name}-${i}`}
@@ -140,7 +148,10 @@ export default function OrgPeopleTab({
         >
           Members
         </Text>
-        <View className="rounded-[16px] border border-lhlBorderSoft bg-lhlSurface px-[12px] py-[12px]">
+        <View
+          className="rounded-[16px] border border-lhlBorderSoft bg-lhlSurface px-[12px] py-[12px]"
+          style={elevation.card}
+        >
           <Text className="font-roboto-semibold text-[14px] text-lhlInk">
             {count.toLocaleString()} {count === 1 ? 'member' : 'members'}
           </Text>
@@ -151,7 +162,10 @@ export default function OrgPeopleTab({
       </View>
 
       {onEmailOrg ? (
-        <View className="gap-[10px] rounded-[16px] border border-lhlBorderSoft bg-lhlSurface p-[12px]">
+        <View
+          className="gap-[10px] rounded-[16px] border border-lhlBorderSoft bg-lhlSurface p-[12px]"
+          style={elevation.card}
+        >
           <Text className="font-roboto-semibold text-[14px] text-lhlInk">
             Questions about joining?
           </Text>

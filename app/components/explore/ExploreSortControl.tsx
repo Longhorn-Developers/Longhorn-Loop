@@ -1,3 +1,4 @@
+import { useElevation } from '@/app/lib/elevation';
 import { useThemeColors } from '@/app/lib/themeColors';
 import { FONT, TYPE } from '@/app/lib/typography';
 import { CaretDownIcon, CheckIcon } from 'phosphor-react-native';
@@ -31,6 +32,7 @@ type Props = {
 };
 
 export default function ExploreSortControl({ count, sort, categoryLabel, onChange }: Props) {
+  const elevation = useElevation();
   const colors = useThemeColors();
   const { width: screenWidth } = useWindowDimensions();
   // RN 0.8x types: `View` is a function component now, so `useRef<View>` no longer
@@ -92,11 +94,9 @@ export default function ExploreSortControl({ count, sort, categoryLabel, onChang
             borderWidth: 1,
             borderColor: colors.borderSoft,
             overflow: 'hidden',
-            shadowColor: colors.ink,
-            shadowOpacity: 0.15,
-            shadowRadius: 12,
-            shadowOffset: { width: 0, height: 4 },
-            elevation: 6,
+            // floating: a dropdown over the list. boxShadow is drawn outside
+            // the clip, so overflow: 'hidden' on the same view keeps it.
+            ...elevation.floating,
           }}
         >
           {OPTIONS.map((option, index) => {

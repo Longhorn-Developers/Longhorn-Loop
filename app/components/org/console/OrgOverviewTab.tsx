@@ -51,6 +51,7 @@ import {
 import OrgScheduledPosts from '@/app/components/org/console/OrgScheduledPosts';
 import { useMessageGoing } from '@/app/components/org/console/useMessageGoing';
 import { api } from '@/app/lib/api';
+import { useElevation } from '@/app/lib/elevation';
 import { org as orgKeys } from '@/app/lib/queryKeys';
 import { useThemeColors } from '@/app/lib/themeColors';
 import AddEventIcon from '@/assets/images/add-event.svg';
@@ -112,6 +113,7 @@ export default function OrgOverviewTab({
   token: string | null;
   onNavigate: (destination: OverviewDestination) => void;
 }) {
+  const elevation = useElevation();
   const colors = useThemeColors();
   const router = useRouter();
   const enabled = !!token && Number.isFinite(orgId);
@@ -246,8 +248,13 @@ export default function OrgOverviewTab({
   return (
     <View className="gap-[24px]">
       {/* --- Next event card (Figma "Tonight card", 10463:35484) --- */}
+      {/* The console's one elevation.featured card. Its loading and empty
+          states take the same depth so the slot doesn't change on load. */}
       {upcoming.isLoading ? (
-        <View className="items-center rounded-[16px] border border-lhlBorderSoft bg-lhlSurface p-[16px]">
+        <View
+          className="items-center rounded-[16px] border border-lhlBorderSoft bg-lhlSurfaceRaised p-[16px]"
+          style={elevation.featured}
+        >
           <ActivityIndicator color={colors.brand} />
         </View>
       ) : next ? (
@@ -258,7 +265,10 @@ export default function OrgOverviewTab({
           onMessage={() => message.open(next)}
         />
       ) : (
-        <View className="gap-[16px] rounded-[16px] border border-lhlBorderSoft bg-lhlSurface p-[16px]">
+        <View
+          className="gap-[16px] rounded-[16px] border border-lhlBorderSoft bg-lhlSurfaceRaised p-[16px]"
+          style={elevation.featured}
+        >
           <View className="gap-[4px]">
             <Text className="font-roboto-semibold text-[20px] text-lhlInk">Nothing scheduled</Text>
             <Text className="font-roboto text-[14px] text-lhlSecondaryTextGrey">
@@ -287,6 +297,7 @@ export default function OrgOverviewTab({
                 accessibilityLabel={action.label}
                 onPress={action.onPress}
                 className="flex-1 items-center gap-[8px] rounded-[16px] border border-lhlBorderSoft bg-lhlSurface px-[8px] py-[12px]"
+                style={elevation.card}
               >
                 <IconTile>{action.icon}</IconTile>
                 <Text numberOfLines={1} className="font-roboto text-[14px] text-lhlInk">
@@ -310,7 +321,10 @@ export default function OrgOverviewTab({
             </Text>
           ) : null}
         </View>
-        <View className="overflow-hidden rounded-[16px] border border-lhlBorderSoft bg-lhlSurface">
+        <View
+          className="overflow-hidden rounded-[16px] border border-lhlBorderSoft bg-lhlSurface"
+          style={elevation.card}
+        >
           {attention.length === 0 ? (
             <Text className="font-roboto px-[16px] py-[12px] text-[14px] text-lhlSecondaryTextGrey">
               You’re all caught up.
@@ -375,6 +389,7 @@ function NextEventCard({
   onCheckin: () => void;
   onMessage: () => void;
 }) {
+  const elevation = useElevation();
   const colors = useThemeColors();
   const start = parseServerDate(event.start_datetime) ?? now;
   const end = parseServerDate(event.end_datetime);
@@ -382,7 +397,10 @@ function NextEventCard({
   const { going, rest } = rsvpSummary(event);
 
   return (
-    <View className="gap-[16px] rounded-[16px] border border-lhlBorderSoft bg-lhlSurface p-[16px]">
+    <View
+      className="gap-[16px] rounded-[16px] border border-lhlBorderSoft bg-lhlSurfaceRaised p-[16px]"
+      style={elevation.featured}
+    >
       <View className="flex-row items-center justify-between">
         <Text className="font-roboto-semibold text-[12px] text-lhlAccent">
           {eventEyebrow(start, now)}

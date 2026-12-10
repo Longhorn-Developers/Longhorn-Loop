@@ -60,6 +60,7 @@ import type { Membership, MembershipsResponse } from '@/app/components/org/conso
 import AwardPointsSheet, { type AwardTarget } from '@/app/components/org/points/AwardPointsSheet';
 import type { PointsSettingsResponse } from '@/app/components/org/points/pointsTypes';
 import { ApiError, api } from '@/app/lib/api';
+import { useElevation } from '@/app/lib/elevation';
 import { org as orgKeys } from '@/app/lib/queryKeys';
 import { shareOrg } from '@/app/lib/shareOrg';
 import { useThemeColors } from '@/app/lib/themeColors';
@@ -154,6 +155,7 @@ export default function OrgMembersSection({
   orgName: string;
   token: string | null;
 }) {
+  const elevation = useElevation();
   const colors = useThemeColors();
   const queryClient = useQueryClient();
   const [search, setSearch] = useState('');
@@ -329,7 +331,10 @@ export default function OrgMembersSection({
           {describeError(roster.error, 'Could not load members.')}
         </Text>
       ) : members.length === 0 ? (
-        <View className="items-center rounded-[16px] border border-lhlBorderSoft bg-lhlSurface px-[16px] py-[24px]">
+        <View
+          className="items-center rounded-[16px] border border-lhlBorderSoft bg-lhlSurface px-[16px] py-[24px]"
+          style={elevation.card}
+        >
           <Text className="font-roboto-semibold text-center text-[16px] text-lhlInk">
             {counts?.all === 0 ? 'No members yet' : 'No one matches'}
           </Text>
@@ -342,7 +347,10 @@ export default function OrgMembersSection({
           </Text>
         </View>
       ) : (
-        <View className="overflow-hidden rounded-[16px] border border-lhlBorderSoft bg-lhlSurface">
+        <View
+          className="overflow-hidden rounded-[16px] border border-lhlBorderSoft bg-lhlSurface"
+          style={elevation.card}
+        >
           {members.map((member, index) => (
             <View key={member.user.id}>
               {index > 0 ? <View className="h-px bg-lhlBorderSoft" /> : null}

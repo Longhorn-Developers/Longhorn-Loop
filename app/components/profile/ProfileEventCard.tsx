@@ -11,6 +11,7 @@ import BookmarkGlyph from '@/app/components/icons/BookmarkGlyph';
 import PencilIcon from '@/assets/images/pencil.svg';
 import LocationIcon from '@/assets/images/location.svg';
 import { formatEventDate, type ApiEvent } from '@/app/components/EventCard';
+import { useElevation } from '@/app/lib/elevation';
 import { useThemeColors, type ThemeColors } from '@/app/lib/themeColors';
 import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
@@ -70,6 +71,7 @@ function CornerButton({
   colors: ThemeColors;
   children: React.ReactNode;
 }) {
+  const elevation = useElevation();
   const [pressed, setPressed] = useState(false);
 
   return (
@@ -99,11 +101,7 @@ function CornerButton({
         backgroundColor: active ? colors.brand : pressed ? colors.surfaceMuted : colors.surface,
         // Same lift as the home carousel's save button, so a white circle on a
         // pale poster still reads as a button rather than a smudge.
-        shadowColor: '#000', // theme-exempt: shadows are black in both themes
-        shadowOpacity: 0.15,
-        shadowRadius: 4,
-        shadowOffset: { width: 0, height: 1 },
-        elevation: 3,
+        ...elevation.control,
       }}
     >
       {children}
@@ -117,6 +115,7 @@ export default function ProfileEventCard({
   onManage,
   managing,
 }: ProfileEventCardProps) {
+  const elevation = useElevation();
   const router = useRouter();
   const colors = useThemeColors();
   const isSaved = !!event.is_saved;
@@ -130,6 +129,7 @@ export default function ProfileEventCard({
       // card is self-contained wherever the grid is reused. 12 between rows and
       // the 20 radius are the LOOP-312 profile spec; the contents are unchanged.
       className="mb-[12px] w-[48%] overflow-hidden rounded-[20px] border border-lhlMutedBorder bg-lhlSurface"
+      style={elevation.card}
     >
       <View className="h-[150px] w-full bg-lhlPlaceholderGrey">
         {event.image_url ? (

@@ -1,3 +1,4 @@
+import { useElevation } from '@/app/lib/elevation';
 import { useThemeColors } from '@/app/lib/themeColors';
 import { FONT, TYPE } from '@/app/lib/typography';
 import { useRouter } from 'expo-router';
@@ -70,6 +71,7 @@ export function joinedLabel(createdAt: string | null | undefined): string | null
 }
 
 export default function OrgResultRow({ org }: Props) {
+  const elevation = useElevation();
   const colors = useThemeColors();
   const router = useRouter();
 
@@ -117,6 +119,7 @@ export default function OrgResultRow({ org }: Props) {
         borderWidth: 1,
         borderColor: colors.borderSoft,
         backgroundColor: colors.surface,
+        ...elevation.card,
       }}
     >
       {/* Most orgs are scraped from HornsLink with no logo, so the fallback is

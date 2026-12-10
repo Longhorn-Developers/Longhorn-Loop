@@ -72,6 +72,7 @@ import { rsvpSummary } from '@/app/components/org/console/OrgOverviewTab';
 import { useMessageGoing } from '@/app/components/org/console/useMessageGoing';
 import ConfirmModal from '@/app/components/rsvp/ConfirmModal';
 import { ApiError, api } from '@/app/lib/api';
+import { useElevation } from '@/app/lib/elevation';
 import { events as eventKeys, org as orgKeys, user as userKeys } from '@/app/lib/queryKeys';
 import { shareEvent } from '@/app/lib/shareEvent';
 import { useThemeColors } from '@/app/lib/themeColors';
@@ -289,8 +290,12 @@ export default function OrgEventsTab({
 
 /** The white 16pt-radius card shell every event row shares (gap 12, p 16). */
 function Card({ children }: { children: React.ReactNode }) {
+  const elevation = useElevation();
   return (
-    <View className="gap-[12px] rounded-[16px] border border-lhlBorderSoft bg-lhlSurface p-[16px]">
+    <View
+      className="gap-[12px] rounded-[16px] border border-lhlBorderSoft bg-lhlSurface p-[16px]"
+      style={elevation.card}
+    >
       {children}
     </View>
   );

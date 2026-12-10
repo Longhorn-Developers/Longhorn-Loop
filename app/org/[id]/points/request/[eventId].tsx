@@ -32,6 +32,7 @@ import {
 } from '@/app/components/org/points/pointsTypes';
 import { useOnboarding } from '@/app/context/OnboardingContext';
 import { ApiError, api } from '@/app/lib/api';
+import { useElevation } from '@/app/lib/elevation';
 import { appendImageFile } from '@/app/lib/imageForm';
 import { org as orgKeys } from '@/app/lib/queryKeys';
 import { useThemeColors } from '@/app/lib/themeColors';
@@ -67,6 +68,7 @@ interface Photo {
 }
 
 export default function RequestPointsScreen() {
+  const elevation = useElevation();
   const colors = useThemeColors();
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -165,7 +167,10 @@ export default function RequestPointsScreen() {
         <View className="gap-[12px]">
           <ConsoleCancelHeader title="Request Points" onCancel={() => router.dismiss(2)} />
           {item ? (
-            <View className="h-[63px] flex-row items-center gap-[12px] rounded-[12px] border border-lhlBorderSoft bg-lhlSurface px-[12px]">
+            <View
+              className="h-[63px] flex-row items-center gap-[12px] rounded-[12px] border border-lhlBorderSoft bg-lhlSurface px-[12px]"
+              style={elevation.card}
+            >
               <View className="h-[36px] w-[36px] items-center justify-center rounded-[8px] bg-lhlBrandTint">
                 <CalendarIcon width={16} height={16} color={colors.accent} />
               </View>

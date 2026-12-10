@@ -23,6 +23,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { useOnboarding } from '@/app/context/OnboardingContext';
 import { useThemeColors } from '@/app/lib/themeColors';
+import { useElevation } from '@/app/lib/elevation';
 import { API_BASE_URL } from '@/app/config/api';
 import { api } from '@/app/lib/api';
 import { notifications as notificationKeys, org as orgKeys } from '@/app/lib/queryKeys';
@@ -371,6 +372,7 @@ function NotificationRow({
 // ---------- Main Screen ----------
 
 export default function NotificationsScreen() {
+  const elevation = useElevation();
   const colors = useThemeColors();
   const router = useRouter();
   const { data } = useOnboarding();
@@ -613,15 +615,7 @@ export default function NotificationsScreen() {
         {toastVisible && (
           <Animated.View
             className="absolute bottom-[100px] left-5 right-5 bg-lhlInk rounded-xl px-4 py-[14px] flex-row items-center justify-between"
-            style={[
-              toastAnimatedStyle,
-              {
-                shadowColor: '#000',
-                shadowOpacity: 0.2,
-                shadowRadius: 8,
-                elevation: 6,
-              },
-            ]}
+            style={[toastAnimatedStyle, elevation.floating]}
           >
             {/* surface, not white: the panel is bg-lhlInk, which is near-white in
                 dark mode — a fixed white label would vanish. surface inverts with it. */}

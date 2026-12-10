@@ -1,4 +1,5 @@
 import type { InterestCategory } from '@/app/lib/interestCategories';
+import { useElevation } from '@/app/lib/elevation';
 import { useThemeColors } from '@/app/lib/themeColors';
 import { FONT, TYPE } from '@/app/lib/typography';
 import { CaretRightIcon } from 'phosphor-react-native';
@@ -25,6 +26,7 @@ type Props = {
 
 export default function ExploreInterestGrid({ tiles, onSeeAll, onSelect }: Props) {
   const colors = useThemeColors();
+  const elevation = useElevation();
 
   // Pairs rather than a wrapping row, so a lone last tile stays half width
   // instead of stretching across the page.
@@ -81,6 +83,7 @@ export default function ExploreInterestGrid({ tiles, onSeeAll, onSelect }: Props
                     borderWidth: 1,
                     borderColor: colors.borderSoft,
                     backgroundColor: colors.surface,
+                    ...elevation.card,
                   }}
                 >
                   <View

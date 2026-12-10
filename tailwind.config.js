@@ -24,6 +24,8 @@ module.exports = {
         lhlSurface: 'rgb(var(--lhl-surface) / <alpha-value>)',
         // Inset fills: search fields, disabled tiles.
         lhlSurfaceGrey: 'rgb(var(--lhl-surface-muted) / <alpha-value>)',
+        // A card raised off a card: event-sheet cards, featured cards.
+        lhlSurfaceRaised: 'rgb(var(--lhl-surface-raised) / <alpha-value>)',
 
         lhlInk: 'rgb(var(--lhl-ink) / <alpha-value>)',
         lhlSecondaryTextGrey: 'rgb(var(--lhl-ink-secondary) / <alpha-value>)',

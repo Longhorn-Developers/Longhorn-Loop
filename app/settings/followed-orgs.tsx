@@ -28,6 +28,7 @@
 import { useOnboarding } from '@/app/context/OnboardingContext';
 import { ApiError, api } from '@/app/lib/api';
 import { settings as settingsKeys } from '@/app/lib/queryKeys';
+import { useElevation } from '@/app/lib/elevation';
 import { useThemeColors } from '@/app/lib/themeColors';
 import ArrowLeftIcon from '@/assets/images/arrow-left.svg';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -76,6 +77,7 @@ export interface FollowedOrgNotificationsScreenProps {
 export default function FollowedOrgNotificationsScreen({
   onBack,
 }: FollowedOrgNotificationsScreenProps = {}) {
+  const elevation = useElevation();
   const colors = useThemeColors();
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -147,7 +149,10 @@ export default function FollowedOrgNotificationsScreen({
           ) : null}
 
           {/* --- Master switch --- */}
-          <View className="mb-[18px] flex-row items-center justify-between rounded-[10px] border border-lhlMutedBorder bg-lhlSurface px-[14px] py-[12px]">
+          <View
+            className="mb-[18px] flex-row items-center justify-between rounded-[10px] border border-lhlMutedBorder bg-lhlSurface px-[14px] py-[12px]"
+            style={elevation.card}
+          >
             <View className="flex-1 pr-[12px]">
               <Text className="font-['Roboto-Flex'] text-[14px] font-medium text-lhlInk">
                 {PAUSE_ROW.label}
@@ -172,6 +177,7 @@ export default function FollowedOrgNotificationsScreen({
           {ROWS.map((row) => (
             <View
               key={row.key}
+              style={elevation.card}
               className={`mb-[10px] flex-row items-center justify-between rounded-[10px] border border-lhlMutedBorder bg-lhlSurface px-[14px] py-[12px] ${
                 // Greyed rather than switched off: the stored values survive a
                 // pause so un-pausing puts them back.

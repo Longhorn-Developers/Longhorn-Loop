@@ -12,6 +12,7 @@
 import type { ApiEvent } from '@/app/components/EventCard';
 import { RowButton } from '@/app/components/event/InfoRow';
 import EventLocationMap from '@/app/components/modals/EventLocationMap';
+import { type Elevation, useElevation } from '@/app/lib/elevation';
 import { useThemeColors, type ThemeColors } from '@/app/lib/themeColors';
 import { formatMiles, type EventLocation } from '@/app/lib/useEventLocation';
 import DirectionsIcon from '@/assets/images/directions.svg';
@@ -24,8 +25,9 @@ interface EventRouteCardProps {
 }
 
 export default function EventRouteCard({ event, location }: EventRouteCardProps) {
+  const elevation = useElevation();
   const colors = useThemeColors();
-  const styles = useMemo(() => makeStyles(colors), [colors]);
+  const styles = useMemo(() => makeStyles(colors, elevation), [colors, elevation]);
   const {
     coord,
     resolving,
@@ -120,19 +122,16 @@ export default function EventRouteCard({ event, location }: EventRouteCardProps)
   );
 }
 
-const makeStyles = (c: ThemeColors) =>
+const makeStyles = (c: ThemeColors, elevation: Elevation) =>
   StyleSheet.create({
-    // Same surface as the info and About cards.
+    // Same surface as the info and About cards: raised off the sheet, which
+    // is itself the card colour.
     card: {
-      backgroundColor: c.surfaceMuted,
+      backgroundColor: c.surfaceRaised,
       borderRadius: 12,
       marginBottom: 16,
       overflow: 'hidden',
-      shadowColor: '#000', // theme-exempt: a shadow is black in both themes
-      shadowOpacity: 0.06,
-      shadowRadius: 6,
-      shadowOffset: { width: 0, height: 2 },
-      elevation: 2,
+      ...elevation.card,
     },
     mapFrame: {
       height: 170,

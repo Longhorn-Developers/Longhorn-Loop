@@ -74,6 +74,7 @@ import {
 } from '@/app/components/org/console/eventTiming';
 import { useOnboarding } from '@/app/context/OnboardingContext';
 import { ApiError, api } from '@/app/lib/api';
+import { useElevation } from '@/app/lib/elevation';
 import { events as eventKeys, org as orgKeys } from '@/app/lib/queryKeys';
 import { useThemeColors } from '@/app/lib/themeColors';
 import LhlSearchIcon from '@/assets/icons/LhlSearchIcon';
@@ -157,6 +158,7 @@ function RosterRowView({
 }
 
 export default function EventCheckinScreen() {
+  const elevation = useElevation();
   const colors = useThemeColors();
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -341,7 +343,10 @@ export default function EventCheckinScreen() {
           <>
             {/* --- Summary (10463:41636) --- */}
             <View className="gap-[12px]">
-              <View className="flex-row items-center gap-[16px] rounded-[16px] border border-lhlBorderSoft bg-lhlSurface p-[16px]">
+              <View
+                className="flex-row items-center gap-[16px] rounded-[16px] border border-lhlBorderSoft bg-lhlSurface p-[16px]"
+                style={elevation.card}
+              >
                 <View className="flex-1 gap-[8px]">
                   <Text className="font-roboto-semibold text-[12px] text-lhlAccent">
                     {windowState(data.window, now)}
@@ -384,6 +389,7 @@ export default function EventCheckinScreen() {
                 accessibilityLabel="Open the self check-in QR code"
                 onPress={() => setQrOpen(true)}
                 className="flex-row items-center gap-[12px] rounded-[8px] border border-lhlBorderSoft bg-lhlSurface px-[16px] py-[12px]"
+                style={elevation.card}
               >
                 <View className="flex-1 gap-[2px]">
                   <Text className="font-roboto-semibold text-[16px] text-lhlInk">
@@ -439,7 +445,10 @@ export default function EventCheckinScreen() {
               />
 
               {shown.length === 0 ? (
-                <View className="items-center rounded-[16px] border border-lhlBorderSoft bg-lhlSurface px-[16px] py-[24px]">
+                <View
+                  className="items-center rounded-[16px] border border-lhlBorderSoft bg-lhlSurface px-[16px] py-[24px]"
+                  style={elevation.card}
+                >
                   <Text className="font-roboto text-center text-[14px] text-lhlSecondaryTextGrey">
                     {attendees.length === 0
                       ? 'No RSVPs yet. Walk-ins you add will show here.'
@@ -451,7 +460,10 @@ export default function EventCheckinScreen() {
                   </Text>
                 </View>
               ) : (
-                <View className="overflow-hidden rounded-[16px] border border-lhlBorderSoft bg-lhlSurface">
+                <View
+                  className="overflow-hidden rounded-[16px] border border-lhlBorderSoft bg-lhlSurface"
+                  style={elevation.card}
+                >
                   {shown.map((row, index) => (
                     <View key={row.user.id}>
                       {index > 0 ? <View className="h-px bg-lhlBorderSoft" /> : null}

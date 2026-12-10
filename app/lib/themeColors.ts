@@ -17,6 +17,8 @@ export interface ThemeColors {
   background: string;
   surface: string;
   surfaceMuted: string;
+  /** A card raised off another card: event-sheet cards, featured cards. */
+  surfaceRaised: string;
   ink: string;
   inkSecondary: string;
   /** Tertiary text — timestamps, counts, inactive tab icons. */
@@ -72,9 +74,10 @@ export interface ThemeColors {
 }
 
 export const LIGHT_COLORS: ThemeColors = {
-  background: '#F9F8F5',
+  background: '#FFFFFF',
   surface: '#FFFFFF',
   surfaceMuted: '#F8F5F2',
+  surfaceRaised: '#FFFFFF',
   ink: '#09090B',
   inkSecondary: '#485656',
   inkMuted: '#9A9A9A',
@@ -104,6 +107,7 @@ export const DARK_COLORS: ThemeColors = {
   background: '#14171C',
   surface: '#1D2128',
   surfaceMuted: '#262B33',
+  surfaceRaised: '#262B33',
   ink: '#F2F4F7',
   inkSecondary: '#A4AEBB',
   inkMuted: '#909AA6',

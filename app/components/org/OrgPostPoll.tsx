@@ -30,6 +30,7 @@ import {
 import { describeError } from '@/app/components/org/console/OrgOfficersSection';
 import { scheduledWhen } from '@/app/components/org/console/OrgScheduledPosts';
 import { ApiError, api } from '@/app/lib/api';
+import { useElevation } from '@/app/lib/elevation';
 import { org as orgKeys } from '@/app/lib/queryKeys';
 import { hitSlopFor } from '@/app/lib/tapTarget';
 import { useThemeColors } from '@/app/lib/themeColors';
@@ -62,6 +63,7 @@ export function PollBuilder({
   /** When the poll goes live (the schedule time, else now): the close floor. */
   opensAt: string;
 }) {
+  const elevation = useElevation();
   const colors = useThemeColors();
   const setAt = (i: number, label: string) =>
     onOptionsChange(options.map((o, j) => (j === i ? label : o)));
@@ -111,7 +113,10 @@ export function PollBuilder({
         </Pressable>
       ) : null}
 
-      <View className="min-h-[63px] flex-row items-center gap-[12px] rounded-[12px] border border-lhlBorderSoft bg-lhlSurface p-[12px]">
+      <View
+        className="min-h-[63px] flex-row items-center gap-[12px] rounded-[12px] border border-lhlBorderSoft bg-lhlSurface p-[12px]"
+        style={elevation.card}
+      >
         <View className="flex-1 gap-[2px]">
           <Text className="font-roboto-medium text-[16px] leading-[19px] text-lhlInk">
             Allow several choices
@@ -128,7 +133,10 @@ export function PollBuilder({
         />
       </View>
 
-      <View className="gap-[12px] rounded-[12px] border border-lhlBorderSoft bg-lhlSurface p-[12px]">
+      <View
+        className="gap-[12px] rounded-[12px] border border-lhlBorderSoft bg-lhlSurface p-[12px]"
+        style={elevation.card}
+      >
         <View className="flex-row items-center gap-[12px]">
           <View className="flex-1 gap-[2px]">
             <Text className="font-roboto-medium text-[16px] leading-[19px] text-lhlInk">

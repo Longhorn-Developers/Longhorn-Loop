@@ -32,6 +32,7 @@
 
 import { ConsoleBar, Pill, SegmentedControl } from '@/app/components/org/console/ConsoleUi';
 import { api } from '@/app/lib/api';
+import { useElevation } from '@/app/lib/elevation';
 import { org as orgKeys } from '@/app/lib/queryKeys';
 import { useThemeColors } from '@/app/lib/themeColors';
 import ChipCloseIcon from '@/assets/images/chip-close.svg';
@@ -209,6 +210,7 @@ function InsightsBody({
   scopedTitle: string | null;
   onScope: (eventId: number) => void;
 }) {
+  const elevation = useElevation();
   // The tip is the best-time card (only ever computed across every event);
   // low-conversion cards are the callouts at the foot of the tab.
   const tip = data.insights.find((card) => card.id === 'best_time');
@@ -312,6 +314,7 @@ function InsightsBody({
             disabled={card.event_id === null}
             onPress={() => card.event_id !== null && onScope(card.event_id)}
             className="gap-[12px] rounded-[16px] border border-lhlBorderSoft bg-lhlSurface p-[16px]"
+            style={elevation.card}
           >
             <View className="h-[22px] flex-row items-center justify-between gap-[8px]">
               <Text
@@ -336,8 +339,12 @@ function InsightsBody({
 }
 
 function InsightCard({ eyebrow, children }: { eyebrow: string; children: React.ReactNode }) {
+  const elevation = useElevation();
   return (
-    <View className="gap-[12px] rounded-[16px] border border-lhlBorderSoft bg-lhlSurface p-[16px]">
+    <View
+      className="gap-[12px] rounded-[16px] border border-lhlBorderSoft bg-lhlSurface p-[16px]"
+      style={elevation.card}
+    >
       <Text
         numberOfLines={1}
         className="font-roboto-semibold text-[12px] uppercase text-lhlSecondaryTextGrey"
@@ -392,6 +399,7 @@ const CHART_LABEL_WIDTH = 36;
  * only every Nth label is drawn.
  */
 function ViewsCard({ data }: { data: InsightsResponse }) {
+  const elevation = useElevation();
   const colors = useThemeColors();
   const [width, setWidth] = useState(0);
   const series = data.series;
@@ -407,7 +415,10 @@ function ViewsCard({ data }: { data: InsightsResponse }) {
     width > 0 ? Math.max(1, Math.ceil(n / Math.max(1, Math.floor(width / CHART_LABEL_WIDTH)))) : 1;
 
   return (
-    <View className="gap-[12px] rounded-[16px] border border-lhlBorderSoft bg-lhlSurface p-[16px]">
+    <View
+      className="gap-[12px] rounded-[16px] border border-lhlBorderSoft bg-lhlSurface p-[16px]"
+      style={elevation.card}
+    >
       <View className="flex-row justify-between gap-[8px]">
         <View className="gap-[2px]">
           <Text className="font-roboto-semibold text-[12px] uppercase text-lhlSecondaryTextGrey">

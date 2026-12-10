@@ -40,6 +40,7 @@ import type {
 import { API_BASE_URL } from '@/app/config/api';
 import { useOnboarding } from '@/app/context/OnboardingContext';
 import { ApiError, api } from '@/app/lib/api';
+import { useElevation } from '@/app/lib/elevation';
 import { org as orgKeys } from '@/app/lib/queryKeys';
 import { useThemeColors } from '@/app/lib/themeColors';
 import type { PointRequestStatus } from '@/shared/orgPoints';
@@ -87,8 +88,12 @@ function RequestCard({
   now: Date;
   onDecide: (status: 'approved' | 'declined') => void;
 }) {
+  const elevation = useElevation();
   return (
-    <View className="gap-[12px] rounded-[16px] border border-lhlBorderSoft bg-lhlSurface p-[16px]">
+    <View
+      className="gap-[12px] rounded-[16px] border border-lhlBorderSoft bg-lhlSurface p-[16px]"
+      style={elevation.card}
+    >
       <View className="flex-row items-center gap-[12px]">
         <InitialsAvatar first={request.user.first_name} last={request.user.last_name} size={40} />
         <View className="flex-1 gap-[2px]">
@@ -158,6 +163,7 @@ function RequestCard({
 }
 
 export default function PointRequestsScreen() {
+  const elevation = useElevation();
   const colors = useThemeColors();
   const queryClient = useQueryClient();
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -256,7 +262,10 @@ export default function PointRequestsScreen() {
             {describeError(query.error, 'Could not load requests.')}
           </Text>
         ) : list.length === 0 ? (
-          <View className="items-center rounded-[16px] border border-lhlBorderSoft bg-lhlSurface px-[16px] py-[24px]">
+          <View
+            className="items-center rounded-[16px] border border-lhlBorderSoft bg-lhlSurface px-[16px] py-[24px]"
+            style={elevation.card}
+          >
             <Text className="font-roboto text-center text-[14px] text-lhlSecondaryTextGrey">
               {tab === 'pending'
                 ? 'Nothing waiting. Members’ point requests show up here.'

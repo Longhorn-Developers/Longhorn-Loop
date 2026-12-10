@@ -33,6 +33,7 @@ import { formatTimeRange, formatWeekdayDate } from '@/app/lib/eventDateTime';
 import { openExternalUrl, toExternalHttpUrl, useExternalLinkHandoff } from '@/app/lib/externalLink';
 import { events as eventsKeys, saved as savedKeys } from '@/app/lib/queryKeys';
 import { addRsvp, removeRsvp } from '@/app/lib/rsvpStore';
+import { type Elevation, useElevation } from '@/app/lib/elevation';
 import { shareEvent } from '@/app/lib/shareEvent';
 import { recordView, viewSourceParam } from '@/app/lib/signals';
 import type { ThemeColors } from '@/app/lib/themeColors';
@@ -95,7 +96,8 @@ function InfoCard({
 }) {
   const walkMinutes = location.walkMinutes;
   const colors = useThemeColors();
-  const styles = useMemo(() => makeStyles(colors), [colors]);
+  const elevation = useElevation();
+  const styles = useMemo(() => makeStyles(colors, elevation), [colors, elevation]);
   const [mapOpen, setMapOpen] = useState(false);
 
   return (
@@ -295,7 +297,8 @@ type SavedListResponse = { events: ApiEvent[] };
 
 export default function EventDetailScreen() {
   const colors = useThemeColors();
-  const styles = useMemo(() => makeStyles(colors), [colors]);
+  const elevation = useElevation();
+  const styles = useMemo(() => makeStyles(colors, elevation), [colors, elevation]);
   const insets = useSafeAreaInsets();
   // `src` is the view-source hint (LOOP-376): which entry point opened this
   // screen, for the host org's "Where they found you". See eventHref.
@@ -927,7 +930,7 @@ export default function EventDetailScreen() {
   );
 }
 
-const makeStyles = (c: ThemeColors) => ({
+const makeStyles = (c: ThemeColors, elevation: Elevation) => ({
   // Bare arrow on the hero, no disc behind it, as in the redesign.
   backButton: {
     position: 'absolute' as const,
@@ -959,21 +962,17 @@ const makeStyles = (c: ThemeColors) => ({
     marginTop: -24,
     paddingHorizontal: 20,
     paddingTop: 24,
-    shadowColor: '#000', // theme-exempt: a shadow is black in both themes
-    shadowOpacity: 0.08,
-    shadowRadius: 12,
-    shadowOffset: { width: 0, height: -4 },
-    elevation: 6,
+    // floating, not card: the sheet sits over the hero photo with no scrim
+    // between them, so it needs the level meant to separate from busy content.
+    ...elevation.floating,
   },
   poster: {
     // Aspect ratio and width come from posterAspectRatio() / posterWidth() at render time.
     borderRadius: 12,
     overflow: 'hidden' as const,
-    shadowColor: '#000',
-    shadowOpacity: 0.12,
-    shadowRadius: 12,
-    shadowOffset: { width: 0, height: 4 },
-    elevation: 4,
+    // The poster is this screen's one hero, so it takes the featured level.
+    // overflow-hidden clips the image to the radius, not this outer shadow.
+    ...elevation.featured,
     marginTop: 24,
   },
   title: {
@@ -982,17 +981,15 @@ const makeStyles = (c: ThemeColors) => ({
     color: c.ink,
     marginBottom: 12,
   },
-  // Shared by the date/location card and the About card. surfaceMuted sits a
-  // shade off the sheet's surface, with a soft shadow, as in the design.
+  // Shared by the date/location card and the About card. These sit on the
+  // sheet, which is already the card colour, so they use surfaceRaised: white
+  // in light (the card shadow separates them) and a step lighter in dark,
+  // where a shadow can't. It used to be surfaceMuted, a cream in light.
   card: {
-    backgroundColor: c.surfaceMuted,
+    backgroundColor: c.surfaceRaised,
     borderRadius: 12,
     marginBottom: 16,
-    shadowColor: '#000', // theme-exempt: a shadow is black in both themes
-    shadowOpacity: 0.06,
-    shadowRadius: 6,
-    shadowOffset: { width: 0, height: 2 },
-    elevation: 2,
+    ...elevation.card,
   },
   aboutCard: {
     padding: 16,

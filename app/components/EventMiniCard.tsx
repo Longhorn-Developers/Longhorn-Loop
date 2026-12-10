@@ -30,6 +30,7 @@ import BookmarkGlyph from '@/app/components/icons/BookmarkGlyph';
 import LocationIcon from '@/assets/images/location.svg';
 import XCloseIcon from '@/assets/images/x-close.svg';
 import { ApiEvent, formatEventDate } from '@/app/components/EventCard';
+import { useElevation } from '@/app/lib/elevation';
 import { useThemeColors } from '@/app/lib/themeColors';
 import React from 'react';
 import { Image, Text, TouchableOpacity, View } from 'react-native';
@@ -53,6 +54,7 @@ export default function EventMiniCard({
   onDismiss,
   onViewDetails,
 }: EventMiniCardProps) {
+  const elevation = useElevation();
   const colors = useThemeColors();
 
   return (
@@ -71,11 +73,8 @@ export default function EventMiniCard({
         flexDirection: 'row',
         alignItems: 'center',
         gap: 12,
-        shadowColor: '#000',
-        shadowOpacity: 0.12,
-        shadowRadius: 12,
-        shadowOffset: { width: 0, height: 4 },
-        elevation: 6,
+        // floating: a map callout over a moving map, not a card on the page.
+        ...elevation.floating,
         borderWidth: 1,
         borderColor: colors.border,
       }}

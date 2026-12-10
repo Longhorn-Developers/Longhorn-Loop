@@ -43,6 +43,7 @@ import {
 } from '@/app/components/org/console/ConsoleUi';
 import { parseServerDate } from '@/app/components/org/console/eventTiming';
 import { ApiError, api } from '@/app/lib/api';
+import { useElevation } from '@/app/lib/elevation';
 import { downloadAndShare } from '@/app/lib/fileDownload';
 import { appendDocumentFile } from '@/app/lib/imageForm';
 import { org as orgKeys } from '@/app/lib/queryKeys';
@@ -175,6 +176,7 @@ export function FileRow({
   showAudience?: boolean;
   busy?: boolean;
 }) {
+  const elevation = useElevation();
   const colors = useThemeColors();
   return (
     <Pressable
@@ -183,6 +185,7 @@ export function FileRow({
       onPress={onPress}
       disabled={busy}
       className="h-[62px] flex-row items-center gap-[12px] rounded-[12px] border border-lhlBorderSoft bg-lhlSurface px-[12px]"
+      style={elevation.card}
     >
       <View className="h-[40px] w-[40px] items-center justify-center rounded-[8px] bg-lhlBrandTint">
         <Text className="font-roboto-semibold text-[12px] leading-[14px] text-lhlAccent">
@@ -255,6 +258,7 @@ function baseName(name: string): string {
 }
 
 export default function OrgFilesTab({ orgId, token }: { orgId: number; token: string | null }) {
+  const elevation = useElevation();
   const colors = useThemeColors();
   const queryClient = useQueryClient();
   const enabled = !!token && Number.isFinite(orgId);
@@ -432,6 +436,7 @@ export default function OrgFilesTab({ orgId, token }: { orgId: number; token: st
           accessibilityLabel="Upload a file"
           onPress={() => void pickFile()}
           className="items-center gap-[8px] rounded-[16px] border border-lhlBorderSoft bg-lhlSurface p-[16px]"
+          style={elevation.card}
         >
           <ImagePlusIcon width={24} height={24} color={colors.accent} />
           <Text className="font-roboto-semibold text-[16px] leading-[19px] text-lhlAccent">

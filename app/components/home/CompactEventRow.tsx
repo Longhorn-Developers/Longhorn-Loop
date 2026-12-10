@@ -10,6 +10,7 @@ import type { ApiEvent } from '@/app/components/EventCard';
 import EventFlyerPlaceholder from '@/app/components/EventFlyerPlaceholder';
 import BookmarkGlyph from '@/app/components/icons/BookmarkGlyph';
 import { formatDay, formatMonthDay, formatTime } from '@/app/components/home/when';
+import { useElevation } from '@/app/lib/elevation';
 import { useThemeColors } from '@/app/lib/themeColors';
 import VerifiedIcon from '@/assets/images/verified.svg';
 import { useRouter } from 'expo-router';
@@ -23,6 +24,7 @@ interface CompactEventRowProps {
 }
 
 export default function CompactEventRow({ item, isSaved, onToggleSave }: CompactEventRowProps) {
+  const elevation = useElevation();
   const colors = useThemeColors();
   const router = useRouter();
 
@@ -48,11 +50,7 @@ export default function CompactEventRow({ item, isSaved, onToggleSave }: Compact
         backgroundColor: colors.surface,
         borderRadius: 14,
         padding: 10,
-        shadowColor: '#000', // theme-exempt: a shadow is black in both themes
-        shadowOpacity: 0.06,
-        shadowRadius: 6,
-        shadowOffset: { width: 0, height: 2 },
-        elevation: 2,
+        ...elevation.card,
       }}
     >
       <View

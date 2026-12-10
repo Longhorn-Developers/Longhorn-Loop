@@ -12,6 +12,7 @@
 // app/globals.css for why the tint is its own token and not lhlBrandSoft.
 
 import type { ApiEvent } from '@/app/components/EventCard';
+import { useElevation } from '@/app/lib/elevation';
 import { eventHref } from '@/app/lib/signals';
 import { hitSlopFor } from '@/app/lib/tapTarget';
 import { useThemeColors } from '@/app/lib/themeColors';
@@ -221,6 +222,7 @@ export function SegmentedToggle<K extends string>({
   value: K;
   onChange: (key: K) => void;
 }) {
+  const elevation = useElevation();
   return (
     <View
       accessibilityRole="tablist"
@@ -237,6 +239,8 @@ export function SegmentedToggle<K extends string>({
             className={`flex-1 items-center justify-center rounded-[8px] ${
               active ? 'bg-lhlSurface' : ''
             }`}
+            // Only the chosen segment is lifted; the others sit flat in the groove.
+            style={active ? elevation.control : undefined}
           >
             <Text
               className={`text-[12px] leading-[14px] text-lhlInk ${
@@ -306,15 +310,22 @@ export function RowCard({
   onPress?: () => void;
   accessibilityLabel?: string;
 }) {
+  const elevation = useElevation();
   const className =
     'min-h-[64px] flex-row items-center gap-[16px] rounded-[16px] border border-lhlBorderSoft bg-lhlSurface px-[12px] py-[10px]';
-  if (!onPress) return <View className={className}>{children}</View>;
+  if (!onPress)
+    return (
+      <View className={className} style={elevation.card}>
+        {children}
+      </View>
+    );
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
       onPress={onPress}
       className={className}
+      style={elevation.card}
     >
       {children}
     </Pressable>

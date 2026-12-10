@@ -2,6 +2,7 @@ import type { ApiEvent } from '@/app/components/EventCard';
 import EventFlyerPlaceholder from '@/app/components/EventFlyerPlaceholder';
 import { OVERLAY_TEXT } from '@/app/components/home/overlay';
 import { formatDay, formatMonthDay, formatTime } from '@/app/components/home/when';
+import { useElevation } from '@/app/lib/elevation';
 import { useThemeColors } from '@/app/lib/themeColors';
 import { FONT, TYPE } from '@/app/lib/typography';
 import { useRouter } from 'expo-router';
@@ -163,8 +164,11 @@ export default function ExploreTrendingHero({ events, now, onSeeAll }: Props) {
             onScroll={onScroll}
             scrollEventThrottle={32}
             // Room below the cards for their shadow, which the scroll view
-            // would otherwise clip.
-            contentContainerStyle={{ gap: CARD_GAP, paddingBottom: 6 }}
+            // would otherwise clip. elevation.featured reaches ~12pt below a
+            // card (4pt offset + half its 16pt blur); the negative margin
+            // gives that room back so the layout below doesn't move.
+            contentContainerStyle={{ gap: CARD_GAP, paddingBottom: 14 }}
+            style={{ marginBottom: -8 }}
           >
             {cards.map((event, i) => (
               <TrendingCard
@@ -216,6 +220,7 @@ function TrendingCard({
   width: number;
   position: string;
 }) {
+  const elevation = useElevation();
   const colors = useThemeColors();
   const router = useRouter();
 
@@ -235,18 +240,16 @@ function TrendingCard({
   const badge = event.is_featured ? 'FEATURED' : 'POPULAR';
 
   return (
-    // Shadow on the outer view, clipping on the inner one: iOS drops a shadow
-    // from a view that also has overflow: 'hidden'.
+    // Shadow on the outer view, clipping on the inner one. The split dates from
+    // the iOS shadow* props, which a view with overflow: 'hidden' drops;
+    // boxShadow does not, but the split is harmless and left as it was.
+    // featured: this carousel is Explore's one hero card.
     <View
       style={{
         width,
         borderRadius: 16,
         backgroundColor: colors.placeholder,
-        shadowColor: colors.ink,
-        shadowOpacity: 0.1,
-        shadowRadius: 4,
-        shadowOffset: { width: 0, height: 3 },
-        elevation: 3,
+        ...elevation.featured,
       }}
     >
       <Pressable

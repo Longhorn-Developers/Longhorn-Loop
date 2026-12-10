@@ -53,3 +53,6 @@ Longhorn_Loop_Readme.md
 
 
 .claude/
+# SAML SP key pair (server/scripts/gen-saml-sp-cert.sh). The private key
+# signs us in to UT; it lives in Worker secrets and the password manager only.
+.saml-keys/

@@ -10,6 +10,7 @@
 // slots, padding with empty ones, so a lone Check in tile keeps the frame's
 // one-third width instead of stretching across the page.
 
+import { useElevation } from '@/app/lib/elevation';
 import React from 'react';
 import { Pressable, Text, View } from 'react-native';
 
@@ -24,6 +25,7 @@ export interface MemberQuickAction {
 const SLOTS = 3;
 
 export default function MemberQuickActions({ actions }: { actions: MemberQuickAction[] }) {
+  const elevation = useElevation();
   if (actions.length === 0) return null;
   const padding = Math.max(SLOTS - actions.length, 0);
   return (
@@ -35,6 +37,7 @@ export default function MemberQuickActions({ actions }: { actions: MemberQuickAc
           accessibilityLabel={action.accessibilityLabel ?? action.label}
           onPress={action.onPress}
           className="flex-1 items-center gap-[8px] rounded-[16px] border border-lhlBorderSoft bg-lhlSurface px-[8px] py-[12px]"
+          style={elevation.card}
         >
           <View className="h-[40px] w-[40px] items-center justify-center rounded-full bg-lhlBrandTint">
             {action.icon}

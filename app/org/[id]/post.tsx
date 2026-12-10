@@ -90,6 +90,7 @@ import {
 } from '@/app/components/org/console/OrgScheduledPosts';
 import { API_BASE_URL } from '@/app/config/api';
 import { ApiError, api } from '@/app/lib/api';
+import { useElevation } from '@/app/lib/elevation';
 import { appendImageFile } from '@/app/lib/imageForm';
 import { org as orgKeys } from '@/app/lib/queryKeys';
 import { useThemeColors } from '@/app/lib/themeColors';
@@ -179,6 +180,7 @@ function RowCard({
   onPress?: () => void;
   accessibilityLabel?: string;
 }) {
+  const elevation = useElevation();
   const body = (
     <>
       {left}
@@ -207,11 +209,14 @@ function RowCard({
       accessibilityLabel={accessibilityLabel ?? title}
       onPress={onPress}
       className={className}
+      style={elevation.card}
     >
       {body}
     </Pressable>
   ) : (
-    <View className={className}>{body}</View>
+    <View className={className} style={elevation.card}>
+      {body}
+    </View>
   );
 }
 
@@ -306,6 +311,7 @@ function PostComposer({
   presetAudience?: string;
   edit: EditTarget | null;
 }) {
+  const elevation = useElevation();
   const colors = useThemeColors();
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -590,6 +596,7 @@ function PostComposer({
                 hitSlop={8}
                 onPress={() => setExistingImage(null)}
                 className="absolute right-[4px] top-[4px] h-[20px] w-[20px] items-center justify-center rounded-full bg-lhlSurface"
+                style={elevation.control}
               >
                 <ChipCloseIcon width={8} height={8} color={colors.ink} />
               </Pressable>
@@ -609,6 +616,7 @@ function PostComposer({
                 hitSlop={8}
                 onPress={() => setPhoto(null)}
                 className="absolute right-[4px] top-[4px] h-[20px] w-[20px] items-center justify-center rounded-full bg-lhlSurface"
+                style={elevation.control}
               >
                 <ChipCloseIcon width={8} height={8} color={colors.ink} />
               </Pressable>

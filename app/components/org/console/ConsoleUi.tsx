@@ -20,6 +20,7 @@
 // People tabs all draw them, and three copies of "a 36pt button" drift the
 // first time someone nudges one.
 
+import { useElevation } from '@/app/lib/elevation';
 import { useThemeColors } from '@/app/lib/themeColors';
 import ArrowLeftIcon from '@/assets/images/arrow-left.svg';
 import CheckmarkIcon from '@/assets/images/checkmark.svg';
@@ -259,6 +260,7 @@ export function SegmentedControl<K extends string>({
   value: K;
   onChange: (key: K) => void;
 }) {
+  const elevation = useElevation();
   return (
     <View accessibilityRole="tablist" className="flex-row rounded-[8px] bg-lhlFillWarm p-[2px]">
       {segments.map((segment) => {
@@ -275,6 +277,8 @@ export function SegmentedControl<K extends string>({
             className={`flex-1 items-center justify-center rounded-[8px] border py-[8px] ${
               selected ? 'border-lhlBorderSoft bg-lhlSurface' : 'border-transparent'
             }`}
+            // Only the selected segment is raised; the rest sit flat in the groove.
+            style={selected ? elevation.control : undefined}
           >
             <Text
               numberOfLines={1}
@@ -295,8 +299,12 @@ export function SegmentedControl<K extends string>({
 
 /** An empty tab / segment: one centred line on the page, no card. */
 export function ConsoleEmptyState({ title, body }: { title: string; body?: string }) {
+  const elevation = useElevation();
   return (
-    <View className="items-center rounded-[16px] border border-lhlBorderSoft bg-lhlSurface px-[16px] py-[24px]">
+    <View
+      className="items-center rounded-[16px] border border-lhlBorderSoft bg-lhlSurface px-[16px] py-[24px]"
+      style={elevation.card}
+    >
       <Text className="font-roboto-semibold text-center text-[16px] text-lhlInk">{title}</Text>
       {body ? (
         <Text className="font-roboto mt-[4px] text-center text-[14px] text-lhlSecondaryTextGrey">
@@ -449,9 +457,13 @@ export function ConsoleSectionHead({
  * does not leave a doubled divider.
  */
 export function ConsoleGroup({ children }: { children: React.ReactNode }) {
+  const elevation = useElevation();
   const rows = React.Children.toArray(children).filter(Boolean);
   return (
-    <View className="overflow-hidden rounded-[16px] border border-lhlBorderSoft bg-lhlSurface">
+    <View
+      className="overflow-hidden rounded-[16px] border border-lhlBorderSoft bg-lhlSurface"
+      style={elevation.card}
+    >
       {rows.map((row, i) => (
         <View key={i}>
           {i > 0 ? <View className="h-px bg-lhlBorderSoft" /> : null}
