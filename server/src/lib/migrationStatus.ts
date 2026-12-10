@@ -55,6 +55,21 @@ export const EXPECTED_MIGRATIONS: readonly string[] = [
   '0025_add_event_headcount_notifications.sql',
   '0026_add_org_follower_mute.sql',
   '0027_add_event_type.sql',
+  '0028_add_event_drafts_capacity_maybe.sql',
+  '0029_add_event_attendance.sql',
+  '0030_add_org_memberships_and_join.sql',
+  '0031_add_event_feedback_forms.sql',
+  '0032_add_org_points.sql',
+  '0033_add_org_point_requests.sql',
+  '0034_add_org_files.sql',
+  '0035_add_event_view_source.sql',
+  '0036_add_org_post_v2.sql',
+  '0037_add_org_export_log.sql',
+  '0038_add_notification_org_id.sql',
+  '0039_add_join_request_source.sql',
+  '0040_add_checkin_paused.sql',
+  '0041_add_org_post_polls.sql',
+  '0042_add_point_ledger_reason.sql',
 ];
 
 export type MigrationStatus =

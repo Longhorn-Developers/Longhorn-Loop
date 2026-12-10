@@ -3,17 +3,26 @@ import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 import type { SendEmailBinding } from './email/send';
 import { runEventCleanup } from './lib/eventCleanup';
+import { attendanceRoutes } from './routes/attendance.worker';
+import { feedbackRoutes } from './routes/feedback.worker';
 import { authRoutes } from './routes/auth.worker';
 import { eventRoutes } from './routes/events.worker';
 import { feedRoutes } from './routes/feed.worker';
 import { notificationRoutes } from './routes/notifications.worker';
+import { orgExportRoutes } from './routes/orgExport.worker';
+import { orgFileRoutes } from './routes/orgFiles.worker';
+import { orgOverviewRoutes } from './routes/orgOverview.worker';
 import { orgRoutes } from './routes/orgs.worker';
+import { pointRequestRoutes } from './routes/pointRequests.worker';
+import { pointsRoutes } from './routes/points.worker';
 import { savedRoutes } from './routes/saved.worker';
 import { settingsRoutes } from './routes/settings.worker';
 import { userRoutes } from './routes/users.worker';
 import { hasCronSecret } from './lib/cronAuth';
 import { getMigrationStatus } from './lib/migrationStatus';
+import { sendDueFeedbackForms } from './lib/eventFeedback';
 import { sendHeadcountSummaries } from './lib/orgHeadcountNotifications';
+import { publishDuePosts } from './lib/orgPosts';
 import { jobsDue } from './lib/schedule';
 import { ORG_DIRECTORY_SCRAPER, SCRAPERS } from './scrapers/registry';
 
@@ -70,6 +79,10 @@ app.use(
     // an opaque "Failed to fetch" on web until this was added.
     allowMethods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
     allowHeaders: ['Content-Type', 'Authorization'],
+    // Read by the web client off file downloads (LOOP-364 files, LOOP-374
+    // roster CSV): the browser hides every non-safelisted response header
+    // from fetch() unless it is exposed here, so the filename would be lost.
+    exposeHeaders: ['Content-Disposition', 'X-Row-Count'],
   }),
 );
 
@@ -89,11 +102,28 @@ app.get('/health/schema', async (c) => {
 // Routes
 app.route('/auth', authRoutes);
 app.route('/users', userRoutes);
+// Attendance / QR check-in (LOOP-363) shares the /events prefix. Every one of
+// its paths is deeper than eventRoutes' `/:id`, so the two never compete.
+app.route('/events', attendanceRoutes);
+// Post-event feedback forms (LOOP-368), same reasoning: all deeper than `/:id`.
+app.route('/events', feedbackRoutes);
 app.route('/events', eventRoutes);
 app.route('/feed', feedRoutes);
 app.route('/notifications', notificationRoutes);
 app.route('/saved', savedRoutes);
 app.route('/orgs', orgRoutes);
+// Points program (LOOP-369). Every path is /:orgId/<two or more segments>, so
+// it never competes with orgRoutes.
+app.route('/orgs', pointsRoutes);
+// Point requests with photo proof (LOOP-373), same shape of paths.
+app.route('/orgs', pointRequestRoutes);
+// Files library (LOOP-364): /orgs/:orgId/files...
+app.route('/orgs', orgFileRoutes);
+// Roster CSV export (LOOP-374): /orgs/:orgId/export.
+app.route('/orgs', orgExportRoutes);
+// Console Overview + My Orgs attention (LOOP-381): /orgs/:orgId/overview,
+// /orgs/mine/attention.
+app.route('/orgs', orgOverviewRoutes);
 app.route('/settings', settingsRoutes);
 
 // Cron: ONE trigger, "*/15 * * * *" in wrangler.toml [triggers] (LOOP-295).
@@ -258,6 +288,33 @@ export default {
         case 'reminders':
           ctx.waitUntil(
             sendEventReminders(env).catch((err) => console.error('[cron] reminders failed:', err)),
+          );
+          // Feedback forms (LOOP-368) ride the every-tick job rather than
+          // adding a ScheduledJob: same cadence, and a form due at 18:07 is
+          // sent at 18:15 at the latest, which is all "2 hours after" needs.
+          // Own waitUntil + catch so a failure here can't cost the reminders.
+          ctx.waitUntil(
+            sendDueFeedbackForms(env.DB).then(
+              (r) => {
+                if (r.forms > 0) {
+                  console.log(
+                    `[cron] feedback forms: ${r.forms} sent, ${r.notifications} notification(s)`,
+                  );
+                }
+              },
+              (err) => console.error('[cron] feedback forms failed:', err),
+            ),
+          );
+          // Scheduled Updates posts (LOOP-372), same reasoning as feedback
+          // forms: every tick, so a post set for 18:00 is out by 18:15.
+          ctx.waitUntil(
+            publishDuePosts(env.DB).then(
+              (r) => {
+                if (r.published > 0)
+                  console.log(`[cron] scheduled posts: ${r.published} published`);
+              },
+              (err) => console.error('[cron] scheduled posts failed:', err),
+            ),
           );
           break;
         case 'orgDirectory':

@@ -62,13 +62,35 @@ import {
 } from '../lib/orgMeetings';
 import { MAX_MEETINGS_PER_ORG, validateMeeting } from '../../../shared/orgMeetings';
 import { SQL_NOW_ISO } from '../lib/eventDatetime';
+import { NOT_DRAFT_CONDITION, presentEventDates } from '../lib/eventVisibility';
+import { ORG_EVENT_TABS, isOrgEventTab, type OrgEventTab } from '../../../shared/eventStatus';
 import { profileEventFilterClause } from '../lib/profileEventFilter';
-import { createOrgPost, deleteOrgPost, listOrgPosts, updateOrgPost } from '../lib/orgPosts';
-import { notifyFollowersOfNewPost } from '../lib/orgFollowerNotifications';
+import {
+  createOrgPost,
+  deleteOrgPost,
+  deleteScheduledPost,
+  getOrgPostRow,
+  listOrgPosts,
+  listScheduledPosts,
+  notifyPublished,
+  publishPost,
+  toPost,
+  updateOrgPost,
+  updateScheduledPost,
+  visiblePost,
+  type PostViewer,
+} from '../lib/orgPosts';
+import { attachPolls, castVote } from '../lib/orgPolls';
+import { imageUploadProblem, isFileLike, putImageBytes } from '../lib/images';
 import {
   ORG_POSTS_MAX_PAGE_SIZE,
   ORG_POSTS_PAGE_SIZE,
+  MAX_POLL_OPTIONS,
+  MIN_POLL_OPTIONS,
   validateOrgPost,
+  type OrgPost,
+  type OrgPostAudience,
+  type OrgPostInput,
 } from '../../../shared/orgPosts';
 import {
   MAX_ORG_SOCIALS,
@@ -76,6 +98,35 @@ import {
   validateOfficerTitle,
 } from '../../../shared/orgContact';
 import { getSocialPlatform } from '../../../shared/socialPlatforms';
+import { checkExternalUrlInput, MAX_EXTERNAL_URL_LENGTH } from '../../../shared/externalUrl';
+import {
+  ACTIVITY_LEVELS,
+  activityLevel,
+  isActivityLevel,
+  isJoinExternalConfirm,
+  isJoinMethod,
+  isJoinRequestStatus,
+  isJoinUrlType,
+  JOIN_EXTERNAL_CONFIRM,
+  JOIN_METHODS,
+  JOIN_URL_TYPES,
+  MAX_JOIN_ANSWER,
+  MAX_JOIN_BUTTON_LABEL,
+  MAX_JOIN_QUESTION,
+  type ActivityLevel,
+} from '../../../shared/orgMembership';
+import { parseStoredAvatarConfig } from '../../../shared/avatar';
+import {
+  joinApprovedNotificationStatement,
+  MEMBER_CHECKINS_SQL,
+  notifyAdminsOfJoinRequest,
+  officerMembershipStatement,
+  viewerMembership,
+} from '../lib/orgMemberships';
+import { listTiers, memberPointTotals, pointsEnabled, userPointsInOrgs } from '../lib/orgPoints';
+import { tierProgress } from '../../../shared/orgPoints';
+import { INSIGHT_RANGES, isInsightRange } from '../../../shared/orgInsights';
+import { computeInsights, eventFunnel } from '../lib/orgInsights';
 import {
   isSocialPlatformId,
   probeSocialUrl,
@@ -92,8 +143,11 @@ type OrgRole = 'admin' | 'editor';
  *
  * Returns a discriminated result rather than throwing so each handler can pick
  * its own failure response — some need 401 vs 403 vs 404 to differ.
+ *
+ * Exported for routes/points.worker.ts (LOOP-369 / LOOP-373), which mounts on
+ * /orgs too and must apply the same officer-team gate.
  */
-async function resolveMembership(c: {
+export async function resolveMembership(c: {
   req: { header: (k: string) => string | undefined; param: (k: string) => string };
   env: Env;
 }): Promise<
@@ -145,9 +199,16 @@ orgRoutes.get('/mine', async (c) => {
   // indexed lookup when there is nothing pending (see lib/orgInvites.ts).
   await redeemPendingOrgInvites(c.env.DB, userId, auth.email);
 
+  // pending_join_requests backs My Orgs' NEEDS YOU card ("3 join requests ·
+  // AIAA – you're an admin · Review", LOOP-336). Counted for every officer;
+  // only admins can act on it (can_review_join_requests), and the client
+  // decides whether an editor should see the count at all.
   const { results } = await c.env.DB.prepare(
     `SELECT o.id, o.name, o.profile_picture, o.verified, m.role,
-            (SELECT COUNT(*) FROM events e WHERE e.host_organization_id = o.id) AS event_count
+            (SELECT COUNT(*) FROM events e
+              WHERE e.host_organization_id = o.id AND ${NOT_DRAFT_CONDITION}) AS event_count,
+            (SELECT COUNT(*) FROM org_join_requests r
+              WHERE r.org_id = o.id AND r.status = 'pending') AS pending_join_requests
      FROM org_members m
      JOIN organizations o ON o.id = m.org_id
      WHERE m.user_id = ?
@@ -156,10 +217,26 @@ orgRoutes.get('/mine', async (c) => {
     .bind(userId)
     .all();
 
+  // The caller's points and tier in each org running the program (LOOP-369);
+  // null for orgs that aren't, which is how "off hides points" reaches My Orgs.
+  const points = await userPointsInOrgs(
+    c.env.DB,
+    userId,
+    (results as Record<string, unknown>[]).map((o) => Number(o.id)),
+  );
+
   return c.json({
     organizations: (results as Record<string, unknown>[]).map((o) => ({
       ...o,
       verified: Number(o.verified) === 1,
+      points: points.get(Number(o.id))?.points ?? null,
+      tier: points.get(Number(o.id))?.tier ?? null,
+      pending_join_requests: Number(o.pending_join_requests ?? 0),
+      can_review_join_requests: o.role === 'admin',
+      // Every officer is a member (LOOP-336, migration 0030), so this is a
+      // constant here -- present so /mine, /following and /joined rows share
+      // one shape for the Your Orgs badges.
+      membership_state: 'member',
     })),
   });
 });
@@ -186,7 +263,15 @@ orgRoutes.get('/following', async (c) => {
 
   const { results } = await c.env.DB.prepare(
     `SELECT o.id, o.name, o.profile_picture, o.verified, o.category,
-            (SELECT COUNT(*) FROM org_followers f2 WHERE f2.org_id = o.id) AS follower_count
+            (SELECT COUNT(*) FROM org_followers f2 WHERE f2.org_id = o.id) AS follower_count,
+            -- The viewer's membership (LOOP-336), for the MEMBER / Requested
+            -- badges. Both are primary-key / indexed probes.
+            EXISTS (SELECT 1 FROM org_memberships ms
+                     WHERE ms.org_id = o.id AND ms.user_id = f.user_id
+                       AND ms.status = 'active') AS is_member,
+            EXISTS (SELECT 1 FROM org_join_requests r
+                     WHERE r.org_id = o.id AND r.user_id = f.user_id
+                       AND r.status = 'pending') AS has_pending_request
        FROM org_followers f
        JOIN organizations o ON o.id = f.org_id
       WHERE f.user_id = ?
@@ -196,11 +281,98 @@ orgRoutes.get('/following', async (c) => {
     .all();
 
   return c.json({
+    organizations: (results as Record<string, unknown>[]).map((o) => {
+      const { is_member, has_pending_request, ...rest } = o;
+      return {
+        ...rest,
+        verified: Number(o.verified) === 1,
+        follower_count: Number(o.follower_count ?? 0),
+        membership_state:
+          Number(is_member) === 1
+            ? 'member'
+            : Number(has_pending_request) === 1
+              ? 'pending'
+              : 'none',
+      };
+    }),
+  });
+});
+
+// GET /orgs/joined -- every org the caller is a MEMBER of (LOOP-336).
+//
+// The third set behind Your Orgs. /mine is the officer team and /following is
+// follows; a regular member who doesn't follow the org is in neither, so
+// without this their MEMBER orgs would vanish from the tab. Officers appear
+// here too (they have membership rows), with `role` set -- the client merges
+// the three lists by id. `pending_requests` lists open join requests so the
+// tab can show "Requested" on orgs the caller is waiting on.
+//
+// SELF-SUFFICIENT ROWS (LOOP-380/331). My Orgs' member mode lists every org
+// the caller is in, followed or not. A member who never followed (joined from
+// an invite link, or added by an admin) has no /following row to borrow the
+// subtitle from, so each row here carries what the row renders on its own:
+// follower_count, event_count, is_following, plus membership_state and the
+// points / tier pair. Without them the client could only show such an org as
+// a bare name, or (as it did) drop it.
+//
+// MUST stay above /:orgId, like /mine.
+orgRoutes.get('/joined', async (c) => {
+  const auth = await getAuthUser(c.req.header('Authorization'), c.env.JWT_SECRET);
+  if (!auth) return c.json({ error: 'UNAUTHORIZED' }, 401);
+
+  const userId = await getUserId(c.env.DB, auth.email);
+  if (!userId) return c.json({ error: 'USER_NOT_FOUND' }, 404);
+
+  const { results } = await c.env.DB.prepare(
+    `SELECT o.id, o.name, o.profile_picture, o.verified, o.category,
+            ms.source, ms.joined_at, om.role,
+            (SELECT COUNT(*) FROM org_memberships x
+              WHERE x.org_id = o.id AND x.status = 'active') AS member_count,
+            (SELECT COUNT(*) FROM org_followers f2 WHERE f2.org_id = o.id) AS follower_count,
+            (SELECT COUNT(*) FROM events e
+              WHERE e.host_organization_id = o.id AND ${NOT_DRAFT_CONDITION}) AS event_count,
+            EXISTS (SELECT 1 FROM org_followers f
+                     WHERE f.org_id = o.id AND f.user_id = ms.user_id) AS is_following
+       FROM org_memberships ms
+       JOIN organizations o ON o.id = ms.org_id
+       LEFT JOIN org_members om ON om.org_id = ms.org_id AND om.user_id = ms.user_id
+      WHERE ms.user_id = ? AND ms.status = 'active'
+      ORDER BY o.name COLLATE NOCASE ASC`,
+  )
+    .bind(userId)
+    .all();
+
+  const { results: pending } = await c.env.DB.prepare(
+    `SELECT r.id AS request_id, r.org_id, r.created_at, r.source, o.name, o.profile_picture
+       FROM org_join_requests r
+       JOIN organizations o ON o.id = r.org_id
+      WHERE r.user_id = ? AND r.status = 'pending'
+      ORDER BY r.created_at DESC`,
+  )
+    .bind(userId)
+    .all();
+
+  // Points and tier per org, null where the program is off (LOOP-369).
+  const points = await userPointsInOrgs(
+    c.env.DB,
+    userId,
+    (results as Record<string, unknown>[]).map((o) => Number(o.id)),
+  );
+
+  return c.json({
     organizations: (results as Record<string, unknown>[]).map((o) => ({
       ...o,
       verified: Number(o.verified) === 1,
+      member_count: Number(o.member_count ?? 0),
       follower_count: Number(o.follower_count ?? 0),
+      event_count: Number(o.event_count ?? 0),
+      is_following: Number(o.is_following) === 1,
+      points: points.get(Number(o.id))?.points ?? null,
+      tier: points.get(Number(o.id))?.tier ?? null,
+      role: (o.role as string | null) ?? null,
+      membership_state: 'member',
     })),
+    pending_requests: pending,
   });
 });
 
@@ -862,13 +1034,15 @@ orgRoutes.post('/register/confirm', async (c) => {
     .bind(Date.now(), key)
     .run();
 
-  // The claimant becomes an admin so they can manage the org immediately.
-  await c.env.DB.prepare(
-    `INSERT INTO org_members (org_id, user_id, role) VALUES (?, ?, 'admin')
-     ON CONFLICT(org_id, user_id) DO UPDATE SET role = 'admin'`,
-  )
-    .bind(orgId, userId)
-    .run();
+  // The claimant becomes an admin so they can manage the org immediately --
+  // and a member (LOOP-336), in the same batch, since every officer is one.
+  await c.env.DB.batch([
+    c.env.DB.prepare(
+      `INSERT INTO org_members (org_id, user_id, role) VALUES (?, ?, 'admin')
+       ON CONFLICT(org_id, user_id) DO UPDATE SET role = 'admin'`,
+    ).bind(orgId, userId),
+    officerMembershipStatement(c.env.DB, orgId, userId),
+  ]);
 
   // LOOP-242: verified = 1 here, rather than parking the org in pending_review
   // for a human.
@@ -984,8 +1158,10 @@ orgRoutes.get('/:orgId', async (c) => {
        COALESCE(SUM(rsvp_count), 0) AS going,
        COALESCE(SUM(save_count), 0) AS saved,
        COUNT(*)                     AS event_count
-     FROM events
-     WHERE host_organization_id = ?`,
+     FROM events e
+     -- Published events only (LOOP-360): the header's event count is what the
+     -- org has put out, and a draft has no views or RSVPs to add anyway.
+     WHERE e.host_organization_id = ? AND ${NOT_DRAFT_CONDITION}`,
   )
     .bind(member.orgId)
     .first();
@@ -1132,6 +1308,94 @@ orgRoutes.get('/:orgId/members', async (c) => {
   });
 });
 
+// POST /orgs/:orgId/members { user_id, role: 'admin' | 'editor' } -- promote
+// a regular member straight onto the officer team (LOOP-378, People > Members
+// row menu "Make officer").
+//
+// Admin only, like every people write. The target must ALREADY be an active
+// member (org_memberships): this is a promotion, not a way to put a stranger
+// in the console -- anyone else still goes through the email invite
+// (POST /:orgId/invites), which is unchanged and is the only path for someone
+// who isn't in the org or has no account yet. Their membership row is left as
+// it is (source / joined_at keep saying how and when they joined), which also
+// keeps "officers are members" true without officerMembershipStatement.
+//
+// ONE BATCH: the officer row and the org_role_change notification land
+// together. Both statements re-check their precondition in SQL, so a member
+// who left between the read and the batch gets no officer row and no
+// notification (409 PROMOTE_FAILED), and a double tap can't add a second row
+// (the PK) or announce a promotion that already happened (the pre-check 409).
+//
+// Responses:
+//   201 { user_id, role }
+//   400 INVALID_USER_ID | INVALID_ROLE
+//   403 NOT_A_MEMBER | FORBIDDEN (editor)
+//   404 MEMBERSHIP_NOT_FOUND (not an active member of this org)
+//   409 ALREADY_OFFICER { role } | PROMOTE_FAILED
+orgRoutes.post('/:orgId/members', async (c) => {
+  const member = await resolveMembership(c);
+  if (!member.ok) return c.json({ error: member.error }, member.status);
+  if (member.role !== 'admin') return c.json({ error: 'FORBIDDEN' }, 403);
+
+  const body = (await c.req.json().catch(() => null)) as Record<string, unknown> | null;
+  const targetId = body && typeof body === 'object' ? Number(body.user_id) : NaN;
+  if (!Number.isSafeInteger(targetId) || targetId <= 0) {
+    return c.json({ error: 'INVALID_USER_ID' }, 400);
+  }
+  const role = body?.role;
+  if (role !== 'admin' && role !== 'editor') return c.json({ error: 'INVALID_ROLE' }, 400);
+
+  const officer = await c.env.DB.prepare(
+    'SELECT role FROM org_members WHERE org_id = ? AND user_id = ?',
+  )
+    .bind(member.orgId, targetId)
+    .first<{ role: string }>();
+  if (officer) return c.json({ error: 'ALREADY_OFFICER', role: officer.role }, 409);
+
+  const membership = await c.env.DB.prepare(
+    `SELECT 1 AS hit FROM org_memberships WHERE org_id = ? AND user_id = ? AND status = 'active'`,
+  )
+    .bind(member.orgId, targetId)
+    .first();
+  if (!membership) return c.json({ error: 'MEMBERSHIP_NOT_FOUND' }, 404);
+
+  const org = await c.env.DB.prepare('SELECT name, profile_picture FROM organizations WHERE id = ?')
+    .bind(member.orgId)
+    .first<{ name: string; profile_picture: string | null }>();
+
+  const [inserted] = (await c.env.DB.batch([
+    c.env.DB.prepare(
+      `INSERT INTO org_members (org_id, user_id, role)
+       SELECT ?, ?, ?
+        WHERE EXISTS (SELECT 1 FROM org_memberships
+                       WHERE org_id = ? AND user_id = ? AND status = 'active')
+       ON CONFLICT(org_id, user_id) DO NOTHING`,
+    ).bind(member.orgId, targetId, role, member.orgId, targetId),
+    // Same type and copy style as the transfer route's notification, so the
+    // activity list needs no new case.
+    c.env.DB.prepare(
+      `INSERT INTO notifications (user_id, type, title, subtitle, avatar_url, org_id)
+       SELECT ?, 'org_role_change', ?, ?, ?, ?
+        WHERE EXISTS (SELECT 1 FROM org_members
+                       WHERE org_id = ? AND user_id = ? AND role = ?)`,
+    ).bind(
+      targetId,
+      org?.name ?? 'Your organization',
+      role === 'admin'
+        ? 'You are now an admin of this organization.'
+        : 'You are now an editor of this organization.',
+      org?.profile_picture ?? null,
+      member.orgId,
+      member.orgId,
+      targetId,
+      role,
+    ),
+  ])) as { meta: { changes?: number } }[];
+  if ((inserted?.meta?.changes ?? 0) === 0) return c.json({ error: 'PROMOTE_FAILED' }, 409);
+
+  return c.json({ user_id: targetId, role }, 201);
+});
+
 // PATCH /orgs/:orgId/members/:userId -- role swap (admin only).
 orgRoutes.patch('/:orgId/members/:userId', async (c) => {
   const member = await resolveMembership(c);
@@ -1199,6 +1463,98 @@ orgRoutes.delete('/:orgId/members/:userId', async (c) => {
     .run();
 
   return c.json({ removed: true });
+});
+
+// POST /orgs/:orgId/transfer { user_id } -- Transfer presidency (LOOP-362).
+//
+// Admin only. The target must already be an officer of this org (either
+// role); they become admin and the caller becomes editor. An editor can't
+// trigger it, and the caller can't target themselves.
+//
+// ATOMIC, via one D1 batch (a transaction): promote the target, then demote
+// the caller -- and the demotion is guarded by EXISTS(target is now admin), so
+// if the target row vanished between the check and the batch (removed by
+// another admin), the caller keeps admin. The org therefore always ends with
+// at least one admin: the last-admin invariant the role PATCH and leave
+// routes enforce holds here by construction rather than by a count.
+//
+// Titles are left alone: "President" is a free-text title an admin edits
+// separately (PUT /members/:userId/title), and guessing which of two titles
+// to swap would be wrong as often as right.
+//
+// Responses:
+//   200 { transferred: true, admin_user_id, previous_admin_user_id }
+//   400 INVALID_USER_ID | CANNOT_TRANSFER_TO_SELF
+//   403 NOT_A_MEMBER | FORBIDDEN (editor)
+//   404 MEMBER_NOT_FOUND (target is not an officer of this org)
+//   409 TRANSFER_FAILED (target left mid-request; nothing changed)
+orgRoutes.post('/:orgId/transfer', async (c) => {
+  const member = await resolveMembership(c);
+  if (!member.ok) return c.json({ error: member.error }, member.status);
+  if (member.role !== 'admin') return c.json({ error: 'FORBIDDEN' }, 403);
+
+  const body = await c.req.json().catch(() => null);
+  const targetId =
+    body && typeof body === 'object' ? Number((body as { user_id?: unknown }).user_id) : NaN;
+  if (!Number.isSafeInteger(targetId) || targetId <= 0) {
+    return c.json({ error: 'INVALID_USER_ID' }, 400);
+  }
+  if (targetId === member.userId) return c.json({ error: 'CANNOT_TRANSFER_TO_SELF' }, 400);
+
+  const target = await c.env.DB.prepare(
+    'SELECT role FROM org_members WHERE org_id = ? AND user_id = ?',
+  )
+    .bind(member.orgId, targetId)
+    .first();
+  if (!target) return c.json({ error: 'MEMBER_NOT_FOUND' }, 404);
+
+  const org = await c.env.DB.prepare('SELECT name, profile_picture FROM organizations WHERE id = ?')
+    .bind(member.orgId)
+    .first<{ name: string; profile_picture: string | null }>();
+
+  await c.env.DB.batch([
+    c.env.DB.prepare(`UPDATE org_members SET role = 'admin' WHERE org_id = ? AND user_id = ?`).bind(
+      member.orgId,
+      targetId,
+    ),
+    c.env.DB.prepare(
+      `UPDATE org_members SET role = 'editor'
+        WHERE org_id = ? AND user_id = ?
+          AND EXISTS (SELECT 1 FROM org_members t
+                       WHERE t.org_id = ? AND t.user_id = ? AND t.role = 'admin')`,
+    ).bind(member.orgId, member.userId, member.orgId, targetId),
+    // Tell the new admin, in the same transaction so a failed transfer can't
+    // announce itself. Guarded the same way.
+    c.env.DB.prepare(
+      `INSERT INTO notifications (user_id, type, title, subtitle, avatar_url, org_id)
+       SELECT ?, 'org_role_change', ?, 'You are now an admin of this organization.', ?, ?
+        WHERE EXISTS (SELECT 1 FROM org_members t
+                       WHERE t.org_id = ? AND t.user_id = ? AND t.role = 'admin')`,
+    ).bind(
+      targetId,
+      org?.name ?? 'Your organization',
+      org?.profile_picture ?? null,
+      member.orgId,
+      member.orgId,
+      targetId,
+    ),
+  ]);
+
+  const after = await c.env.DB.prepare(
+    'SELECT user_id, role FROM org_members WHERE org_id = ? AND user_id IN (?, ?)',
+  )
+    .bind(member.orgId, targetId, member.userId)
+    .all<{ user_id: number; role: string }>();
+  const roleOf = (id: number) => after.results.find((r) => Number(r.user_id) === id)?.role;
+  if (roleOf(targetId) !== 'admin' || roleOf(member.userId) !== 'editor') {
+    return c.json({ error: 'TRANSFER_FAILED' }, 409);
+  }
+
+  return c.json({
+    transferred: true,
+    admin_user_id: targetId,
+    previous_admin_user_id: member.userId,
+  });
 });
 
 // POST /orgs/:orgId/invites -- Invite Editor (admin only).
@@ -1371,6 +1727,24 @@ orgRoutes.post('/:orgId/leave', async (c) => {
 // (LOOP-150), not something a manager can act on. That means is_past reduces
 // to "has ended" here, and an archived event lands in NEITHER section rather
 // than silently falling into Past.
+//
+// TABS (LOOP-360). `tab=upcoming|drafts|past` narrows the list to one segment
+// of the redesigned console. Omitted keeps the pre-LOOP-360 behaviour -- every
+// PUBLISHED event, upcoming first -- so a client that has not learned about
+// drafts never sees one appear in its Upcoming section. Drafts are this
+// route's alone: it is team-only (resolveMembership), which is the whole of
+// "only the org team sees drafts". Each row carries status, capacity and
+// maybe_count; `counts` sizes all three segments regardless of q/filter, like
+// the profile's tab counts. Upcoming sorts soonest first, Past most recent
+// first, Drafts most recently edited first (a draft may have no date to sort
+// by). An undated draft's start_datetime is reported as null.
+//
+// CANCELLED events are left out of every tab and every count. A cancelled
+// event is not upcoming (it isn't happening), not a draft (it can't be
+// published) and not past (nothing happened, so there is nothing to check in,
+// review or award points for) -- listing it anywhere made the console offer
+// actions that no longer apply, and the counts disagreed with what the org
+// page shows the public.
 orgRoutes.get('/:orgId/events', async (c) => {
   const member = await resolveMembership(c);
   if (!member.ok) return c.json({ error: member.error }, member.status);
@@ -1379,6 +1753,12 @@ orgRoutes.get('/:orgId/events', async (c) => {
   if (!isProfileEventFilter(rawFilter)) {
     return c.json({ error: 'INVALID_FILTER', valid: PROFILE_EVENT_FILTERS }, 400);
   }
+
+  const rawTab = c.req.query('tab');
+  if (rawTab !== undefined && !isOrgEventTab(rawTab)) {
+    return c.json({ error: 'INVALID_TAB', valid: ORG_EVENT_TABS }, 400);
+  }
+  const tab: OrgEventTab | null = rawTab ?? null;
 
   const sort = c.req.query('sort') === 'alpha' ? 'alpha' : 'date';
   const search = (c.req.query('q') ?? '').trim();
@@ -1409,12 +1789,31 @@ orgRoutes.get('/:orgId/events', async (c) => {
   // COLLATE NOCASE so "apex" doesn't land after "Zeta" — SQLite's default
   // BINARY compare puts every uppercase letter before every lowercase one. The
   // id tiebreak keeps duplicate titles in a stable order across requests.
-  const orderBy =
-    sort === 'alpha'
-      ? 'e.title COLLATE NOCASE ASC, e.id ASC'
-      : `CASE WHEN ${UPCOMING_CONDITION} THEN 0 ELSE 1 END ASC,
-         CASE WHEN ${UPCOMING_CONDITION} THEN e.start_datetime END ASC,
-         e.start_datetime DESC`;
+  // Ended-ness spelled out rather than via UPCOMING_CONDITION /
+  // PAST_EVENT_CONDITION: those now exclude drafts outright (they guard the
+  // public grids), and this route is the one place a draft must be listable.
+  const hasEnded = `COALESCE(e.end_datetime, e.start_datetime) < ${SQL_NOW_ISO}`;
+  const isDraft = `e.status = 'draft'`;
+  const tabClause =
+    tab === 'drafts'
+      ? ` AND ${isDraft}`
+      : tab === 'past'
+        ? ` AND ${NOT_DRAFT_CONDITION} AND ${hasEnded}`
+        : tab === 'upcoming'
+          ? ` AND ${NOT_DRAFT_CONDITION} AND NOT (${hasEnded})`
+          : ` AND ${NOT_DRAFT_CONDITION}`;
+
+  const dateOrder =
+    tab === 'drafts'
+      ? 'e.updated_at DESC, e.id DESC'
+      : tab === 'past'
+        ? 'e.start_datetime DESC, e.id DESC'
+        : tab === 'upcoming'
+          ? 'e.start_datetime ASC, e.id ASC'
+          : `CASE WHEN ${UPCOMING_CONDITION} THEN 0 ELSE 1 END ASC,
+             CASE WHEN ${UPCOMING_CONDITION} THEN e.start_datetime END ASC,
+             e.start_datetime DESC`;
+  const orderBy = sort === 'alpha' ? 'e.title COLLATE NOCASE ASC, e.id ASC' : dateOrder;
 
   const { results } = await c.env.DB.prepare(
     `SELECT e.id, e.title, e.description, e.start_datetime, e.end_datetime,
@@ -1427,6 +1826,24 @@ orgRoutes.get('/:orgId/events', async (c) => {
             -- for free.
             e.event_type,
             e.view_count, e.rsvp_count, e.save_count,
+            -- LOOP-360: the Drafts segment, the "42 / 60" capacity line and
+            -- the Maybe count beside Going.
+            e.status, e.capacity, e.maybe_count, e.updated_at,
+            -- The point category (LOOP-369/365): the edit overlay prefills its
+            -- picker from the id, and the row's "Workshops � 20 pts" chip reads
+            -- the name and value without a second request to
+            -- /points/categories. Subselects rather than a JOIN so the FROM
+            -- clause stays one table like the rest of this query. Deleting a
+            -- category clears it from its events, so name/points are null
+            -- exactly when the id is.
+            e.point_category_id,
+            (SELECT pc.name FROM org_point_categories pc
+              WHERE pc.id = e.point_category_id) AS point_category_name,
+            (SELECT pc.points FROM org_point_categories pc
+              WHERE pc.id = e.point_category_id) AS point_category_points,
+            -- Distinct people checked in (LOOP-363), for the Past row and
+            -- the tonight card.
+            (SELECT COUNT(*) FROM event_attendance a WHERE a.event_id = e.id) AS checkin_count,
             CASE WHEN ${PAST_EVENT_CONDITION} THEN 1 ELSE 0 END AS is_past,
             -- The bucket the edit overlay's tag picker should open on. A
             -- user-created event has exactly one; a scraped one may carry
@@ -1443,6 +1860,8 @@ orgRoutes.get('/:orgId/events', async (c) => {
        FROM events e
       WHERE e.host_organization_id = ?
         AND e.is_archived = 0
+        AND e.status <> 'cancelled'
+        ${tabClause}
         ${searchClause}
         ${category.sql}
       ORDER BY ${orderBy}
@@ -1461,15 +1880,37 @@ orgRoutes.get('/:orgId/events', async (c) => {
       .bind(event.id)
       .all();
     events.push({
-      ...event,
+      ...presentEventDates(event),
       // SQLite has no boolean, and the client branches on this to pick a
       // section — send a real boolean rather than a 0/1 that reads as truthy.
       is_past: Number(event.is_past) === 1,
+      is_draft: event.status === 'draft',
+      maybe_count: Number(event.maybe_count ?? 0),
+      point_category_id: event.point_category_id === null ? null : Number(event.point_category_id),
+      point_category_points:
+        event.point_category_points === null ? null : Number(event.point_category_points),
       tags: (tags as { tag: string }[]).map((t) => t.tag),
     });
   }
 
+  const countRow = await c.env.DB.prepare(
+    `SELECT
+       SUM(CASE WHEN ${isDraft} THEN 1 ELSE 0 END) AS drafts,
+       SUM(CASE WHEN ${NOT_DRAFT_CONDITION} AND NOT (${hasEnded}) THEN 1 ELSE 0 END) AS upcoming,
+       SUM(CASE WHEN ${NOT_DRAFT_CONDITION} AND ${hasEnded} THEN 1 ELSE 0 END) AS past
+       FROM events e
+      WHERE e.host_organization_id = ? AND e.is_archived = 0 AND e.status <> 'cancelled'`,
+  )
+    .bind(member.orgId)
+    .first();
+
   return c.json({
+    tab,
+    counts: {
+      upcoming: Number(countRow?.upcoming ?? 0),
+      drafts: Number(countRow?.drafts ?? 0),
+      past: Number(countRow?.past ?? 0),
+    },
     events,
     role: member.role,
     // Both roles manage events — schema.sql: an editor "can post/manage
@@ -1485,6 +1926,15 @@ orgRoutes.get('/:orgId/events', async (c) => {
 //
 // Returns the weekly engagement series (Mon-Sun line chart) and per-event
 // performance cards.
+//
+// INSIGHTS V2 (LOOP-370). `range=week|month|semester` (default week) adds,
+// beside the original `weekly` and `events` (unchanged, so older clients keep
+// working): range, period, series (daily for week, weekly otherwise),
+// totals / previous_totals / change vs the previous period, funnel, audience
+// (class years, top colleges), sources ("where they found you") and rule-based
+// insights. Each `events` row also gains checkin_count and a `funnel`. See
+// lib/orgInsights.ts for the definitions and shared/orgInsights.ts for the
+// period maths.
 orgRoutes.get('/:orgId/analytics', async (c) => {
   const member = await resolveMembership(c);
   if (!member.ok) return c.json({ error: member.error }, member.status);
@@ -1493,6 +1943,10 @@ orgRoutes.get('/:orgId/analytics', async (c) => {
   const eventId = eventFilter && eventFilter !== 'all' ? parseInt(eventFilter, 10) : null;
   if (eventFilter && eventFilter !== 'all' && Number.isNaN(eventId)) {
     return c.json({ error: 'INVALID_EVENT_ID' }, 400);
+  }
+  const range = c.req.query('range') ?? 'week';
+  if (!isInsightRange(range)) {
+    return c.json({ error: 'INVALID_RANGE', valid: INSIGHT_RANGES }, 400);
   }
 
   const scopeSql = eventId !== null ? 'AND e.id = ?' : '';
@@ -1530,14 +1984,18 @@ orgRoutes.get('/:orgId/analytics', async (c) => {
 
   const { results: events } = await c.env.DB.prepare(
     `SELECT id, title, start_datetime, end_datetime, image_url,
-            view_count, rsvp_count, save_count
+            view_count, rsvp_count, save_count,
+            (SELECT COUNT(*) FROM event_attendance a WHERE a.event_id = e.id) AS checkin_count
      FROM events e
      WHERE e.host_organization_id = ? ${scopeSql}
+       AND ${NOT_DRAFT_CONDITION}
      ORDER BY COALESCE(e.end_datetime, e.start_datetime) DESC
      LIMIT 50`,
   )
     .bind(member.orgId, ...scopeParams)
     .all();
+
+  const v2 = await computeInsights(c.env.DB, member.orgId, eventId, range);
 
   return c.json({
     weekly: series,
@@ -1546,11 +2004,14 @@ orgRoutes.get('/:orgId/analytics', async (c) => {
       const going = Number(e.rsvp_count ?? 0);
       return {
         ...e,
+        checkin_count: Number(e.checkin_count ?? 0),
         // "Conv. %" in the design = what share of viewers said they're going.
         // Guard the divide: an event with no views yet is 0%, not NaN.
         conversion_rate: views > 0 ? Number(((going / views) * 100).toFixed(1)) : 0,
+        funnel: eventFunnel(e),
       };
     }),
+    ...v2,
   });
 });
 
@@ -1655,12 +2116,25 @@ orgRoutes.get('/:orgId/profile', async (c) => {
   if (Number.isNaN(orgId)) return c.json({ error: 'INVALID_ORG_ID' }, 400);
 
   const org = await c.env.DB.prepare(
-    `SELECT id, name, slug, profile_picture, verified, category, bio, contact_email
+    `SELECT id, name, slug, profile_picture, verified, category, bio, contact_email,
+            join_method, accepting_members, join_question, join_question_required,
+            join_url, join_url_type, join_button_label, join_external_confirm
        FROM organizations WHERE id = ?`,
   )
     .bind(orgId)
     .first();
   if (!org) return c.json({ error: 'ORG_NOT_FOUND' }, 404);
+  const {
+    join_method,
+    accepting_members,
+    join_question,
+    join_question_required,
+    join_url,
+    join_url_type,
+    join_button_label,
+    join_external_confirm,
+    ...orgFields
+  } = org;
 
   const followers = await c.env.DB.prepare(
     'SELECT COUNT(*) AS c FROM org_followers WHERE org_id = ?',
@@ -1683,7 +2157,7 @@ orgRoutes.get('/:orgId/profile', async (c) => {
   // Members get a "Manage" affordance instead of being sent round to Settings
   // to find the console. Deliberately not a permission — the console re-checks
   // membership on every one of its own endpoints.
-  const membership = await c.env.DB.prepare(
+  const officerRow = await c.env.DB.prepare(
     'SELECT role FROM org_members WHERE org_id = ? AND user_id = ?',
   )
     .bind(orgId, viewerId)
@@ -1713,15 +2187,44 @@ orgRoutes.get('/:orgId/profile', async (c) => {
     .bind(orgId)
     .all();
 
+  // Regular members (LOOP-336). member_count now means everyone in the org
+  // (org_memberships, officers included) -- the "Members" stat the page draws
+  // -- and officer_count carries what member_count used to: the team size.
+  const memberCount = await c.env.DB.prepare(
+    `SELECT COUNT(*) AS c FROM org_memberships WHERE org_id = ? AND status = 'active'`,
+  )
+    .bind(orgId)
+    .first();
+  const membership = await viewerMembership(c.env.DB, orgId, viewerId);
+
   return c.json({
     socials,
     org: {
-      ...org,
+      ...orgFields,
       verified: Number(org.verified) === 1,
       follower_count: (followers?.c as number) ?? 0,
       following_count: (following?.c as number) ?? 0,
-      member_count: leaders.length,
+      member_count: Number(memberCount?.c ?? 0),
+      officer_count: leaders.length,
     },
+    // Everything the primary button needs (Join / Request To Join / the
+    // external link) without a second request. Public: it is what the button
+    // does, not a setting only officers may read. The join question is shown
+    // before requesting, so it is public too.
+    join: {
+      method: join_method,
+      accepting_members: Number(accepting_members) === 1,
+      question: join_question ?? null,
+      question_required: Number(join_question_required) === 1,
+      url: join_url ?? null,
+      url_type: join_url_type ?? null,
+      button_label: join_button_label ?? null,
+      external_confirm: join_external_confirm,
+    },
+    // The viewer's state: 'none' | 'pending' | 'member' (+ source, joined_at,
+    // request_id). Distinct from is_member below, which predates LOOP-336 and
+    // still means "on the officer team" (it drives the Manage button).
+    membership,
     leadership: (leaders as Record<string, unknown>[]).map((l) => ({
       first_name: String(l.first_name ?? ''),
       last_name: String(l.last_name ?? ''),
@@ -1732,8 +2235,8 @@ orgRoutes.get('/:orgId/profile', async (c) => {
     is_following: !!isFollowing,
     // Only ever true while following: the mute lives on the follow row.
     is_muted: !!isFollowing?.muted_at,
-    is_member: !!membership,
-    role: (membership?.role as string) ?? null,
+    is_member: !!officerRow,
+    role: (officerRow?.role as string) ?? null,
   });
 });
 
@@ -1932,20 +2435,49 @@ orgRoutes.delete('/:orgId/meetings/:meetingId', async (c) => {
   return c.json({ ok: true });
 });
 
-// Updates posts (LOOP-338).
+// Updates posts (LOOP-338, v2 LOOP-372).
 //
 //   GET    /orgs/:orgId/posts?limit=&before=   anyone, signed in or not
-//   POST   /orgs/:orgId/posts                  admins and editors
+//   POST   /orgs/:orgId/posts                  admins and editors (JSON or multipart)
 //   PATCH  /orgs/:orgId/posts/:postId          admins and editors
 //   DELETE /orgs/:orgId/posts/:postId          admins and editors
+//   GET    /orgs/:orgId/posts/:postId/image    whoever may see the post
+//   GET    /orgs/:orgId/posts/scheduled                  admins and editors (LOOP-386)
+//   PATCH  /orgs/:orgId/posts/scheduled/:postId          admins and editors (LOOP-386)
+//   DELETE /orgs/:orgId/posts/scheduled/:postId          admins and editors (LOOP-386)
 //
 // READ IS PUBLIC, unlike meetings: an org's updates are announcements, as
 // public as its events, and the org page they sit on is public. WRITE is the
 // whole management team, not admins only -- posting an update is the same
 // kind of work as managing events, which editors already do.
 //
-// Creating a post notifies the org's followers (lib/orgFollowerNotifications,
-// the fan-out LOOP-344 built for new events). Pin, unpin and edit do not.
+// V2 (LOOP-372). Audience narrows the read: the public feed shows 'all' posts
+// only; a signed-in viewer also sees 'going' posts for events they RSVP'd
+// going to; the team sees everything published, plus `scheduled` (posts
+// waiting for publish_at) on the first page. Auth on GET is optional -- a bad
+// or missing token is simply the public view, as before.
+//
+// Publishing notifies the audience when push is on (the default, so a
+// LOOP-338 client's post notifies followers exactly as before, now with
+// members too). A scheduled post notifies when the cron publishes it. Pin,
+// unpin and edit never notify.
+
+/** Who is reading an org's posts. Never fails: no or bad auth is the public view. */
+async function postViewer(
+  c: { req: { header: (k: string) => string | undefined }; env: Env },
+  orgId: number,
+): Promise<PostViewer & { role: OrgRole | null }> {
+  const auth = await getAuthUser(c.req.header('Authorization'), c.env.JWT_SECRET);
+  const userId = auth ? await getUserId(c.env.DB, auth.email) : null;
+  if (!userId) return { team: false, userId: null, role: null };
+  const row = await c.env.DB.prepare(
+    'SELECT role FROM org_members WHERE org_id = ? AND user_id = ?',
+  )
+    .bind(orgId, userId)
+    .first<{ role: OrgRole }>();
+  return { team: !!row, userId, role: row?.role ?? null };
+}
+
 orgRoutes.get('/:orgId/posts', async (c) => {
   const orgId = parseInt(c.req.param('orgId'), 10);
   if (Number.isNaN(orgId)) return c.json({ error: 'INVALID_ORG_ID' }, 400);
@@ -1965,47 +2497,277 @@ orgRoutes.get('/:orgId/posts', async (c) => {
     return c.json({ error: 'INVALID_CURSOR' }, 400);
   }
 
-  return c.json(await listOrgPosts(c.env.DB, orgId, { limit, beforeId }));
+  const viewer = await postViewer(c, orgId);
+  return c.json(await listOrgPosts(c.env.DB, orgId, { limit, beforeId, viewer }));
 });
+
+/** A post body from JSON or multipart (fields as text, plus an `image` file). */
+async function readPostSubmission(
+  request: Request,
+): Promise<{ fields: Record<string, unknown>; image: File | null } | null> {
+  const type = request.headers.get('Content-Type') ?? '';
+  if (type.includes('multipart/form-data')) {
+    const form = await request.formData().catch(() => null);
+    if (!form) return null;
+    const fields: Record<string, unknown> = {};
+    let image: File | null = null;
+    for (const [key, value] of form.entries()) {
+      if (key === 'image') {
+        if (isFileLike(value) && value.size > 0) image = value;
+      } else if (typeof value === 'string') fields[key] = value;
+    }
+    return { fields, image };
+  }
+  const body = await request.json().catch(() => null);
+  return {
+    fields: body && typeof body === 'object' ? (body as Record<string, unknown>) : {},
+    image: null,
+  };
+}
+
+/**
+ * The attachment checks validateOrgPost can't make: the event is this org's
+ * and not a draft; the file is this org's and the post's readers can open it
+ * (a post to everyone, or to an event's guests, may only carry a Public file
+ * -- the download re-checks the file's own audience, so anything narrower
+ * would be a dead link for most of the people the post reaches).
+ */
+async function postAttachmentErrors(
+  db: D1Database,
+  orgId: number,
+  audience: OrgPostAudience,
+  eventId: number | null | undefined,
+  fileId: number | null | undefined,
+): Promise<Record<string, string>> {
+  const errors: Record<string, string> = {};
+  if (eventId) {
+    const event = await db
+      .prepare(
+        `SELECT 1 AS ok FROM events e WHERE e.id = ? AND e.host_organization_id = ?
+            AND ${NOT_DRAFT_CONDITION}`,
+      )
+      .bind(eventId, orgId)
+      .first();
+    if (!event) errors.event_id = "Pick one of this org's published events";
+  }
+  if (audience === 'going' && !eventId) {
+    errors.event_id = 'Pick the event whose guests should get this';
+  }
+  if (fileId) {
+    const file = await db
+      .prepare('SELECT audience FROM org_files WHERE id = ? AND org_id = ?')
+      .bind(fileId, orgId)
+      .first<{ audience: string }>();
+    if (!file) errors.file_id = "Pick one of this org's files";
+    else if (audience !== 'officers' && file.audience !== 'public') {
+      errors.file_id = 'Only Public files can be attached to a post for everyone';
+    }
+  }
+  return errors;
+}
+
+/**
+ * Poll fields on an edit (LOOP-385), checked against the stored post: the
+ * request alone can't say whether the post is (or is becoming) a poll. Only
+ * reached for a scheduled post -- both PATCH routes refuse poll changes on a
+ * live one, since votes are counted against the options as they were.
+ *
+ * Turning a poll into another type drops its options; turning a post into a
+ * poll needs options in the same request.
+ */
+function pollEdit(
+  v: OrgPostInput,
+  existing: Record<string, unknown>,
+): {
+  errors: Record<string, string>;
+  update: { pollOptions?: string[]; pollMulti?: boolean; pollClosesAt?: string | null };
+} {
+  const errors: Record<string, string> = {};
+  const wasPoll = existing.type === 'poll';
+  const isPoll = (v.type ?? existing.type) === 'poll';
+  if (!isPoll) {
+    for (const key of ['poll_options', 'poll_multi', 'poll_closes_at'] as const) {
+      if (v[key] !== undefined) errors[key] = 'Only polls have this';
+    }
+    return {
+      errors,
+      update: wasPoll ? { pollOptions: [], pollMulti: false, pollClosesAt: null } : {},
+    };
+  }
+  if (!wasPoll && !v.poll_options) {
+    errors.poll_options = `Add ${MIN_POLL_OPTIONS} to ${MAX_POLL_OPTIONS} options`;
+  }
+  // validateOrgPost compared the two only when both were in the request.
+  const closes =
+    v.poll_closes_at !== undefined
+      ? v.poll_closes_at
+      : ((existing.poll_closes_at as string | null) ?? null);
+  const opens =
+    v.publish_at !== undefined
+      ? (v.publish_at ?? new Date().toISOString())
+      : ((existing.publish_at as string | null) ?? new Date().toISOString());
+  if (closes && closes <= opens) errors.poll_closes_at = 'Pick a time after the poll goes live';
+  return {
+    errors,
+    update: {
+      pollOptions: v.poll_options,
+      pollMulti: v.poll_multi,
+      pollClosesAt: v.poll_closes_at,
+    },
+  };
+}
+
+/** The officer's view of one post, poll counts included (LOOP-385). */
+async function teamView(db: D1Database, post: OrgPost, userId: number): Promise<OrgPost> {
+  const [out] = await attachPolls(db, [post], { team: true, userId });
+  return out;
+}
 
 orgRoutes.post('/:orgId/posts', async (c) => {
   const member = await resolveMembership(c);
   if (!member.ok) return c.json({ error: member.error }, member.status);
+  const db = c.env.DB;
 
-  const parsed = validateOrgPost(await c.req.json().catch(() => null), true);
+  const sub = await readPostSubmission(c.req.raw);
+  if (!sub) return c.json({ error: 'INVALID_BODY' }, 400);
+  const parsed = validateOrgPost(sub.fields, true);
   if (!parsed.ok) return c.json({ error: 'INVALID_POST', errors: parsed.errors }, 400);
+  const v = parsed.value;
+  const audience = v.audience ?? 'all';
+  const publishAt = v.publish_at ?? null;
 
-  const post = await createOrgPost(c.env.DB, member.orgId, member.userId, {
-    body: parsed.value.body!,
-    pinned: parsed.value.pinned ?? false,
+  const errors = await postAttachmentErrors(db, member.orgId, audience, v.event_id, v.file_id);
+  if (publishAt && v.pinned) {
+    errors.pinned = 'A scheduled post can be pinned for 48 hours, or pinned once it is live';
+  }
+  if (sub.image) {
+    const problem = imageUploadProblem(c.env.EVENT_IMAGES, sub.image.type, sub.image.size);
+    if (problem) errors.image = problem;
+  }
+  if (Object.keys(errors).length) return c.json({ error: 'INVALID_POST', errors }, 400);
+
+  const imageKey = sub.image
+    ? await putImageBytes(
+        c.env.EVENT_IMAGES!,
+        `orgs/${member.orgId}/posts`,
+        new Uint8Array(await sub.image.arrayBuffer()),
+        sub.image.type,
+        sub.image.name,
+        { orgId: String(member.orgId), userId: String(member.userId) },
+      )
+    : null;
+
+  const post = await createOrgPost(db, member.orgId, member.userId, {
+    body: v.body!,
+    pinned: v.pinned ?? false,
+    pin48h: v.pin_48h ?? false,
+    type: v.type ?? 'announcement',
+    title: v.title ?? null,
+    imageKey,
+    eventId: v.event_id ?? null,
+    fileId: v.file_id ?? null,
+    audience,
+    push: v.push ?? true,
+    publishAt,
+    poll:
+      v.type === 'poll'
+        ? {
+            options: v.poll_options ?? [],
+            multi: v.poll_multi ?? false,
+            closesAt: v.poll_closes_at ?? null,
+          }
+        : null,
   });
 
-  // Awaited but never allowed to fail the request, for the reason the event
-  // create handler gives: the post is already written, and a 500 here would
-  // make the officer post it again and double-notify whoever did hear.
-  if (post) {
-    try {
-      await notifyFollowersOfNewPost(c.env.DB, post, member.userId);
-    } catch (err) {
-      console.error(`[orgs] follower notifications failed for post ${post.id}:`, err);
-    }
+  // Awaited but never allowed to fail the request (notifyPublished catches),
+  // for the reason the event create handler gives: the post is already
+  // written, and a 500 here would make the officer post it again and
+  // double-notify whoever did hear.
+  if (post && post.status === 'published') {
+    await notifyPublished(db, member.orgId, post.id, member.userId);
   }
-  return c.json({ post }, 201);
+  return c.json({ post: post ? await teamView(db, post, member.userId) : post }, 201);
 });
 
+// PATCH: body, title, type and the pins on any post. Audience, push, event,
+// file and publish_at only while the post is still scheduled -- once it is
+// out, its audience has been told, and changing who it was for (or what it
+// links) after the fact would make the notification they got describe a
+// different post. 409 POST_ALREADY_PUBLISHED for those. publish_at: null on
+// a scheduled post publishes it now (and notifies).
 orgRoutes.patch('/:orgId/posts/:postId', async (c) => {
   const member = await resolveMembership(c);
   if (!member.ok) return c.json({ error: member.error }, member.status);
+  const db = c.env.DB;
 
   const postId = parseInt(c.req.param('postId'), 10);
   if (Number.isNaN(postId)) return c.json({ error: 'INVALID_POST_ID' }, 400);
 
-  const parsed = validateOrgPost(await c.req.json().catch(() => null), false);
+  const raw = await c.req.json().catch(() => null);
+  const parsed = validateOrgPost(raw, false);
   if (!parsed.ok) return c.json({ error: 'INVALID_POST', errors: parsed.errors }, 400);
+  const v = parsed.value;
 
-  const post = await updateOrgPost(c.env.DB, member.orgId, postId, parsed.value);
+  const existing = await getOrgPostRow(db, member.orgId, postId);
+  if (!existing) return c.json({ error: 'POST_NOT_FOUND' }, 404);
+  const scheduled = existing.published_at === null;
+  const input = (raw ?? {}) as Record<string, unknown>;
+  const scheduleOnly = [
+    'audience',
+    'push',
+    'event_id',
+    'file_id',
+    'publish_at',
+    // LOOP-385: votes were cast against the options as they were.
+    'poll_options',
+    'poll_multi',
+    'poll_closes_at',
+  ].filter((k) => input[k] !== undefined);
+  // So is a type change into or out of 'poll'.
+  if (v.type !== undefined && v.type !== existing.type) {
+    if (v.type === 'poll' || existing.type === 'poll') scheduleOnly.push('type');
+  }
+  if (!scheduled && scheduleOnly.length > 0) {
+    return c.json({ error: 'POST_ALREADY_PUBLISHED', fields: scheduleOnly }, 409);
+  }
+
+  const audience = v.audience ?? (existing.audience as OrgPostAudience);
+  const eventId =
+    v.event_id !== undefined ? v.event_id : ((existing.event_id as number | null) ?? null);
+  const fileId =
+    v.file_id !== undefined ? v.file_id : ((existing.file_id as number | null) ?? null);
+  const errors =
+    scheduleOnly.length > 0
+      ? await postAttachmentErrors(db, member.orgId, audience, eventId, fileId)
+      : {};
+  if (scheduled && v.pinned) {
+    errors.pinned = 'A scheduled post can be pinned for 48 hours, or pinned once it is live';
+  }
+  const poll = scheduled ? pollEdit(v, existing) : { errors: {}, update: {} };
+  Object.assign(errors, poll.errors);
+  if (Object.keys(errors).length) return c.json({ error: 'INVALID_POST', errors }, 400);
+
+  const publishNow = scheduled && input.publish_at !== undefined && v.publish_at === null;
+  let post = await updateOrgPost(db, member.orgId, postId, {
+    body: v.body,
+    title: v.title,
+    type: v.type,
+    pinned: v.pinned,
+    pin48h: v.pin_48h,
+    audience: v.audience,
+    push: v.push,
+    eventId: v.event_id,
+    fileId: v.file_id,
+    // "Now" is handled by publishPost below; keep the stored time meanwhile.
+    publishAt: publishNow ? undefined : v.publish_at,
+    ...poll.update,
+  });
   if (!post) return c.json({ error: 'POST_NOT_FOUND' }, 404);
-  return c.json({ post });
+  if (publishNow && (await publishPost(db, member.orgId, postId))) {
+    const row = await getOrgPostRow(db, member.orgId, postId);
+    if (row) post = toPost(row);
+  }
+  return c.json({ post: await teamView(db, post, member.userId) });
 });
 
 orgRoutes.delete('/:orgId/posts/:postId', async (c) => {
@@ -2015,10 +2777,218 @@ orgRoutes.delete('/:orgId/posts/:postId', async (c) => {
   const postId = parseInt(c.req.param('postId'), 10);
   if (Number.isNaN(postId)) return c.json({ error: 'INVALID_POST_ID' }, 400);
 
-  if (!(await deleteOrgPost(c.env.DB, member.orgId, postId))) {
-    return c.json({ error: 'POST_NOT_FOUND' }, 404);
+  const removed = await deleteOrgPost(c.env.DB, member.orgId, postId);
+  if (!removed) return c.json({ error: 'POST_NOT_FOUND' }, 404);
+  if (removed.imageKey) {
+    await c.env.EVENT_IMAGES?.delete(removed.imageKey).catch((err) =>
+      console.error(`[orgs] post image delete failed for ${removed.imageKey}:`, err),
+    );
   }
   return c.json({ ok: true });
+});
+
+// Scheduled posts (LOOP-386): the console's list of posts waiting to go out,
+// and the edit / cancel behind each row.
+//
+// WHY SEPARATE ROUTES rather than narrowing PATCH/DELETE /posts/:postId to
+// unpublished posts: those two also pin, unpin and delete LIVE posts from the
+// org page's Updates tab (LOOP-338), which must keep working. These are the
+// scheduled-only versions: every write is conditional on published_at IS
+// NULL, so if the cron publishes the post while an officer has it open, the
+// save or the cancel answers 409 ALREADY_PUBLISHED instead of rewriting (or
+// silently removing) something its audience was already notified about.
+//
+// PATCH takes every composer field -- the same validateOrgPost and attachment
+// checks as create -- as JSON or multipart, plus `image` (multipart) to
+// replace the photo or `remove_image: true` to drop it. A publish_at that is
+// null, or no longer in the future, publishes the post now and notifies, the
+// way the generic PATCH already treats it (the shared validation reads "a
+// time already past" as "now"). Were the post left with a past publish_at for
+// any other reason, the */15 cron's `publish_at <= now` read would still send
+// it on the next tick.
+
+orgRoutes.get('/:orgId/posts/scheduled', async (c) => {
+  const member = await resolveMembership(c);
+  if (!member.ok) return c.json({ error: member.error }, member.status);
+  return c.json(await listScheduledPosts(c.env.DB, member.orgId));
+});
+
+orgRoutes.patch('/:orgId/posts/scheduled/:postId', async (c) => {
+  const member = await resolveMembership(c);
+  if (!member.ok) return c.json({ error: member.error }, member.status);
+  const db = c.env.DB;
+
+  const postId = parseInt(c.req.param('postId'), 10);
+  if (Number.isNaN(postId)) return c.json({ error: 'INVALID_POST_ID' }, 400);
+
+  const sub = await readPostSubmission(c.req.raw);
+  if (!sub) return c.json({ error: 'INVALID_BODY' }, 400);
+  const { remove_image: rawRemove, ...fields } = sub.fields;
+  const removeImage = rawRemove === true || rawRemove === 'true' || rawRemove === '1';
+  const parsed = validateOrgPost(fields, false);
+  // A photo-only edit carries no validateOrgPost field, which it reads as
+  // "Nothing to change"; the photo is the change.
+  const photoOnly =
+    !parsed.ok &&
+    (sub.image !== null || removeImage) &&
+    Object.keys(parsed.errors).length === 1 &&
+    parsed.errors.body === 'Nothing to change';
+  if (!parsed.ok && !photoOnly) {
+    return c.json({ error: 'INVALID_POST', errors: parsed.errors }, 400);
+  }
+  const v = parsed.ok ? parsed.value : {};
+
+  const existing = await getOrgPostRow(db, member.orgId, postId);
+  if (!existing) return c.json({ error: 'POST_NOT_FOUND' }, 404);
+  if (existing.published_at !== null) return c.json({ error: 'ALREADY_PUBLISHED' }, 409);
+
+  const audience = v.audience ?? (existing.audience as OrgPostAudience);
+  const eventId =
+    v.event_id !== undefined ? v.event_id : ((existing.event_id as number | null) ?? null);
+  const fileId =
+    v.file_id !== undefined ? v.file_id : ((existing.file_id as number | null) ?? null);
+  // Always re-checked against the merged post: changing only the audience
+  // can make a kept file or a missing event invalid.
+  const errors = await postAttachmentErrors(db, member.orgId, audience, eventId, fileId);
+  if (v.pinned) {
+    errors.pinned = 'A scheduled post can be pinned for 48 hours, or pinned once it is live';
+  }
+  const poll = pollEdit(v, existing);
+  Object.assign(errors, poll.errors);
+  if (sub.image) {
+    const problem = imageUploadProblem(c.env.EVENT_IMAGES, sub.image.type, sub.image.size);
+    if (problem) errors.image = problem;
+  }
+  if (Object.keys(errors).length) return c.json({ error: 'INVALID_POST', errors }, 400);
+
+  const newImageKey = sub.image
+    ? await putImageBytes(
+        c.env.EVENT_IMAGES!,
+        `orgs/${member.orgId}/posts`,
+        new Uint8Array(await sub.image.arrayBuffer()),
+        sub.image.type,
+        sub.image.name,
+        { orgId: String(member.orgId), userId: String(member.userId) },
+      )
+    : null;
+  const dropImage = (key: string | null) => {
+    if (!key) return Promise.resolve();
+    return (
+      c.env.EVENT_IMAGES?.delete(key).catch((err) =>
+        console.error(`[orgs] post image delete failed for ${key}:`, err),
+      ) ?? Promise.resolve()
+    );
+  };
+
+  const publishNow = fields.publish_at !== undefined && v.publish_at === null;
+  const result = await updateScheduledPost(db, member.orgId, postId, {
+    body: v.body,
+    title: v.title,
+    type: v.type,
+    pin48h: v.pin_48h,
+    audience: v.audience,
+    push: v.push,
+    eventId: v.event_id,
+    fileId: v.file_id,
+    // "Now" is publishPost's job below; keep the stored time meanwhile.
+    publishAt: publishNow ? undefined : v.publish_at,
+    imageKey: newImageKey ?? (removeImage ? null : undefined),
+    ...poll.update,
+  });
+  if (result === 'published' || result === null) {
+    // Lost the race (or the post vanished): the new photo belongs to nothing.
+    await dropImage(newImageKey);
+    return result === null
+      ? c.json({ error: 'POST_NOT_FOUND' }, 404)
+      : c.json({ error: 'ALREADY_PUBLISHED' }, 409);
+  }
+  if (newImageKey || removeImage) await dropImage((existing.image_key as string | null) ?? null);
+
+  let post = result;
+  if (publishNow && (await publishPost(db, member.orgId, postId))) {
+    const row = await getOrgPostRow(db, member.orgId, postId);
+    if (row) post = toPost(row);
+  }
+  return c.json({ post: await teamView(db, post, member.userId) });
+});
+
+orgRoutes.delete('/:orgId/posts/scheduled/:postId', async (c) => {
+  const member = await resolveMembership(c);
+  if (!member.ok) return c.json({ error: member.error }, member.status);
+
+  const postId = parseInt(c.req.param('postId'), 10);
+  if (Number.isNaN(postId)) return c.json({ error: 'INVALID_POST_ID' }, 400);
+
+  const removed = await deleteScheduledPost(c.env.DB, member.orgId, postId);
+  if (removed === false) return c.json({ error: 'POST_NOT_FOUND' }, 404);
+  if (removed === 'published') return c.json({ error: 'ALREADY_PUBLISHED' }, 409);
+  if (removed.imageKey) {
+    await c.env.EVENT_IMAGES?.delete(removed.imageKey).catch((err) =>
+      console.error(`[orgs] post image delete failed for ${removed.imageKey}:`, err),
+    );
+  }
+  return c.json({ ok: true });
+});
+
+// POST /orgs/:orgId/posts/:postId/vote {option_ids:[...]} (LOOP-385)
+//
+// Replaces the caller's vote; [] withdraws it. Signed in only. The voter must
+// be able to read the post -- the same visiblePost rule as the feed and the
+// image route, so an officers-only poll can't be voted on (or have its
+// option ids probed) by a member, and a 'going' poll only by the guests.
+// Scheduled posts are not open: the team can read them, but nobody has been
+// asked yet. 404 for a post the caller can't see (as the image route does),
+// 400 NOT_A_POLL / INVALID_VOTE, 409 POLL_CLOSED at or after poll_closes_at.
+// Returns {post} with the results the voter can now see.
+orgRoutes.post('/:orgId/posts/:postId/vote', async (c) => {
+  const orgId = parseInt(c.req.param('orgId'), 10);
+  const postId = parseInt(c.req.param('postId'), 10);
+  if (Number.isNaN(orgId) || Number.isNaN(postId)) {
+    return c.json({ error: 'POST_NOT_FOUND' }, 404);
+  }
+  const viewer = await postViewer(c, orgId);
+  if (viewer.userId === null) return c.json({ error: 'UNAUTHORIZED' }, 401);
+
+  const raw = (await c.req.json().catch(() => null)) as { option_ids?: unknown } | null;
+  const ids = raw?.option_ids;
+  if (!Array.isArray(ids) || !ids.every((id) => Number.isSafeInteger(id) && id > 0)) {
+    return c.json({ error: 'INVALID_VOTE', message: 'option_ids must be a list of ids' }, 400);
+  }
+
+  const db = c.env.DB;
+  const row = await visiblePost(db, orgId, postId, viewer);
+  if (!row || row.published_at === null) return c.json({ error: 'POST_NOT_FOUND' }, 404);
+
+  const outcome = await castVote(db, postId, viewer.userId, ids as number[]);
+  if (!outcome.ok) {
+    return c.json({ error: outcome.error, message: outcome.message }, outcome.status);
+  }
+  const fresh = await getOrgPostRow(db, orgId, postId);
+  if (!fresh) return c.json({ error: 'POST_NOT_FOUND' }, 404);
+  const [post] = await attachPolls(db, [toPost(fresh)], viewer);
+  return c.json({ post });
+});
+
+// GET /orgs/:orgId/posts/:postId/image -- the post's photo (LOOP-372), to
+// whoever may see the post; 404 to anyone else, and for a post without one.
+orgRoutes.get('/:orgId/posts/:postId/image', async (c) => {
+  const orgId = parseInt(c.req.param('orgId'), 10);
+  const postId = parseInt(c.req.param('postId'), 10);
+  if (Number.isNaN(orgId) || Number.isNaN(postId)) return c.json({ error: 'NOT_FOUND' }, 404);
+  const viewer = await postViewer(c, orgId);
+  const row = await visiblePost(c.env.DB, orgId, postId, viewer);
+  if (!row?.image_key) return c.json({ error: 'NOT_FOUND' }, 404);
+  if (!c.env.EVENT_IMAGES) return c.json({ error: 'STORAGE_UNAVAILABLE' }, 503);
+  const object = await c.env.EVENT_IMAGES.get(String(row.image_key));
+  if (!object) return c.json({ error: 'NOT_FOUND' }, 404);
+  return new Response(object.body, {
+    headers: {
+      'Content-Type': object.httpMetadata?.contentType ?? 'application/octet-stream',
+      // Public posts' images could be cached harder, but the audience can
+      // change while scheduled; private keeps it simple and correct.
+      'Cache-Control': 'private, max-age=300',
+    },
+  });
 });
 
 // GET /orgs/:orgId/followers (LOOP-307)
@@ -2220,4 +3190,594 @@ orgRoutes.put('/:orgId/mute', async (c) => {
   }
 
   return c.json({ muted });
+});
+
+// ---------------------------------------------------------------------------
+// Regular members and join methods (LOOP-336)
+// ---------------------------------------------------------------------------
+//
+//   POST   /orgs/:orgId/join                     { answer?, confirm_external? }
+//   DELETE /orgs/:orgId/membership               leave the org / withdraw a request
+//   GET    /orgs/:orgId/join-requests?status=    team (admin + editor) reads
+//   PATCH  /orgs/:orgId/join-requests/:id        { status: 'approved'|'declined' } admin
+//   GET    /orgs/:orgId/join-settings            team
+//   PATCH  /orgs/:orgId/join-settings            admin
+//   GET    /orgs/:orgId/memberships?q=&activity= team: People > Members
+//   POST   /orgs/:orgId/memberships              { user_id } admin: add by hand
+//   DELETE /orgs/:orgId/memberships/:userId      admin: remove a regular member
+//
+// Members live in org_memberships, never org_members, so none of this can
+// grant console access. Reads are the whole team, people decisions are admins
+// (LOOP-359 brief: admins manage people and settings).
+
+const JOIN_SETTINGS_COLUMNS = `join_method, accepting_members, join_question, join_question_required,
+  join_url, join_url_type, join_button_label, join_external_confirm, notify_join_requests`;
+
+function presentJoinSettings(row: Record<string, unknown>) {
+  return {
+    join_method: row.join_method,
+    accepting_members: Number(row.accepting_members) === 1,
+    join_question: (row.join_question as string | null) ?? null,
+    join_question_required: Number(row.join_question_required) === 1,
+    join_url: (row.join_url as string | null) ?? null,
+    join_url_type: (row.join_url_type as string | null) ?? null,
+    join_button_label: (row.join_button_label as string | null) ?? null,
+    join_external_confirm: row.join_external_confirm,
+    notify_join_requests: Number(row.notify_join_requests) === 1,
+  };
+}
+
+/** Signed-in caller + org id + that org's join settings, for the public join routes. */
+async function resolveJoinCaller(c: {
+  req: { header: (k: string) => string | undefined; param: (k: string) => string };
+  env: Env;
+}): Promise<
+  | { ok: true; userId: number; orgId: number; org: Record<string, unknown> }
+  | { ok: false; status: 400 | 401 | 404; error: string }
+> {
+  const auth = await getAuthUser(c.req.header('Authorization'), c.env.JWT_SECRET);
+  if (!auth) return { ok: false, status: 401, error: 'UNAUTHORIZED' };
+  const userId = await getUserId(c.env.DB, auth.email);
+  if (!userId) return { ok: false, status: 404, error: 'USER_NOT_FOUND' };
+  const orgId = parseInt(c.req.param('orgId'), 10);
+  if (Number.isNaN(orgId)) return { ok: false, status: 400, error: 'INVALID_ORG_ID' };
+  const org = await c.env.DB.prepare(
+    `SELECT id, name, profile_picture, ${JOIN_SETTINGS_COLUMNS} FROM organizations WHERE id = ?`,
+  )
+    .bind(orgId)
+    .first();
+  if (!org) return { ok: false, status: 404, error: 'ORG_NOT_FOUND' };
+  return { ok: true, userId, orgId, org };
+}
+
+// POST /orgs/:orgId/join -- the org page's primary button.
+//
+// What it does depends on organizations.join_method:
+//   open      -> member immediately (source 'open')
+//   request   -> a pending org_join_requests row; admins are notified. The
+//                answer is required when the org marks its question required.
+//   external  -> the org joins people off-platform (a form or website). With
+//                join_external_confirm 'user_confirms', POSTing
+//                { confirm_external: true } after visiting the link ("I
+//                applied") queues a PENDING join request with source
+//                'external' and no answer; an admin approves it in the same
+//                Join Requests queue, and approval makes them a member with
+//                source 'external' (LOOP-336, migration 0039 -- it used to
+//                admit them on the spot, which the design doesn't). Otherwise
+//                the answer is 409 JOIN_VIA_EXTERNAL_LINK with the link: an
+//                officer adds them.
+//
+// Idempotent: already a member -> 200 member; already pending -> 200 pending.
+// accepting_members = 0 -> 409 NOT_ACCEPTING_MEMBERS.
+//
+// Response: { state: 'member' | 'pending', membership } (201 when created).
+orgRoutes.post('/:orgId/join', async (c) => {
+  const caller = await resolveJoinCaller(c);
+  if (!caller.ok) return c.json({ error: caller.error }, caller.status);
+  const { userId, orgId, org } = caller;
+
+  const current = await viewerMembership(c.env.DB, orgId, userId);
+  if (current.state !== 'none') return c.json({ state: current.state, membership: current });
+
+  if (Number(org.accepting_members) !== 1) {
+    return c.json({ error: 'NOT_ACCEPTING_MEMBERS' }, 409);
+  }
+
+  const body = ((await c.req.json().catch(() => null)) ?? {}) as Record<string, unknown>;
+  const method = isJoinMethod(org.join_method) ? org.join_method : 'request';
+
+  // OR IGNORE against the one-pending-per-person partial unique index: a
+  // double tap lands on the existing request instead of a 500. Never fails
+  // on the notification: the request is recorded, and a 500 would make the
+  // student tap again.
+  const queueRequest = async (answer: string | null, source: 'in_app' | 'external') => {
+    const inserted = await c.env.DB.prepare(
+      `INSERT OR IGNORE INTO org_join_requests (org_id, user_id, answer, source)
+       VALUES (?, ?, ?, ?)`,
+    )
+      .bind(orgId, userId, answer, source)
+      .run();
+    if (inserted.meta.changes > 0) {
+      try {
+        await notifyAdminsOfJoinRequest(c.env.DB, orgId, userId, source);
+      } catch (err) {
+        console.error(`[orgs] join request notification failed for org ${orgId}:`, err);
+      }
+    }
+    const membership = await viewerMembership(c.env.DB, orgId, userId);
+    return c.json({ state: membership.state, membership }, inserted.meta.changes > 0 ? 201 : 200);
+  };
+
+  const becomeMember = async (source: 'open') => {
+    await c.env.DB.prepare(
+      `INSERT OR IGNORE INTO org_memberships (org_id, user_id, source) VALUES (?, ?, ?)`,
+    )
+      .bind(orgId, userId, source)
+      .run();
+    const membership = await viewerMembership(c.env.DB, orgId, userId);
+    return c.json({ state: membership.state, membership }, 201);
+  };
+
+  if (method === 'open') return becomeMember('open');
+
+  if (method === 'external') {
+    if (body.confirm_external === true && org.join_external_confirm === 'user_confirms') {
+      return queueRequest(null, 'external');
+    }
+    return c.json(
+      {
+        error: 'JOIN_VIA_EXTERNAL_LINK',
+        join_url: org.join_url ?? null,
+        join_url_type: org.join_url_type ?? null,
+        external_confirm: org.join_external_confirm,
+      },
+      409,
+    );
+  }
+
+  // In-app request.
+  const rawAnswer = body.answer;
+  if (rawAnswer !== undefined && rawAnswer !== null && typeof rawAnswer !== 'string') {
+    return c.json({ error: 'VALIDATION_ERROR', fields: { answer: 'Must be a string' } }, 400);
+  }
+  const answer = typeof rawAnswer === 'string' ? rawAnswer.trim() : '';
+  if (answer.length > MAX_JOIN_ANSWER) {
+    return c.json(
+      {
+        error: 'VALIDATION_ERROR',
+        fields: { answer: `Must be ${MAX_JOIN_ANSWER} characters or fewer` },
+      },
+      400,
+    );
+  }
+  if (!answer && org.join_question && Number(org.join_question_required) === 1) {
+    return c.json({ error: 'VALIDATION_ERROR', fields: { answer: 'Required' } }, 400);
+  }
+
+  return queueRequest(answer || null, 'in_app');
+});
+
+// DELETE /orgs/:orgId/membership -- "Leave organization" for a regular
+// member, and "Cancel request" for a pending one. Idempotent.
+//
+// An OFFICER is refused (409 OFFICER_LEAVE_TEAM_FIRST): their membership row
+// is what "officers are members" rests on, and leaving the team has its own
+// last-admin guard (POST /orgs/:orgId/leave). Leave the team, then the org.
+orgRoutes.delete('/:orgId/membership', async (c) => {
+  const caller = await resolveJoinCaller(c);
+  if (!caller.ok) return c.json({ error: caller.error }, caller.status);
+  const { userId, orgId } = caller;
+
+  const officer = await c.env.DB.prepare(
+    'SELECT 1 AS hit FROM org_members WHERE org_id = ? AND user_id = ?',
+  )
+    .bind(orgId, userId)
+    .first();
+  if (officer) return c.json({ error: 'OFFICER_LEAVE_TEAM_FIRST' }, 409);
+
+  await c.env.DB.batch([
+    c.env.DB.prepare('DELETE FROM org_memberships WHERE org_id = ? AND user_id = ?').bind(
+      orgId,
+      userId,
+    ),
+    // A withdrawn request is deleted rather than marked declined: nobody
+    // declined it, and the admins' history should not say they did.
+    c.env.DB.prepare(
+      `DELETE FROM org_join_requests WHERE org_id = ? AND user_id = ? AND status = 'pending'`,
+    ).bind(orgId, userId),
+  ]);
+  return c.json({ state: 'none' });
+});
+
+// GET /orgs/:orgId/join-requests?status=pending|approved|declined
+//
+// People > Join Requests (10463:40658). Default pending, oldest first so the
+// queue is first come first served; decided requests newest-reviewed first.
+orgRoutes.get('/:orgId/join-requests', async (c) => {
+  const member = await resolveMembership(c);
+  if (!member.ok) return c.json({ error: member.error }, member.status);
+
+  const rawStatus = c.req.query('status') ?? 'pending';
+  if (!isJoinRequestStatus(rawStatus)) {
+    return c.json({ error: 'INVALID_STATUS', valid: ['pending', 'approved', 'declined'] }, 400);
+  }
+
+  const order =
+    rawStatus === 'pending' ? 'r.created_at ASC, r.id ASC' : 'r.reviewed_at DESC, r.id DESC';
+  const { results } = await c.env.DB.prepare(
+    `SELECT r.id, r.answer, r.status, r.source, r.created_at, r.reviewed_at, r.reviewed_by,
+            u.id AS user_id, u.first_name, u.last_name, u.email, u.avatar, u.avatar_config,
+            u.profile_photo_url, u.year_classification,
+            (SELECT major FROM user_majors WHERE user_id = u.id ORDER BY id ASC LIMIT 1) AS major
+       FROM org_join_requests r
+       JOIN users u ON u.id = r.user_id
+      WHERE r.org_id = ? AND r.status = ?
+      ORDER BY ${order}
+      LIMIT 200`,
+  )
+    .bind(member.orgId, rawStatus)
+    .all();
+
+  const pending = await c.env.DB.prepare(
+    `SELECT COUNT(*) AS c FROM org_join_requests WHERE org_id = ? AND status = 'pending'`,
+  )
+    .bind(member.orgId)
+    .first();
+
+  return c.json({
+    status: rawStatus,
+    requests: (results as Record<string, unknown>[]).map((r) => ({
+      id: r.id,
+      answer: r.answer ?? null,
+      status: r.status,
+      // 'external' = "I applied" through the org's own form (migration 0039):
+      // no answer to read; the admin checks their form, then approves.
+      source: r.source ?? 'in_app',
+      created_at: r.created_at,
+      reviewed_at: r.reviewed_at ?? null,
+      reviewed_by: r.reviewed_by ?? null,
+      user: {
+        id: r.user_id,
+        first_name: r.first_name ?? '',
+        last_name: r.last_name ?? '',
+        email: r.email,
+        avatar: r.avatar ?? null,
+        avatar_config: parseStoredAvatarConfig(r.avatar_config),
+        profile_photo_url: r.profile_photo_url ?? null,
+        year_classification: r.year_classification ?? null,
+        major: r.major ?? null,
+      },
+    })),
+    counts: { pending: Number(pending?.c ?? 0) },
+    can_manage: member.role === 'admin',
+  });
+});
+
+// PATCH /orgs/:orgId/join-requests/:requestId { status: 'approved' | 'declined' }
+//
+// Admin only. Only a PENDING request can be decided (409 ALREADY_REVIEWED
+// otherwise); the status guard is in the UPDATE itself, so two admins deciding
+// at once can't both win. Approval writes the membership (source 'request')
+// and tells the requester; a decline is silent, as the ticket specifies.
+orgRoutes.patch('/:orgId/join-requests/:requestId', async (c) => {
+  const member = await resolveMembership(c);
+  if (!member.ok) return c.json({ error: member.error }, member.status);
+  if (member.role !== 'admin') return c.json({ error: 'FORBIDDEN' }, 403);
+
+  const requestId = parseInt(c.req.param('requestId'), 10);
+  if (Number.isNaN(requestId)) return c.json({ error: 'INVALID_REQUEST_ID' }, 400);
+
+  const body = await c.req.json().catch(() => null);
+  const status = body && typeof body === 'object' ? (body as { status?: unknown }).status : null;
+  if (status !== 'approved' && status !== 'declined') {
+    return c.json({ error: 'INVALID_STATUS', valid: ['approved', 'declined'] }, 400);
+  }
+
+  const request = await c.env.DB.prepare(
+    'SELECT id, user_id, status, source FROM org_join_requests WHERE id = ? AND org_id = ?',
+  )
+    .bind(requestId, member.orgId)
+    .first<{ id: number; user_id: number; status: string; source: string | null }>();
+  if (!request) return c.json({ error: 'REQUEST_NOT_FOUND' }, 404);
+
+  const decided = await c.env.DB.prepare(
+    `UPDATE org_join_requests
+        SET status = ?, reviewed_by = ?, reviewed_at = ${SQL_NOW_ISO}
+      WHERE id = ? AND org_id = ? AND status = 'pending'`,
+  )
+    .bind(status, member.userId, requestId, member.orgId)
+    .run();
+  if (decided.meta.changes === 0) return c.json({ error: 'ALREADY_REVIEWED' }, 409);
+
+  if (status === 'approved') {
+    const org = await c.env.DB.prepare(
+      'SELECT name, profile_picture FROM organizations WHERE id = ?',
+    )
+      .bind(member.orgId)
+      .first<{ name: string; profile_picture: string | null }>();
+    await c.env.DB.batch([
+      // An approved external confirmation keeps saying how they came in.
+      c.env.DB.prepare(
+        `INSERT OR IGNORE INTO org_memberships (org_id, user_id, source) VALUES (?, ?, ?)`,
+      ).bind(member.orgId, request.user_id, request.source === 'external' ? 'external' : 'request'),
+      joinApprovedNotificationStatement(c.env.DB, request.user_id, {
+        id: member.orgId,
+        name: org?.name ?? 'Your organization',
+        profile_picture: org?.profile_picture ?? null,
+      }),
+    ]);
+  }
+
+  return c.json({
+    request: {
+      id: requestId,
+      user_id: request.user_id,
+      status,
+      source: request.source ?? 'in_app',
+    },
+  });
+});
+
+// GET /orgs/:orgId/join-settings -- the Join Method screen, for the team.
+orgRoutes.get('/:orgId/join-settings', async (c) => {
+  const member = await resolveMembership(c);
+  if (!member.ok) return c.json({ error: member.error }, member.status);
+  const row = await c.env.DB.prepare(
+    `SELECT ${JOIN_SETTINGS_COLUMNS} FROM organizations WHERE id = ?`,
+  )
+    .bind(member.orgId)
+    .first();
+  if (!row) return c.json({ error: 'ORG_NOT_FOUND' }, 404);
+  return c.json({ settings: presentJoinSettings(row), can_manage: member.role === 'admin' });
+});
+
+// PATCH /orgs/:orgId/join-settings -- admin only, partial.
+//
+// Keys (all optional; omitted = unchanged; null / "" clears the nullable text):
+//   join_method             'request' | 'external' | 'open'
+//   accepting_members       boolean
+//   join_question           string <= MAX_JOIN_QUESTION | null
+//   join_question_required  boolean
+//   join_url                http(s) link (scheme optional) | null
+//   join_url_type           'form' | 'website' | null
+//   join_button_label       string <= MAX_JOIN_BUTTON_LABEL | null
+//   join_external_confirm   'officer_adds' | 'user_confirms'
+//   notify_join_requests    boolean
+//
+// Cross-field rule, checked on the MERGED result: an external join method
+// needs a join_url, or the button would open nothing.
+orgRoutes.patch('/:orgId/join-settings', async (c) => {
+  const member = await resolveMembership(c);
+  if (!member.ok) return c.json({ error: member.error }, member.status);
+  if (member.role !== 'admin') return c.json({ error: 'FORBIDDEN' }, 403);
+
+  const body = await c.req.json().catch(() => null);
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    return c.json({ error: 'INVALID_BODY' }, 400);
+  }
+  const b = body as Record<string, unknown>;
+  const has = (k: string) => Object.prototype.hasOwnProperty.call(b, k);
+  const errors: Record<string, string> = {};
+  const updates: Record<string, unknown> = {};
+
+  const enumField = (key: string, guard: (v: unknown) => boolean, valid: readonly string[]) => {
+    if (!has(key)) return;
+    if (guard(b[key])) updates[key] = b[key];
+    else errors[key] = `Must be one of: ${valid.join(', ')}`;
+  };
+  const boolField = (key: string) => {
+    if (!has(key)) return;
+    if (typeof b[key] === 'boolean') updates[key] = b[key] ? 1 : 0;
+    else errors[key] = 'Must be a boolean';
+  };
+  const textField = (key: string, max: number) => {
+    if (!has(key)) return;
+    const v = b[key];
+    if (v === null) updates[key] = null;
+    else if (typeof v !== 'string') errors[key] = 'Must be a string or null';
+    else if (v.trim().length > max) errors[key] = `Must be ${max} characters or fewer`;
+    else updates[key] = v.trim() || null;
+  };
+
+  enumField('join_method', isJoinMethod, JOIN_METHODS);
+  enumField('join_external_confirm', isJoinExternalConfirm, JOIN_EXTERNAL_CONFIRM);
+  if (has('join_url_type') && b.join_url_type === null) updates.join_url_type = null;
+  else enumField('join_url_type', isJoinUrlType, JOIN_URL_TYPES);
+  boolField('accepting_members');
+  boolField('join_question_required');
+  boolField('notify_join_requests');
+  textField('join_question', MAX_JOIN_QUESTION);
+  textField('join_button_label', MAX_JOIN_BUTTON_LABEL);
+
+  // Same link rule as the event RSVP field (shared/externalUrl.ts), so the
+  // client's as-you-type check and this agree on what a web address is.
+  if (has('join_url')) {
+    const raw = b.join_url;
+    if (raw === null || raw === '') updates.join_url = null;
+    else if (typeof raw !== 'string') errors.join_url = 'Must be a string or null';
+    else if (raw.length > MAX_EXTERNAL_URL_LENGTH) errors.join_url = 'That link is too long';
+    else {
+      const checked = checkExternalUrlInput(raw);
+      if (checked.kind === 'valid') updates.join_url = checked.url;
+      else if (checked.kind === 'empty') updates.join_url = null;
+      else errors.join_url = checked.reason;
+    }
+  }
+
+  const current = await c.env.DB.prepare(
+    `SELECT ${JOIN_SETTINGS_COLUMNS} FROM organizations WHERE id = ?`,
+  )
+    .bind(member.orgId)
+    .first();
+  if (!current) return c.json({ error: 'ORG_NOT_FOUND' }, 404);
+
+  const merged = { ...current, ...updates };
+  if (merged.join_method === 'external' && !merged.join_url && !errors.join_url) {
+    errors.join_url = 'Required when people join through an external link';
+  }
+  if (Object.keys(errors).length > 0) {
+    return c.json({ error: 'VALIDATION_ERROR', fields: errors }, 400);
+  }
+
+  const columns = Object.keys(updates);
+  if (columns.length > 0) {
+    await c.env.DB.prepare(
+      `UPDATE organizations SET ${columns.map((k) => `${k} = ?`).join(', ')} WHERE id = ?`,
+    )
+      .bind(...columns.map((k) => updates[k]), member.orgId)
+      .run();
+  }
+  return c.json({ settings: presentJoinSettings(merged) });
+});
+
+// GET /orgs/:orgId/memberships?q=&activity=active|casual|inactive
+//
+// People > Members (10463:40325). Team only -- it carries emails (Export
+// Roster is name + UT email, LOOP-359 brief). Every member, officers included,
+// with:
+//   checkins_60d / activity  check-ins at this org's events in the last
+//                            ACTIVITY_WINDOW_DAYS: 3+ active, 1-2 casual,
+//                            0 inactive (shared/orgMembership.ts)
+//   role / title             set for officers, null for regular members
+//   points / points_status   all-time points and tier name when the org runs
+//                            the points program (LOOP-369); null when it is
+//                            off. points_enabled says which.
+// counts covers every bucket and ignores q / activity, like the profile tabs.
+// Unpaged: a student org's roster is hundreds at most, and the activity
+// filter is applied after the per-member count anyway.
+orgRoutes.get('/:orgId/memberships', async (c) => {
+  const member = await resolveMembership(c);
+  if (!member.ok) return c.json({ error: member.error }, member.status);
+
+  const rawActivity = c.req.query('activity');
+  if (rawActivity !== undefined && rawActivity !== 'all' && !isActivityLevel(rawActivity)) {
+    return c.json({ error: 'INVALID_ACTIVITY', valid: ['all', ...ACTIVITY_LEVELS] }, 400);
+  }
+  const activity: ActivityLevel | null = isActivityLevel(rawActivity) ? rawActivity : null;
+  const q = (c.req.query('q') ?? '').trim().toLowerCase();
+
+  const { results } = await c.env.DB.prepare(
+    `SELECT u.id, u.first_name, u.last_name, u.email, u.avatar, u.avatar_config,
+            u.profile_photo_url, u.year_classification,
+            (SELECT major FROM user_majors WHERE user_id = u.id ORDER BY id ASC LIMIT 1) AS major,
+            m.source, m.joined_at, om.role, om.title,
+            ${MEMBER_CHECKINS_SQL} AS checkins
+       FROM org_memberships m
+       JOIN users u ON u.id = m.user_id
+       LEFT JOIN org_members om ON om.org_id = m.org_id AND om.user_id = m.user_id
+      WHERE m.org_id = ? AND m.status = 'active'
+      ORDER BY u.first_name COLLATE NOCASE ASC, u.last_name COLLATE NOCASE ASC, u.id ASC`,
+  )
+    .bind(member.orgId)
+    .all();
+
+  // Points (LOOP-369): two org-wide reads rather than a subquery per member,
+  // then the tier is resolved in JS from the same tierProgress the member's
+  // own Your Points screen uses, so the two can't disagree.
+  const programOn = await pointsEnabled(c.env.DB, member.orgId);
+  const totals = programOn ? await memberPointTotals(c.env.DB, member.orgId) : null;
+  const tiers = programOn ? await listTiers(c.env.DB, member.orgId) : [];
+
+  const all = (results as Record<string, unknown>[]).map((r) => {
+    const checkins = Number(r.checkins ?? 0);
+    const points = totals ? (totals.get(Number(r.id)) ?? 0) : null;
+    return {
+      user: {
+        id: Number(r.id),
+        first_name: String(r.first_name ?? ''),
+        last_name: String(r.last_name ?? ''),
+        email: String(r.email ?? ''),
+        avatar: (r.avatar as number | null) ?? null,
+        avatar_config: parseStoredAvatarConfig(r.avatar_config),
+        profile_photo_url: (r.profile_photo_url as string | null) ?? null,
+        year_classification: (r.year_classification as string | null) ?? null,
+        major: (r.major as string | null) ?? null,
+      },
+      source: r.source as string,
+      joined_at: r.joined_at as string,
+      role: (r.role as string | null) ?? null,
+      title: (r.title as string | null) ?? null,
+      checkins_60d: checkins,
+      activity: activityLevel(checkins),
+      points,
+      points_status: points === null ? null : (tierProgress(points, tiers).current?.name ?? null),
+    };
+  });
+
+  const counts = { all: all.length, active: 0, casual: 0, inactive: 0 };
+  for (const m of all) counts[m.activity]++;
+
+  const members = all.filter((m) => {
+    if (activity && m.activity !== activity) return false;
+    if (!q) return true;
+    const name = `${m.user.first_name} ${m.user.last_name}`.toLowerCase();
+    return name.includes(q) || m.user.email.toLowerCase().includes(q);
+  });
+
+  return c.json({
+    members,
+    counts,
+    can_manage: member.role === 'admin',
+    points_enabled: programOn,
+  });
+});
+
+// POST /orgs/:orgId/memberships { user_id } -- an admin adds a member by hand
+// (source 'added'): the 'officer_adds' half of an external join method, or
+// anyone the org signed up in person. Closes any pending request from them as
+// approved, so it doesn't linger in the queue. Idempotent.
+orgRoutes.post('/:orgId/memberships', async (c) => {
+  const member = await resolveMembership(c);
+  if (!member.ok) return c.json({ error: member.error }, member.status);
+  if (member.role !== 'admin') return c.json({ error: 'FORBIDDEN' }, 403);
+
+  const body = await c.req.json().catch(() => null);
+  const targetId =
+    body && typeof body === 'object' ? Number((body as { user_id?: unknown }).user_id) : NaN;
+  if (!Number.isSafeInteger(targetId) || targetId <= 0) {
+    return c.json({ error: 'INVALID_USER_ID' }, 400);
+  }
+  const target = await c.env.DB.prepare('SELECT id FROM users WHERE id = ?').bind(targetId).first();
+  if (!target) return c.json({ error: 'USER_NOT_FOUND' }, 404);
+
+  const [inserted] = (await c.env.DB.batch([
+    c.env.DB.prepare(
+      `INSERT OR IGNORE INTO org_memberships (org_id, user_id, source) VALUES (?, ?, 'added')`,
+    ).bind(member.orgId, targetId),
+    c.env.DB.prepare(
+      `UPDATE org_join_requests
+          SET status = 'approved', reviewed_by = ?, reviewed_at = ${SQL_NOW_ISO}
+        WHERE org_id = ? AND user_id = ? AND status = 'pending'`,
+    ).bind(member.userId, member.orgId, targetId),
+  ])) as { meta: { changes?: number } }[];
+
+  const membership = await viewerMembership(c.env.DB, member.orgId, targetId);
+  const created = (inserted?.meta?.changes ?? 0) > 0;
+  return c.json({ user_id: targetId, membership }, created ? 201 : 200);
+});
+
+// DELETE /orgs/:orgId/memberships/:userId -- remove a regular member (admin).
+// Officers are refused (409 IS_OFFICER): remove them from the team first, the
+// same demote-then-remove rule the officer routes follow.
+orgRoutes.delete('/:orgId/memberships/:userId', async (c) => {
+  const member = await resolveMembership(c);
+  if (!member.ok) return c.json({ error: member.error }, member.status);
+  if (member.role !== 'admin') return c.json({ error: 'FORBIDDEN' }, 403);
+
+  const targetId = parseInt(c.req.param('userId'), 10);
+  if (Number.isNaN(targetId)) return c.json({ error: 'INVALID_USER_ID' }, 400);
+
+  const officer = await c.env.DB.prepare(
+    'SELECT 1 AS hit FROM org_members WHERE org_id = ? AND user_id = ?',
+  )
+    .bind(member.orgId, targetId)
+    .first();
+  if (officer) return c.json({ error: 'IS_OFFICER' }, 409);
+
+  const deleted = await c.env.DB.prepare(
+    'DELETE FROM org_memberships WHERE org_id = ? AND user_id = ?',
+  )
+    .bind(member.orgId, targetId)
+    .run();
+  return c.json({ removed: deleted.meta.changes > 0 });
 });

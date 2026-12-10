@@ -24,12 +24,21 @@
  */
 
 :root {
-  /* Page background — warm off-white. */
-  --lhl-background: 249 248 245; /* #F9F8F5 */
+  /* Page background. Pure white since the white-first refresh: the warm
+     off-white (#F9F8F5) was what made a white card read as raised, and that
+     job now belongs to the shadows in app/lib/elevation.ts. A card and the page
+     being the same colour in light is deliberate -- see the theme test. Dark
+     keeps a separate page colour because shadows barely show on a dark page. */
+  --lhl-background: 255 255 255; /* #FFFFFF */
   /* Cards, inputs, anything raised off the page. */
   --lhl-surface: 255 255 255; /* #FFFFFF */
   /* Inset fills: search fields, disabled tiles. */
   --lhl-surface-muted: 248 245 242; /* #F8F5F2 */
+  /* A card that has to stand off something that is ALREADY a card colour:
+     the cards inside the event sheet, and each screen's one featured card.
+     White in light, where the shadow does the separating. Lighter in dark,
+     where a shadow can't, so the step has to come from the fill. */
+  --lhl-surface-raised: 255 255 255; /* #FFFFFF */
 
   --lhl-ink: 9 9 11; /* #09090B  primary text */
   --lhl-ink-secondary: 72 86 86; /* #485656  secondary text */
@@ -102,6 +111,31 @@
      rather than --lhl-cover so a person's profile and an org's page stay
      distinguishable at a glance, which is what the design is doing. Fill only. */
   --lhl-org-cover: 243 151 127; /* #F3977F */
+
+  /* Org console redesign (LOOP-359, Figma "LHL Fill Color 2"). The groove
+     behind the console's segmented controls (Upcoming / Drafts / Past,
+     Members / Officers / Requests) and the neutral "Draft" / "Casual" pills.
+     Its own token rather than --lhl-segment-track: in these frames the
+     SELECTED segment is a white card with a beige edge, not a hole punched
+     through to the page, so the groove has to be a step warmer and darker
+     than the page AND than the white card at the same time. #E8E3DC (the old
+     groove) is the beige border colour here, and a groove the same colour as
+     its own selected segment's outline reads as one blurred shape. */
+  --lhl-fill-warm: 239 233 223; /* #EFE9DF */
+  /* Figma "LHL Sage Fill" / "LHL Sage Text": the calm, not-urgent state --
+     an event that is days away (date tile and "In 4 days" pill) and the
+     Editor role badge, against the burnt-orange "tonight" / Admin. Sage text
+     on sage fill is ~6.4:1. */
+  --lhl-sage-fill: 228 235 221; /* #E4EBDD */
+  --lhl-sage-text: 62 91 59; /* #3E5B3B */
+  /* Points status tiers (LOOP-379 / LOOP-380, Points & Status 10463:42475):
+     the medal dot beside each tier name, and the Gold card's fill. Bronze's
+     card is lhlBrandTint and Silver's lhlDivider (#D2DEE0), both already
+     tokens; only Gold's yellow had no home. Sampled off the frame. */
+  --lhl-tier-bronze: 204 116 42; /* #CC742A */
+  --lhl-tier-silver: 164 164 164; /* #A4A4A4 */
+  --lhl-tier-gold: 248 204 85; /* #F8CC55 */
+  --lhl-tier-gold-fill: 242 224 186; /* #F2E0BA */
 }
 
 /* NativeWind does not put a real `.dark` wrapper around native views.
@@ -116,6 +150,9 @@
   --lhl-background: 20 23 28; /* #14171C */
   --lhl-surface: 29 33 40; /* #1D2128 */
   --lhl-surface-muted: 38 43 51; /* #262B33 */
+  /* Same value as surface-muted here but a different job (a raised card, not
+     an inset), which is why it's its own token. ~1.13:1 off the dark card. */
+  --lhl-surface-raised: 38 43 51; /* #262B33 */
 
   --lhl-ink: 242 244 247; /* #F2F4F7  not pure #FFF — less glare */
   --lhl-ink-secondary: 164 174 187; /* #A4AEBB */
@@ -166,4 +203,18 @@
   --lhl-brand-tint: 72 46 24; /* #482E18 */
   /* The salmon taken down to a muted brick, same reasoning as --lhl-cover. */
   --lhl-org-cover: 110 52 38; /* #6E3426 */
+
+  /* Lighter than the dark card (#1D2128) for the same reason the light value
+     is darker than the white one: the selected segment is a card sitting in
+     this groove, and the two have to separate. */
+  --lhl-fill-warm: 44 50 59; /* #2C323B */
+  /* A deep moss under a pale sage, the light pair inverted; ~7:1. */
+  --lhl-sage-fill: 38 53 43; /* #26352B */
+  --lhl-sage-text: 163 196 156; /* #A3C49C */
+  /* Medals a step brighter so they hold on the dark card; the gold fill a
+     deep ochre that keeps ink text above 7:1. */
+  --lhl-tier-bronze: 224 138 69; /* #E08A45 */
+  --lhl-tier-silver: 180 186 194; /* #B4BAC2 */
+  --lhl-tier-gold: 242 201 76; /* #F2C94C */
+  --lhl-tier-gold-fill: 74 61 28; /* #4A3D1C */
 }

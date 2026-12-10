@@ -1,6 +1,7 @@
 // Saved-events (bookmark) routes for Cloudflare Worker
 import { Hono } from 'hono';
 import { blockedAuthorFilter } from '../lib/blocks';
+import { NOT_DRAFT_CONDITION } from '../lib/eventVisibility';
 import { getAuthUser, getUserId } from '../lib/utils';
 import type { Env } from '../worker';
 
@@ -27,6 +28,9 @@ savedRoutes.get('/', async (c) => {
      JOIN events e ON e.id = s.event_id
      LEFT JOIN organizations o ON e.host_organization_id = o.id
      WHERE s.user_id = ?
+       -- Defence in depth (LOOP-360): POST below refuses to save a draft, but
+       -- a bookmark list is a public-facing read and must not depend on that.
+       AND ${NOT_DRAFT_CONDITION}
      ${blocked.sql}
      ORDER BY e.start_datetime ASC`,
   )
@@ -47,8 +51,11 @@ savedRoutes.post('/:eventId', async (c) => {
   const eventId = parseInt(c.req.param('eventId'), 10);
   if (isNaN(eventId)) return c.json({ error: 'INVALID_EVENT_ID' }, 400);
 
-  const event = await c.env.DB.prepare('SELECT id FROM events WHERE id = ?').bind(eventId).first();
-  if (!event) return c.json({ error: 'EVENT_NOT_FOUND' }, 404);
+  // A draft is not saveable (LOOP-360): same 404 as a missing id.
+  const event = await c.env.DB.prepare('SELECT status FROM events WHERE id = ?')
+    .bind(eventId)
+    .first<{ status: string | null }>();
+  if (!event || event.status === 'draft') return c.json({ error: 'EVENT_NOT_FOUND' }, 404);
 
   const inserted = await c.env.DB.prepare(
     `INSERT INTO saved_events (user_id, event_id)

@@ -62,6 +62,7 @@ const PAIRS: [string, string][] = [
   ['background', 'background'],
   ['surface', 'surface'],
   ['surface-muted', 'surfaceMuted'],
+  ['surface-raised', 'surfaceRaised'],
   ['ink', 'ink'],
   ['ink-secondary', 'inkSecondary'],
   ['ink-muted', 'inkMuted'],
@@ -174,7 +175,20 @@ describe('theme meets WCAG AA', () => {
       });
 
       it('a card is distinguishable from the page', () => {
+        // Light is white-first: page and card are both #FFFFFF and the card is
+        // lifted by app/lib/elevation.ts instead. Dark still needs the colour
+        // step, because a black shadow is close to invisible on a dark page.
+        if (which === 'LIGHT') {
+          expect(c.surface.toUpperCase()).toBe(c.background.toUpperCase());
+          return;
+        }
         expect(contrast(c.surface, c.background)).toBeGreaterThan(1.02);
+      });
+
+      it('a raised card is distinguishable from a card in dark', () => {
+        // In light the shadow separates them; in dark the fill has to.
+        if (which === 'LIGHT') return;
+        expect(contrast(c.surfaceRaised, c.surface)).toBeGreaterThan(1.08);
       });
 
       it('an inset fill is distinguishable from a card', () => {

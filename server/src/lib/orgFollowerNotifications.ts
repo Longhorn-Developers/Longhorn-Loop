@@ -172,6 +172,7 @@ export async function notifyFollowersOfNewEvent(db: D1Database, eventId: number)
       avatarUrl: event.org_picture,
       thumbnailUrl: event.image_url,
       eventId: event.id,
+      orgId: Number(event.host_organization_id),
     })),
   );
 }
@@ -234,6 +235,104 @@ export async function notifyFollowersOfNewPost(
       avatarUrl: org.profile_picture,
       thumbnailUrl: null,
       eventId: null,
+      orgId: post.org_id,
+    })),
+  );
+}
+
+/**
+ * Who a Post Update v2 (LOOP-372) reaches, by audience:
+ *   all       followers (findOrgFollowerRecipients, every rule it applies)
+ *             plus the org's regular members (org_memberships), minus the
+ *             officer team, anyone who paused org notifications or muted this
+ *             org, and anyone in a block with the author
+ *   going     people RSVP'd going to the post's event
+ *   officers  the officer team
+ * Never the author.
+ */
+export async function findOrgPostRecipients(
+  db: D1Database,
+  post: { org_id: number; audience: 'all' | 'going' | 'officers'; event_id: number | null },
+  authorUserId: number,
+): Promise<number[]> {
+  if (post.audience === 'officers') {
+    const { results } = await db
+      .prepare('SELECT user_id FROM org_members WHERE org_id = ? AND user_id <> ? ORDER BY user_id')
+      .bind(post.org_id, authorUserId)
+      .all<{ user_id: number }>();
+    return (results ?? []).map((r) => Number(r.user_id));
+  }
+  if (post.audience === 'going') {
+    if (post.event_id === null) return [];
+    const { results } = await db
+      .prepare(
+        `SELECT user_id FROM event_rsvps
+          WHERE event_id = ? AND status = 'going' AND user_id <> ? ORDER BY user_id`,
+      )
+      .bind(post.event_id, authorUserId)
+      .all<{ user_id: number }>();
+    return (results ?? []).map((r) => Number(r.user_id));
+  }
+
+  const followers = await findOrgFollowerRecipients(db, post.org_id, authorUserId, 'post');
+  const { results: members } = await db
+    .prepare(
+      `SELECT m.user_id
+         FROM org_memberships m
+         LEFT JOIN followed_org_notification_settings fs ON fs.user_id = m.user_id
+         LEFT JOIN org_followers f ON f.org_id = m.org_id AND f.user_id = m.user_id
+        WHERE m.org_id = ? AND m.status = 'active' AND m.user_id <> ?
+          AND COALESCE(fs.paused, 0) = 0
+          AND f.muted_at IS NULL
+          AND NOT EXISTS (SELECT 1 FROM org_members o
+                           WHERE o.org_id = m.org_id AND o.user_id = m.user_id)
+          AND NOT EXISTS (SELECT 1 FROM user_blocks ub
+                           WHERE (ub.blocker_user_id = m.user_id AND ub.blocked_user_id = ?)
+                              OR (ub.blocked_user_id = m.user_id AND ub.blocker_user_id = ?))`,
+    )
+    .bind(post.org_id, authorUserId, authorUserId, authorUserId)
+    .all<{ user_id: number }>();
+  return [...new Set([...followers, ...(members ?? []).map((r) => Number(r.user_id))])].sort(
+    (a, b) => a - b,
+  );
+}
+
+/**
+ * Fan a published v2 post out to its audience (see findOrgPostRecipients).
+ * Same notification type as LOOP-338 posts, so the activity list needs no new
+ * case; the title leads the excerpt when there is one, and event_id is set
+ * when the post is about an event so tapping it opens the event.
+ */
+export async function notifyOrgPostAudience(
+  db: D1Database,
+  post: {
+    org_id: number;
+    body: string;
+    title: string | null;
+    audience: 'all' | 'going' | 'officers';
+    event_id: number | null;
+  },
+  authorUserId: number,
+): Promise<number> {
+  const org = await db
+    .prepare('SELECT name, profile_picture FROM organizations WHERE id = ?')
+    .bind(post.org_id)
+    .first<{ name: string; profile_picture: string | null }>();
+  if (!org) return 0;
+  const recipients = await findOrgPostRecipients(db, post, authorUserId);
+  if (recipients.length === 0) return 0;
+  const subtitle = postExcerpt(post.title ? `${post.title}: ${post.body}` : post.body);
+  return insertNotifications(
+    db,
+    recipients.map((userId) => ({
+      userId,
+      type: ORG_NEW_POST_NOTIFICATION,
+      title: org.name,
+      subtitle,
+      avatarUrl: org.profile_picture,
+      thumbnailUrl: null,
+      eventId: post.event_id,
+      orgId: post.org_id,
     })),
   );
 }

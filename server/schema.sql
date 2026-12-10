@@ -122,6 +122,17 @@ CREATE TABLE IF NOT EXISTS organizations (
   -- Public "Email the org" address the org chooses (LOOP-337, migration
   -- 0024). Never president_email, which is the private claim address.
   contact_email TEXT,
+  -- How people join (LOOP-336, migration 0030). Values owned by
+  -- shared/orgMembership.ts; see the migration for each column.
+  join_method TEXT NOT NULL DEFAULT 'request',
+  accepting_members INTEGER NOT NULL DEFAULT 1,
+  join_question TEXT,
+  join_question_required INTEGER NOT NULL DEFAULT 0,
+  join_url TEXT,
+  join_url_type TEXT,
+  join_button_label TEXT,
+  join_external_confirm TEXT NOT NULL DEFAULT 'officer_adds',
+  notify_join_requests INTEGER NOT NULL DEFAULT 1,
   source TEXT NOT NULL DEFAULT 'hornslink',
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
   updated_at TEXT NOT NULL DEFAULT (datetime('now'))
@@ -184,6 +195,21 @@ CREATE TABLE IF NOT EXISTS events (
   -- and anything created before 0027; the profile chip filter falls back to
   -- event_tags for those rows.
   event_type TEXT,
+  -- Drafts, capacity and Maybe RSVPs (LOOP-360, migration 0028). status gains
+  -- 'draft' alongside 'active' / 'cancelled'; an undated draft stores '' in
+  -- start_datetime (see the migration). capacity NULL = no limit. maybe_count
+  -- is maintained beside rsvp_count, which stays going-only.
+  capacity INTEGER,
+  maybe_count INTEGER NOT NULL DEFAULT 0,
+  -- Check-in window override (LOOP-363, migration 0029). NULL = the default,
+  -- 30 min before start to 60 min after end (lib/checkinToken.ts).
+  checkin_opens_at TEXT,
+  checkin_closes_at TEXT,
+  -- Door scans paused by an officer (LOOP-363, migration 0040). NULL = not
+  -- paused. "End check-in" sets checkin_closes_at instead.
+  checkin_paused_at TEXT,
+  -- Points category (LOOP-369, migration 0032). NULL = earns no points.
+  point_category_id INTEGER REFERENCES org_point_categories(id) ON DELETE SET NULL,
   UNIQUE(source, source_event_id)
 );
 
@@ -193,6 +219,10 @@ CREATE INDEX IF NOT EXISTS idx_events_created_by_user_id ON events(created_by_us
 CREATE INDEX idx_events_venue_type ON events(venue_type);
 -- Profile / org-console General / Academic / Social chips (LOOP-274)
 CREATE INDEX IF NOT EXISTS idx_events_event_type ON events(event_type);
+-- Org console Upcoming / Drafts / Past (LOOP-360)
+CREATE INDEX IF NOT EXISTS idx_events_host_status ON events(host_organization_id, status);
+-- Clearing a deleted points category off its events (LOOP-369)
+CREATE INDEX IF NOT EXISTS idx_events_point_category ON events(point_category_id);
 
 -- User settings -- preferences, notification toggles, delivery channels
 -- (LOOP-184). Created lazily; absent row means "all defaults".
@@ -253,6 +283,149 @@ CREATE TABLE IF NOT EXISTS org_members (
   title      TEXT,
   PRIMARY KEY (org_id, user_id)
 );
+
+-- Regular org members (LOOP-336, migration 0030). Separate from org_members,
+-- which stays the officer team, so console permission checks never see a
+-- regular member. Officers get a row here too (source 'officer') so they count
+-- as members and can hold points.
+CREATE TABLE IF NOT EXISTS org_memberships (
+  org_id    INTEGER NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  user_id   INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  status    TEXT    NOT NULL DEFAULT 'active' CHECK (status IN ('active')),
+  source    TEXT    NOT NULL
+            CHECK (source IN ('request', 'open', 'external', 'officer', 'added')),
+  joined_at TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  PRIMARY KEY (org_id, user_id)
+);
+CREATE INDEX IF NOT EXISTS idx_org_memberships_user ON org_memberships(user_id);
+
+-- "Request To Join" queue (LOOP-336). At most one pending row per person per
+-- org (partial unique index); declined requesters may ask again as a new row.
+CREATE TABLE IF NOT EXISTS org_join_requests (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  org_id      INTEGER NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  answer      TEXT,
+  status      TEXT    NOT NULL DEFAULT 'pending'
+              CHECK (status IN ('pending', 'approved', 'declined')),
+  created_at  TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  reviewed_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  reviewed_at TEXT,
+  -- 'in_app' | 'external' (an "I applied" confirmation from the org's external
+  -- link, awaiting officer approval). Migration 0039.
+  source      TEXT    NOT NULL DEFAULT 'in_app'
+);
+CREATE INDEX IF NOT EXISTS idx_org_join_requests_org ON org_join_requests(org_id, status, created_at);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_org_join_requests_one_pending
+  ON org_join_requests(org_id, user_id) WHERE status = 'pending';
+
+-- Points program (LOOP-369, migration 0032). All-time totals: a member's
+-- points are the sum of their ledger rows in the org; their tier is the
+-- highest min_points reached. enabled = 0 hides everything, deletes nothing.
+-- seeded_at marks the one-time default seed on first enable.
+CREATE TABLE IF NOT EXISTS org_points_settings (
+  org_id     INTEGER PRIMARY KEY REFERENCES organizations(id) ON DELETE CASCADE,
+  enabled    INTEGER NOT NULL DEFAULT 0,
+  seeded_at  TEXT,
+  updated_at TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+
+CREATE TABLE IF NOT EXISTS org_tiers (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  org_id     INTEGER NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  name       TEXT    NOT NULL,
+  min_points INTEGER NOT NULL CHECK (min_points >= 0),
+  sort       INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_org_tiers_org_min ON org_tiers(org_id, min_points);
+
+-- rule 'auto_checkin' awards on check-in; 'photo_proof' via an approved
+-- point request (LOOP-373).
+CREATE TABLE IF NOT EXISTS org_point_categories (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  org_id     INTEGER NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  name       TEXT    NOT NULL,
+  points     INTEGER NOT NULL CHECK (points >= 0),
+  rule       TEXT    NOT NULL CHECK (rule IN ('auto_checkin', 'photo_proof')),
+  sort       INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+CREATE INDEX IF NOT EXISTS idx_org_point_categories_org ON org_point_categories(org_id);
+
+-- Every award. UNIQUE (org, user, event) = one award per person per event.
+-- points / category_id are snapshots. event_id SET NULL so purging an old
+-- event keeps the points. Undoing a check-in deletes only source 'checkin'.
+CREATE TABLE IF NOT EXISTS org_point_ledger (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  org_id      INTEGER NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  event_id    INTEGER REFERENCES events(id) ON DELETE SET NULL,
+  category_id INTEGER REFERENCES org_point_categories(id) ON DELETE SET NULL,
+  points      INTEGER NOT NULL,
+  source      TEXT    NOT NULL CHECK (source IN ('checkin', 'request', 'manual')),
+  awarded_by  INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  -- Officer's note on a manual award / deduction (LOOP-383, migration 0042).
+  -- Required for source 'manual' by the route; NULL for check-in / request.
+  reason      TEXT,
+  created_at  TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  UNIQUE (org_id, user_id, event_id)
+);
+CREATE INDEX IF NOT EXISTS idx_org_point_ledger_user ON org_point_ledger(user_id, org_id);
+
+-- Point requests with photo proof (LOOP-373, migration 0033). kind /
+-- category_id / points are snapshots at submission. photo_key is an R2 key
+-- served only through the auth-checked photo route, never as a public URL.
+-- One request per member per event; approval writes the ledger.
+CREATE TABLE IF NOT EXISTS org_point_requests (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  org_id      INTEGER NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  event_id    INTEGER NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+  category_id INTEGER REFERENCES org_point_categories(id) ON DELETE SET NULL,
+  kind        TEXT    NOT NULL CHECK (kind IN ('photo_proof', 'missed_checkin')),
+  points      INTEGER NOT NULL,
+  reason      TEXT,
+  photo_key   TEXT,
+  status      TEXT    NOT NULL DEFAULT 'pending'
+              CHECK (status IN ('pending', 'approved', 'declined')),
+  reviewed_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  reviewed_at TEXT,
+  created_at  TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  UNIQUE (org_id, user_id, event_id)
+);
+CREATE INDEX IF NOT EXISTS idx_org_point_requests_org ON org_point_requests(org_id, status, created_at);
+
+-- Org files library (LOOP-364, migration 0034). r2_key is never sent to a
+-- client: downloads are Worker-proxied and re-check audience every request.
+CREATE TABLE IF NOT EXISTS org_files (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  org_id      INTEGER NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  r2_key      TEXT    NOT NULL UNIQUE,
+  name        TEXT    NOT NULL,
+  mime        TEXT    NOT NULL,
+  size_bytes  INTEGER NOT NULL,
+  kind        TEXT    NOT NULL DEFAULT 'other'
+              CHECK (kind IN ('slides', 'pdf', 'form', 'other')),
+  audience    TEXT    NOT NULL DEFAULT 'members'
+              CHECK (audience IN ('public', 'members', 'officers')),
+  uploaded_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  created_at  TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  updated_at  TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+CREATE INDEX IF NOT EXISTS idx_org_files_org ON org_files(org_id, audience, created_at);
+
+-- Roster exports (LOOP-374, migration 0037): one row per CSV pulled.
+CREATE TABLE IF NOT EXISTS org_export_log (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  org_id     INTEGER NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  user_id    INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  who        TEXT    NOT NULL,
+  cols       TEXT    NOT NULL,
+  row_count  INTEGER NOT NULL,
+  created_at TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+CREATE INDEX IF NOT EXISTS idx_org_export_log_org ON org_export_log(org_id, created_at);
 
 -- An org's linked socials (LOOP-337). Same platform ids and URL rules as
 -- user_socials.
@@ -346,10 +519,50 @@ CREATE TABLE IF NOT EXISTS org_posts (
   body TEXT NOT NULL,
   pinned_at TEXT,
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
-  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  -- Post Update v2 (LOOP-372, migration 0036); see the migration for each.
+  type TEXT NOT NULL DEFAULT 'announcement',  -- announcement | reminder | recap
+  title TEXT,
+  image_key TEXT,                             -- R2, served via the post route
+  event_id INTEGER REFERENCES events(id) ON DELETE SET NULL,
+  file_id INTEGER REFERENCES org_files(id) ON DELETE SET NULL,
+  audience TEXT NOT NULL DEFAULT 'all',       -- all | going | officers
+  push INTEGER NOT NULL DEFAULT 1,
+  pinned_until TEXT,                          -- NULL = pinned until unpinned
+  publish_at TEXT,                            -- scheduled time; NULL = now
+  published_at TEXT,                          -- NULL = still scheduled
+  -- Polls (LOOP-385, migration 0041); see the migration.
+  poll_multi INTEGER NOT NULL DEFAULT 0,      -- 1 = several options per voter
+  poll_closes_at TEXT                         -- NULL = never closes
 );
 
 CREATE INDEX IF NOT EXISTS idx_org_posts_org ON org_posts(org_id, id DESC);
+CREATE INDEX IF NOT EXISTS idx_org_posts_scheduled ON org_posts(publish_at)
+  WHERE published_at IS NULL;
+
+-- Poll options and votes (LOOP-385, migration 0041). One vote row per
+-- (option, voter); a single-choice poll's one-row-per-voter rule is the vote
+-- route's, since a PK can't read org_posts.poll_multi.
+CREATE TABLE IF NOT EXISTS org_post_poll_options (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  post_id INTEGER NOT NULL REFERENCES org_posts(id) ON DELETE CASCADE,
+  label TEXT NOT NULL,
+  sort INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE INDEX IF NOT EXISTS idx_org_post_poll_options_post
+  ON org_post_poll_options (post_id, sort);
+
+CREATE TABLE IF NOT EXISTS org_post_poll_votes (
+  post_id INTEGER NOT NULL REFERENCES org_posts(id) ON DELETE CASCADE,
+  option_id INTEGER NOT NULL REFERENCES org_post_poll_options(id) ON DELETE CASCADE,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  PRIMARY KEY (post_id, option_id, user_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_org_post_poll_votes_user
+  ON org_post_poll_votes (user_id, post_id);
 
 -- Per-org notification toggles (Figma Frame 470). One row per org; defaults
 -- match the design's on-by-default state.
@@ -438,15 +651,61 @@ CREATE TABLE IF NOT EXISTS event_rsvps (
   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   event_id INTEGER NOT NULL REFERENCES events(id) ON DELETE CASCADE,
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  -- 'going' counts toward events.rsvp_count, 'maybe' toward maybe_count
+  -- (LOOP-360, migration 0028).
+  status TEXT NOT NULL DEFAULT 'going' CHECK (status IN ('going', 'maybe')),
   PRIMARY KEY (user_id, event_id)
 );
 CREATE INDEX IF NOT EXISTS idx_event_rsvps_event ON event_rsvps(event_id);
+
+-- Attendance (LOOP-363, migration 0029). One row per person who showed up,
+-- by door-QR scan ('qr'), officer check-in of an RSVP ('manual') or officer
+-- check-in of a Loop user with no RSVP ('walk_in'). The PK keeps check-ins
+-- distinct per user. ISO timestamps, like the event datetimes.
+CREATE TABLE IF NOT EXISTS event_attendance (
+  event_id      INTEGER NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+  user_id       INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  method        TEXT    NOT NULL CHECK (method IN ('qr', 'manual', 'walk_in')),
+  checked_in_at TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  checked_in_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  PRIMARY KEY (event_id, user_id)
+);
+-- Member activity buckets (LOOP-336): check-ins per user over 60 days.
+CREATE INDEX IF NOT EXISTS idx_event_attendance_user ON event_attendance(user_id, checked_in_at);
+
+-- Post-event feedback forms (LOOP-368, migration 0031). Not `feedback` (app
+-- bug reports). A form row exists only once an officer saves or sends it;
+-- questions JSON per shared/eventFeedback.ts. sent_at is claimed once.
+CREATE TABLE IF NOT EXISTS event_feedback_forms (
+  event_id           INTEGER PRIMARY KEY REFERENCES events(id) ON DELETE CASCADE,
+  questions          TEXT    NOT NULL,
+  send_after_minutes INTEGER NOT NULL DEFAULT 120,
+  auto_send          INTEGER NOT NULL DEFAULT 1,
+  sent_at            TEXT,
+  recipient_count    INTEGER,
+  created_at         TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  updated_at         TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+CREATE INDEX IF NOT EXISTS idx_event_feedback_forms_due ON event_feedback_forms(sent_at, auto_send);
+
+-- One response per attendee per event. user_id exists ONLY to enforce that;
+-- team-facing reads never select it (anonymous to officers).
+CREATE TABLE IF NOT EXISTS event_feedback_responses (
+  event_id   INTEGER NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+  user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  answers    TEXT    NOT NULL,
+  rating     INTEGER CHECK (rating IS NULL OR rating BETWEEN 1 AND 5),
+  created_at TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  PRIMARY KEY (event_id, user_id)
+);
 
 -- Event views -- deduped per user (Phase 1). Drives view_count.
 CREATE TABLE IF NOT EXISTS event_views (
   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   event_id INTEGER NOT NULL REFERENCES events(id) ON DELETE CASCADE,
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  -- Where the first view came from (LOOP-370, migration 0035); NULL = no hint.
+  source TEXT,
   PRIMARY KEY (user_id, event_id)
 );
 CREATE INDEX IF NOT EXISTS idx_event_views_event ON event_views(event_id);
@@ -478,6 +737,10 @@ CREATE TABLE IF NOT EXISTS notifications (
   avatar_url TEXT,
   thumbnail_url TEXT,
   event_id INTEGER REFERENCES events(id) ON DELETE SET NULL,
+  -- The org the row is about (LOOP-367, migration 0038), so the client opens
+  -- it by id instead of searching for the org name in the title. NULL for
+  -- rows with no org (reminders, personal events).
+  org_id INTEGER REFERENCES organizations(id) ON DELETE SET NULL,
   read_at TEXT,
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );

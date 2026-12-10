@@ -12,11 +12,14 @@
 // app/globals.css for why the tint is its own token and not lhlBrandSoft.
 
 import type { ApiEvent } from '@/app/components/EventCard';
+import { useElevation } from '@/app/lib/elevation';
+import { eventHref } from '@/app/lib/signals';
 import { hitSlopFor } from '@/app/lib/tapTarget';
 import { useThemeColors } from '@/app/lib/themeColors';
 import { TYPE } from '@/app/lib/typography';
 import { ChevronRightIcon } from '@/assets/icons/LhlOrgsIcons';
 import CheckIcon from '@/assets/images/check-selected.svg';
+import type { ViewSource } from '@/shared/orgInsights';
 import { useRouter } from 'expo-router';
 import React from 'react';
 import { Image, Pressable, Text, View } from 'react-native';
@@ -219,6 +222,7 @@ export function SegmentedToggle<K extends string>({
   value: K;
   onChange: (key: K) => void;
 }) {
+  const elevation = useElevation();
   return (
     <View
       accessibilityRole="tablist"
@@ -235,6 +239,8 @@ export function SegmentedToggle<K extends string>({
             className={`flex-1 items-center justify-center rounded-[8px] ${
               active ? 'bg-lhlSurface' : ''
             }`}
+            // Only the chosen segment is lifted; the others sit flat in the groove.
+            style={active ? elevation.control : undefined}
           >
             <Text
               className={`text-[12px] leading-[14px] text-lhlInk ${
@@ -304,15 +310,22 @@ export function RowCard({
   onPress?: () => void;
   accessibilityLabel?: string;
 }) {
+  const elevation = useElevation();
   const className =
     'min-h-[64px] flex-row items-center gap-[16px] rounded-[16px] border border-lhlBorderSoft bg-lhlSurface px-[12px] py-[10px]';
-  if (!onPress) return <View className={className}>{children}</View>;
+  if (!onPress)
+    return (
+      <View className={className} style={elevation.card}>
+        {children}
+      </View>
+    );
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
       onPress={onPress}
       className={className}
+      style={elevation.card}
     >
       {children}
     </Pressable>
@@ -325,14 +338,23 @@ export function RowCard({
  * `showOrg` is on for My Orgs (rows mix several orgs) and on the org page too,
  * where the frame still writes "TCBC · BLT 2.503" -- it reads as a byline.
  */
-export function UpcomingEventRow({ event, going }: { event: ApiEvent; going: boolean }) {
+export function UpcomingEventRow({
+  event,
+  going,
+  viewSource,
+}: {
+  event: ApiEvent;
+  going: boolean;
+  /** 'org_page' on the org page, for its Insights' "Where they found you" (LOOP-376). */
+  viewSource?: ViewSource;
+}) {
   const router = useRouter();
   const where = event.location_short || event.location_full;
   const subtitle = [event.host_organization_name, where].filter(Boolean).join(' · ');
   return (
     <RowCard
       accessibilityLabel={`${event.title}${going ? ', going' : ''}`}
-      onPress={() => router.push(`/event/${event.id}`)}
+      onPress={() => router.push(eventHref(event.id, viewSource))}
     >
       <EventDateTile iso={event.start_datetime} />
       <View className="flex-1 gap-[2px]">
@@ -364,14 +386,17 @@ function shortWeekdayDate(iso: string): string {
  * attendance record (LOOP-340), so it is the closest honest number. The
  * frame's "· 12 photos" has no source at all and is left off.
  */
-export function PastEventRow({ event }: { event: ApiEvent }) {
+export function PastEventRow({ event, viewSource }: { event: ApiEvent; viewSource?: ViewSource }) {
   const router = useRouter();
   const colors = useThemeColors();
   const where = event.location_short || event.location_full;
   const meta = [shortWeekdayDate(event.start_datetime), where].filter(Boolean).join(' • ');
   const went = event.rsvp_count ?? 0;
   return (
-    <RowCard accessibilityLabel={event.title} onPress={() => router.push(`/event/${event.id}`)}>
+    <RowCard
+      accessibilityLabel={event.title}
+      onPress={() => router.push(eventHref(event.id, viewSource))}
+    >
       {event.image_url ? (
         <Image
           source={{ uri: event.image_url }}

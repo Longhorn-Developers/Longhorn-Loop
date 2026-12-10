@@ -19,6 +19,8 @@
 // "student@my.utexas.edu" are the same person, and a case-sensitive compare
 // silently isn't.
 
+import { officerMembershipStatement } from './orgMemberships';
+
 /** Membership levels an invite can grant. Mirrors the org_invites CHECK. */
 export type OrgRole = 'admin' | 'editor';
 
@@ -89,6 +91,9 @@ export async function redeemPendingOrgInvites(
         )
         .bind(invite.org_id, userId, invite.role),
     );
+    // Officers are members too (LOOP-336), in the same batch so the two rows
+    // can't disagree about whether this person is in the org.
+    statements.push(officerMembershipStatement(db, invite.org_id, userId));
     statements.push(
       db.prepare(`UPDATE org_invites SET status = 'accepted' WHERE id = ?`).bind(invite.id),
     );
@@ -100,8 +105,8 @@ export async function redeemPendingOrgInvites(
     statements.push(
       db
         .prepare(
-          `INSERT INTO notifications (user_id, type, title, subtitle, avatar_url)
-           VALUES (?, 'org_invite', ?, ?, ?)`,
+          `INSERT INTO notifications (user_id, type, title, subtitle, avatar_url, org_id)
+           VALUES (?, 'org_invite', ?, ?, ?, ?)`,
         )
         .bind(
           userId,
@@ -110,6 +115,7 @@ export async function redeemPendingOrgInvites(
             ? 'You can manage this organization and its events.'
             : 'You can post and edit events for this organization.',
           invite.profile_picture,
+          invite.org_id,
         ),
     );
   }

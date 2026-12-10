@@ -17,6 +17,8 @@ import { useThemeColors } from '@/app/lib/themeColors';
 import LocationIcon from '@/assets/images/location.svg';
 import VerifiedIcon from '@/assets/images/verified.svg';
 import { useRouter } from 'expo-router';
+import { eventHref } from '@/app/lib/signals';
+import type { ViewSource } from '@/shared/orgInsights';
 import { useState } from 'react';
 import { Image, Pressable, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 
@@ -47,6 +49,8 @@ interface FlyerCardProps {
   /** Card width; the height follows from the card's fixed proportions. */
   width?: number;
   placeholderVariant?: 'tower' | 'fractalGlass';
+  /** Where this card sits, for the host org's "Where they found you" (LOOP-376). */
+  viewSource?: ViewSource;
 }
 
 export default function FlyerCard({
@@ -55,6 +59,7 @@ export default function FlyerCard({
   onToggleSave,
   width = FLYER_CARD_WIDTH,
   placeholderVariant,
+  viewSource,
 }: FlyerCardProps) {
   const colors = useThemeColors();
   const router = useRouter();
@@ -73,7 +78,7 @@ export default function FlyerCard({
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={when ? `${item.title}, ${when}` : item.title}
-      onPress={() => router.push(`/event/${item.id}`)}
+      onPress={() => router.push(eventHref(item.id, viewSource))}
       style={{
         width,
         height: Math.round(width * FLYER_CARD_ASPECT),

@@ -15,7 +15,7 @@
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
         "NSPhotoLibraryUsageDescription": "Longhorn Loop needs access to your photos so you can set a profile picture and add images to events you host.",
-        "NSCameraUsageDescription": "Longhorn Loop needs camera access so you can take a photo for your profile or an event you host.",
+        "NSCameraUsageDescription": "Longhorn Loop needs camera access so you can take a photo for your profile or an event you host, and scan an event's check-in QR code.",
         "NSLocationWhenInUseUsageDescription": "Longhorn Loop uses your location to show how far away campus events are."
       }
     },
@@ -65,7 +65,16 @@
         }
       ],
       "expo-image",
-      "expo-status-bar"
+      "expo-status-bar",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Longhorn Loop needs camera access so you can take a photo for your profile or an event you host, and scan an event's check-in QR code.",
+          "microphonePermission": false,
+          "recordAudioAndroid": false
+        }
+      ],
+      "expo-sharing"
     ],
     "experiments": {
       "typedRoutes": true,

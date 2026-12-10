@@ -27,6 +27,7 @@
 import { HEADER_GAP, SECTION_GAP } from '@/app/components/home/layout';
 import SectionHeader from '@/app/components/home/SectionHeader';
 import { api } from '@/app/lib/api';
+import { type Elevation, useElevation } from '@/app/lib/elevation';
 import { org as orgKeys } from '@/app/lib/queryKeys';
 import { useThemeColors, type ThemeColors } from '@/app/lib/themeColors';
 import { useOrgFollow } from '@/app/lib/useOrgFollow';
@@ -61,7 +62,8 @@ function formatCount(n: number): string {
 
 function OrgCard({ org, token }: { org: OrgForYou; token: string | null }) {
   const colors = useThemeColors();
-  const styles = useMemo(() => makeStyles(colors), [colors]);
+  const elevation = useElevation();
+  const styles = useMemo(() => makeStyles(colors, elevation), [colors, elevation]);
   const router = useRouter();
   const queryClient = useQueryClient();
 
@@ -191,7 +193,11 @@ export default function OrgsForYouRow({ token }: { token: string | null }) {
         data={orgs}
         horizontal
         showsHorizontalScrollIndicator={false}
-        contentContainerStyle={{ paddingHorizontal: 20, gap: 12 }}
+        // A horizontal list clips at its own bounds, which would cut off the
+        // cards' elevation.card shadow. Pad for it and give the space back with
+        // a negative margin so the row's spacing is unchanged.
+        contentContainerStyle={{ paddingHorizontal: 20, paddingVertical: 6, gap: 12 }}
+        style={{ marginVertical: -6 }}
         keyExtractor={(o) => String(o.id)}
         renderItem={({ item }) => <OrgCard org={item} token={token} />}
       />
@@ -199,7 +205,7 @@ export default function OrgsForYouRow({ token }: { token: string | null }) {
   );
 }
 
-const makeStyles = (c: ThemeColors) =>
+const makeStyles = (c: ThemeColors, elevation: Elevation) =>
   StyleSheet.create({
     card: {
       width: 116,
@@ -211,6 +217,7 @@ const makeStyles = (c: ThemeColors) =>
       paddingHorizontal: 10,
       paddingTop: 14,
       paddingBottom: 12,
+      ...elevation.card,
     },
     logo: {
       width: 64,

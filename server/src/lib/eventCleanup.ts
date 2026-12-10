@@ -43,10 +43,15 @@ export const EXPIRED_CONDITION = `
  * Views, reports and classifier tags don't count: none of them are a
  * relationship LOOP-200's past-events view needs to preserve.
  */
+//
+// Attendance counts too (LOOP-363): a check-in is the strongest relationship
+// there is, and it feeds member activity (LOOP-336), which hard-deleting the
+// event would silently erase through the ON DELETE CASCADE.
 const HAS_USER_RELATIONSHIP = `
   (e.created_by_user_id IS NOT NULL
     OR EXISTS (SELECT 1 FROM event_rsvps r WHERE r.event_id = e.id)
-    OR EXISTS (SELECT 1 FROM saved_events s WHERE s.event_id = e.id))
+    OR EXISTS (SELECT 1 FROM saved_events s WHERE s.event_id = e.id)
+    OR EXISTS (SELECT 1 FROM event_attendance a WHERE a.event_id = e.id))
 `;
 
 // is_archived = 0 excludes events a previous run of this job (or

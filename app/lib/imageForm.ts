@@ -77,3 +77,40 @@ export async function appendImageFile(
     bytes: () => file.bytes(),
   } as unknown as Blob);
 }
+
+/**
+ * Appends a document from expo-document-picker (org files, LOOP-371). Same
+ * native `bytes()` wrapper as appendImageFile, for the same SDK 58 reason.
+ * On web the picker hands back the browser File itself (`asset.file`), which
+ * FormData takes as is; the blob: URI is only a fallback.
+ *
+ * `mimeType` is passed through, not re-guessed: the server resolves it
+ * against its allowlist (shared/orgFiles resolveOrgFileMime), falling back to
+ * the extension when the picker says octet-stream -- iOS does for Keynote.
+ */
+export async function appendDocumentFile(
+  form: FormData,
+  fieldName: string,
+  doc: { uri: string; name: string; mimeType: string | null; file?: Blob },
+): Promise<void> {
+  const mimeType = doc.mimeType || 'application/octet-stream';
+
+  if (Platform.OS === 'web') {
+    if (doc.file) {
+      form.append(fieldName, doc.file, doc.name);
+      return;
+    }
+    const response = await fetch(doc.uri);
+    if (!response.ok) throw new Error('FILE_READ_FAILED');
+    form.append(fieldName, await response.blob(), doc.name);
+    return;
+  }
+
+  const file = new File(doc.uri);
+  if (!file.exists) throw new Error('FILE_READ_FAILED');
+  form.append(fieldName, {
+    name: doc.name,
+    type: mimeType,
+    bytes: () => file.bytes(),
+  } as unknown as Blob);
+}

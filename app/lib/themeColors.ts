@@ -17,6 +17,8 @@ export interface ThemeColors {
   background: string;
   surface: string;
   surfaceMuted: string;
+  /** A card raised off another card: event-sheet cards, featured cards. */
+  surfaceRaised: string;
   ink: string;
   inkSecondary: string;
   /** Tertiary text — timestamps, counts, inactive tab icons. */
@@ -63,12 +65,19 @@ export interface ThemeColors {
   brandTint: string;
   /** The salmon band behind an org's picture. Fill only. */
   orgCover: string;
+  /** Org console segmented-control groove and neutral pills (LOOP-359). */
+  fillWarm: string;
+  /** "Not urgent" fill: future date tiles, the Editor badge (LOOP-359). */
+  sageFill: string;
+  /** Text / icon colour on `sageFill`. */
+  sageText: string;
 }
 
 export const LIGHT_COLORS: ThemeColors = {
-  background: '#F9F8F5',
+  background: '#FFFFFF',
   surface: '#FFFFFF',
   surfaceMuted: '#F8F5F2',
+  surfaceRaised: '#FFFFFF',
   ink: '#09090B',
   inkSecondary: '#485656',
   inkMuted: '#9A9A9A',
@@ -89,12 +98,16 @@ export const LIGHT_COLORS: ThemeColors = {
   cover: '#F1B387',
   brandTint: '#F6E9DB',
   orgCover: '#F3977F',
+  fillWarm: '#EFE9DF',
+  sageFill: '#E4EBDD',
+  sageText: '#3E5B3B',
 };
 
 export const DARK_COLORS: ThemeColors = {
   background: '#14171C',
   surface: '#1D2128',
   surfaceMuted: '#262B33',
+  surfaceRaised: '#262B33',
   ink: '#F2F4F7',
   inkSecondary: '#A4AEBB',
   inkMuted: '#909AA6',
@@ -121,6 +134,9 @@ export const DARK_COLORS: ThemeColors = {
   cover: '#5C361C',
   brandTint: '#482E18',
   orgCover: '#6E3426',
+  fillWarm: '#2C323B',
+  sageFill: '#26352B',
+  sageText: '#A3C49C',
 };
 
 /**

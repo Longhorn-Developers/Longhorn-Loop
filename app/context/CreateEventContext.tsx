@@ -55,6 +55,17 @@ export interface CreateEventData {
   /** In-person vs online. Required by the server since LOOP-260. */
   venueType: VenueType;
   rsvpUrl: string;
+  /**
+   * Max attendees as typed (LOOP-365). A string, not a number, so a half-typed
+   * or cleared field round-trips; "" means no limit. Parsed and range-checked
+   * by parseCapacityInput at submit, the same rule the edit overlay uses.
+   */
+  capacity: string;
+  /**
+   * The org points category (LOOP-379): what checking in earns, or what a
+   * member may request with a photo. Only sent when posting as an org.
+   */
+  pointCategoryId: number | null;
   /** Perks offered at the event -- writes event_benefits (LOOP-259). */
   benefits: string[];
   imageUrl: string | null;
@@ -152,6 +163,8 @@ const DEFAULT_DATA: CreateEventData = {
   locationFull: '',
   venueType: DEFAULT_VENUE_TYPE,
   rsvpUrl: '',
+  capacity: '',
+  pointCategoryId: null,
   benefits: [],
   imageUrl: null,
   imageName: null,

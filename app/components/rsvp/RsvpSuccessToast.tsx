@@ -3,6 +3,7 @@
 
 import CelebrationIcon from '@/assets/images/celebration.svg';
 import XCloseIcon from '@/assets/images/x-close.svg';
+import { type Elevation, useElevation } from '@/app/lib/elevation';
 import type { ThemeColors } from '@/app/lib/themeColors';
 import { useThemeColors } from '@/app/lib/themeColors';
 import { FONT } from '@/app/lib/typography';
@@ -19,8 +20,9 @@ interface RsvpSuccessToastProps {
 const AUTO_DISMISS_MS = 3000;
 
 export default function RsvpSuccessToast({ visible, eventTitle, onClose }: RsvpSuccessToastProps) {
+  const elevation = useElevation();
   const colors = useThemeColors();
-  const styles = useMemo(() => makeStyles(colors), [colors]);
+  const styles = useMemo(() => makeStyles(colors, elevation), [colors, elevation]);
   const opacity = useAnimatedValue(0);
   const translateY = useAnimatedValue(20);
 
@@ -93,7 +95,7 @@ export default function RsvpSuccessToast({ visible, eventTitle, onClose }: RsvpS
   );
 }
 
-const makeStyles = (c: ThemeColors) => ({
+const makeStyles = (c: ThemeColors, elevation: Elevation) => ({
   wrapper: {
     position: 'absolute' as const,
     left: 16,
@@ -111,11 +113,8 @@ const makeStyles = (c: ThemeColors) => ({
     paddingHorizontal: 18,
     paddingTop: 16,
     paddingBottom: 18,
-    shadowColor: '#000',
-    shadowOpacity: 0.12,
-    shadowRadius: 12,
-    shadowOffset: { width: 0, height: 4 },
-    elevation: 5,
+    // floating: a toast over whatever is scrolling underneath.
+    ...elevation.floating,
   },
   closeButton: {
     position: 'absolute' as const,

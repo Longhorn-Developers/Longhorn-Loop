@@ -21,6 +21,7 @@ import TextInputField from '@/app/components/inputs/TextInputField';
 import DragDismissSheet from '@/app/components/modals/DragDismissSheet';
 import ProfileModal, { ModalAction } from '@/app/components/modals/ProfileModal';
 import { ApiError, api } from '@/app/lib/api';
+import { useElevation } from '@/app/lib/elevation';
 import { org as orgKeys } from '@/app/lib/queryKeys';
 import { MIN_TAP_TARGET, hitSlopFor } from '@/app/lib/tapTarget';
 import { useThemeColors } from '@/app/lib/themeColors';
@@ -46,6 +47,7 @@ export interface OrgMeetingsSectionProps {
 }
 
 export default function OrgMeetingsSection({ orgId, role, token }: OrgMeetingsSectionProps) {
+  const elevation = useElevation();
   const colors = useThemeColors();
   const isAdmin = role === 'admin';
   /** null = closed; 'new' = adding; a meeting = editing it. */
@@ -59,6 +61,13 @@ export default function OrgMeetingsSection({ orgId, role, token }: OrgMeetingsSe
 
   const list = meetings.data?.meetings ?? [];
   const canAdd = isAdmin && list.length < MAX_MEETINGS_PER_ORG;
+  // The soonest meeting is the org page's one featured card; any others sit at
+  // the standard card depth, so a club with three weekly slots doesn't get
+  // three heroes. Ties keep the server's order.
+  const soonestId = list.reduce<OrgMeeting | null>(
+    (best, m) => (best === null || daysUntilNext(m) < daysUntilNext(best) ? m : best),
+    null,
+  )?.id;
 
   return (
     <View className="gap-[8px]">
@@ -74,7 +83,10 @@ export default function OrgMeetingsSection({ orgId, role, token }: OrgMeetingsSe
         // Editors and members have nothing to act on, so an empty list is
         // simply absent for them; only an admin sees the prompt to add one.
         isAdmin ? (
-          <View className="rounded-[16px] border border-lhlBorderSoft bg-lhlSurface px-[12px] py-[14px]">
+          <View
+            className="rounded-[16px] border border-lhlBorderSoft bg-lhlSurface px-[12px] py-[14px]"
+            style={elevation.card}
+          >
             <Text className="font-roboto text-[13px] leading-[18px] text-lhlSecondaryTextGrey">
               No meeting times yet. Add when and where the org meets.
             </Text>
@@ -82,7 +94,12 @@ export default function OrgMeetingsSection({ orgId, role, token }: OrgMeetingsSe
         ) : null
       ) : (
         list.map((m) => (
-          <MeetingCard key={m.id} meeting={m} onEdit={isAdmin ? () => setEditing(m) : undefined} />
+          <MeetingCard
+            key={m.id}
+            meeting={m}
+            featured={m.id === soonestId}
+            onEdit={isAdmin ? () => setEditing(m) : undefined}
+          />
         ))
       )}
 
@@ -151,11 +168,24 @@ function nextMeetingLabel(days: number): string {
  * calendar export (addToCalendar.ts builds one-off Google links), and an Add
  * that quietly adds a single Thursday would be wrong every week after.
  */
-function MeetingCard({ meeting: m, onEdit }: { meeting: OrgMeeting; onEdit?: () => void }) {
+function MeetingCard({
+  meeting: m,
+  featured,
+  onEdit,
+}: {
+  meeting: OrgMeeting;
+  /** The soonest meeting: elevation.featured instead of elevation.card. */
+  featured: boolean;
+  onEdit?: () => void;
+}) {
+  const elevation = useElevation();
   const colors = useThemeColors();
   const label = m.label?.trim();
   return (
-    <View className="min-h-[68px] flex-row items-center gap-[12px] rounded-[16px] border border-lhlBorderSoft bg-lhlSurface p-[12px]">
+    <View
+      className={`min-h-[68px] flex-row items-center gap-[12px] rounded-[16px] border border-lhlBorderSoft ${featured ? 'bg-lhlSurfaceRaised' : 'bg-lhlSurface'} p-[12px]`}
+      style={featured ? elevation.featured : elevation.card}
+    >
       <View className="h-[40px] w-[40px] items-center justify-center rounded-[8px] border border-lhlBorderSoft bg-lhlBrandTint">
         <CalendarIcon width={20} height={20} color={colors.accent} />
       </View>

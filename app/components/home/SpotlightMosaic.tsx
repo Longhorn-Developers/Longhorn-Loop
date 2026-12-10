@@ -19,6 +19,7 @@ import { DIM, OVERLAY_TEXT, PILL_FILL } from '@/app/components/home/overlay';
 import { formatDay, formatTime } from '@/app/components/home/when';
 import { useThemeColors, type ThemeColors } from '@/app/lib/themeColors';
 import { useRouter } from 'expo-router';
+import { eventHref } from '@/app/lib/signals';
 import React, { useMemo } from 'react';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 
@@ -50,7 +51,7 @@ function SpotlightCard({ event, large }: { event: ApiEvent; large: boolean }) {
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={when ? `${event.title}, ${when}` : event.title}
-      onPress={() => router.push(`/event/${event.id}`)}
+      onPress={() => router.push(eventHref(event.id, 'home_spotlight'))}
       style={styles.card}
     >
       {event.image_url ? (

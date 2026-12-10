@@ -12,6 +12,26 @@ export const events = {
   detail: (id: string | number) => [...events.details(), String(id)] as const,
   // Hangs off detail(id) so invalidating one event refreshes its attendees too.
   attendees: (id: string | number) => [...events.detail(id), 'attendees'] as const,
+  // Live Check-in (LOOP-366). The roster polls every 10 s while its screen is
+  // focused; a manual check-in or undo invalidates attendance(id) so the
+  // counts move at once instead of on the next tick. Under detail(id) like
+  // attendees, so an event edit (which invalidates the detail) refreshes the
+  // window the screen shows too.
+  attendance: (id: string | number) => [...events.detail(id), 'attendance'] as const,
+  // The walk-in picker's user search, keyed on the debounced query.
+  attendanceSearch: (id: string | number, q: string) =>
+    [...events.detail(id), 'attendance-search', q] as const,
+  // The door QR's rotating token. Its own key because it refetches on the
+  // token's schedule (refresh_in_ms), not the roster's.
+  checkinQr: (id: string | number) => [...events.detail(id), 'checkin-qr'] as const,
+  // Post-event feedback (LOOP-375). The officer's form and its anonymous
+  // results are two keys because saving the form must not refetch the
+  // results; sending invalidates both. `feedback` is the ATTENDEE's view
+  // (GET /events/:id/feedback) -- a different endpoint and audience, so it
+  // never shares a cache entry with the officer's form.
+  feedbackForm: (id: string | number) => [...events.detail(id), 'feedback-form'] as const,
+  feedbackResults: (id: string | number) => [...events.detail(id), 'feedback-results'] as const,
+  feedback: (id: string | number) => [...events.detail(id), 'feedback'] as const,
 };
 
 export const saved = {
@@ -73,6 +93,10 @@ export const org = {
   // Orgs" list merges it with mine(). Under org.all so a follow from anywhere
   // (which invalidates the tree via useOrgFollow) refreshes the list.
   following: () => [...org.all, 'following'] as const,
+  // Orgs the caller is a regular MEMBER of, plus their pending join requests
+  // (GET /orgs/joined, LOOP-336). The org page's Join / Leave / Withdraw
+  // invalidates it; notifications read it to resolve an approved request's org.
+  joined: () => [...org.all, 'joined'] as const,
   // Orgs per category (GET /orgs/category-counts) for the Orgs tab's Browse by
   // Category tiles. Under org.all so registering or re-filing an org, which
   // invalidates the tree, refreshes the counts too.
@@ -128,10 +152,60 @@ export const org = {
   // The org page's Updates tab (LOOP-338): GET /orgs/:id/posts, paged by
   // cursor. One infinite query per org; a post, pin or delete invalidates it.
   posts: (id: number | string) => [...org.all, 'posts', String(id)] as const,
+  // The console's Scheduled list (GET /orgs/:id/posts/scheduled, LOOP-386).
+  // Under posts(id) on purpose: the composer's create / edit and the Updates
+  // tab's delete already invalidate posts(id) as a prefix, and each of them
+  // can add to or empty this list.
+  scheduledPosts: (id: number | string) => [...org.posts(id), 'scheduled'] as const,
+  // Join requests (LOOP-336), per status. joinRequestsAll() is the prefix an
+  // approve / decline drops, since it moves a row between two status lists
+  // and changes the pending count the console's Overview and People tab show.
+  joinRequestsAll: (id: number | string) => [...org.all, 'join-requests', String(id)] as const,
+  joinRequests: (id: number | string, status = 'pending') =>
+    [...org.joinRequestsAll(id), status] as const,
+  // Regular-member roster (LOOP-336), keyed on its search / activity filter.
+  // The console's People tab reads counts.all off it for the Members segment.
+  // How people join (LOOP-367): GET/PATCH /orgs/:orgId/join-settings. The
+  // public profile carries the same fields as `join`, so a save invalidates
+  // publicProfile(id) too.
+  joinSettings: (id: number | string) => [...org.all, 'join-settings', String(id)] as const,
+  membershipsAll: (id: number | string) => [...org.all, 'memberships', String(id)] as const,
+  memberships: (id: number | string, params: Record<string, string> = {}) =>
+    [...org.membershipsAll(id), params] as const,
   // "Find your organization" on the registration form (LOOP-141). The
   // DEBOUNCED query is part of the key, so each settled query caches on its
   // own and backspacing to a previous one is instant instead of a refetch.
   search: (query: string) => [...org.all, 'search', query] as const,
+  // The console Overview's attention counts and latest past event
+  // (GET /orgs/:orgId/overview, LOOP-381). Sending a feedback form or
+  // reviewing a point request invalidates it so its rows clear at once.
+  overview: (id: number | string) => [...org.all, 'overview', String(id)] as const,
+  // My Orgs' Manage mode (GET /orgs/mine/attention, LOOP-381): attention rows,
+  // recent updates and the officer's orgs across every team they are on.
+  // Under mine(), so whatever drops the team list (a role change, leaving a
+  // team) drops this too; a review done in the console is picked up by the
+  // 30s staleTime on the next visit to My Orgs.
+  mineAttention: () => [...org.mine(), 'attention'] as const,
+  // Points program (LOOP-379 console, LOOP-380 member side). pointsAll(id) is
+  // the prefix a settings / tier / category edit drops, because the member's
+  // own total, tier and requestable list all derive from them; each key
+  // below hangs off it.
+  pointsAll: (id: number | string) => [...org.all, 'points', String(id)] as const,
+  pointsSettings: (id: number | string) => [...org.pointsAll(id), 'settings'] as const,
+  myPoints: (id: number | string) => [...org.pointsAll(id), 'me'] as const,
+  pointRequestable: (id: number | string) => [...org.pointsAll(id), 'requestable'] as const,
+  // The team's review queue, per status tab. pointRequestsAll() is what an
+  // approve / decline drops: it moves a card between two tabs.
+  pointRequestsAll: (id: number | string) => [...org.pointsAll(id), 'requests'] as const,
+  pointRequests: (id: number | string, status = 'pending') =>
+    [...org.pointRequestsAll(id), status] as const,
+  // The org's file library (LOOP-371): GET /orgs/:orgId/files?kind=&q=. The
+  // console Files tab and the org page's Files section both read it -- the
+  // server filters by the viewer's audience, so one key serves both. An
+  // upload, rename, audience change or delete drops filesAll(id).
+  filesAll: (id: number | string) => [...org.all, 'files', String(id)] as const,
+  files: (id: number | string, params: Record<string, string> = {}) =>
+    [...org.filesAll(id), params] as const,
 };
 
 // Phase 3 personalized feed endpoints (/feed/*).

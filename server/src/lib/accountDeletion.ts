@@ -247,10 +247,15 @@ const eventDisposition = (userId: number): SqlStatement[] => [
  * about to compensate for. Clamped at 0 so a counter that has already drifted
  * negative for some other reason can't be driven further down.
  */
-const COUNTER_COMPENSATIONS: [string, string][] = [
-  ['rsvp_count', 'event_rsvps'],
-  ['save_count', 'saved_events'],
-  ['view_count', 'event_views'],
+//
+// The third element narrows which of the user's rows feed the counter. RSVPs
+// split into Going and Maybe (LOOP-360): rsvp_count is going-only and
+// maybe_count holds the rest, so each is compensated from its own rows.
+const COUNTER_COMPENSATIONS: [string, string, string][] = [
+  ['rsvp_count', 'event_rsvps', "AND status = 'going'"],
+  ['maybe_count', 'event_rsvps', "AND status = 'maybe'"],
+  ['save_count', 'saved_events', ''],
+  ['view_count', 'event_views', ''],
 ];
 
 /** Tables emptied outright: rows that are meaningless without their user. */
@@ -269,6 +274,25 @@ const USER_OWNED_TABLES = [
   'followed_org_notification_settings',
   'org_followers',
   'org_members',
+  // Their own check-ins (LOOP-363). Rows they recorded for OTHER people as
+  // an officer survive with checked_in_by cleared, below.
+  'event_attendance',
+  // Regular membership and their own join requests (LOOP-336).
+  'org_memberships',
+  'org_join_requests',
+  // Their feedback answers (LOOP-368). The row is the only place their user
+  // id sits next to an answer; it goes with them, and the org's aggregate
+  // simply has one response fewer.
+  'event_feedback_responses',
+  // Their points (LOOP-369). Awards they GAVE as an officer stay, detached.
+  'org_point_ledger',
+  // Their point requests (LOOP-373). The proof photos in R2 are not removed
+  // here -- this module is SQL only. The confirm route reads their keys
+  // first and deletes them after the batch (lib/r2Cleanup.ts, LOOP-382).
+  'org_point_requests',
+  // Their poll votes (LOOP-385). The poll's totals drop by one voter, as a
+  // feedback form's do; the options and the post are the org's and stay.
+  'org_post_poll_votes',
 ];
 
 /**
@@ -296,10 +320,10 @@ export function accountDeletionStatements(
   const normalizedEmail = email.trim().toLowerCase();
   const statements: SqlStatement[] = [];
 
-  for (const [counter, table] of COUNTER_COMPENSATIONS) {
+  for (const [counter, table, filter] of COUNTER_COMPENSATIONS) {
     statements.push({
       sql: `UPDATE events SET ${counter} = MAX(${counter} - 1, 0)
-            WHERE id IN (SELECT event_id FROM ${table} WHERE user_id = ?)`,
+            WHERE id IN (SELECT event_id FROM ${table} WHERE user_id = ? ${filter})`,
       binds: [userId],
     });
   }
@@ -342,6 +366,33 @@ export function accountDeletionStatements(
   statements.push({ sql: 'UPDATE feedback SET user_id = NULL WHERE user_id = ?', binds: [userId] });
   statements.push({
     sql: 'UPDATE org_invites SET invited_by = NULL WHERE invited_by = ?',
+    binds: [userId],
+  });
+  statements.push({
+    sql: 'UPDATE event_attendance SET checked_in_by = NULL WHERE checked_in_by = ?',
+    binds: [userId],
+  });
+  statements.push({
+    sql: 'UPDATE org_point_ledger SET awarded_by = NULL WHERE awarded_by = ?',
+    binds: [userId],
+  });
+  statements.push({
+    sql: 'UPDATE org_point_requests SET reviewed_by = NULL WHERE reviewed_by = ?',
+    binds: [userId],
+  });
+  // Files they uploaded are the org's (LOOP-364): they stay, unattributed.
+  statements.push({
+    sql: 'UPDATE org_files SET uploaded_by = NULL WHERE uploaded_by = ?',
+    binds: [userId],
+  });
+  // Exports they pulled stay on the org's log, unattributed (LOOP-374).
+  statements.push({
+    sql: 'UPDATE org_export_log SET user_id = NULL WHERE user_id = ?',
+    binds: [userId],
+  });
+  // Requests they decided as an admin stay in the org's history (LOOP-336).
+  statements.push({
+    sql: 'UPDATE org_join_requests SET reviewed_by = NULL WHERE reviewed_by = ?',
     binds: [userId],
   });
 

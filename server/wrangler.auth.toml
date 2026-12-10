@@ -1,0 +1,94 @@
+# `loop-auth`: UT Austin SAML sign-in (UT EID + Duo). Entry src/authWorker.ts.
+#
+#   npx wrangler deploy -c wrangler.auth.toml
+#
+# Its own Worker, not part of loop-db (wrangler.toml), so it can go live
+# without deploying the main app. See src/routes/saml.worker.ts for why.
+name = "loop-auth"
+main = "src/authWorker.ts"
+compatibility_date = "2024-09-23"
+# xml-crypto and @xmldom/xmldom (SAML signature checks) need node:crypto and
+# node:buffer. Verified in local workerd before shipping; nodejs_compat v2
+# needs a compatibility_date of 2024-09-23 or later.
+compatibility_flags = ["nodejs_compat"]
+# Same pin as wrangler.toml: the login token can also see a personal account.
+account_id = "9f38fafdc1cf403ddb29934c9992449f"
+
+# UT fetches our metadata from https://auth.longhorndevelopers.org/saml/metadata.
+# Our own domain rather than a workers.dev hostname so the URLs we give UT
+# survive any change in where this is hosted. longhorndevelopers.org is a
+# Cloudflare zone in this account; deploy creates the DNS record and TLS cert.
+# Only ONE Worker can hold a custom domain: if SAML moves into loop-db later,
+# move this route with it.
+routes = [{ pattern = "auth.longhorndevelopers.org", custom_domain = true }]
+# Nothing should call this Worker except via the domain above.
+workers_dev = false
+
+[vars]
+# Given to UT. Must NEVER change after they register it: every assertion they
+# issue is addressed to it. It is a name, not a page — nothing serves it.
+SAML_SP_ENTITY_ID = "https://auth.longhorndevelopers.org/saml/sp"
+SAML_SP_BASE_URL = "https://auth.longhorndevelopers.org"
+
+# UT Austin's IdP, from its public metadata at
+# https://enterprise.login.utexas.edu/idp/shibboleth (fetched 2026-12-10).
+# The certificate is PINNED: a response signed by anything else is refused,
+# whatever certificate the response itself carries. Valid until 2034-08-12;
+# if UT rotates early, sign-in fails with BAD_SIGNATURE until this is updated.
+# SHA-256 fingerprint 6D:A1:20:33:89:22:1D:FD:39:C2:02:4B:CA:1E:7D:02:34:46:CF:3D:A5:29:D3:E2:39:C5:C1:79:E2:4A:3B:D9
+SAML_IDP_ENTITY_ID = "https://enterprise.login.utexas.edu/idp/shibboleth"
+SAML_IDP_SSO_URL = "https://enterprise.login.utexas.edu/idp/profile/SAML2/Redirect/SSO"
+SAML_IDP_CERT = """
+-----BEGIN CERTIFICATE-----
+MIIFrjCCA5YCCQDehy9VUQg0DTANBgkqhkiG9w0BAQ0FADCBmDELMAkGA1UEBhMC
+VVMxDjAMBgNVBAgMBVRleGFzMQ8wDQYDVQQHDAZBdXN0aW4xKjAoBgNVBAoMIVRo
+ZSBVbml2ZXJzaXR5IG9mIFRleGFzIGF0IEF1c3RpbjEWMBQGA1UECwwNVVQgQXVz
+dGluIElUUzEkMCIGA1UEAwwbZW50ZXJwcmlzZS5sb2dpbi51dGV4YXMuZWR1MB4X
+DTE5MDgxNjE1MzYzMFoXDTM0MDgxMjE1MzYzMFowgZgxCzAJBgNVBAYTAlVTMQ4w
+DAYDVQQIDAVUZXhhczEPMA0GA1UEBwwGQXVzdGluMSowKAYDVQQKDCFUaGUgVW5p
+dmVyc2l0eSBvZiBUZXhhcyBhdCBBdXN0aW4xFjAUBgNVBAsMDVVUIEF1c3RpbiBJ
+VFMxJDAiBgNVBAMMG2VudGVycHJpc2UubG9naW4udXRleGFzLmVkdTCCAiIwDQYJ
+KoZIhvcNAQEBBQADggIPADCCAgoCggIBALzVXmmrmEN0lsHzS8C7sWgQDtlwZ4OT
+Xvq/hZ6dQ404yrqUZb1OxHg8m7gism0QHrwG9clrjufBrANWXAAWF/jK+dPboq9L
+SiGr6UMAUH0GDbjaQWnA0oUBxgPkwcZKno/HLotIJ+txAH8oVeR0Ofg4HQ6ERHmb
+8bnEAmZlzzRfA+DzIZVR0NCiG4RDHEPgHk9RUKkMbBHyyPRyqT3eeLfidvo2HTDi
+j+Pt00ZTXfd6VDqKLsWTWrumnUYRbBysK/qWixVeE4KDaYf7v05a1xwWz8PO3Isn
+bQLO/o1JlRvj/gVDFt5pOXnKUqoEBKj1n+db2mNJbKpZElBSx5cLBs9knRtR0F9B
+FpzIVXOYEqcqmaeOQ6VMytOqogdyB/TugSNgL1Ns+1gRzA6SaW1zt/ih9+UxlCd8
+Wg+c+iE4FBSuKyaWYscT8pNnUahsx/0hnfx6aknjF3WWL249x0120HJEUeZ42HE+
+YdvMUjeVTGPZ1c+a6batXPgZTqE7I2+isacEiC9vjiF8MCkTke+H7Z2Om3X5c63Z
+04usWwP+fa2wonWtAQIJQ9kLuXoF6l9OezlDloptStooXSBDfRgAM58h4mriiAwQ
+ZFAD3NFmxVtcmthMWswhiOSlQU+2T4UHDdOepf686F8N/mhHucUFgoj2mFGj6LM3
+VTksTfWnxq5jAgMBAAEwDQYJKoZIhvcNAQENBQADggIBALR68OL+t9Hfi87JSbkA
+EYaZ8gpGad2deiwPFi6wz+WL/b/fomuSxLwmBBjAxu/mN7f9QmYx6PD0mwW/SG2X
+REC+/L0yIBPkqQ07sNIddKpCkvv8nTotoITFLBhc6joqnSaY/iYE19LfjGzgnweC
+mMU86y/HzqxRhU8Zta6uRud954DirLeDNdczB9M9jWO9xzLRGP4nHWhYJFLVECbJ
+Ho3nfLlepiV20BXxQDfwuNkhrt/V8TQ5zrtvVVfp6h+FJSpxcsffoLLlkMyJjUte
+6NOMHk9LRc7l2VQVWjs/1DgGdeCOzDzgXFrmlkain4XgUtnEUrRveEX1QBQA1Xmn
+Kc6JqyVscsRPaouPbWaWnAfwAhVW8l+bJiwZcyEr0wLIxCuXElyUIDYTyDfooVf4
+GQfm8NRW+8ufGXQCzPxeCtVX+ojs2fj4kjFTfHdLUQHyX5d9cpXM5gBop+Bx2MiZ
+uxtchcAgvRi74E1XUPTQUy6iK5IexVKEUCIbTmY2kAQ7han6wfSYGbxmkxm/Mbj5
+PB0bOKFDzBkeMacrZ4AJVsmFqlCu7wdZRRPdbpwgD/dF03w+3mgZqBSIpOraRuiX
+LPiqaNpNcSFZrGQzSr1Q14ZyhsMUPLF0g2c3OwP1PKs519q6kVVektkAuS0S3cmg
+fxvFVQWNUHFpVY+EyA+TFti4
+-----END CERTIFICATE-----
+"""
+
+# Where a finished sign-in may send the user: exact matches only, first is the
+# default. The app opens /saml/login with return=<one of these>.
+# The second is the browser test page (/saml/test) for trying UT sign-in before
+# the app has its screen. Remove it at launch: that turns the page off.
+SAML_RETURN_URLS = "longhornloop://auth/ut,https://auth.longhorndevelopers.org/saml/test"
+
+# Set to an AuthnContextClassRef (e.g. "https://refeds.org/profile/mfa") only
+# if UT says Duo must be requested and asserted explicitly for this app.
+# SAML_REQUIRED_AUTHN_CONTEXT = ""
+
+# Secrets. JWT_SECRET must be the SAME value as loop-db's, or the app rejects
+# every UT-issued session:
+#   npx wrangler secret put JWT_SECRET -c wrangler.auth.toml
+# The SP key pair, from scripts/gen-saml-sp-cert.sh:
+#   npx wrangler secret put SAML_SP_CERT -c wrangler.auth.toml < .saml-keys/sp-cert.pem
+#   npx wrangler secret put SAML_SP_KEY  -c wrangler.auth.toml < .saml-keys/sp-key.pem
+# /saml/metadata answers 503 until SAML_SP_CERT is set; /saml/login, /acs and
+# /token answer 503 until SAML_SP_KEY and JWT_SECRET are set too.

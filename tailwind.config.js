@@ -24,6 +24,8 @@ module.exports = {
         lhlSurface: 'rgb(var(--lhl-surface) / <alpha-value>)',
         // Inset fills: search fields, disabled tiles.
         lhlSurfaceGrey: 'rgb(var(--lhl-surface-muted) / <alpha-value>)',
+        // A card raised off a card: event-sheet cards, featured cards.
+        lhlSurfaceRaised: 'rgb(var(--lhl-surface-raised) / <alpha-value>)',
 
         lhlInk: 'rgb(var(--lhl-ink) / <alpha-value>)',
         lhlSecondaryTextGrey: 'rgb(var(--lhl-ink-secondary) / <alpha-value>)',
@@ -63,6 +65,16 @@ module.exports = {
         // Org redesign: light-orange chip/tile fill, and the org page's band.
         lhlBrandTint: 'rgb(var(--lhl-brand-tint) / <alpha-value>)',
         lhlOrgCover: 'rgb(var(--lhl-org-cover) / <alpha-value>)',
+        // Org console (LOOP-359): warm segmented-control groove, and the sage
+        // "not urgent" pair (future date tiles, the Editor badge).
+        lhlFillWarm: 'rgb(var(--lhl-fill-warm) / <alpha-value>)',
+        lhlSageFill: 'rgb(var(--lhl-sage-fill) / <alpha-value>)',
+        lhlSageText: 'rgb(var(--lhl-sage-text) / <alpha-value>)',
+        // Points status tiers (LOOP-379): medal dots and the Gold card fill.
+        lhlTierBronze: 'rgb(var(--lhl-tier-bronze) / <alpha-value>)',
+        lhlTierSilver: 'rgb(var(--lhl-tier-silver) / <alpha-value>)',
+        lhlTierGold: 'rgb(var(--lhl-tier-gold) / <alpha-value>)',
+        lhlTierGoldFill: 'rgb(var(--lhl-tier-gold-fill) / <alpha-value>)',
       },
       // Each weight is its own registered family (see app/_layout.tsx) because
       // React Native can't pick a weight off a single variable font. Use these

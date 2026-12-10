@@ -3,6 +3,7 @@
 // edits datetimes through the same control; this step keeps the wizard
 // chrome and the Single Day / Date Range decision, which is create-only.
 
+import SaveDraftButton from '@/app/components/create-event/SaveDraftButton';
 import StepIndicator from '@/app/components/create-event/StepIndicator';
 import { FieldError, RequiredMark } from '@/app/components/create-event/RequiredField';
 import { useCreateEvent } from '@/app/context/CreateEventContext';
@@ -118,6 +119,9 @@ export default function WhenIsIt() {
             Continue
           </Text>
         </TouchableOpacity>
+        {/* Not gated on canContinue: a draft is exactly the event that has no
+            date yet. */}
+        <SaveDraftButton />
       </ScrollView>
     </SafeAreaView>
   );

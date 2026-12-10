@@ -1,15 +1,17 @@
+import SaveDraftButton from '@/app/components/create-event/SaveDraftButton';
+import { buildCreateEventForm } from '@/app/components/create-event/createEventForm';
 import StepIndicator from '@/app/components/create-event/StepIndicator';
+import { parseCapacityInput } from '@/app/components/org/EditEventOverlay';
+import PointCategoryPicker from '@/app/components/org/points/PointCategoryPicker';
+import { MAX_EVENT_CAPACITY } from '@/shared/eventStatus';
 import UrlInputHint from '@/app/components/create-event/UrlInputHint';
-import { checkExternalUrlInput, toExternalHttpUrl } from '@/shared/externalUrl';
+import { checkExternalUrlInput } from '@/shared/externalUrl';
 import ImagePlusIcon from '@/assets/images/image-plus.svg';
 import { useCreateEvent } from '@/app/context/CreateEventContext';
 import { EVENT_BENEFIT_OPTIONS } from '@/shared/eventBenefits';
 import { LOCATION_PLACEHOLDER, VENUE_TYPE_LABELS, VENUE_TYPES } from '@/shared/venueType';
-import type { CreateEventData } from '@/app/context/CreateEventContext';
 import { useOnboarding } from '@/app/context/OnboardingContext';
 import { ApiError, api } from '@/app/lib/api';
-import { appendImageFile } from '@/app/lib/imageForm';
-import { searchPlace } from '@/app/lib/localSearch';
 import {
   events as eventsKeys,
   feed as feedKeys,
@@ -38,87 +40,6 @@ import {
 } from 'react-native';
 
 type CreateEventResponse = { event: unknown };
-
-function appendOptional(form: FormData, key: string, value: string | null | undefined) {
-  const trimmed = value?.trim();
-  if (trimmed) form.append(key, trimmed);
-}
-
-async function appendImageToForm(form: FormData, data: CreateEventData): Promise<void> {
-  if (!data.imageUrl) return;
-  await appendImageFile(form, 'image', {
-    uri: data.imageUrl,
-    name: data.imageName,
-    mimeType: data.imageMimeType,
-  });
-}
-
-async function buildCreateEventForm(data: CreateEventData): Promise<FormData> {
-  const form = new FormData();
-
-  form.append('title', data.title.trim());
-  // Who the wizard's first step said is posting (LOOP-281).
-  //
-  // This form never sent it. Step 1 asks the question, stores the answer in
-  // CreateEventContext, and the preview screen reads poster.name off it -- but
-  // the request went out with no poster at all, so the server fell back to the
-  // caller's own name for host_organization_name and left
-  // host_organization_id NULL. GET /orgs/:orgId/events filters on that column,
-  // so an event an admin posted as their org appeared under Posted on their
-  // personal profile and nowhere in the org console. The org side of the app
-  // was effectively broken for anything created in-app.
-  //
-  // Only the id goes over the wire. The name is resolved from the
-  // organizations row server-side: the client's copy is a display string from
-  // a cached /orgs/mine response and would go stale the moment an org renamed
-  // itself, and trusting it would let a caller label an event with any org
-  // name they liked.
-  if (data.poster?.kind === 'org') {
-    form.append('host_organization_id', String(data.poster.id));
-  }
-  appendOptional(form, 'description', data.description);
-  if (data.startDatetime) form.append('start_datetime', data.startDatetime);
-  if (data.dateMode === 'range' && data.endDatetime) {
-    form.append('end_datetime', data.endDatetime);
-  }
-  appendOptional(form, 'location', data.locationFull);
-  // Not appendOptional: the column is NOT NULL and the server validates the
-  // value, so it is always sent.
-  form.append('venue_type', data.venueType);
-  // Resolve the typed location to coordinates now (iOS MKLocalSearch), so the
-  // event is stored with a real pin instead of relying on a viewer to backfill
-  // it later. No-op on non-iOS or when the place can't be resolved.
-  //
-  // Only for in-person events. An online event's "location" is a meeting link,
-  // and geocoding a URL either misses or -- worse -- matches something and
-  // drops a pin on a Zoom call. LOOP-275 makes the same point for the server
-  // side: venue_type = 'online' has no physical location and must not be pinned.
-  const location = data.venueType === 'in_person' ? data.locationFull.trim() : '';
-  if (location) {
-    const place = await searchPlace(location);
-    if (place) {
-      form.append('latitude', String(place.latitude));
-      form.append('longitude', String(place.longitude));
-    }
-  }
-  // Normalised, not raw (LOOP-282): "evenue.net/mha" goes over as
-  // "https://evenue.net/mha". The server applies the same rule, so this is
-  // belt-and-braces -- but it means the stored value is exactly what the
-  // inline hint promised. onPost has already refused an invalid link.
-  appendOptional(form, 'rsvp_url', toExternalHttpUrl(data.rsvpUrl));
-  if (data.discoveryBucket) form.append('discoveryBucket', data.discoveryBucket);
-  if (data.eventType) form.append('event_type', data.eventType);
-  if (data.benefits.length > 0) {
-    form.append('benefits', JSON.stringify(data.benefits));
-  }
-  if (data.interestTags.length > 0) {
-    form.append('categories', JSON.stringify(data.interestTags));
-  }
-
-  await appendImageToForm(form, data);
-
-  return form;
-}
 
 function getCreateEventErrorMessage(error: unknown): string {
   if (error instanceof Error && error.message === 'AUTH_REQUIRED') {
@@ -246,6 +167,10 @@ export default function OptionalExtras() {
     const rsvp = checkExternalUrlInput(data.rsvpUrl);
     if (rsvp.kind === 'invalid') {
       Alert.alert('Check the RSVP link', rsvp.reason);
+      return;
+    }
+    if (parseCapacityInput(data.capacity) === 'invalid') {
+      Alert.alert('Check the capacity', `Use a whole number from 1 to ${MAX_EVENT_CAPACITY}.`);
       return;
     }
     createEvent.mutate();
@@ -433,6 +358,38 @@ export default function OptionalExtras() {
             <UrlInputHint value={data.rsvpUrl} />
           </View>
 
+          <View style={styles.field}>
+            <Text style={styles.fieldLabel}>Capacity</Text>
+            <TextInput
+              value={data.capacity}
+              onChangeText={(text) => update({ capacity: text })}
+              placeholder="No limit"
+              placeholderTextColor={colors.inkMuted}
+              style={styles.input}
+              keyboardType="number-pad"
+              accessibilityLabel="Capacity"
+            />
+            {parseCapacityInput(data.capacity) === 'invalid' ? (
+              <Text style={styles.capacityError}>
+                Use a whole number from 1 to {MAX_EVENT_CAPACITY.toLocaleString()}.
+              </Text>
+            ) : null}
+          </View>
+
+          {/* Points category (LOOP-379): only when posting as an org whose
+              points program is on; the picker renders nothing otherwise. */}
+          {data.poster?.kind === 'org' ? (
+            <View style={styles.field}>
+              <PointCategoryPicker
+                orgId={Number(data.poster.id)}
+                token={token}
+                value={data.pointCategoryId}
+                onChange={(pointCategoryId) => update({ pointCategoryId })}
+                label={<Text style={styles.fieldLabel}>Points category</Text>}
+              />
+            </View>
+          ) : null}
+
           <View style={styles.buttonRow}>
             <TouchableOpacity
               onPress={onPreview}
@@ -457,6 +414,7 @@ export default function OptionalExtras() {
               </Text>
             </TouchableOpacity>
           </View>
+          <SaveDraftButton disabled={createEvent.isPending} />
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
@@ -610,6 +568,11 @@ const makeStyles = (c: ThemeColors) =>
       paddingVertical: 12,
       fontSize: 14,
       color: c.ink,
+    },
+    capacityError: {
+      marginTop: 6,
+      fontSize: 12,
+      color: c.destructive,
     },
     buttonRow: {
       flexDirection: 'row',

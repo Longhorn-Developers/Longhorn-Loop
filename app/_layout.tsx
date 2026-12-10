@@ -80,6 +80,28 @@ function ThemedStack() {
         {/* Org Management console + registration */}
         <Stack.Screen name="org/[id]/index" />
         <Stack.Screen name="org/[id]/notifications" />
+        {/* How people join (LOOP-367), from People > Requests. */}
+        <Stack.Screen name="org/[id]/join-settings" />
+        {/* Live check-in, the officer side (LOOP-366). */}
+        <Stack.Screen name="org/[id]/checkin/[eventId]" />
+        {/* Feedback Form, the officer side (LOOP-375). */}
+        <Stack.Screen name="org/[id]/feedback/[eventId]" />
+        {/* Point Requests review (LOOP-379), from the Points tab. */}
+        <Stack.Screen name="org/[id]/point-requests" />
+        {/* Post Update composer (LOOP-377): Overview, Message going, Updates. */}
+        <Stack.Screen name="org/[id]/post" />
+        {/* Export Roster (LOOP-381), from the Overview quick action. */}
+        <Stack.Screen name="org/[id]/export" />
+        {/* Member points (LOOP-380): Your points, then Select a point and
+            Request Points. */}
+        <Stack.Screen name="org/[id]/points/index" />
+        <Stack.Screen name="org/[id]/points/select" />
+        <Stack.Screen name="org/[id]/points/request/[eventId]" />
+        {/* Member check-in (LOOP-366): the door-QR scanner, and the result
+            screen the scanner and the longhornloop://checkin/:id?t= deep
+            link both land on. */}
+        <Stack.Screen name="checkin/scan" />
+        <Stack.Screen name="checkin/[eventId]" />
         <Stack.Screen name="org/register" />
 
         {/* Public profiles — somebody else's, and an org's (LOOP-180). The
@@ -101,6 +123,8 @@ function ThemedStack() {
         <Stack.Screen name="event/[id]/index" />
         <Stack.Screen name="event/[id]/report" />
         <Stack.Screen name="event/[id]/report-success" />
+        {/* The attendee's feedback form (LOOP-375). */}
+        <Stack.Screen name="event/[id]/feedback" />
       </Stack>
     </>
   );

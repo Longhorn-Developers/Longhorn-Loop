@@ -9,6 +9,7 @@ import {
 } from '../../../shared/utEmail';
 import { RESEND_COOLDOWN_MS } from '../../../shared/verificationCode';
 import { DEFAULT_EMAIL_FROM, type EmailMessage, sendEmail } from '../email/send';
+import { generateSessionToken } from '../lib/sessionToken';
 
 const MAX_ATTEMPTS = 5;
 
@@ -341,7 +342,7 @@ authRoutes.post('/verify-code', async (c) => {
     .run();
 
   // Generate JWT using Web Crypto API
-  const token = await generateJWT(normalizedEmail, c.env.JWT_SECRET);
+  const token = await generateSessionToken(normalizedEmail, c.env.JWT_SECRET);
 
   return c.json({
     message: 'AUTHENTICATED',
@@ -416,34 +417,8 @@ authRoutes.get('/me', async (c) => {
   }
 });
 
-// JWT helpers using Web Crypto API (no jsonwebtoken dependency needed in Workers)
-async function generateJWT(email: string, secret: string): Promise<string> {
-  const header = { alg: 'HS256', typ: 'JWT' };
-  const payload = {
-    email,
-    iat: Math.floor(Date.now() / 1000),
-    exp: Math.floor(Date.now() / 1000) + 7 * 24 * 60 * 60, // 7 days
-  };
-
-  const encoder = new TextEncoder();
-  const headerB64 = btoa(JSON.stringify(header)).replace(/=/g, '');
-  const payloadB64 = btoa(JSON.stringify(payload)).replace(/=/g, '');
-  const signingInput = `${headerB64}.${payloadB64}`;
-
-  const key = await crypto.subtle.importKey(
-    'raw',
-    encoder.encode(secret),
-    { name: 'HMAC', hash: 'SHA-256' },
-    false,
-    ['sign'],
-  );
-
-  const signature = await crypto.subtle.sign('HMAC', key, encoder.encode(signingInput));
-  const sigB64 = btoa(String.fromCharCode(...new Uint8Array(signature))).replace(/=/g, '');
-
-  return `${headerB64}.${payloadB64}.${sigB64}`;
-}
-
+// Minting moved to lib/sessionToken.ts so loop-auth (UT SAML sign-in) issues
+// the identical token. Verification stays here (and in lib/utils.ts).
 async function verifyJWT(token: string, secret: string): Promise<{ email: string }> {
   const [headerB64, payloadB64, sigB64] = token.split('.');
   const encoder = new TextEncoder();
