@@ -39,6 +39,7 @@ import {
 import type { JoinSettings, JoinSettingsResponse } from '@/app/components/org/console/consoleTypes';
 import { useOnboarding } from '@/app/context/OnboardingContext';
 import { ApiError, api } from '@/app/lib/api';
+import { elevation } from '@/app/lib/elevation';
 import { org as orgKeys } from '@/app/lib/queryKeys';
 import { useThemeColors } from '@/app/lib/themeColors';
 import ArrowLeftIcon from '@/assets/images/arrow-left.svg';
@@ -91,7 +92,10 @@ const CONFIRM_OPTIONS: { key: JoinExternalConfirm; title: string; body: string }
 function Group({ children }: { children: React.ReactNode }) {
   const rows = React.Children.toArray(children);
   return (
-    <View className="overflow-hidden rounded-[16px] border border-lhlBorderSoft bg-lhlSurface">
+    <View
+      className="overflow-hidden rounded-[16px] border border-lhlBorderSoft bg-lhlSurface"
+      style={elevation.card}
+    >
       {rows.map((row, i) => (
         <View key={i}>
           {i > 0 ? <View className="h-px bg-lhlBorderSoft" /> : null}
@@ -410,7 +414,10 @@ export default function JoinSettingsScreen() {
 
                 {/* Preview (10463:40860): what the request sheet shows. */}
                 <Section title="What students see">
-                  <View className="gap-[12px] rounded-[16px] border border-lhlBorderSoft bg-lhlSurface p-[16px]">
+                  <View
+                    className="gap-[12px] rounded-[16px] border border-lhlBorderSoft bg-lhlSurface p-[16px]"
+                    style={elevation.card}
+                  >
                     <Text className="font-roboto-semibold text-[16px] text-lhlInk">
                       Request to join {orgName ?? 'this org'}
                     </Text>
@@ -420,7 +427,7 @@ export default function JoinSettingsScreen() {
                       </Text>
                     ) : null}
                     {draft.join_question?.trim() ? (
-                      <View className="rounded-[8px] bg-lhlBackgroundColor p-[12px]">
+                      <View className="rounded-[8px] bg-lhlSurfaceGrey p-[12px]">
                         <Text className="font-roboto text-[16px] text-lhlSecondaryTextGrey">
                           Your answer{draft.join_question_required ? '' : ' (optional)'}
                         </Text>
@@ -493,7 +500,10 @@ export default function JoinSettingsScreen() {
                 </Section>
                 {/* Preview (10463:40998). */}
                 <Section title="What students see">
-                  <View className="gap-[12px] rounded-[16px] border border-lhlBorderSoft bg-lhlSurface p-[16px]">
+                  <View
+                    className="gap-[12px] rounded-[16px] border border-lhlBorderSoft bg-lhlSurface p-[16px]"
+                    style={elevation.card}
+                  >
                     <View className="flex-row" pointerEvents="none">
                       <ConsoleButton
                         label={buttonLabel}

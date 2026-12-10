@@ -25,6 +25,7 @@ import TextInputField from '@/app/components/inputs/TextInputField';
 import AddSocialUrlModal from '@/app/components/modals/AddSocialUrlModal';
 import ChooseApplicationModal from '@/app/components/modals/ChooseApplicationModal';
 import { ApiError, api } from '@/app/lib/api';
+import { elevation } from '@/app/lib/elevation';
 import { org as orgKeys } from '@/app/lib/queryKeys';
 import {
   getSocialPlatformUI,
@@ -137,7 +138,10 @@ export default function OrgLinksEditor({ orgId, token }: { orgId: number; token:
   const emailDirty = emailValue.trim().toLowerCase() !== stored;
 
   return (
-    <View className="mt-[14px] gap-[12px] rounded-[10px] border border-lhlMutedBorder bg-lhlSurface p-[12px]">
+    <View
+      className="mt-[14px] gap-[12px] rounded-[10px] border border-lhlMutedBorder bg-lhlSurface p-[12px]"
+      style={elevation.card}
+    >
       <Text className="font-roboto-semibold text-[13px] text-lhlInk">Links & contact</Text>
 
       <View>

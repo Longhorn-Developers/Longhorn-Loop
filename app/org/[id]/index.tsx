@@ -50,6 +50,7 @@ import OrgOverviewTab, {
 } from '@/app/components/org/console/OrgOverviewTab';
 import { useOnboarding } from '@/app/context/OnboardingContext';
 import { ApiError, api } from '@/app/lib/api';
+import { elevation } from '@/app/lib/elevation';
 import { org as orgKeys } from '@/app/lib/queryKeys';
 import { useThemeColors } from '@/app/lib/themeColors';
 import { PeopleIcon } from '@/assets/icons/LhlOrgIcons';
@@ -108,7 +109,10 @@ interface OrgHeaderResponse {
  */
 function StatTile({ label, value, icon }: { label: string; value: number; icon: React.ReactNode }) {
   return (
-    <View className="flex-1 items-center rounded-[10px] border border-lhlMutedBorder bg-lhlSurface py-[10px]">
+    <View
+      className="flex-1 items-center rounded-[10px] border border-lhlMutedBorder bg-lhlSurface py-[10px]"
+      style={elevation.card}
+    >
       <View className="h-[16px] items-center justify-center">{icon}</View>
       <Text className="font-roboto-semibold mt-[4px] text-[18px] text-lhlInk">
         {value.toLocaleString()}

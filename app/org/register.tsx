@@ -38,6 +38,7 @@ import OtpInput from '@/app/components/inputs/OtpInputField';
 import TextInputField from '@/app/components/inputs/TextInputField';
 import { useOnboarding } from '@/app/context/OnboardingContext';
 import { ApiError, api } from '@/app/lib/api';
+import { elevation } from '@/app/lib/elevation';
 import { org as orgKeys } from '@/app/lib/queryKeys';
 import { useThemeColors } from '@/app/lib/themeColors';
 import LhlSearchIcon from '@/assets/icons/LhlSearchIcon';
@@ -485,7 +486,10 @@ export default function OrgRegisterScreen() {
               ) : null}
 
               {!selectedOrg && results.length > 0 ? (
-                <View className="mt-[8px] overflow-hidden rounded-[8px] border border-lhlBorderColor bg-lhlSurface">
+                <View
+                  className="mt-[8px] overflow-hidden rounded-[8px] border border-lhlBorderColor bg-lhlSurface"
+                  style={elevation.card}
+                >
                   {results.map((org, index) => (
                     <Pressable
                       key={org.id}
@@ -516,7 +520,10 @@ export default function OrgRegisterScreen() {
               ) : null}
 
               {showNoResults ? (
-                <View className="mt-[8px] rounded-[8px] border border-lhlBorderColor bg-lhlSurface px-[12px] py-[12px]">
+                <View
+                  className="mt-[8px] rounded-[8px] border border-lhlBorderColor bg-lhlSurface px-[12px] py-[12px]"
+                  style={elevation.card}
+                >
                   <Text className="font-['Roboto-Flex'] text-[13px] font-semibold text-lhlInk">
                     No organizations match “{debouncedQuery}”.
                   </Text>
@@ -607,7 +614,10 @@ export default function OrgRegisterScreen() {
                   go and then offers to re-read it immediately, rather than
                   leaving the claimant to guess that a nightly sync exists. */}
               {emailFailure ? (
-                <View className="mt-[10px] rounded-[8px] border border-lhlBorderColor bg-lhlSurface px-[12px] py-[12px]">
+                <View
+                  className="mt-[10px] rounded-[8px] border border-lhlBorderColor bg-lhlSurface px-[12px] py-[12px]"
+                  style={elevation.card}
+                >
                   <Text className="font-['Roboto-Flex'] text-[12px] leading-[18px] text-lhlSecondaryTextGrey">
                     {emailFailure === ORG_EMAIL_NOT_ON_FILE
                       ? 'We read this from your organization’s HornsLink page, and there’s no contact email listed there yet. Add one under Contact Info on HornsLink, then check again.'

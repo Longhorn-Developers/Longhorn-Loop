@@ -31,6 +31,7 @@ import { ConsoleButton } from '@/app/components/org/console/ConsoleUi';
 import { OrgLogo } from '@/app/components/orgs/OrgsUi';
 import ProfileEmptyState from '@/app/components/profile/ProfileEmptyState';
 import { ApiError, api } from '@/app/lib/api';
+import { elevation } from '@/app/lib/elevation';
 import { org as orgKeys } from '@/app/lib/queryKeys';
 import { MIN_TAP_TARGET, hitSlopFor } from '@/app/lib/tapTarget';
 import { useThemeColors } from '@/app/lib/themeColors';
@@ -242,6 +243,7 @@ function PostCard({
       className={`gap-[8px] rounded-[16px] border p-[12px] ${
         post.pinned ? 'border-lhlBrandTint bg-lhlBrandTint' : 'border-lhlBorderSoft bg-lhlSurface'
       } ${busy ? 'opacity-60' : ''}`}
+      style={elevation.card}
     >
       {post.pinned ? (
         <Text className="font-roboto-semibold text-[11px] uppercase tracking-[0.5px] text-lhlAccent">

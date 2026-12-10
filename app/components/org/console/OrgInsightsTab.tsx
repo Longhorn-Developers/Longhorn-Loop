@@ -32,6 +32,7 @@
 
 import { ConsoleBar, Pill, SegmentedControl } from '@/app/components/org/console/ConsoleUi';
 import { api } from '@/app/lib/api';
+import { elevation } from '@/app/lib/elevation';
 import { org as orgKeys } from '@/app/lib/queryKeys';
 import { useThemeColors } from '@/app/lib/themeColors';
 import ChipCloseIcon from '@/assets/images/chip-close.svg';
@@ -312,6 +313,7 @@ function InsightsBody({
             disabled={card.event_id === null}
             onPress={() => card.event_id !== null && onScope(card.event_id)}
             className="gap-[12px] rounded-[16px] border border-lhlBorderSoft bg-lhlSurface p-[16px]"
+            style={elevation.card}
           >
             <View className="h-[22px] flex-row items-center justify-between gap-[8px]">
               <Text
@@ -337,7 +339,10 @@ function InsightsBody({
 
 function InsightCard({ eyebrow, children }: { eyebrow: string; children: React.ReactNode }) {
   return (
-    <View className="gap-[12px] rounded-[16px] border border-lhlBorderSoft bg-lhlSurface p-[16px]">
+    <View
+      className="gap-[12px] rounded-[16px] border border-lhlBorderSoft bg-lhlSurface p-[16px]"
+      style={elevation.card}
+    >
       <Text
         numberOfLines={1}
         className="font-roboto-semibold text-[12px] uppercase text-lhlSecondaryTextGrey"
@@ -407,7 +412,10 @@ function ViewsCard({ data }: { data: InsightsResponse }) {
     width > 0 ? Math.max(1, Math.ceil(n / Math.max(1, Math.floor(width / CHART_LABEL_WIDTH)))) : 1;
 
   return (
-    <View className="gap-[12px] rounded-[16px] border border-lhlBorderSoft bg-lhlSurface p-[16px]">
+    <View
+      className="gap-[12px] rounded-[16px] border border-lhlBorderSoft bg-lhlSurface p-[16px]"
+      style={elevation.card}
+    >
       <View className="flex-row justify-between gap-[8px]">
         <View className="gap-[2px]">
           <Text className="font-roboto-semibold text-[12px] uppercase text-lhlSecondaryTextGrey">

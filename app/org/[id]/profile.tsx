@@ -84,6 +84,7 @@ import PublicProfileTopBar from '@/app/components/profile/PublicProfileTopBar';
 import FollowedOrgNotificationsScreen from '@/app/settings/followed-orgs';
 import { useOnboarding } from '@/app/context/OnboardingContext';
 import { ApiError, api } from '@/app/lib/api';
+import { elevation } from '@/app/lib/elevation';
 import { org as orgKeys } from '@/app/lib/queryKeys';
 import { shareOrg } from '@/app/lib/shareOrg';
 import { MIN_TAP_TARGET } from '@/app/lib/tapTarget';
@@ -250,6 +251,10 @@ function RoundButton({
         className={`h-[33px] w-[33px] items-center justify-center rounded-full bg-lhlSurface ${
           outlined ? 'border border-lhlInk' : ''
         }`}
+        // Unoutlined, the button sits over the cover photo and needs the
+        // floating shadow to read against it; outlined (the sticky header)
+        // has its own edge on a bar that already floats.
+        style={outlined ? undefined : elevation.floating}
       >
         {children}
       </View>
@@ -704,7 +709,10 @@ export default function PublicOrgProfileScreen() {
             ) : null}
 
             {/* --- Stats --- */}
-            <View className="mt-[16px] h-[55px] flex-row items-center rounded-[16px] border border-lhlBorderSoft bg-lhlSurface px-[12px]">
+            <View
+              className="mt-[16px] h-[55px] flex-row items-center rounded-[16px] border border-lhlBorderSoft bg-lhlSurface px-[12px]"
+              style={elevation.card}
+            >
               <Stat value={compactCount(org?.member_count)} label="Members" />
               <View className="h-[35px] w-px bg-lhlBorderSoft" />
               <Stat
@@ -960,7 +968,7 @@ export default function PublicOrgProfileScreen() {
         {stuck ? (
           <View
             className="absolute left-0 right-0 top-0 flex-row items-center gap-[8px] border-b border-lhlBorderSoft bg-lhlBackgroundColor px-[12px] pb-[8px]"
-            style={{ paddingTop: insets.top + 4 }}
+            style={[elevation.floating, { paddingTop: insets.top + 4 }]}
           >
             <RoundButton label="Back" outlined onPress={() => router.back()}>
               <ArrowLeftIcon width={16} height={16} color={colors.ink} />

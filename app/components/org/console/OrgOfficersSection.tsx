@@ -37,6 +37,7 @@ import ProfileModal, { ModalAction } from '@/app/components/modals/ProfileModal'
 import TextInputField from '@/app/components/inputs/TextInputField';
 import { InitialsAvatar, Pill } from '@/app/components/org/console/ConsoleUi';
 import { ApiError, api } from '@/app/lib/api';
+import { elevation } from '@/app/lib/elevation';
 import { org as orgKeys, user as userKeys } from '@/app/lib/queryKeys';
 import { useThemeColors } from '@/app/lib/themeColors';
 import TransferIcon from '@/assets/images/transfer.svg';
@@ -314,6 +315,7 @@ export default function OrgOfficersSection({
                 setActing(m);
               }}
               className="gap-[10px] rounded-[8px] border border-lhlBorderSoft bg-lhlSurface p-[12px]"
+              style={elevation.card}
             >
               <View className="flex-row items-center gap-[12px]">
                 <InitialsAvatar first={m.first_name} last={m.last_name} size={44} />
@@ -363,6 +365,7 @@ export default function OrgOfficersSection({
                 setPicking(true);
               }}
               className="flex-row items-center gap-[12px] rounded-[8px] border border-lhlBorderSoft bg-lhlSurface p-[12px]"
+              style={elevation.card}
             >
               <TransferIcon width={13.553} height={12.8037} color={colors.accent} />
               <View className="flex-1 gap-[2px]">

@@ -56,6 +56,7 @@ import {
 import { describeError } from '@/app/components/org/console/OrgOfficersSection';
 import { useOnboarding } from '@/app/context/OnboardingContext';
 import { ApiError, api } from '@/app/lib/api';
+import { elevation } from '@/app/lib/elevation';
 import { events as eventKeys, org as orgKeys } from '@/app/lib/queryKeys';
 import { useThemeColors } from '@/app/lib/themeColors';
 import {
@@ -378,7 +379,10 @@ export default function FeedbackFormScreen() {
               {res && res.response_count > 0 ? (
                 <>
                   {res.average_rating !== null ? (
-                    <View className="flex-row items-center gap-[20px] rounded-[16px] border border-lhlBorderSoft bg-lhlSurface p-[16px]">
+                    <View
+                      className="flex-row items-center gap-[20px] rounded-[16px] border border-lhlBorderSoft bg-lhlSurface p-[16px]"
+                      style={elevation.card}
+                    >
                       <View className="items-center">
                         <Text className="font-roboto-semibold text-[32px] leading-[38px] text-lhlAccent">
                           {res.average_rating.toFixed(1)}
@@ -419,7 +423,10 @@ export default function FeedbackFormScreen() {
                   ) : null}
                 </>
               ) : (
-                <View className="items-center rounded-[16px] border border-lhlBorderSoft bg-lhlSurface px-[16px] py-[24px]">
+                <View
+                  className="items-center rounded-[16px] border border-lhlBorderSoft bg-lhlSurface px-[16px] py-[24px]"
+                  style={elevation.card}
+                >
                   <Text className="font-roboto text-center text-[14px] text-lhlSecondaryTextGrey">
                     {sent
                       ? 'No responses yet. Answers show up here as they come in, without names.'
