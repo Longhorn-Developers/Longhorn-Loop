@@ -4,7 +4,8 @@
  *
  * Pins: admin only; who=all|active|officers picks the right people; cols
  * picks and orders the columns; a hostile name is defused in the file; the
- * response is a CSV attachment; every export is logged.
+ * response is a CSV attachment; every export is logged; xlsx and pdf carry the
+ * same rows with their own Content-Type and extension (LOOP-384).
  *
  * Skips below Node 22 (node:sqlite); see harness.ts.
  */
@@ -81,7 +82,7 @@ describeOrSkip('roster export (LOOP-374)', () => {
     expect((await exportAs(U.outsider)).status).toBe(403);
     expect((await exportAs(U.admin, '?who=everyone')).status).toBe(400);
     expect((await exportAs(U.admin, '?cols=name,eid')).status).toBe(400);
-    expect((await exportAs(U.admin, '?format=xlsx')).status).toBe(400);
+    expect((await exportAs(U.admin, '?format=docx')).status).toBe(400);
     expect(h.db.prepare('SELECT COUNT(*) AS n FROM org_export_log').get().n).toBe(0);
   });
 
@@ -171,5 +172,38 @@ describeOrSkip('roster export (LOOP-374)', () => {
         .map((r) => r.join('|'))
         .sort(),
     ).toEqual(['admin@utexas.edu|Admin|Inactive', 'editor@utexas.edu|Editor|Inactive']);
+  });
+
+  it('exports the same rows as .xlsx and .pdf', async () => {
+    const xlsx = await exportAs(U.admin, '?who=active&cols=name,email&format=xlsx');
+    expect(xlsx.status).toBe(200);
+    expect(xlsx.headers.get('Content-Type')).toBe(
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    );
+    expect(xlsx.headers.get('Content-Disposition')).toMatch(
+      /^attachment; filename="texas-robotics-roster-\d{4}-\d{2}-\d{2}\.xlsx"/,
+    );
+    const zip = new Uint8Array(await xlsx.arrayBuffer());
+    // PK local header, and the sheet part is stored verbatim inside.
+    expect(Array.from(zip.subarray(0, 4))).toEqual([0x50, 0x4b, 0x03, 0x04]);
+    const raw = new TextDecoder().decode(zip);
+    expect(raw).toContain('<t xml:space="preserve">Regular</t>');
+    expect(raw).toContain('<t xml:space="preserve">regular@utexas.edu</t>');
+    expect(raw).not.toContain('admin@utexas.edu'); // who=active
+
+    const pdf = await exportAs(U.admin, '?who=active&cols=name,email&format=pdf');
+    expect(pdf.status).toBe(200);
+    expect(pdf.headers.get('Content-Type')).toBe('application/pdf');
+    expect(pdf.headers.get('Content-Disposition')).toMatch(/\.pdf"/);
+    const body = Array.from(new Uint8Array(await pdf.arrayBuffer()), (b) =>
+      String.fromCharCode(b),
+    ).join('');
+    expect(body.startsWith('%PDF-1.4')).toBe(true);
+    expect(body).toContain('(Texas Robotics) Tj');
+    expect(body).toContain('(regular@utexas.edu) Tj');
+    expect(body).toMatch(/\(Roster export · Active members · 1 member · Exported/);
+
+    // Logged like a CSV export; the log has no format column (0037).
+    expect(h.db.prepare('SELECT COUNT(*) AS n FROM org_export_log').get().n).toBe(2);
   });
 });

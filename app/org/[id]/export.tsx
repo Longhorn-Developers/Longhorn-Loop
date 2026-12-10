@@ -9,10 +9,12 @@
 //
 // Calls that are not obvious from the markup:
 //
-// 1. CSV ONLY (the LOOP-359 brief's default). The frame's Excel and PDF
-//    segments have no server format behind them (`format=csv` is the only
-//    value GET /orgs/:orgId/export accepts), so the control shows the one
-//    real choice rather than two that would 400.
+// 1. FORMATS. CSV, Excel and PDF, the frame's three segments (LOOP-384; the
+//    server writes all three from the same rows). CSV stays the default: it
+//    opens everywhere, including the Google Sheets import officers already
+//    use. The format picks the file extension and the MIME type handed to the
+//    share sheet (EXPORT_MIME), which is what makes iOS offer Numbers / Excel
+//    for .xlsx and Preview / Books for .pdf.
 //
 // 2. NO EID. The frame's first column is "Name and UT EID"; Loop does not
 //    store EIDs, so the column is Name and the file's identifier is the UT
@@ -24,8 +26,10 @@
 //
 // 4. THE FILE goes through lib/fileDownload: fetched with the auth header,
 //    written to the cache and handed to the share sheet (native), or a browser
-//    download (web). The name is exportFileName, the same slug the server puts
-//    in Content-Disposition.
+//    download (web). It is binary-safe for xlsx / pdf: native writes the
+//    response's bytes (arrayBuffer -> Uint8Array, never text), web saves the
+//    response Blob as-is. The name is exportFileName with the format's
+//    extension, the same slug the server puts in Content-Disposition.
 
 import {
   ConsoleButton,
@@ -45,7 +49,9 @@ import ShareIcon from '@/assets/images/share.svg';
 import { chicagoYmd } from '@/shared/orgInsights';
 import {
   EXPORT_COLUMNS,
+  EXPORT_MIME,
   type ExportColumn,
+  type ExportFormat,
   type ExportWho,
   exportFileName,
 } from '@/shared/rosterExport';
@@ -59,6 +65,12 @@ const WHO: { key: ExportWho; label: string }[] = [
   { key: 'all', label: 'All members' },
   { key: 'active', label: 'Active' },
   { key: 'officers', label: 'Officers' },
+];
+
+const FORMATS: { key: ExportFormat; label: string }[] = [
+  { key: 'csv', label: 'CSV' },
+  { key: 'xlsx', label: 'Excel' },
+  { key: 'pdf', label: 'PDF' },
 ];
 
 const COLUMN_LABELS: Record<ExportColumn, string> = {
@@ -83,6 +95,7 @@ export default function ExportRosterScreen() {
 
   const [who, setWho] = useState<ExportWho>('all');
   const [columns, setColumns] = useState<ExportColumn[]>(DEFAULT_COLUMNS);
+  const [format, setFormat] = useState<ExportFormat>('csv');
   const [error, setError] = useState<string | null>(null);
 
   // Note 3: the console shell's header entry (org name + role).
@@ -124,10 +137,10 @@ export default function ExportRosterScreen() {
       // just keeps the URL stable for the same choice.
       const cols = EXPORT_COLUMNS.filter((c) => columns.includes(c)).join(',');
       return downloadAndShare({
-        path: `/orgs/${orgId}/export?who=${who}&cols=${cols}&format=csv`,
+        path: `/orgs/${orgId}/export?who=${who}&cols=${cols}&format=${format}`,
         token,
-        fileName: exportFileName(header.data?.org.name ?? 'org', chicagoYmd(new Date())),
-        mimeType: 'text/csv',
+        fileName: exportFileName(header.data?.org.name ?? 'org', chicagoYmd(new Date()), format),
+        mimeType: EXPORT_MIME[format],
       });
     },
     onMutate: () => setError(null),
@@ -185,11 +198,7 @@ export default function ExportRosterScreen() {
         {/* Note 1. */}
         <View className="gap-[12px]">
           <ConsoleSectionHead title="File format" />
-          <SegmentedControl
-            segments={[{ key: 'csv', label: 'CSV' }]}
-            value="csv"
-            onChange={() => {}}
-          />
+          <SegmentedControl segments={FORMATS} value={format} onChange={setFormat} />
         </View>
 
         <Text className="font-roboto text-[13px] leading-[16px] text-lhlSecondaryTextGrey">

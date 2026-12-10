@@ -2,8 +2,9 @@
  * Roster export (LOOP-374), shared by the client's Export Roster sheet (frame
  * 10463:41064) and the Worker's GET /orgs/:orgId/export.
  *
- * CSV ONLY for now (LOOP-359 brief default; Excel and PDF later). "Name and
- * UT EID" in the design exports name + UT email: Loop never stores an EID.
+ * CSV, Excel (.xlsx) and PDF (LOOP-384): the same rows and columns in all
+ * three; the Worker writes xlsx / pdf itself (server/src/lib/export/). "Name
+ * and UT EID" in the design exports name + UT email: Loop never stores an EID.
  *
  * Dependency-free so both sides can import it.
  */
@@ -13,6 +14,23 @@ export const EXPORT_WHO = ['all', 'active', 'officers'] as const;
 export type ExportWho = (typeof EXPORT_WHO)[number];
 export const isExportWho = (v: unknown): v is ExportWho =>
   (EXPORT_WHO as readonly unknown[]).includes(v);
+
+/** File formats GET /orgs/:orgId/export accepts (`format=`). */
+export const EXPORT_FORMATS = ['csv', 'xlsx', 'pdf'] as const;
+export type ExportFormat = (typeof EXPORT_FORMATS)[number];
+export const isExportFormat = (v: unknown): v is ExportFormat =>
+  (EXPORT_FORMATS as readonly unknown[]).includes(v);
+
+/**
+ * The Content-Type for each format. The client passes the same value to the
+ * share sheet, which is how iOS / Android pick "Open in Numbers / Excel /
+ * Preview" rather than a generic file handler.
+ */
+export const EXPORT_MIME: Record<ExportFormat, string> = {
+  csv: 'text/csv',
+  xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  pdf: 'application/pdf',
+};
 
 /**
  * The column groups the sheet toggles, in the order they appear in the file
@@ -80,8 +98,16 @@ export function toCsv(rows: readonly (readonly unknown[])[]): string {
   return `\uFEFF${rows.map((r) => r.map(csvCell).join(',')).join('\r\n')}\r\n`;
 }
 
-/** "texas-robotics-roster-2026-12-09.csv": safe in a Content-Disposition. */
-export function exportFileName(orgName: string, isoDate: string): string {
+/**
+ * "texas-robotics-roster-2026-12-09.csv" (or .xlsx / .pdf): safe in a
+ * Content-Disposition. The extension follows the format because the share
+ * sheet and the browser both pick the opening app off it.
+ */
+export function exportFileName(
+  orgName: string,
+  isoDate: string,
+  format: ExportFormat = 'csv',
+): string {
   const slug =
     orgName
       .toLowerCase()
@@ -89,5 +115,5 @@ export function exportFileName(orgName: string, isoDate: string): string {
       .replace(/[^a-z0-9]+/g, '-')
       .replace(/^-+|-+$/g, '')
       .slice(0, 60) || 'org';
-  return `${slug}-roster-${isoDate.slice(0, 10)}.csv`;
+  return `${slug}-roster-${isoDate.slice(0, 10)}.${format}`;
 }

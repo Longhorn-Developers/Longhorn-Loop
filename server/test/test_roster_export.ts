@@ -50,4 +50,13 @@ describe('parseExportColumns', () => {
     );
     expect(exportFileName('???', '2026-12-09')).toBe('org-roster-2026-12-09.csv');
   });
+
+  it('uses the format as the extension (LOOP-384)', () => {
+    expect(exportFileName('Texas Robotics', '2026-12-09', 'xlsx')).toBe(
+      'texas-robotics-roster-2026-12-09.xlsx',
+    );
+    expect(exportFileName('Texas Robotics', '2026-12-09', 'pdf')).toBe(
+      'texas-robotics-roster-2026-12-09.pdf',
+    );
+  });
 });
