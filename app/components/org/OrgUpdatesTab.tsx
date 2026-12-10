@@ -20,8 +20,13 @@
 //
 // The query lives in the page (useOrgPosts), not in here, because the tab
 // label needs `total` before this tab is ever opened.
+//
+// POLLS (LOOP-385) draw their vote UI under the question (PollCard in
+// OrgPostPoll.tsx). Posts appear nowhere else in the app -- the home and
+// explore feeds are events only -- so this card is the one place to vote.
 
 import ProfileModal, { ModalAction } from '@/app/components/modals/ProfileModal';
+import { PollCard } from '@/app/components/org/OrgPostPoll';
 import { ConsoleButton } from '@/app/components/org/console/ConsoleUi';
 import { OrgLogo } from '@/app/components/orgs/OrgsUi';
 import ProfileEmptyState from '@/app/components/profile/ProfileEmptyState';
@@ -152,6 +157,8 @@ export default function OrgUpdatesTab({
           <PostCard
             key={p.id}
             post={p}
+            orgId={orgId}
+            token={token}
             orgName={orgName}
             orgPicture={orgPicture}
             onTogglePin={canPost ? () => pin.mutate(p) : undefined}
@@ -212,6 +219,8 @@ export default function OrgUpdatesTab({
  */
 function PostCard({
   post,
+  orgId,
+  token,
   orgName,
   orgPicture,
   onTogglePin,
@@ -219,6 +228,8 @@ function PostCard({
   busy,
 }: {
   post: OrgPost;
+  orgId: number;
+  token: string | null;
   orgName: string;
   orgPicture: string | null;
   onTogglePin?: () => void;
@@ -260,6 +271,7 @@ function PostCard({
       <Text selectable className="font-roboto text-[14px] leading-[20px] text-lhlInk">
         {post.body}
       </Text>
+      {post.poll ? <PollCard post={post} orgId={orgId} token={token} /> : null}
 
       {onTogglePin || onDelete ? (
         <View className="flex-row justify-end gap-[20px]">

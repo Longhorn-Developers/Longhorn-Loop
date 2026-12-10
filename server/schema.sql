@@ -530,12 +530,39 @@ CREATE TABLE IF NOT EXISTS org_posts (
   push INTEGER NOT NULL DEFAULT 1,
   pinned_until TEXT,                          -- NULL = pinned until unpinned
   publish_at TEXT,                            -- scheduled time; NULL = now
-  published_at TEXT                           -- NULL = still scheduled
+  published_at TEXT,                          -- NULL = still scheduled
+  -- Polls (LOOP-385, migration 0041); see the migration.
+  poll_multi INTEGER NOT NULL DEFAULT 0,      -- 1 = several options per voter
+  poll_closes_at TEXT                         -- NULL = never closes
 );
 
 CREATE INDEX IF NOT EXISTS idx_org_posts_org ON org_posts(org_id, id DESC);
 CREATE INDEX IF NOT EXISTS idx_org_posts_scheduled ON org_posts(publish_at)
   WHERE published_at IS NULL;
+
+-- Poll options and votes (LOOP-385, migration 0041). One vote row per
+-- (option, voter); a single-choice poll's one-row-per-voter rule is the vote
+-- route's, since a PK can't read org_posts.poll_multi.
+CREATE TABLE IF NOT EXISTS org_post_poll_options (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  post_id INTEGER NOT NULL REFERENCES org_posts(id) ON DELETE CASCADE,
+  label TEXT NOT NULL,
+  sort INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE INDEX IF NOT EXISTS idx_org_post_poll_options_post
+  ON org_post_poll_options (post_id, sort);
+
+CREATE TABLE IF NOT EXISTS org_post_poll_votes (
+  post_id INTEGER NOT NULL REFERENCES org_posts(id) ON DELETE CASCADE,
+  option_id INTEGER NOT NULL REFERENCES org_post_poll_options(id) ON DELETE CASCADE,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  PRIMARY KEY (post_id, option_id, user_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_org_post_poll_votes_user
+  ON org_post_poll_votes (user_id, post_id);
 
 -- Per-org notification toggles (Figma Frame 470). One row per org; defaults
 -- match the design's on-by-default state.

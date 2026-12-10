@@ -12,9 +12,14 @@
 //
 // Calls that are not obvious from the markup:
 //
-// 1. NO POLL. The frame's fourth type chip is out of scope (LOOP-359 brief),
-//    and the server has no poll type, so the chip is left off rather than
-//    drawn disabled.
+// 1. POLL (LOOP-385) is the frame's fourth type chip. Picking it renames
+//    Message to Question (a poll's body is its question) and adds the poll
+//    builder under it: 2-6 options, a multi-select toggle and an optional
+//    close time (PollBuilder in components/org/OrgPostPoll.tsx). Post is held
+//    while pollOptionsProblem -- the Worker's own check -- has a complaint.
+//    Options can change only while a post is scheduled; once live the server
+//    refuses them (votes were cast against the old list), so a live poll is
+//    never opened here.
 //
 // 2. ONE PHOTO. The frame draws two tiles and "+ Add"; org_posts stores one
 //    image (image_key), so picking again replaces it.
@@ -57,6 +62,7 @@
 //    message instead of an empty form.
 
 import DateTimeField from '@/app/components/create-event/DateTimeField';
+import { PollBuilder } from '@/app/components/org/OrgPostPoll';
 import ProfileModal, { ModalAction } from '@/app/components/modals/ProfileModal';
 import {
   ConsoleButton,
@@ -95,6 +101,8 @@ import {
   MAX_ORG_POST_LENGTH,
   MAX_ORG_POST_SCHEDULE_DAYS,
   MAX_ORG_POST_TITLE,
+  MIN_POLL_OPTIONS,
+  pollOptionsProblem,
   type OrgPost,
   type OrgPostAudience,
   type OrgPostType,
@@ -116,7 +124,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 const TYPES: { key: OrgPostType; label: string }[] = (
-  ['announcement', 'reminder', 'recap'] as const
+  ['announcement', 'reminder', 'recap', 'poll'] as const
 ).map((key) => ({ key, label: POST_TYPE_LABELS[key] }));
 
 type Attachment =
@@ -329,6 +337,17 @@ function PostComposer({
   const [scheduling, setScheduling] = useState(false);
   const [publishAt, setPublishAt] = useState<string | null>(initial?.publish_at ?? null);
   const [error, setError] = useState<string | null>(null);
+  // Note 1.
+  const [pollOptions, setPollOptions] = useState<string[]>(
+    initial?.poll?.options.map((o) => o.label) ?? Array<string>(MIN_POLL_OPTIONS).fill(''),
+  );
+  const [pollMulti, setPollMulti] = useState(initial?.poll?.multi ?? false);
+  const [pollClosesAt, setPollClosesAt] = useState<string | null>(initial?.poll?.closes_at ?? null);
+  const isPoll = type === 'poll';
+  const pollProblem = isPoll ? pollOptionsProblem(pollOptions) : null;
+  // Not on a blank form: "Options can't be empty" before anything is typed
+  // would read as an error the officer made.
+  const shownPollProblem = pollProblem && body.trim() ? pollProblem : null;
 
   // The attach picker's lists. Upcoming is the cache entry the Overview and
   // Events tab already hold; Past is there for recaps.
@@ -392,7 +411,7 @@ function PostComposer({
 
   const submit = useMutation({
     mutationFn: async (when: string | null) => {
-      const fields: Record<string, string | number | boolean | null> = {
+      const fields: Record<string, string | number | boolean | null | string[]> = {
         body: body.trim(),
         type,
         audience: effectiveAudience,
@@ -403,6 +422,11 @@ function PostComposer({
       if (attachedEvent) fields.event_id = attachedEvent.id;
       if (attachedFile) fields.file_id = attachedFile.id;
       if (when) fields.publish_at = when;
+      if (isPoll) {
+        fields.poll_options = pollOptions;
+        fields.poll_multi = pollMulti;
+        fields.poll_closes_at = pollClosesAt;
+      }
       if (edit) {
         // Note 8: every field, nulls included, so a cleared title or a
         // removed attachment is cleared on the server too. publish_at null
@@ -421,9 +445,13 @@ function PostComposer({
           : api.post(path, { token, body: fields });
       }
       const form = new FormData();
-      // Multipart has no null: '' is the shared validation's "clear it".
+      // Multipart has no null: '' is the shared validation's "clear it". The
+      // option list travels as JSON text, which the validation also reads.
       for (const [key, value] of Object.entries(fields)) {
-        form.append(key, value === null ? '' : String(value));
+        form.append(
+          key,
+          value === null ? '' : Array.isArray(value) ? JSON.stringify(value) : String(value),
+        );
       }
       await appendImageFile(form, 'image', photo);
       return edit ? api.patchForm(path, form, { token }) : api.postForm(path, form, { token });
@@ -450,7 +478,7 @@ function PostComposer({
     },
   });
 
-  const canPost = body.trim().length > 0 && !fileProblem && !submit.isPending;
+  const canPost = body.trim().length > 0 && !fileProblem && !pollProblem && !submit.isPending;
   const scheduleMax = new Date(now.getTime() + MAX_ORG_POST_SCHEDULE_DAYS * 86_400_000);
   const publishDate = publishAt ? new Date(publishAt) : null;
   const scheduleProblem = !publishDate
@@ -516,19 +544,31 @@ function PostComposer({
         </View>
 
         <View className="gap-[6px]">
-          <FieldLabel>Message</FieldLabel>
+          <FieldLabel>{isPoll ? 'Question' : 'Message'}</FieldLabel>
           <TextInput
             value={body}
             onChangeText={setBody}
-            placeholder="What do your members need to know?"
+            placeholder={isPoll ? 'What do you want to ask?' : 'What do your members need to know?'}
             placeholderTextColor={colors.inkSecondary}
             multiline
             maxLength={MAX_ORG_POST_LENGTH}
             textAlignVertical="top"
-            accessibilityLabel="Message"
+            accessibilityLabel={isPoll ? 'Question' : 'Message'}
             className="font-roboto min-h-[74px] rounded-[8px] border border-lhlBorderSoft bg-lhlSurface p-[12px] text-[13px] leading-[16px] text-lhlInk"
           />
         </View>
+
+        {isPoll ? (
+          <PollBuilder
+            options={pollOptions}
+            onOptionsChange={setPollOptions}
+            multi={pollMulti}
+            onMultiChange={setPollMulti}
+            closesAt={pollClosesAt}
+            onClosesAtChange={setPollClosesAt}
+            opensAt={publishAt ?? now.toISOString()}
+          />
+        ) : null}
 
         {/* Photos 10463:42228 (note 2). */}
         <View className="flex-row gap-[8px]">
@@ -690,9 +730,9 @@ function PostComposer({
         </View>
 
         <View className="gap-[8px]">
-          {fileProblem || error ? (
+          {fileProblem || error || shownPollProblem ? (
             <Text className="font-roboto text-center text-[14px] text-lhlDestructiveRed">
-              {fileProblem ?? error}
+              {fileProblem ?? error ?? shownPollProblem}
             </Text>
           ) : null}
           <View className="flex-row gap-[8px]">

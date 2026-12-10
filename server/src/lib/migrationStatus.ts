@@ -68,6 +68,7 @@ export const EXPECTED_MIGRATIONS: readonly string[] = [
   '0038_add_notification_org_id.sql',
   '0039_add_join_request_source.sql',
   '0040_add_checkin_paused.sql',
+  '0041_add_org_post_polls.sql',
   '0042_add_point_ledger_reason.sql',
 ];
 

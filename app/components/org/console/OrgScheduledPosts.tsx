@@ -47,6 +47,7 @@ export const POST_TYPE_LABELS: Record<OrgPostType, string> = {
   announcement: 'Announcement',
   reminder: 'Reminder',
   recap: 'Recap',
+  poll: 'Poll',
 };
 
 /**

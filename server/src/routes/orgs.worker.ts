@@ -80,12 +80,17 @@ import {
   visiblePost,
   type PostViewer,
 } from '../lib/orgPosts';
+import { attachPolls, castVote } from '../lib/orgPolls';
 import { imageUploadProblem, isFileLike, putImageBytes } from '../lib/images';
 import {
   ORG_POSTS_MAX_PAGE_SIZE,
   ORG_POSTS_PAGE_SIZE,
+  MAX_POLL_OPTIONS,
+  MIN_POLL_OPTIONS,
   validateOrgPost,
+  type OrgPost,
   type OrgPostAudience,
+  type OrgPostInput,
 } from '../../../shared/orgPosts';
 import {
   MAX_ORG_SOCIALS,
@@ -2561,6 +2566,63 @@ async function postAttachmentErrors(
   return errors;
 }
 
+/**
+ * Poll fields on an edit (LOOP-385), checked against the stored post: the
+ * request alone can't say whether the post is (or is becoming) a poll. Only
+ * reached for a scheduled post -- both PATCH routes refuse poll changes on a
+ * live one, since votes are counted against the options as they were.
+ *
+ * Turning a poll into another type drops its options; turning a post into a
+ * poll needs options in the same request.
+ */
+function pollEdit(
+  v: OrgPostInput,
+  existing: Record<string, unknown>,
+): {
+  errors: Record<string, string>;
+  update: { pollOptions?: string[]; pollMulti?: boolean; pollClosesAt?: string | null };
+} {
+  const errors: Record<string, string> = {};
+  const wasPoll = existing.type === 'poll';
+  const isPoll = (v.type ?? existing.type) === 'poll';
+  if (!isPoll) {
+    for (const key of ['poll_options', 'poll_multi', 'poll_closes_at'] as const) {
+      if (v[key] !== undefined) errors[key] = 'Only polls have this';
+    }
+    return {
+      errors,
+      update: wasPoll ? { pollOptions: [], pollMulti: false, pollClosesAt: null } : {},
+    };
+  }
+  if (!wasPoll && !v.poll_options) {
+    errors.poll_options = `Add ${MIN_POLL_OPTIONS} to ${MAX_POLL_OPTIONS} options`;
+  }
+  // validateOrgPost compared the two only when both were in the request.
+  const closes =
+    v.poll_closes_at !== undefined
+      ? v.poll_closes_at
+      : ((existing.poll_closes_at as string | null) ?? null);
+  const opens =
+    v.publish_at !== undefined
+      ? (v.publish_at ?? new Date().toISOString())
+      : ((existing.publish_at as string | null) ?? new Date().toISOString());
+  if (closes && closes <= opens) errors.poll_closes_at = 'Pick a time after the poll goes live';
+  return {
+    errors,
+    update: {
+      pollOptions: v.poll_options,
+      pollMulti: v.poll_multi,
+      pollClosesAt: v.poll_closes_at,
+    },
+  };
+}
+
+/** The officer's view of one post, poll counts included (LOOP-385). */
+async function teamView(db: D1Database, post: OrgPost, userId: number): Promise<OrgPost> {
+  const [out] = await attachPolls(db, [post], { team: true, userId });
+  return out;
+}
+
 orgRoutes.post('/:orgId/posts', async (c) => {
   const member = await resolveMembership(c);
   if (!member.ok) return c.json({ error: member.error }, member.status);
@@ -2607,6 +2669,14 @@ orgRoutes.post('/:orgId/posts', async (c) => {
     audience,
     push: v.push ?? true,
     publishAt,
+    poll:
+      v.type === 'poll'
+        ? {
+            options: v.poll_options ?? [],
+            multi: v.poll_multi ?? false,
+            closesAt: v.poll_closes_at ?? null,
+          }
+        : null,
   });
 
   // Awaited but never allowed to fail the request (notifyPublished catches),
@@ -2616,7 +2686,7 @@ orgRoutes.post('/:orgId/posts', async (c) => {
   if (post && post.status === 'published') {
     await notifyPublished(db, member.orgId, post.id, member.userId);
   }
-  return c.json({ post }, 201);
+  return c.json({ post: post ? await teamView(db, post, member.userId) : post }, 201);
 });
 
 // PATCH: body, title, type and the pins on any post. Audience, push, event,
@@ -2642,9 +2712,21 @@ orgRoutes.patch('/:orgId/posts/:postId', async (c) => {
   if (!existing) return c.json({ error: 'POST_NOT_FOUND' }, 404);
   const scheduled = existing.published_at === null;
   const input = (raw ?? {}) as Record<string, unknown>;
-  const scheduleOnly = ['audience', 'push', 'event_id', 'file_id', 'publish_at'].filter(
-    (k) => input[k] !== undefined,
-  );
+  const scheduleOnly = [
+    'audience',
+    'push',
+    'event_id',
+    'file_id',
+    'publish_at',
+    // LOOP-385: votes were cast against the options as they were.
+    'poll_options',
+    'poll_multi',
+    'poll_closes_at',
+  ].filter((k) => input[k] !== undefined);
+  // So is a type change into or out of 'poll'.
+  if (v.type !== undefined && v.type !== existing.type) {
+    if (v.type === 'poll' || existing.type === 'poll') scheduleOnly.push('type');
+  }
   if (!scheduled && scheduleOnly.length > 0) {
     return c.json({ error: 'POST_ALREADY_PUBLISHED', fields: scheduleOnly }, 409);
   }
@@ -2661,6 +2743,8 @@ orgRoutes.patch('/:orgId/posts/:postId', async (c) => {
   if (scheduled && v.pinned) {
     errors.pinned = 'A scheduled post can be pinned for 48 hours, or pinned once it is live';
   }
+  const poll = scheduled ? pollEdit(v, existing) : { errors: {}, update: {} };
+  Object.assign(errors, poll.errors);
   if (Object.keys(errors).length) return c.json({ error: 'INVALID_POST', errors }, 400);
 
   const publishNow = scheduled && input.publish_at !== undefined && v.publish_at === null;
@@ -2676,13 +2760,14 @@ orgRoutes.patch('/:orgId/posts/:postId', async (c) => {
     fileId: v.file_id,
     // "Now" is handled by publishPost below; keep the stored time meanwhile.
     publishAt: publishNow ? undefined : v.publish_at,
+    ...poll.update,
   });
   if (!post) return c.json({ error: 'POST_NOT_FOUND' }, 404);
   if (publishNow && (await publishPost(db, member.orgId, postId))) {
     const row = await getOrgPostRow(db, member.orgId, postId);
     if (row) post = toPost(row);
   }
-  return c.json({ post });
+  return c.json({ post: await teamView(db, post, member.userId) });
 });
 
 orgRoutes.delete('/:orgId/posts/:postId', async (c) => {
@@ -2768,6 +2853,8 @@ orgRoutes.patch('/:orgId/posts/scheduled/:postId', async (c) => {
   if (v.pinned) {
     errors.pinned = 'A scheduled post can be pinned for 48 hours, or pinned once it is live';
   }
+  const poll = pollEdit(v, existing);
+  Object.assign(errors, poll.errors);
   if (sub.image) {
     const problem = imageUploadProblem(c.env.EVENT_IMAGES, sub.image.type, sub.image.size);
     if (problem) errors.image = problem;
@@ -2806,6 +2893,7 @@ orgRoutes.patch('/:orgId/posts/scheduled/:postId', async (c) => {
     // "Now" is publishPost's job below; keep the stored time meanwhile.
     publishAt: publishNow ? undefined : v.publish_at,
     imageKey: newImageKey ?? (removeImage ? null : undefined),
+    ...poll.update,
   });
   if (result === 'published' || result === null) {
     // Lost the race (or the post vanished): the new photo belongs to nothing.
@@ -2821,7 +2909,7 @@ orgRoutes.patch('/:orgId/posts/scheduled/:postId', async (c) => {
     const row = await getOrgPostRow(db, member.orgId, postId);
     if (row) post = toPost(row);
   }
-  return c.json({ post });
+  return c.json({ post: await teamView(db, post, member.userId) });
 });
 
 orgRoutes.delete('/:orgId/posts/scheduled/:postId', async (c) => {
@@ -2840,6 +2928,45 @@ orgRoutes.delete('/:orgId/posts/scheduled/:postId', async (c) => {
     );
   }
   return c.json({ ok: true });
+});
+
+// POST /orgs/:orgId/posts/:postId/vote {option_ids:[...]} (LOOP-385)
+//
+// Replaces the caller's vote; [] withdraws it. Signed in only. The voter must
+// be able to read the post -- the same visiblePost rule as the feed and the
+// image route, so an officers-only poll can't be voted on (or have its
+// option ids probed) by a member, and a 'going' poll only by the guests.
+// Scheduled posts are not open: the team can read them, but nobody has been
+// asked yet. 404 for a post the caller can't see (as the image route does),
+// 400 NOT_A_POLL / INVALID_VOTE, 409 POLL_CLOSED at or after poll_closes_at.
+// Returns {post} with the results the voter can now see.
+orgRoutes.post('/:orgId/posts/:postId/vote', async (c) => {
+  const orgId = parseInt(c.req.param('orgId'), 10);
+  const postId = parseInt(c.req.param('postId'), 10);
+  if (Number.isNaN(orgId) || Number.isNaN(postId)) {
+    return c.json({ error: 'POST_NOT_FOUND' }, 404);
+  }
+  const viewer = await postViewer(c, orgId);
+  if (viewer.userId === null) return c.json({ error: 'UNAUTHORIZED' }, 401);
+
+  const raw = (await c.req.json().catch(() => null)) as { option_ids?: unknown } | null;
+  const ids = raw?.option_ids;
+  if (!Array.isArray(ids) || !ids.every((id) => Number.isSafeInteger(id) && id > 0)) {
+    return c.json({ error: 'INVALID_VOTE', message: 'option_ids must be a list of ids' }, 400);
+  }
+
+  const db = c.env.DB;
+  const row = await visiblePost(db, orgId, postId, viewer);
+  if (!row || row.published_at === null) return c.json({ error: 'POST_NOT_FOUND' }, 404);
+
+  const outcome = await castVote(db, postId, viewer.userId, ids as number[]);
+  if (!outcome.ok) {
+    return c.json({ error: outcome.error, message: outcome.message }, outcome.status);
+  }
+  const fresh = await getOrgPostRow(db, orgId, postId);
+  if (!fresh) return c.json({ error: 'POST_NOT_FOUND' }, 404);
+  const [post] = await attachPolls(db, [toPost(fresh)], viewer);
+  return c.json({ post });
 });
 
 // GET /orgs/:orgId/posts/:postId/image -- the post's photo (LOOP-372), to

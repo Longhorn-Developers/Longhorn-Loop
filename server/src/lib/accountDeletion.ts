@@ -290,6 +290,9 @@ const USER_OWNED_TABLES = [
   // here -- this module is SQL only. The confirm route reads their keys
   // first and deletes them after the batch (lib/r2Cleanup.ts, LOOP-382).
   'org_point_requests',
+  // Their poll votes (LOOP-385). The poll's totals drop by one voter, as a
+  // feedback form's do; the options and the post are the org's and stay.
+  'org_post_poll_votes',
 ];
 
 /**

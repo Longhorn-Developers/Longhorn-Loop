@@ -24,6 +24,7 @@ import {
   type OrgPostType,
 } from '../../../shared/orgPosts';
 import { notifyOrgPostAudience } from './orgFollowerNotifications';
+import { attachPolls, deletePollRows, insertPollOptions, pollStub } from './orgPolls';
 
 const NOW = `strftime('%Y-%m-%dT%H:%M:%fZ', 'now')`;
 const PIN_UNTIL_FROM_NOW = `strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '+${ORG_POST_PIN_HOURS} hours')`;
@@ -34,6 +35,7 @@ export const ACTIVE_PIN = `(p.pinned_at IS NOT NULL AND (p.pinned_until IS NULL 
 const SELECT = `
   SELECT p.id, p.org_id, p.body, p.created_at, p.updated_at, p.type, p.title, p.image_key,
          p.audience, p.push, p.pinned_until, p.publish_at, p.published_at, p.pinned_at,
+         p.poll_multi, p.poll_closes_at,
          CASE WHEN ${ACTIVE_PIN} THEN 1 ELSE 0 END AS pinned,
          p.event_id, e.title AS event_title, e.start_datetime AS event_start,
          e.image_url AS event_image_url,
@@ -86,6 +88,11 @@ export function toPost(r: Row): OrgPost {
     publish_at: (r.publish_at as string | null) ?? null,
     published_at: published ? String(r.published_at) : null,
     status: published ? 'published' : 'scheduled',
+    // LOOP-385: a stub here; attachPolls adds the options and counts.
+    poll:
+      r.type === 'poll'
+        ? pollStub(Number(r.poll_multi ?? 0) === 1, (r.poll_closes_at as string | null) ?? null)
+        : null,
   };
 }
 
@@ -158,7 +165,11 @@ export async function listOrgPosts(
     .first<{ c: number }>();
 
   const out: Awaited<ReturnType<typeof listOrgPosts>> = {
-    posts: [...(pinned ? [toPost(pinned)] : []), ...page.map(toPost)],
+    posts: await attachPolls(
+      db,
+      [...(pinned ? [toPost(pinned)] : []), ...page.map(toPost)],
+      viewer,
+    ),
     total: Number(count?.c ?? 0),
     nextCursor: hasMore ? Number(page[page.length - 1].id) : null,
   };
@@ -170,7 +181,7 @@ export async function listOrgPosts(
       )
       .bind(orgId)
       .all<Row>();
-    out.scheduled = (scheduled ?? []).map(toPost);
+    out.scheduled = await attachPolls(db, (scheduled ?? []).map(toPost), viewer);
   }
   return out;
 }
@@ -195,7 +206,9 @@ export async function listScheduledPosts(
     .prepare(`SELECT COUNT(*) AS c FROM org_posts p WHERE ${where}`)
     .bind(orgId)
     .first<{ c: number }>();
-  return { posts: (results ?? []).map(toPost), total: Number(count?.c ?? 0) };
+  // The team's list, so the team's view of any poll on it.
+  const posts = await attachPolls(db, (results ?? []).map(toPost), { team: true, userId: null });
+  return { posts, total: Number(count?.c ?? 0) };
 }
 
 /** One post if `viewer` may see it; null otherwise (scheduled ones are team-only). */
@@ -245,6 +258,8 @@ export type CreatePostInput = {
   push: boolean;
   /** ISO; null = publish now. */
   publishAt: string | null;
+  /** LOOP-385: required when type is 'poll', ignored otherwise. */
+  poll?: { options: string[]; multi: boolean; closesAt: string | null } | null;
 };
 
 /**
@@ -260,6 +275,7 @@ export async function createOrgPost(
 ): Promise<OrgPost | null> {
   const live = input.publishAt === null;
   const pin = input.pinned || input.pin48h;
+  const poll = input.type === 'poll' ? (input.poll ?? null) : null;
   if (live && pin) await unpinAll(db, orgId).run();
 
   const pinnedAt = live && pin ? NOW : 'NULL';
@@ -269,8 +285,9 @@ export async function createOrgPost(
     .prepare(
       `INSERT INTO org_posts
          (org_id, author_user_id, body, pinned_at, pinned_until, type, title, image_key,
-          event_id, file_id, audience, push, publish_at, published_at)
-       VALUES (?, ?, ?, ${pinnedAt}, ${pinnedUntil}, ?, ?, ?, ?, ?, ?, ?, ?,
+          event_id, file_id, audience, push, publish_at, poll_multi, poll_closes_at,
+          published_at)
+       VALUES (?, ?, ?, ${pinnedAt}, ${pinnedUntil}, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
                ${live ? NOW : 'NULL'})`,
     )
     .bind(
@@ -286,9 +303,17 @@ export async function createOrgPost(
       input.audience,
       input.push ? 1 : 0,
       input.publishAt,
+      poll?.multi ? 1 : 0,
+      poll?.closesAt ?? null,
     )
     .run();
-  const row = await getOrgPostRow(db, orgId, Number(res.meta.last_row_id));
+  const postId = Number(res.meta.last_row_id);
+  // After the post row, which the options point at. A live poll is readable
+  // for the instant between the two writes with no options; the window is a
+  // single round trip and the card just draws no bars, so it isn't worth
+  // making the whole create one batch (last_row_id is needed first).
+  if (poll) await db.batch(insertPollOptions(db, postId, poll.options));
+  const row = await getOrgPostRow(db, orgId, postId);
   return row ? toPost(row) : null;
 }
 
@@ -306,6 +331,11 @@ export type UpdatePostInput = {
   publishAt?: string | null;
   /** Scheduled edits only (LOOP-386): a replaced photo's key, or null to drop it. */
   imageKey?: string | null;
+  // Scheduled edits only (LOOP-385). pollOptions replaces the option rows
+  // wholesale; [] removes them (the post stopped being a poll).
+  pollOptions?: string[];
+  pollMulti?: boolean;
+  pollClosesAt?: string | null;
 };
 
 /** Null when the org has no such post. */
@@ -367,6 +397,8 @@ async function writePostUpdate(
   if (input.fileId !== undefined) set('file_id', input.fileId);
   if (input.publishAt !== undefined) set('publish_at', input.publishAt);
   if (input.imageKey !== undefined) set('image_key', input.imageKey, true);
+  if (input.pollMulti !== undefined) set('poll_multi', input.pollMulti ? 1 : 0, true);
+  if (input.pollClosesAt !== undefined) set('poll_closes_at', input.pollClosesAt, true);
   // An edit to the content is what updated_at means; pinning isn't an edit.
   if (edited) sets.push(`updated_at = ${NOW}`);
 
@@ -394,6 +426,14 @@ async function writePostUpdate(
     // The row existed a moment ago, so no change means the guard missed.
     if (onlyUnpublished && (res.meta?.changes ?? 0) === 0) return 'published';
   }
+  // Only ever on an unpublished post (the routes refuse it otherwise), so
+  // there are no votes to lose; deletePollRows clears any test leftovers.
+  if (input.pollOptions !== undefined) {
+    await db.batch([
+      ...deletePollRows(db, postId),
+      ...insertPollOptions(db, postId, input.pollOptions),
+    ]);
+  }
   const row = await getOrgPostRow(db, orgId, postId);
   return row ? toPost(row) : null;
 }
@@ -409,7 +449,10 @@ export async function deleteOrgPost(
     .bind(postId, orgId)
     .first<{ image_key: string | null }>();
   if (!row) return false;
-  await db.prepare('DELETE FROM org_posts WHERE id = ? AND org_id = ?').bind(postId, orgId).run();
+  await db.batch([
+    ...deletePollRows(db, postId),
+    db.prepare('DELETE FROM org_posts WHERE id = ? AND org_id = ?').bind(postId, orgId),
+  ]);
   return { imageKey: row.image_key };
 }
 
@@ -435,6 +478,8 @@ export async function deleteScheduledPost(
     .bind(postId, orgId)
     .run();
   if ((res.meta?.changes ?? 0) === 0) return 'published';
+  // Unpublished, so no votes; the options go with it.
+  await db.batch(deletePollRows(db, postId));
   return { imageKey: row.image_key };
 }
 
