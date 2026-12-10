@@ -174,6 +174,13 @@ describe('theme meets WCAG AA', () => {
       });
 
       it('a card is distinguishable from the page', () => {
+        // Light is white-first: page and card are both #FFFFFF and the card is
+        // lifted by app/lib/elevation.ts instead. Dark still needs the colour
+        // step, because a black shadow is close to invisible on a dark page.
+        if (which === 'LIGHT') {
+          expect(c.surface.toUpperCase()).toBe(c.background.toUpperCase());
+          return;
+        }
         expect(contrast(c.surface, c.background)).toBeGreaterThan(1.02);
       });
 

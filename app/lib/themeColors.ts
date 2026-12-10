@@ -72,7 +72,7 @@ export interface ThemeColors {
 }
 
 export const LIGHT_COLORS: ThemeColors = {
-  background: '#F9F8F5',
+  background: '#FFFFFF',
   surface: '#FFFFFF',
   surfaceMuted: '#F8F5F2',
   ink: '#09090B',

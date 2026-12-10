@@ -24,8 +24,12 @@
  */
 
 :root {
-  /* Page background — warm off-white. */
-  --lhl-background: 249 248 245; /* #F9F8F5 */
+  /* Page background. Pure white since the white-first refresh: the warm
+     off-white (#F9F8F5) was what made a white card read as raised, and that
+     job now belongs to the shadows in app/lib/elevation.ts. A card and the page
+     being the same colour in light is deliberate -- see the theme test. Dark
+     keeps a separate page colour because shadows barely show on a dark page. */
+  --lhl-background: 255 255 255; /* #FFFFFF */
   /* Cards, inputs, anything raised off the page. */
   --lhl-surface: 255 255 255; /* #FFFFFF */
   /* Inset fills: search fields, disabled tiles. */
