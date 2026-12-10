@@ -68,12 +68,15 @@ import { profileEventFilterClause } from '../lib/profileEventFilter';
 import {
   createOrgPost,
   deleteOrgPost,
+  deleteScheduledPost,
   getOrgPostRow,
   listOrgPosts,
+  listScheduledPosts,
   notifyPublished,
   publishPost,
   toPost,
   updateOrgPost,
+  updateScheduledPost,
   visiblePost,
   type PostViewer,
 } from '../lib/orgPosts';
@@ -2434,6 +2437,9 @@ orgRoutes.delete('/:orgId/meetings/:meetingId', async (c) => {
 //   PATCH  /orgs/:orgId/posts/:postId          admins and editors
 //   DELETE /orgs/:orgId/posts/:postId          admins and editors
 //   GET    /orgs/:orgId/posts/:postId/image    whoever may see the post
+//   GET    /orgs/:orgId/posts/scheduled                  admins and editors (LOOP-386)
+//   PATCH  /orgs/:orgId/posts/scheduled/:postId          admins and editors (LOOP-386)
+//   DELETE /orgs/:orgId/posts/scheduled/:postId          admins and editors (LOOP-386)
 //
 // READ IS PUBLIC, unlike meetings: an org's updates are announcements, as
 // public as its events, and the org page they sit on is public. WRITE is the
@@ -2688,6 +2694,146 @@ orgRoutes.delete('/:orgId/posts/:postId', async (c) => {
 
   const removed = await deleteOrgPost(c.env.DB, member.orgId, postId);
   if (!removed) return c.json({ error: 'POST_NOT_FOUND' }, 404);
+  if (removed.imageKey) {
+    await c.env.EVENT_IMAGES?.delete(removed.imageKey).catch((err) =>
+      console.error(`[orgs] post image delete failed for ${removed.imageKey}:`, err),
+    );
+  }
+  return c.json({ ok: true });
+});
+
+// Scheduled posts (LOOP-386): the console's list of posts waiting to go out,
+// and the edit / cancel behind each row.
+//
+// WHY SEPARATE ROUTES rather than narrowing PATCH/DELETE /posts/:postId to
+// unpublished posts: those two also pin, unpin and delete LIVE posts from the
+// org page's Updates tab (LOOP-338), which must keep working. These are the
+// scheduled-only versions: every write is conditional on published_at IS
+// NULL, so if the cron publishes the post while an officer has it open, the
+// save or the cancel answers 409 ALREADY_PUBLISHED instead of rewriting (or
+// silently removing) something its audience was already notified about.
+//
+// PATCH takes every composer field -- the same validateOrgPost and attachment
+// checks as create -- as JSON or multipart, plus `image` (multipart) to
+// replace the photo or `remove_image: true` to drop it. A publish_at that is
+// null, or no longer in the future, publishes the post now and notifies, the
+// way the generic PATCH already treats it (the shared validation reads "a
+// time already past" as "now"). Were the post left with a past publish_at for
+// any other reason, the */15 cron's `publish_at <= now` read would still send
+// it on the next tick.
+
+orgRoutes.get('/:orgId/posts/scheduled', async (c) => {
+  const member = await resolveMembership(c);
+  if (!member.ok) return c.json({ error: member.error }, member.status);
+  return c.json(await listScheduledPosts(c.env.DB, member.orgId));
+});
+
+orgRoutes.patch('/:orgId/posts/scheduled/:postId', async (c) => {
+  const member = await resolveMembership(c);
+  if (!member.ok) return c.json({ error: member.error }, member.status);
+  const db = c.env.DB;
+
+  const postId = parseInt(c.req.param('postId'), 10);
+  if (Number.isNaN(postId)) return c.json({ error: 'INVALID_POST_ID' }, 400);
+
+  const sub = await readPostSubmission(c.req.raw);
+  if (!sub) return c.json({ error: 'INVALID_BODY' }, 400);
+  const { remove_image: rawRemove, ...fields } = sub.fields;
+  const removeImage = rawRemove === true || rawRemove === 'true' || rawRemove === '1';
+  const parsed = validateOrgPost(fields, false);
+  // A photo-only edit carries no validateOrgPost field, which it reads as
+  // "Nothing to change"; the photo is the change.
+  const photoOnly =
+    !parsed.ok &&
+    (sub.image !== null || removeImage) &&
+    Object.keys(parsed.errors).length === 1 &&
+    parsed.errors.body === 'Nothing to change';
+  if (!parsed.ok && !photoOnly) {
+    return c.json({ error: 'INVALID_POST', errors: parsed.errors }, 400);
+  }
+  const v = parsed.ok ? parsed.value : {};
+
+  const existing = await getOrgPostRow(db, member.orgId, postId);
+  if (!existing) return c.json({ error: 'POST_NOT_FOUND' }, 404);
+  if (existing.published_at !== null) return c.json({ error: 'ALREADY_PUBLISHED' }, 409);
+
+  const audience = v.audience ?? (existing.audience as OrgPostAudience);
+  const eventId =
+    v.event_id !== undefined ? v.event_id : ((existing.event_id as number | null) ?? null);
+  const fileId =
+    v.file_id !== undefined ? v.file_id : ((existing.file_id as number | null) ?? null);
+  // Always re-checked against the merged post: changing only the audience
+  // can make a kept file or a missing event invalid.
+  const errors = await postAttachmentErrors(db, member.orgId, audience, eventId, fileId);
+  if (v.pinned) {
+    errors.pinned = 'A scheduled post can be pinned for 48 hours, or pinned once it is live';
+  }
+  if (sub.image) {
+    const problem = imageUploadProblem(c.env.EVENT_IMAGES, sub.image.type, sub.image.size);
+    if (problem) errors.image = problem;
+  }
+  if (Object.keys(errors).length) return c.json({ error: 'INVALID_POST', errors }, 400);
+
+  const newImageKey = sub.image
+    ? await putImageBytes(
+        c.env.EVENT_IMAGES!,
+        `orgs/${member.orgId}/posts`,
+        new Uint8Array(await sub.image.arrayBuffer()),
+        sub.image.type,
+        sub.image.name,
+        { orgId: String(member.orgId), userId: String(member.userId) },
+      )
+    : null;
+  const dropImage = (key: string | null) => {
+    if (!key) return Promise.resolve();
+    return (
+      c.env.EVENT_IMAGES?.delete(key).catch((err) =>
+        console.error(`[orgs] post image delete failed for ${key}:`, err),
+      ) ?? Promise.resolve()
+    );
+  };
+
+  const publishNow = fields.publish_at !== undefined && v.publish_at === null;
+  const result = await updateScheduledPost(db, member.orgId, postId, {
+    body: v.body,
+    title: v.title,
+    type: v.type,
+    pin48h: v.pin_48h,
+    audience: v.audience,
+    push: v.push,
+    eventId: v.event_id,
+    fileId: v.file_id,
+    // "Now" is publishPost's job below; keep the stored time meanwhile.
+    publishAt: publishNow ? undefined : v.publish_at,
+    imageKey: newImageKey ?? (removeImage ? null : undefined),
+  });
+  if (result === 'published' || result === null) {
+    // Lost the race (or the post vanished): the new photo belongs to nothing.
+    await dropImage(newImageKey);
+    return result === null
+      ? c.json({ error: 'POST_NOT_FOUND' }, 404)
+      : c.json({ error: 'ALREADY_PUBLISHED' }, 409);
+  }
+  if (newImageKey || removeImage) await dropImage((existing.image_key as string | null) ?? null);
+
+  let post = result;
+  if (publishNow && (await publishPost(db, member.orgId, postId))) {
+    const row = await getOrgPostRow(db, member.orgId, postId);
+    if (row) post = toPost(row);
+  }
+  return c.json({ post });
+});
+
+orgRoutes.delete('/:orgId/posts/scheduled/:postId', async (c) => {
+  const member = await resolveMembership(c);
+  if (!member.ok) return c.json({ error: member.error }, member.status);
+
+  const postId = parseInt(c.req.param('postId'), 10);
+  if (Number.isNaN(postId)) return c.json({ error: 'INVALID_POST_ID' }, 400);
+
+  const removed = await deleteScheduledPost(c.env.DB, member.orgId, postId);
+  if (removed === false) return c.json({ error: 'POST_NOT_FOUND' }, 404);
+  if (removed === 'published') return c.json({ error: 'ALREADY_PUBLISHED' }, 409);
   if (removed.imageKey) {
     await c.env.EVENT_IMAGES?.delete(removed.imageKey).catch((err) =>
       console.error(`[orgs] post image delete failed for ${removed.imageKey}:`, err),

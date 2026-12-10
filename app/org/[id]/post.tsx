@@ -40,6 +40,21 @@
 //
 // 7. MULTIPART only when there is a photo; otherwise JSON. Both shapes are
 //    the same fields to the route.
+//
+// 8. EDIT MODE (LOOP-386): `?postId=` from the Overview's Scheduled list.
+//    The screen splits in two so the form can be prefilled without copying
+//    the post into state from an effect: PostUpdateScreen loads the post
+//    (from the Scheduled list's own cache entry) and, when it has a file
+//    attached, the file library -- the post's file card has no audience, and
+//    note 5's check needs one -- then mounts PostComposer keyed on the post
+//    with its fields as the initial state. Saves go to PATCH
+//    /orgs/:id/posts/scheduled/:postId, which only touches unpublished posts:
+//    if the cron publishes it while the officer is editing, the save answers
+//    409 and the screen says so instead of rewriting a post people were
+//    already notified about. Every field is sent on save, so the server's
+//    attachment checks see the post as the form shows it. A post that is no
+//    longer in the list (published or cancelled meanwhile) gets a short
+//    message instead of an empty form.
 
 import DateTimeField from '@/app/components/create-event/DateTimeField';
 import ProfileModal, { ModalAction } from '@/app/components/modals/ProfileModal';
@@ -63,6 +78,11 @@ import {
   parseServerDate,
 } from '@/app/components/org/console/eventTiming';
 import { useOnboarding } from '@/app/context/OnboardingContext';
+import {
+  POST_TYPE_LABELS,
+  useScheduledPosts,
+} from '@/app/components/org/console/OrgScheduledPosts';
+import { API_BASE_URL } from '@/app/config/api';
 import { ApiError, api } from '@/app/lib/api';
 import { appendImageFile } from '@/app/lib/imageForm';
 import { org as orgKeys } from '@/app/lib/queryKeys';
@@ -75,6 +95,7 @@ import {
   MAX_ORG_POST_LENGTH,
   MAX_ORG_POST_SCHEDULE_DAYS,
   MAX_ORG_POST_TITLE,
+  type OrgPost,
   type OrgPostAudience,
   type OrgPostType,
 } from '@/shared/orgPosts';
@@ -94,11 +115,9 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-const TYPES: { key: OrgPostType; label: string }[] = [
-  { key: 'announcement', label: 'Announcement' },
-  { key: 'reminder', label: 'Reminder' },
-  { key: 'recap', label: 'Recap' },
-];
+const TYPES: { key: OrgPostType; label: string }[] = (
+  ['announcement', 'reminder', 'recap'] as const
+).map((key) => ({ key, label: POST_TYPE_LABELS[key] }));
 
 type Attachment =
   | { kind: 'event'; event: Pick<OrgEvent, 'id' | 'title' | 'start_datetime'> }
@@ -188,35 +207,127 @@ function RowCard({
   );
 }
 
+/** A scheduled post being edited (note 8), and its attached file if any. */
+type EditTarget = { post: OrgPost; file: OrgFile | null };
+
 export default function PostUpdateScreen() {
   const colors = useThemeColors();
   const router = useRouter();
-  const queryClient = useQueryClient();
-  const params = useLocalSearchParams<{ id: string; event?: string; audience?: string }>();
+  const params = useLocalSearchParams<{
+    id: string;
+    event?: string;
+    audience?: string;
+    postId?: string;
+  }>();
   const orgId = Number(params.id);
-  const presetEventId = params.event ? Number(params.event) : null;
+  const editingId = params.postId ? Number(params.postId) : null;
   const { data: onboarding } = useOnboarding();
   const token = onboarding.token || null;
   const enabled = !!token && Number.isFinite(orgId);
-  const [now] = useState(() => new Date());
 
-  const [type, setType] = useState<OrgPostType>('announcement');
-  const [title, setTitle] = useState('');
-  const [body, setBody] = useState('');
+  // Note 8. Both queries stay idle when this is a new post.
+  const scheduled = useScheduledPosts(orgId, token, enabled && editingId !== null);
+  const editPost =
+    editingId !== null ? (scheduled.data?.posts.find((p) => p.id === editingId) ?? null) : null;
+  const library = useQuery({
+    queryKey: orgKeys.files(orgId, {}),
+    queryFn: () => api.get<OrgFilesResponse>(`/orgs/${orgId}/files`, { token }),
+    enabled: enabled && !!editPost?.file,
+  });
+
+  if (editingId === null) {
+    return (
+      <PostComposer
+        orgId={orgId}
+        token={token}
+        enabled={enabled}
+        presetEventId={params.event ? Number(params.event) : null}
+        presetAudience={params.audience}
+        edit={null}
+      />
+    );
+  }
+  const loading = scheduled.isLoading || (!!editPost?.file && library.isLoading);
+  if (loading || !editPost) {
+    return (
+      <SafeAreaView className="flex-1 bg-lhlBackgroundColor" edges={['top']}>
+        <View className="gap-[24px] px-[20px] pt-[16px]">
+          <ConsoleCancelHeader title="Edit Update" onCancel={() => router.back()} />
+          {loading ? (
+            <ActivityIndicator color={colors.brand} />
+          ) : (
+            <Text className="font-roboto text-center text-[14px] text-lhlSecondaryTextGrey">
+              {scheduled.isError
+                ? 'Couldn’t load this update. Go back and try again.'
+                : 'This update is no longer scheduled. It has already been posted or was cancelled.'}
+            </Text>
+          )}
+        </View>
+      </SafeAreaView>
+    );
+  }
+  return (
+    <PostComposer
+      key={editPost.id}
+      orgId={orgId}
+      token={token}
+      enabled={enabled}
+      presetEventId={null}
+      edit={{
+        post: editPost,
+        file: editPost.file
+          ? (library.data?.files.find((f) => f.id === editPost.file?.id) ?? null)
+          : null,
+      }}
+    />
+  );
+}
+
+function PostComposer({
+  orgId,
+  token,
+  enabled,
+  presetEventId,
+  presetAudience,
+  edit,
+}: {
+  orgId: number;
+  token: string | null;
+  enabled: boolean;
+  presetEventId: number | null;
+  presetAudience?: string;
+  edit: EditTarget | null;
+}) {
+  const colors = useThemeColors();
+  const router = useRouter();
+  const queryClient = useQueryClient();
+  const [now] = useState(() => new Date());
+  const initial = edit?.post ?? null;
+
+  const [type, setType] = useState<OrgPostType>(initial?.type ?? 'announcement');
+  const [title, setTitle] = useState(initial?.title ?? '');
+  const [body, setBody] = useState(initial?.body ?? '');
   const [photo, setPhoto] = useState<{
     uri: string;
     name: string | null;
     mimeType: string | null;
   } | null>(null);
-  const [attachment, setAttachment] = useState<Attachment | null>(null);
+  // Note 8: the saved photo, shown until replaced or removed.
+  const [existingImage, setExistingImage] = useState<string | null>(initial?.image_url ?? null);
+  const [attachment, setAttachment] = useState<Attachment | null>(() => {
+    if (initial?.event) return { kind: 'event', event: initial.event };
+    if (edit?.file) return { kind: 'file', file: edit.file };
+    return null;
+  });
   const [audience, setAudience] = useState<OrgPostAudience>(
-    params.audience === 'going' && presetEventId ? 'going' : 'all',
+    initial?.audience ?? (presetAudience === 'going' && presetEventId ? 'going' : 'all'),
   );
-  const [push, setPush] = useState(true);
-  const [pin48h, setPin48h] = useState(false);
+  const [push, setPush] = useState(initial?.push ?? true);
+  // A scheduled post's pending 48 h pin is pinned_until without pinned_at.
+  const [pin48h, setPin48h] = useState(!!initial?.pinned_until);
   const [picking, setPicking] = useState(false);
   const [scheduling, setScheduling] = useState(false);
-  const [publishAt, setPublishAt] = useState<string | null>(null);
+  const [publishAt, setPublishAt] = useState<string | null>(initial?.publish_at ?? null);
   const [error, setError] = useState<string | null>(null);
 
   // The attach picker's lists. Upcoming is the cache entry the Overview and
@@ -281,7 +392,7 @@ export default function PostUpdateScreen() {
 
   const submit = useMutation({
     mutationFn: async (when: string | null) => {
-      const fields: Record<string, string | number | boolean> = {
+      const fields: Record<string, string | number | boolean | null> = {
         body: body.trim(),
         type,
         audience: effectiveAudience,
@@ -292,12 +403,30 @@ export default function PostUpdateScreen() {
       if (attachedEvent) fields.event_id = attachedEvent.id;
       if (attachedFile) fields.file_id = attachedFile.id;
       if (when) fields.publish_at = when;
+      if (edit) {
+        // Note 8: every field, nulls included, so a cleared title or a
+        // removed attachment is cleared on the server too. publish_at null
+        // is "Post now".
+        fields.title = title.trim() || null;
+        fields.event_id = attachedEvent?.id ?? null;
+        fields.file_id = attachedFile?.id ?? null;
+        fields.publish_at = when;
+        if (!photo && !existingImage && initial?.image_url) fields.remove_image = true;
+      }
+      const path = edit ? `/orgs/${orgId}/posts/scheduled/${edit.post.id}` : `/orgs/${orgId}/posts`;
       // Note 7.
-      if (!photo) return api.post(`/orgs/${orgId}/posts`, { token, body: fields });
+      if (!photo) {
+        return edit
+          ? api.patch(path, { token, body: fields })
+          : api.post(path, { token, body: fields });
+      }
       const form = new FormData();
-      for (const [key, value] of Object.entries(fields)) form.append(key, String(value));
+      // Multipart has no null: '' is the shared validation's "clear it".
+      for (const [key, value] of Object.entries(fields)) {
+        form.append(key, value === null ? '' : String(value));
+      }
       await appendImageFile(form, 'image', photo);
-      return api.postForm(`/orgs/${orgId}/posts`, form, { token });
+      return edit ? api.patchForm(path, form, { token }) : api.postForm(path, form, { token });
     },
     onMutate: () => setError(null),
     onSuccess: () => {
@@ -312,7 +441,11 @@ export default function PostUpdateScreen() {
           ? ((err.body as { errors?: Record<string, string> } | null)?.errors ?? null)
           : null;
       setError(
-        errors ? Object.values(errors)[0] : describeError(err, 'Couldn’t post that. Try again.'),
+        errors
+          ? Object.values(errors)[0]
+          : err instanceof ApiError && err.status === 409
+            ? 'This update has already been posted, so it can’t be edited here.'
+            : describeError(err, 'Couldn’t post that. Try again.'),
       );
     },
   });
@@ -349,7 +482,10 @@ export default function PostUpdateScreen() {
         }}
       >
         <View className="gap-[12px]">
-          <ConsoleCancelHeader title="New Update" onCancel={() => router.back()} />
+          <ConsoleCancelHeader
+            title={edit ? 'Edit Update' : 'New Update'}
+            onCancel={() => router.back()}
+          />
           {/* Note 1. */}
           <View accessibilityRole="radiogroup" className="flex-row flex-wrap items-start gap-[8px]">
             {TYPES.map(({ key, label }) => (
@@ -396,6 +532,29 @@ export default function PostUpdateScreen() {
 
         {/* Photos 10463:42228 (note 2). */}
         <View className="flex-row gap-[8px]">
+          {!photo && existingImage ? (
+            <View>
+              {/* The image route checks the post's audience, so it needs auth. */}
+              <Image
+                source={{
+                  uri: `${API_BASE_URL}${existingImage}`,
+                  headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+                }}
+                contentFit="cover"
+                accessibilityLabel="Current photo"
+                style={{ width: 72, height: 72, borderRadius: 8 }}
+              />
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Remove photo"
+                hitSlop={8}
+                onPress={() => setExistingImage(null)}
+                className="absolute right-[4px] top-[4px] h-[20px] w-[20px] items-center justify-center rounded-full bg-lhlSurface"
+              >
+                <ChipCloseIcon width={8} height={8} color={colors.ink} />
+              </Pressable>
+            </View>
+          ) : null}
           {photo ? (
             <View>
               <Image
@@ -417,11 +576,11 @@ export default function PostUpdateScreen() {
           ) : null}
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={photo ? 'Replace photo' : 'Add a photo'}
+            accessibilityLabel={photo || existingImage ? 'Replace photo' : 'Add a photo'}
             onPress={() => void pickPhoto()}
             className="h-[72px] w-[72px] items-center justify-center rounded-[8px] border border-lhlBorderSoft bg-lhlSurface"
           >
-            {photo ? (
+            {photo || existingImage ? (
               <ImagePlusIcon width={17} height={17} color={colors.accent} />
             ) : (
               <Text className="font-roboto-semibold text-[13px] leading-[16px] text-lhlAccent">
@@ -538,7 +697,7 @@ export default function PostUpdateScreen() {
           ) : null}
           <View className="flex-row gap-[8px]">
             <ConsoleButton
-              label="Schedule"
+              label={edit ? 'Reschedule' : 'Schedule'}
               size="large"
               disabled={!canPost}
               onPress={() => {
@@ -616,7 +775,7 @@ export default function PostUpdateScreen() {
       <ProfileModal
         visible={scheduling}
         wide
-        title="Schedule update"
+        title={edit ? 'Reschedule update' : 'Schedule update'}
         body={`Up to ${MAX_ORG_POST_SCHEDULE_DAYS} days ahead. It posts, and notifies, at that time.`}
         onDismiss={() => !submit.isPending && setScheduling(false)}
         actions={
@@ -628,7 +787,7 @@ export default function PostUpdateScreen() {
               onPress={() => setScheduling(false)}
             />
             <ModalAction
-              label={submit.isPending ? 'Scheduling…' : 'Schedule'}
+              label={submit.isPending ? 'Saving…' : edit ? 'Save' : 'Schedule'}
               variant="brand"
               disabled={!!scheduleProblem || submit.isPending}
               onPress={() => publishAt && submit.mutate(publishAt)}

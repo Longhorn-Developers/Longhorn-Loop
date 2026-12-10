@@ -175,6 +175,29 @@ export async function listOrgPosts(
   return out;
 }
 
+/**
+ * The console's Scheduled list (LOOP-386): posts still waiting for a FUTURE
+ * publish_at, soonest first. Unlike listOrgPosts' `scheduled`, a post whose
+ * time has already passed is left out -- the next 15-minute cron tick is about to
+ * publish it, and offering "edit" on something that may go live mid-edit is
+ * what the 409 below exists to catch, not something to invite.
+ */
+export async function listScheduledPosts(
+  db: D1Database,
+  orgId: number,
+): Promise<{ posts: OrgPost[]; total: number }> {
+  const where = `p.org_id = ? AND p.published_at IS NULL AND p.publish_at > ${NOW}`;
+  const { results } = await db
+    .prepare(`${SELECT} WHERE ${where} ORDER BY p.publish_at ASC, p.id ASC LIMIT 50`)
+    .bind(orgId)
+    .all<Row>();
+  const count = await db
+    .prepare(`SELECT COUNT(*) AS c FROM org_posts p WHERE ${where}`)
+    .bind(orgId)
+    .first<{ c: number }>();
+  return { posts: (results ?? []).map(toPost), total: Number(count?.c ?? 0) };
+}
+
 /** One post if `viewer` may see it; null otherwise (scheduled ones are team-only). */
 export async function visiblePost(
   db: D1Database,
@@ -281,6 +304,8 @@ export type UpdatePostInput = {
   eventId?: number | null;
   fileId?: number | null;
   publishAt?: string | null;
+  /** Scheduled edits only (LOOP-386): a replaced photo's key, or null to drop it. */
+  imageKey?: string | null;
 };
 
 /** Null when the org has no such post. */
@@ -290,12 +315,40 @@ export async function updateOrgPost(
   postId: number,
   input: UpdatePostInput,
 ): Promise<OrgPost | null> {
+  const out = await writePostUpdate(db, orgId, postId, input, false);
+  return out === 'published' ? null : out;
+}
+
+/**
+ * The Scheduled list's edit (LOOP-386): updateOrgPost, but only while the
+ * post is unpublished. The UPDATE itself carries `published_at IS NULL`, so a
+ * cron tick that publishes the post between the route's read and this write
+ * makes the edit miss (and the route answer 409) instead of rewriting a post
+ * its audience has already been told about.
+ */
+export async function updateScheduledPost(
+  db: D1Database,
+  orgId: number,
+  postId: number,
+  input: UpdatePostInput,
+): Promise<OrgPost | 'published' | null> {
+  return writePostUpdate(db, orgId, postId, input, true);
+}
+
+async function writePostUpdate(
+  db: D1Database,
+  orgId: number,
+  postId: number,
+  input: UpdatePostInput,
+  onlyUnpublished: boolean,
+): Promise<OrgPost | 'published' | null> {
   const existing = await db
     .prepare('SELECT published_at, publish_at FROM org_posts WHERE id = ? AND org_id = ?')
     .bind(postId, orgId)
     .first<{ published_at: string | null; publish_at: string | null }>();
   if (!existing) return null;
   const published = existing.published_at !== null;
+  if (onlyUnpublished && published) return 'published';
 
   const sets: string[] = [];
   const binds: unknown[] = [];
@@ -313,6 +366,7 @@ export async function updateOrgPost(
   if (input.eventId !== undefined) set('event_id', input.eventId);
   if (input.fileId !== undefined) set('file_id', input.fileId);
   if (input.publishAt !== undefined) set('publish_at', input.publishAt);
+  if (input.imageKey !== undefined) set('image_key', input.imageKey, true);
   // An edit to the content is what updated_at means; pinning isn't an edit.
   if (edited) sets.push(`updated_at = ${NOW}`);
 
@@ -332,10 +386,13 @@ export async function updateOrgPost(
   }
 
   if (sets.length > 0) {
-    await db
-      .prepare(`UPDATE org_posts SET ${sets.join(', ')} WHERE id = ? AND org_id = ?`)
+    const guard = onlyUnpublished ? ' AND published_at IS NULL' : '';
+    const res = await db
+      .prepare(`UPDATE org_posts SET ${sets.join(', ')} WHERE id = ? AND org_id = ?${guard}`)
       .bind(...binds, postId, orgId)
       .run();
+    // The row existed a moment ago, so no change means the guard missed.
+    if (onlyUnpublished && (res.meta?.changes ?? 0) === 0) return 'published';
   }
   const row = await getOrgPostRow(db, orgId, postId);
   return row ? toPost(row) : null;
@@ -353,6 +410,31 @@ export async function deleteOrgPost(
     .first<{ image_key: string | null }>();
   if (!row) return false;
   await db.prepare('DELETE FROM org_posts WHERE id = ? AND org_id = ?').bind(postId, orgId).run();
+  return { imageKey: row.image_key };
+}
+
+/**
+ * Cancel a scheduled post (LOOP-386). Like deleteOrgPost, but the DELETE only
+ * matches an unpublished row, for the same race updateScheduledPost guards:
+ * a post the cron has just sent is not "cancelled" behind its readers' backs.
+ * 'published' when it is already out, false when the org has no such post.
+ */
+export async function deleteScheduledPost(
+  db: D1Database,
+  orgId: number,
+  postId: number,
+): Promise<{ imageKey: string | null } | 'published' | false> {
+  const row = await db
+    .prepare('SELECT image_key, published_at FROM org_posts WHERE id = ? AND org_id = ?')
+    .bind(postId, orgId)
+    .first<{ image_key: string | null; published_at: string | null }>();
+  if (!row) return false;
+  if (row.published_at !== null) return 'published';
+  const res = await db
+    .prepare('DELETE FROM org_posts WHERE id = ? AND org_id = ? AND published_at IS NULL')
+    .bind(postId, orgId)
+    .run();
+  if ((res.meta?.changes ?? 0) === 0) return 'published';
   return { imageKey: row.image_key };
 }
 

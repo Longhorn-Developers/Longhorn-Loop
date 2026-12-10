@@ -108,6 +108,16 @@ export interface OrgPostsPage {
   nextCursor: number | null;
 }
 
+/**
+ * GET /orgs/:orgId/posts/scheduled (LOOP-386): posts waiting for a future
+ * publish_at, soonest first. `total` is the console's count (the list is
+ * capped at 50).
+ */
+export interface OrgScheduledPostsResponse {
+  posts: OrgPost[];
+  total: number;
+}
+
 const MONTH_SHORT = [
   'Jan',
   'Feb',

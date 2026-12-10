@@ -26,6 +26,9 @@
 // check-in screen; Export roster -> the Export Roster screen; Feedback -> the Feedback Form of
 // the latest past event (overview's latest_past_event, LOOP-375), or the
 // Events tab when there is none; Upload files -> the Files tab.
+//
+// SCHEDULED (LOOP-386) sits between Quick actions and Needs attention, and
+// only when something is scheduled; see OrgScheduledPosts.tsx.
 
 import {
   ConsoleButton,
@@ -45,6 +48,7 @@ import {
   parseServerDate,
   waitingSince,
 } from '@/app/components/org/console/eventTiming';
+import OrgScheduledPosts from '@/app/components/org/console/OrgScheduledPosts';
 import { useMessageGoing } from '@/app/components/org/console/useMessageGoing';
 import { api } from '@/app/lib/api';
 import { org as orgKeys } from '@/app/lib/queryKeys';
@@ -293,6 +297,8 @@ export default function OrgOverviewTab({
           </View>
         ))}
       </View>
+
+      <OrgScheduledPosts orgId={orgId} token={token} now={now} />
 
       {/* --- Needs attention (10463:35539) --- */}
       <View className="gap-[12px]">
