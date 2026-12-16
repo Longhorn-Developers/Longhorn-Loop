@@ -29,6 +29,10 @@ workers_dev = false
 # issue is addressed to it. It is a name, not a page — nothing serves it.
 SAML_SP_ENTITY_ID = "https://auth.longhorndevelopers.org/saml/sp"
 SAML_SP_BASE_URL = "https://auth.longhorndevelopers.org"
+# Published in the metadata as technical/administrative/support/security
+# contact. UT's metadata requirements make contacts a must-have; it is how
+# their IAM team reaches us. Public: anyone can read the metadata URL.
+SAML_SP_CONTACT_EMAIL = "matthewevwalker@gmail.com"
 
 # UT Austin's IdP, from its public metadata at
 # https://enterprise.login.utexas.edu/idp/shibboleth (fetched 2026-12-10).
