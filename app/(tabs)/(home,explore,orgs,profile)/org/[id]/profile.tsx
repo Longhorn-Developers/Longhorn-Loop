@@ -47,7 +47,6 @@
 //     the same ticket ARE built -- see SocialSquares and OrgPeopleTab.
 //   * Hide / Report / Block in the ••• sheet (LOOP-339; Mute is built, see
 //     OrgActionSheet).
-//   * The meeting card's "Add" (to calendar): see OrgMeetingsSection.
 //
 // The Updates tab (LOOP-338) is built: OrgUpdatesTab. It shows only once
 // GET /orgs/:id/posts answers, so against an older Worker without the route
@@ -837,7 +836,12 @@ export default function PublicOrgProfileScreen() {
             {/* --- Weekly meetings (members only; see the file header) --- */}
             {isTeam && data?.role ? (
               <View className="mt-[16px]">
-                <OrgMeetingsSection orgId={orgId} role={data.role} token={token} />
+                <OrgMeetingsSection
+                  orgId={orgId}
+                  role={data.role}
+                  token={token}
+                  orgName={org?.name}
+                />
               </View>
             ) : null}
 
