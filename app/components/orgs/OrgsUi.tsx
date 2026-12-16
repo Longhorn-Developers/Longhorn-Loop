@@ -164,10 +164,16 @@ export function Chip({
   selected = false,
   onPress,
   tone = 'neutral',
+  icon,
 }: {
   label: string;
   selected?: boolean;
   onPress?: () => void;
+  /**
+   * A 12-14pt glyph 4 before the label: the org page's status chips ("Open to
+   * new members"). Purely decorative -- the label says it all to VoiceOver.
+   */
+  icon?: React.ReactNode;
   /**
    * 'neutral' — selected is the beige groove fill (Your Orgs' "All 5").
    * 'brand'   — selected is solid burnt orange (Discover's "All Orgs").
@@ -181,10 +187,15 @@ export function Chip({
   const selectedText = tone === 'brand' ? 'text-white' : 'text-lhlInk';
   const body = (
     <View
-      className={`items-center justify-center rounded-full border px-[10px] py-[6px] ${
+      className={`flex-row items-center justify-center gap-[4px] rounded-full border px-[10px] py-[6px] ${
         selected ? selectedBox : 'border-lhlBorderSoft bg-lhlSurface'
       }`}
     >
+      {icon ? (
+        <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+          {icon}
+        </View>
+      ) : null}
       <Text
         className={`font-roboto-medium text-[12px] leading-[14px] ${
           selected ? selectedText : 'text-lhlInk'

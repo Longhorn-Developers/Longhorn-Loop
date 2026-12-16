@@ -41,7 +41,6 @@
 //
 // WHAT THE FRAMES DRAW THAT IS NOT BUILT -- each needs a backend that doesn't
 // exist, and an empty or fake control is worse than none (the LOOP-312 rule):
-//   * The "Open to new members" chip (10463:39632).
 //   * "Ask a question" on the People tab: a relay that keeps the asker's email
 //     private needs abuse limits and an officer delivery path decided first
 //     (LOOP-337). The social squares, "Email the org" and officer titles from
@@ -94,7 +93,7 @@ import { useGoingEventIds } from '@/app/lib/useGoingEventIds';
 import { useOrgFollow } from '@/app/lib/useOrgFollow';
 import { useThemeColors } from '@/app/lib/themeColors';
 import { DotsIcon } from '@/assets/icons/LhlOrgsIcons';
-import { MailIcon } from '@/assets/icons/LhlOrgIcons';
+import { MailIcon, PeopleIcon } from '@/assets/icons/LhlOrgIcons';
 import OpenLinkModal, { useOpenLinkGuard } from '@/app/components/modals/OpenLinkModal';
 import { getSocialPlatformUI, type LinkedSocial } from '@/app/lib/socialPlatforms';
 import ArrowLeftIcon from '@/assets/images/arrow-left.svg';
@@ -708,9 +707,19 @@ export default function PublicOrgProfileScreen() {
               ) : null}
             </View>
 
-            {org?.category ? (
+            {/* Tag row: the category, then "Open to new members" (10463:39632)
+                whenever the org's join settings say it is accepting -- the
+                same flag that decides whether the primary button offers a
+                way in, so the chip never promises a door that isn't there. */}
+            {org?.category || data?.join?.accepting_members ? (
               <View className="mt-[6px] flex-row flex-wrap gap-[8px]">
-                <Chip label={org.category} />
+                {org?.category ? <Chip label={org.category} /> : null}
+                {data?.join?.accepting_members ? (
+                  <Chip
+                    label="Open to new members"
+                    icon={<PeopleIcon size={12} color={colors.accent} />}
+                  />
+                ) : null}
               </View>
             ) : null}
 
