@@ -58,6 +58,7 @@
 // up is a policy change for that ticket's owners, not a styling one.
 
 import type { ApiEvent } from '@/app/components/EventCard';
+import { PreviewableAvatar } from '@/app/components/PhotoPreview';
 import SettingsDrawer from '@/app/components/SettingsDrawer';
 import OfficerSummaryCard from '@/app/components/org/OfficerSummaryCard';
 import OrgActionSheet from '@/app/components/org/OrgActionSheet';
@@ -680,18 +681,33 @@ export default function PublicOrgProfileScreen() {
 
           {/* --- Identity --- */}
           <View className="px-[20px]" style={{ marginTop: -AVATAR_OVERLAP }}>
-            <View
+            {/* Hold the logo to see it big (app/components/PhotoPreview), the
+                same gesture as a person's avatar. Only a real picture is
+                previewable; the monogram fallback stays hidden from screen
+                readers as before, since the name is the heading right below
+                it. A real logo is exposed as an image so its long-press
+                action (and hint) can be reached. */}
+            <PreviewableAvatar
+              preview={
+                org?.profile_picture
+                  ? { kind: 'image', uri: org.profile_picture, shape: 'rounded' }
+                  : null
+              }
+              accessibilityLabel={org?.name ? `${org.name} logo` : 'Organization logo'}
               className="self-start overflow-hidden rounded-[20px] border-4 border-lhlBackgroundColor bg-lhlBackgroundColor"
-              accessibilityElementsHidden
-              importantForAccessibility="no-hide-descendants"
             >
-              <OrgLogo
-                name={org?.name}
-                uri={org?.profile_picture}
-                size={AVATAR_SIZE - 8}
-                radius={16}
-              />
-            </View>
+              <View
+                accessibilityElementsHidden={!org?.profile_picture}
+                importantForAccessibility={org?.profile_picture ? 'auto' : 'no-hide-descendants'}
+              >
+                <OrgLogo
+                  name={org?.name}
+                  uri={org?.profile_picture}
+                  size={AVATAR_SIZE - 8}
+                  radius={16}
+                />
+              </View>
+            </PreviewableAvatar>
 
             <View className="mt-[8px] flex-row items-center gap-[4px]">
               <Text

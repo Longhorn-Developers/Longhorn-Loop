@@ -388,6 +388,7 @@ export default function ProfileScreen() {
           >
             <ProfileCover
               avatar={profile ? <AvatarDisplay user={profile} size={PROFILE_AVATAR_SIZE} /> : null}
+              preview={profile ? { kind: 'user', user: profile } : null}
               right={
                 // Was a 28pt hamburger; V4 draws a gear, and it ships as a
                 // 44pt target (LOOP-312). It still opens the same drawer, which

@@ -24,6 +24,7 @@ import VerifiedIcon from '@/assets/images/verified.svg';
 import { ApiEvent } from '@/app/components/EventCard';
 import EventLocationMapModal from '@/app/components/modals/EventLocationMapModal';
 import ConfirmModal from '@/app/components/rsvp/ConfirmModal';
+import { PreviewableAvatar } from '@/app/components/PhotoPreview';
 import { AvatarDisplay, hasAvatar } from '@/app/components/profile/AvatarDisplay';
 import RsvpSuccessToast from '@/app/components/rsvp/RsvpSuccessToast';
 import { useOnboarding } from '@/app/context/OnboardingContext';
@@ -224,9 +225,13 @@ function AttendeesRow({
       <View style={{ flexDirection: 'row', alignItems: 'center' }}>
         <View style={{ flexDirection: 'row' }}>
           {attendees.map((attendee, i) => (
-            <TouchableOpacity
+            // Hold to enlarge the picture (app/components/PhotoPreview); a tap
+            // still opens the profile. Pressable rather than the old
+            // TouchableOpacity, with pressedOpacity standing in for its dim.
+            <PreviewableAvatar
               key={attendee.id}
-              accessibilityRole="button"
+              preview={{ kind: 'user', user: attendee }}
+              pressedOpacity={0.7}
               accessibilityLabel={`View ${attendee.first_name}’s profile`}
               // Profiles are switched off until their endpoint exists (see
               // app/lib/userView.ts); opening one crashed the app.
@@ -256,7 +261,7 @@ function AttendeesRow({
                   {attendee.first_name?.[0]?.toUpperCase() ?? '?'}
                 </Text>
               )}
-            </TouchableOpacity>
+            </PreviewableAvatar>
           ))}
         </View>
         <Text

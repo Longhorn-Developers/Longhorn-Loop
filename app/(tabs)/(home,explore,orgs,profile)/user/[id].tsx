@@ -291,6 +291,7 @@ export default function PublicUserProfileScreen() {
       >
         <ProfileCover
           avatar={profile ? <AvatarDisplay user={profile} size={PROFILE_AVATAR_SIZE} /> : null}
+          preview={profile ? { kind: 'user', user: profile } : null}
           left={
             <CoverIconButton accessibilityLabel="Back" onPress={() => router.back()}>
               <ArrowLeftIcon width={18} height={18} color={colors.ink} />

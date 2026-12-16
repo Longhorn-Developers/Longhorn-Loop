@@ -23,6 +23,7 @@
 // even though the disc is drawn at 33 -- the gear was one of the controls beta
 // testers were missing.
 
+import { PreviewableAvatar, type PhotoPreviewSource } from '@/app/components/PhotoPreview';
 import { MIN_TAP_TARGET } from '@/app/lib/tapTarget';
 import React from 'react';
 import { Pressable, View } from 'react-native';
@@ -41,13 +42,19 @@ const CONTROL_DISC = 33;
 export interface ProfileCoverProps {
   /** The avatar graphic. Wrapped here in the circular frame. */
   avatar: React.ReactNode;
+  /**
+   * What press-and-hold on the avatar enlarges (app/components/PhotoPreview).
+   * Passed separately from `avatar` because that is just the graphic; null or
+   * omitted (still loading, or nothing set) leaves the avatar inert.
+   */
+  preview?: PhotoPreviewSource | null;
   /** Top-left control, e.g. Back on a pushed profile. */
   left?: React.ReactNode;
   /** Top-right control, e.g. the settings gear. */
   right?: React.ReactNode;
 }
 
-export default function ProfileCover({ avatar, left, right }: ProfileCoverProps) {
+export default function ProfileCover({ avatar, preview, left, right }: ProfileCoverProps) {
   const insets = useSafeAreaInsets();
   const coverHeight = insets.top + COVER_BELOW_INSET;
   const controlTop = insets.top + CONTROL_CENTER_BELOW_INSET - MIN_TAP_TARGET / 2;
@@ -74,12 +81,17 @@ export default function ProfileCover({ avatar, left, right }: ProfileCoverProps)
         className="items-center"
         style={{ marginTop: insets.top + AVATAR_TOP_BELOW_INSET - coverHeight }}
       >
-        <View
+        {/* The frame itself is the long-press target, so the whole 115pt disc
+            responds, not just the graphic inside it. No onPress: the header
+            avatar never had a tap action, so a tap still does nothing. */}
+        <PreviewableAvatar
+          preview={preview}
+          accessibilityLabel="Profile picture"
           className="overflow-hidden rounded-full border border-lhlInk bg-lhlPlaceholderGrey"
           style={{ width: PROFILE_AVATAR_SIZE, height: PROFILE_AVATAR_SIZE }}
         >
           {avatar}
-        </View>
+        </PreviewableAvatar>
       </View>
     </View>
   );
