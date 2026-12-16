@@ -210,6 +210,11 @@ CREATE TABLE IF NOT EXISTS events (
   checkin_paused_at TEXT,
   -- Points category (LOOP-369, migration 0032). NULL = earns no points.
   point_category_id INTEGER REFERENCES org_point_categories(id) ON DELETE SET NULL,
+  -- Room-change history (LOOP-340, migration 0043): the location before the
+  -- latest change to a published event, and when. NULL = never moved (or
+  -- moved back). Drives My Orgs' "Room changed" chip.
+  previous_location TEXT,
+  location_changed_at TEXT,
   UNIQUE(source, source_event_id)
 );
 

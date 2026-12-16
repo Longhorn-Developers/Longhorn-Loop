@@ -16,6 +16,7 @@ import {
 } from '../../../shared/eventStatus';
 import { presentEventDates } from '../lib/eventVisibility';
 import { checkExternalUrlInput } from '../../../shared/externalUrl';
+import { isDifferentLocation } from '../../../shared/eventLocationChange';
 import { BUCKET_ID_SET, TAXONOMY_BUCKETS } from '../../../shared/taxonomy';
 import { isViewSource } from '../../../shared/orgInsights';
 import { classifyAspectRatio, parseImageDimensions } from '../events/normalize';
@@ -1209,7 +1210,10 @@ eventRoutes.post('/create', async (c) => {
 //   description      string|null, <=500  (null / "" clears it)
 //   start_datetime   ISO 8601 with timezone
 //   end_datetime     ISO 8601 with timezone, or null to pin it to the start
-//   location         string, <=200  (also location_full / location_short)
+//   location         string, <=200  (also location_full / location_short).
+//                    On a published event, a real move also records
+//                    previous_location / location_changed_at (LOOP-340) and
+//                    re-resolves latitude / longitude from the new text.
 //   categories       string[] | {id,name}[], <=20   (also interestTags)
 //   benefits         string[], <=10, each <=60      (also perks)
 //   rsvp_url         http(s) URL, scheme optional; null / "" clears it
@@ -1298,7 +1302,8 @@ eventRoutes.patch('/:id', async (c) => {
   if (!Number.isFinite(eventId)) return c.json({ error: 'INVALID_EVENT_ID' }, 400);
 
   const existing = await c.env.DB.prepare(
-    `SELECT id, start_datetime, end_datetime, host_organization_id, created_by_user_id, status
+    `SELECT id, start_datetime, end_datetime, host_organization_id, created_by_user_id, status,
+            location_full, location_short, previous_location
        FROM events WHERE id = ?`,
   )
     .bind(eventId)
@@ -1496,6 +1501,36 @@ eventRoutes.patch('/:id', async (c) => {
         errors,
       ) ??
       truncateLocation(locationFull);
+
+    // Room-change history (LOOP-340, migration 0043). Only for an event that
+    // was already published -- a draft has no audience to have learned the
+    // old room -- and only when the place really differs (shared/
+    // eventLocationChange.ts ignores case and spacing, so tidying "gdc" to
+    // "GDC" is not a move). Moving BACK to the recorded previous room clears
+    // the history instead: everyone who knew the original is already right.
+    // Whether the chip shows is decided by the reader (isRecentRoomChange);
+    // every move is recorded here.
+    const oldLocation =
+      (existing.location_full as string | null) || (existing.location_short as string | null);
+    const newLocation =
+      (updates.location_full as string | null) || (updates.location_short as string | null);
+    if (!wasDraft && isDifferentLocation(oldLocation, newLocation)) {
+      const previous = existing.previous_location as string | null;
+      if (previous && !isDifferentLocation(previous, newLocation)) {
+        updates.previous_location = null;
+        updates.location_changed_at = null;
+      } else {
+        updates.previous_location = oldLocation;
+        updates.location_changed_at = new Date().toISOString();
+      }
+      // The old pin is the old building: Directions and the walk time would
+      // lead people to the room they were just told not to go to. Re-resolve
+      // from the new text, or clear it so the client's /coordinates backfill
+      // (which only writes a NULL pair) can place it.
+      const building = resolveBuilding(newLocation);
+      updates.latitude = building ? building.latitude : null;
+      updates.longitude = building ? building.longitude : null;
+    }
   }
 
   // RSVP link (LOOP-282). Create Event made a bad link permanent: a tester

@@ -37,8 +37,12 @@
 // viewer_checked_in); see GET /orgs/:orgId/profile/events. Checking in
 // invalidates org.all (app/checkin/[eventId].tsx), which refetches them.
 //
-// Still left out: the frame's "Room changed" chip (needs location history)
-// and "12 min walk from GDC" (needs a home building).
+// "ROOM CHANGED" (LOOP-340) shows when a published event moved within 48h of
+// its start, or during it (shared/eventLocationChange.ts has the rule and the
+// why); the old room is drawn struck through before the new one. PATCH
+// /events/:id records the move (events.previous_location, migration 0043).
+//
+// Still left out: "12 min walk from GDC" (needs a home building).
 
 import type { ApiEvent } from '@/app/components/EventCard';
 import { SegmentedControl } from '@/app/components/org/console/ConsoleUi';
@@ -58,6 +62,7 @@ import { api } from '@/app/lib/api';
 import { useElevation } from '@/app/lib/elevation';
 import { org as orgKeys } from '@/app/lib/queryKeys';
 import { useGoingEventIds } from '@/app/lib/useGoingEventIds';
+import { isRecentRoomChange } from '@/shared/eventLocationChange';
 import { useThemeColors } from '@/app/lib/themeColors';
 import { TYPE } from '@/app/lib/typography';
 import { ChevronRightIcon } from '@/assets/icons/LhlOrgsIcons';
@@ -149,6 +154,9 @@ interface CheckinWindow {
 export type OrgUpcomingEvent = ApiEvent & {
   checkin?: CheckinWindow | null;
   viewer_checked_in?: boolean;
+  /** Room before the latest move of a published event (migration 0043). */
+  previous_location?: string | null;
+  location_changed_at?: string | null;
 };
 
 interface OrgEventsResponse {
@@ -326,6 +334,9 @@ function UpNextCard({ event }: { event: OrgUpcomingEvent }) {
   const checkedIn = !!event.viewer_checked_in;
   const nowMs = useTickingNow();
   const canCheckIn = !checkedIn && checkinOpenNow(event.checkin, nowMs);
+  // "Room changed" (LOOP-340): the 48h rule lives in shared/ so the server
+  // tests pin the same thing this reads.
+  const roomChanged = !!where && isRecentRoomChange(event, nowMs);
   return (
     // The screen's one featured card: it leads the tab, so it alone sits higher.
     <View
@@ -346,10 +357,38 @@ function UpNextCard({ event }: { event: OrgUpcomingEvent }) {
             <VerifiedIcon width={14} height={14} accessibilityLabel="Verified organization" />
           ) : null}
         </View>
+        {roomChanged ? (
+          // The chip names what happened; the struck-through room is what the
+          // reader may still have in their head, so it sits right before the
+          // new one rather than being dropped.
+          <View className="flex-row items-center gap-[6px] self-start rounded-full bg-lhlDestructiveSoft px-[8px] py-[2px]">
+            <Text className="font-roboto-medium text-[11px] text-lhlDestructiveRed">
+              ROOM CHANGED
+            </Text>
+          </View>
+        ) : null}
         {where ? (
-          <View className="flex-row items-center gap-[4px]">
+          <View
+            className="flex-row items-center gap-[4px]"
+            accessibilityLabel={
+              roomChanged ? `Moved from ${event.previous_location} to ${where}` : undefined
+            }
+          >
             <LocationIcon width={13} height={13} color={colors.ink} />
-            <Text numberOfLines={1} style={TYPE.body} className="shrink text-lhlSecondaryTextGrey">
+            {roomChanged ? (
+              <Text
+                numberOfLines={1}
+                style={[TYPE.body, { textDecorationLine: 'line-through' }]}
+                className="max-w-[45%] shrink text-lhlSecondaryTextGrey"
+              >
+                {event.previous_location}
+              </Text>
+            ) : null}
+            <Text
+              numberOfLines={1}
+              style={TYPE.body}
+              className={`shrink ${roomChanged ? 'text-lhlInk' : 'text-lhlSecondaryTextGrey'}`}
+            >
               {where}
             </Text>
           </View>
