@@ -26,6 +26,7 @@ import { useThemeColors } from '@/app/lib/themeColors';
 import { useElevation } from '@/app/lib/elevation';
 import { API_BASE_URL } from '@/app/config/api';
 import { api } from '@/app/lib/api';
+import { useOpenInTabs } from '@/app/lib/openInTabs';
 import { notifications as notificationKeys, org as orgKeys } from '@/app/lib/queryKeys';
 import { useQueryClient } from '@tanstack/react-query';
 
@@ -375,6 +376,9 @@ export default function NotificationsScreen() {
   const elevation = useElevation();
   const colors = useThemeColors();
   const router = useRouter();
+  // Root-stack screen: tab routes open via useOpenInTabs, not router.push.
+  // See app/lib/openInTabs.ts for why a push would duplicate the tabs.
+  const openInTabs = useOpenInTabs();
   const { data } = useOnboarding();
   const token = data.token || null;
   // This screen owns its list in local state rather than through react-query,
@@ -420,7 +424,7 @@ export default function NotificationsScreen() {
   const openOrgNotification = async (item: Notification) => {
     if (!token) return;
     if (item.org_id) {
-      router.push(orgNotificationPath(item.type, item.org_id));
+      openInTabs(orgNotificationPath(item.type, item.org_id));
       return;
     }
     const officerSide = OFFICER_SIDE_TYPES.has(item.type);
@@ -436,7 +440,7 @@ export default function NotificationsScreen() {
           });
       const match = list.organizations.find((o) => o.name === item.title);
       if (!match) return;
-      router.push(orgNotificationPath(item.type, match.id));
+      openInTabs(orgNotificationPath(item.type, match.id));
     } catch {
       // Offline or the list failed: the tap just doesn't navigate.
     }
@@ -595,7 +599,7 @@ export default function NotificationsScreen() {
                     ? () => void openOrgNotification(item)
                     : item.type === 'event_feedback_request' && item.event_id
                       ? // LOOP-375: the invitation to answer the event's form.
-                        () => router.push(`/event/${item.event_id}/feedback`)
+                        () => openInTabs(`/event/${item.event_id}/feedback`)
                       : undefined
                 }
               />

@@ -1,5 +1,5 @@
 // The attendee's feedback questions (LOOP-375), shared by the member answer
-// screen (app/event/[id]/feedback.tsx) and the officer's Preview on the
+// screen (app/(tabs)/(home,explore,orgs,profile)/event/[id]/feedback.tsx) and the officer's Preview on the
 // Feedback Form screen, so what an officer previews is exactly what an
 // attendee answers.
 //

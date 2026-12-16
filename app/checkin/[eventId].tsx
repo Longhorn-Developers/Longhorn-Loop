@@ -38,6 +38,7 @@ import { ConsoleButton } from '@/app/components/org/console/ConsoleUi';
 import { formatClock, parseServerDate } from '@/app/components/org/console/eventTiming';
 import { useOnboarding } from '@/app/context/OnboardingContext';
 import { ApiError, api } from '@/app/lib/api';
+import { useOpenInTabs } from '@/app/lib/openInTabs';
 import { events as eventKeys, org as orgKeys } from '@/app/lib/queryKeys';
 import { useThemeColors } from '@/app/lib/themeColors';
 import CheckmarkIcon from '@/assets/images/checkmark.svg';
@@ -138,6 +139,9 @@ function errorOutcome(err: unknown): Outcome {
 export default function CheckinResultScreen() {
   const colors = useThemeColors();
   const router = useRouter();
+  // Root-stack screen: tab routes open via useOpenInTabs, not router.push.
+  // See app/lib/openInTabs.ts for why a push would duplicate the tabs.
+  const openInTabs = useOpenInTabs();
   const queryClient = useQueryClient();
   const params = useLocalSearchParams<{ eventId: string; t?: string }>();
   const eventId = Number(params.eventId);
@@ -175,7 +179,9 @@ export default function CheckinResultScreen() {
         ? errorOutcome(checkIn.error)
         : { kind: 'pending' };
 
-  const done = () => (router.canGoBack() ? router.back() : router.replace('/(tabs)'));
+  // '/(tabs)/home', not '/(tabs)': a bare group resolves to the alphabetically
+  // first tab group, which is (explore) since the tabs became one Stack each.
+  const done = () => (router.canGoBack() ? router.back() : router.replace('/(tabs)/home'));
 
   return (
     <SafeAreaView className="flex-1 bg-lhlBackgroundColor">
@@ -217,10 +223,10 @@ export default function CheckinResultScreen() {
                 label="View event"
                 size="large"
                 onPress={() =>
-                  router.replace({
-                    pathname: '/event/[id]',
-                    params: { id: String(outcome.data.event.id) },
-                  })
+                  // Replaces this screen as before (dismissTo pops it), and
+                  // opens the event in the tab underneath, so Back lands on
+                  // the org page the scan started from.
+                  openInTabs(`/event/${outcome.data.event.id}`)
                 }
               />
               <ConsoleButton label="Done" variant="primary" size="large" onPress={done} />

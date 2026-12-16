@@ -112,7 +112,7 @@ docs/       Design notes
 ```
 
 Routing is file-based: a file in `app/` is a route. Start at
-`app/(tabs)/home.tsx`.
+`app/(tabs)/(home)/home.tsx`.
 
 ## Before you push
 

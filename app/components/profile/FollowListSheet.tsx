@@ -29,6 +29,7 @@ import {
   type FollowListKind,
   type FollowListSubject,
 } from '@/app/lib/followList';
+import { useGoToTab } from '@/app/lib/openInTabs';
 import { org as orgKeys, user as userKeys } from '@/app/lib/queryKeys';
 import { hitSlopFor } from '@/app/lib/tapTarget';
 import { useThemeColors } from '@/app/lib/themeColors';
@@ -85,6 +86,7 @@ export default function FollowListSheet({
 }: FollowListSheetProps) {
   const colors = useThemeColors();
   const router = useRouter();
+  const goToTab = useGoToTab();
   const queryClient = useQueryClient();
   const { height: windowHeight } = useWindowDimensions();
 
@@ -170,7 +172,9 @@ export default function FollowListSheet({
     }
     onClose();
     if (entry.kind === 'org') router.push(`/org/${entry.id}/profile`);
-    else if (entry.is_self) router.push('/(tabs)/profile');
+    // goToTab, not push: inside the Profile tab, push stacks a second
+    // Profile on top of the real one (see useGoToTab).
+    else if (entry.is_self) goToTab('profile');
     else router.push(`/user/${entry.id}`);
   };
 

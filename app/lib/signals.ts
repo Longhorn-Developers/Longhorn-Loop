@@ -30,7 +30,7 @@ export async function recordView(
  * A query param rather than router state because the shared link has to carry
  * it too: a deep link from outside the app arrives with nothing but its URL,
  * so shareEvent bakes `src=shared_link` into the URL it hands out, and every
- * in-app entry point uses the same channel. app/event/[id] reads it back with
+ * in-app entry point uses the same channel. app/(tabs)/(home,explore,orgs,profile)/event/[id] reads it back with
  * viewSourceParam and passes it to recordView.
  */
 export function eventHref(eventId: number, source?: ViewSource): string {

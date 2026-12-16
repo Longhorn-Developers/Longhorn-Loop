@@ -14,7 +14,7 @@
 // as the default.
 //
 // Distinct from two neighbours that sound the same:
-//   * app/org/[id]/notifications.tsx — Frame 470, four switches, what an org's
+//   * app/(tabs)/(home,explore,orgs,profile)/org/[id]/notifications.tsx — Frame 470, four switches, what an org's
 //     ADMINS hear about their own org. Admin-gated.
 //   * app/settings/preferences.tsx — LOOP-184, the user's own account
 //     preferences.

@@ -7,7 +7,7 @@
 //
 // WHAT THIS RENDERS
 //
-// The event detail page (app/event/[id]/index.tsx) as it would look with the
+// The event detail page (app/(tabs)/(home,explore,orgs,profile)/event/[id]/index.tsx) as it would look with the
 // current draft — same gradient, poster, title, meta row, description, chips
 // and host block, in the same order. It is a separate component rather than
 // the real screen because that one is a route: it reads an id from the URL,

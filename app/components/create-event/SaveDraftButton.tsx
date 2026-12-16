@@ -18,7 +18,7 @@ import { useOnboarding } from '@/app/context/OnboardingContext';
 import { ApiError, api } from '@/app/lib/api';
 import { org as orgKeys, user as userKeys } from '@/app/lib/queryKeys';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { useRouter } from 'expo-router';
+import { type Href, useRouter } from 'expo-router';
 import React from 'react';
 import { Alert, Pressable, Text } from 'react-native';
 
@@ -45,7 +45,17 @@ export default function SaveDraftButton({ disabled = false }: { disabled?: boole
         queryClient.invalidateQueries({ queryKey: userKeys.myEventsAll() }),
       ]);
       reset();
-      router.replace(`/org/${orgId}?tab=events&segment=drafts`);
+      // Opens the console in the ORGS tab, by naming the group. Create has no
+      // stack of its own (see (home,explore,orgs,profile)/_layout.tsx), and a
+      // bare /org/5 from here matches all four tabs' copies equally, so the
+      // tab would be a guess. Orgs is where the console otherwise lives, and
+      // Back from it lands on the Orgs list. It used to be a replace so Back
+      // could not return to the stale form; in another tab it can't anyway,
+      // and reset() above already cleared the wizard.
+      // Cast: the generated route types spell group-qualified paths only as
+      // `.../org/[id]/index`, and an /index URL is not what the console's
+      // route matches at runtime. The string resolves like any /org/5 link.
+      router.navigate(`/(tabs)/(orgs)/org/${orgId}?tab=events&segment=drafts` as Href);
     },
     onError: (error) => {
       const fields =

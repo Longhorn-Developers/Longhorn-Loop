@@ -1350,7 +1350,7 @@ userRoutes.post('/me/delete/confirm', async (c) => {
 // ---------------------------------------------------------------------------
 //
 // Figma: "Profile Main" frame, public user profile ("Not Todd Jenkins"),
-// reviewed 2026-06-08. The read-only counterpart to app/(tabs)/profile.tsx:
+// reviewed 2026-06-08. The read-only counterpart to app/(tabs)/(profile)/profile.tsx:
 // same header and card components, Follow + Block where Edit Profile was, and
 // an Upcoming / Past toggle where Going / Saved / Posted was.
 //

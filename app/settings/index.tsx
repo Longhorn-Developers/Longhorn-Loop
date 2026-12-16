@@ -10,6 +10,7 @@
 
 import { useOnboarding } from '@/app/context/OnboardingContext';
 import { api } from '@/app/lib/api';
+import { useOpenInTabs } from '@/app/lib/openInTabs';
 import { org as orgKeys } from '@/app/lib/queryKeys';
 import ArrowLeftIcon from '@/assets/images/arrow-left.svg';
 import { useQuery } from '@tanstack/react-query';
@@ -50,6 +51,10 @@ export default function SettingsEntryScreen({ onBack }: SettingsEntryScreenProps
   // hub is opened as Profile's drawer, inside the tabs (LOOP-328).
   const tabBarOverlap = useTabBarOverlap();
   const router = useRouter();
+  // /settings is a root-stack screen, so tab routes open via useOpenInTabs,
+  // not router.push (app/lib/openInTabs.ts: a push would duplicate the tabs).
+  // In Profile's drawer it resolves to the Profile tab's own stack.
+  const openInTabs = useOpenInTabs();
   const { data: onboarding } = useOnboarding();
   const token = onboarding.token || null;
 
@@ -167,7 +172,7 @@ export default function SettingsEntryScreen({ onBack }: SettingsEntryScreenProps
                         (LOOP-136) rather than the Members default. */}
                     <Pressable
                       accessibilityRole="button"
-                      onPress={() => router.push(`/org/${o.id}?tab=events`)}
+                      onPress={() => openInTabs(`/org/${o.id}?tab=events`)}
                       className="flex-1 items-center rounded-full border border-lhlMutedBorder bg-lhlSurface py-[7px]"
                     >
                       <Text className="font-['Roboto-Flex'] text-[12px] font-medium text-lhlInk">
@@ -176,7 +181,7 @@ export default function SettingsEntryScreen({ onBack }: SettingsEntryScreenProps
                     </Pressable>
                     <Pressable
                       accessibilityRole="button"
-                      onPress={() => router.push('/(tabs)/create')}
+                      onPress={() => openInTabs('/(tabs)/create')}
                       className="flex-1 items-center rounded-full bg-lhlBurntOrange py-[7px]"
                     >
                       <Text className="font-['Roboto-Flex'] text-[12px] font-semibold text-white">
