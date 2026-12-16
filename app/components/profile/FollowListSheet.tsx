@@ -355,19 +355,21 @@ function FollowRow({
           accessibilityState={{ selected: isFollowing }}
           onPress={onToggle}
           hitSlop={hitSlopFor(ROW_BUTTON_HEIGHT)}
-          // Following: the tinted brand pill with a tick. Not following: the
-          // outlined neutral pill -- "Follow Back" on YOUR Followers list,
-          // where they already follow you, plain "Follow" everywhere else
-          // (on someone else's list they follow that person, not you).
-          className={`flex-row items-center justify-center gap-[6px] rounded-[8px] px-[8px] ${
-            isFollowing ? 'bg-lhlBrandSoft' : 'border border-lhlDivider bg-lhlSurface'
+          // Following: the shared "Following" chip (tint, brand border, accent
+          // label, tick). Not following: the brand fill -- "Follow Back" on
+          // YOUR Followers list, where they already follow you, plain "Follow"
+          // everywhere else (on someone else's list they follow that person).
+          className={`flex-row items-center justify-center gap-[6px] rounded-[8px] border px-[8px] ${
+            isFollowing
+              ? 'border-lhlBurntOrange bg-lhlBrandTint'
+              : 'border-lhlBurntOrange bg-lhlBurntOrange'
           }`}
           style={{ height: ROW_BUTTON_HEIGHT, minWidth: ROW_BUTTON_WIDTH }}
         >
           {isFollowing ? <SegmentCheckIcon width={14} height={14} color={colors.accent} /> : null}
           <Text
             className={`font-roboto-semibold text-[12px] ${
-              isFollowing ? 'text-lhlAccent' : 'text-lhlSecondaryTextGrey'
+              isFollowing ? 'text-lhlAccent' : 'text-white'
             }`}
           >
             {isFollowing ? 'Following' : followBack && !isOrg ? 'Follow Back' : 'Follow'}

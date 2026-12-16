@@ -31,6 +31,7 @@ import { type Elevation, useElevation } from '@/app/lib/elevation';
 import { org as orgKeys } from '@/app/lib/queryKeys';
 import { useThemeColors, type ThemeColors } from '@/app/lib/themeColors';
 import { useOrgFollow } from '@/app/lib/useOrgFollow';
+import FollowCheckIcon from '@/assets/images/check-selected.svg';
 import FollowersIcon from '@/assets/images/followers.svg';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
@@ -150,10 +151,12 @@ function OrgCard({ org, token }: { org: OrgForYou; token: string | null }) {
             onError: () => setCachedFollowing(!next),
           });
         }}
-        // Soft brand fill while unfollowed, outline once followed.
+        // Brand fill while unfollowed; once followed, the shared "Following"
+        // chip (tint, brand border, accent label, check) the org page uses.
         style={[styles.followButton, following ? styles.followButtonActive : null]}
       >
-        <Text style={[styles.followText, following ? { color: colors.ink } : null]}>
+        {following ? <FollowCheckIcon width={12} height={9} color={colors.accent} /> : null}
+        <Text style={[styles.followText, following ? { color: colors.accent } : null]}>
           {following ? 'Following' : 'Follow'}
         </Text>
       </Pressable>
@@ -254,20 +257,23 @@ const makeStyles = (c: ThemeColors, elevation: Elevation) =>
     },
     followButton: {
       alignSelf: 'stretch',
+      flexDirection: 'row',
+      justifyContent: 'center',
+      gap: 6,
       alignItems: 'center',
       borderRadius: 8,
       borderWidth: 1,
-      borderColor: c.brandSoft,
-      backgroundColor: c.brandSoft,
+      borderColor: c.brand,
+      backgroundColor: c.brand,
       paddingVertical: 7,
     },
     followButtonActive: {
-      borderColor: c.border,
-      backgroundColor: c.surface,
+      borderColor: c.brand,
+      backgroundColor: c.brandTint,
     },
     followText: {
       fontFamily: 'Roboto-Flex-SemiBold',
       fontSize: 14,
-      color: c.accent,
+      color: '#FFFFFF', // theme-exempt: label on the filled brand button
     },
   });
