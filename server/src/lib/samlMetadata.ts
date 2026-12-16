@@ -41,7 +41,11 @@ export type SpMetadataInput = {
   acsUrl: string;
   /** PEM, or bare base64 DER. Headers and whitespace are stripped. */
   certificate: string;
-  /** Optional technical contact. Use a team alias, not a person's inbox. */
+  /**
+   * Published as the technical, administrative, support and security contact.
+   * UT requires contacts; omitted only in tests. It is public: anyone can read
+   * the metadata URL.
+   */
   technicalContactEmail?: string;
 };
 
@@ -107,12 +111,29 @@ export function buildSpMetadata(input: SpMetadataInput): string {
       `      <md:RequestedAttribute Name="${a.oid}" FriendlyName="${a.friendlyName}" NameFormat="urn:oasis:names:tc:SAML:2.0:attrname-format:uri" isRequired="${a.required}"/>`,
   ).join('\n');
 
-  const contact = input.technicalContactEmail
-    ? `
-  <md:ContactPerson contactType="technical">
+  // UT's metadata requirements list "Contacts and Organization" as a MUST
+  // (iamservices.utexas.edu → Vendor Guide → Metadata Requirements): it is how
+  // they reach the service owner. Their example carries four contacts —
+  // technical, administrative, support, and a REFEDS security contact (an
+  // "other" contact tagged with remd:contactType). One address fills all four.
+  const contactEmail = input.technicalContactEmail
+    ? `mailto:${escapeXml(input.technicalContactEmail)}`
+    : null;
+  const person = (type: string, name: string, extraAttrs = '') => `
+  <md:ContactPerson contactType="${type}"${extraAttrs}>
     <md:Company>Longhorn Developers</md:Company>
-    <md:EmailAddress>mailto:${escapeXml(input.technicalContactEmail)}</md:EmailAddress>
-  </md:ContactPerson>`
+    <md:GivenName>${name}</md:GivenName>
+    <md:EmailAddress>${contactEmail}</md:EmailAddress>
+  </md:ContactPerson>`;
+  const contact = contactEmail
+    ? person('technical', 'Longhorn Loop Technical') +
+      person('administrative', 'Longhorn Loop Administrative') +
+      person('support', 'Longhorn Loop Support') +
+      person(
+        'other',
+        'Longhorn Loop Security',
+        ' xmlns:remd="http://refeds.org/metadata" remd:contactType="http://refeds.org/metadata/contactType/security"',
+      )
     : '';
 
   // AuthnRequestsSigned / WantAssertionsSigned are both true: we will sign our
