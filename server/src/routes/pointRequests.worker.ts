@@ -6,7 +6,8 @@
 //   POST  /orgs/:orgId/point-requests              member: submit (multipart)
 //   GET   /orgs/:orgId/point-requests?status=      org team: review queue
 //   PATCH /orgs/:orgId/point-requests/:id {status} org team: approve / decline
-//   GET   /orgs/:orgId/point-requests/:id/photo    requester or org team
+//   GET   /orgs/:orgId/point-requests/:id/photo    requester or org team (first photo)
+//   GET   /orgs/:orgId/point-requests/:id/photos/:photoId   same, any photo (0046)
 //
 // Mounted at /orgs beside orgRoutes and pointsRoutes (worker.ts); every path
 // is /:orgId/<two or more segments>.
@@ -30,6 +31,14 @@
 // key never leaves the server. Clients get a path to the photo route, which
 // checks the caller is the requester or on the org's team. A proof photo is
 // often of a person, at a place, and was shared with officers only.
+//
+// SEVERAL PHOTOS (migration 0046). Up to MAX_POINT_REQUEST_PHOTOS, sent as
+// repeated multipart `photos` parts (an older build's single `photo` part is
+// still read). Stored in org_point_request_photos in the order sent;
+// photo_key keeps the first one so has_photo, photo_url and the /photo route
+// mean what they meant to a pre-0046 client. Clients never send an R2 key or
+// a photo id here -- every photo on a request was uploaded in that request
+// by its requester -- so there is nothing to forge.
 
 import { Hono } from 'hono';
 import { parseStoredAvatarConfig } from '../../../shared/avatar';
@@ -39,8 +48,23 @@ import {
   MAX_POINT_REQUEST_REASON,
   type PointRequestKind,
 } from '../../../shared/orgPoints';
+import {
+  MAX_POINT_REQUEST_PHOTOS,
+  photoCountProblem,
+  type PhotoRef,
+} from '../../../shared/orgPhotos';
 import { SQL_NOW_ISO } from '../lib/eventDatetime';
-import { imageUploadProblem, isFileLike, putImageBytes } from '../lib/images';
+import {
+  deletePhotoObjects,
+  formPhotos,
+  photoIdsByOwner,
+  photoKeyById,
+  photosUploadProblem,
+  presentedPhotoIds,
+  putPhotos,
+  replacePhotoRows,
+  REQUEST_PHOTOS,
+} from '../lib/photoSets';
 import { insertNotifications } from '../lib/notifications';
 import { pointsEnabled } from '../lib/orgPoints';
 import type { Env } from '../worker';
@@ -170,9 +194,17 @@ const REQUEST_SELECT = `
     JOIN users u ON u.id = q.user_id
     LEFT JOIN org_point_categories c ON c.id = q.category_id`;
 
-/** A request for the API. `withUser` for the team queue; a member's own list omits it. */
-function presentRequest(r: Record<string, unknown>, withUser: boolean) {
+/**
+ * A request for the API. `withUser` for the team queue; a member's own list
+ * omits it. `photoIds` is the request's child rows in order (photoIdsByOwner).
+ */
+function presentRequest(r: Record<string, unknown>, withUser: boolean, photoIds?: number[]) {
   const id = Number(r.id);
+  const hasPhoto = Number(r.has_photo) === 1;
+  const photos: PhotoRef[] = presentedPhotoIds(photoIds, hasPhoto).map((photoId) => ({
+    id: photoId,
+    url: `/orgs/${r.org_id}/point-requests/${id}/photos/${photoId}`,
+  }));
   const base = {
     id,
     event: {
@@ -186,10 +218,12 @@ function presentRequest(r: Record<string, unknown>, withUser: boolean) {
     kind: r.kind as PointRequestKind,
     points: Number(r.points),
     reason: (r.reason as string | null) ?? null,
-    has_photo: Number(r.has_photo) === 1,
+    has_photo: hasPhoto,
     // A path on this API, fetched with the Authorization header. Never the
-    // R2 key or a public URL (see header).
-    photo_url: Number(r.has_photo) === 1 ? `/orgs/${r.org_id}/point-requests/${id}/photo` : null,
+    // R2 key or a public URL (see header). The first photo, for pre-0046
+    // clients; `photos` is the whole set.
+    photo_url: hasPhoto ? `/orgs/${r.org_id}/point-requests/${id}/photo` : null,
+    photos,
     status: r.status as string,
     created_at: r.created_at as string,
     reviewed_at: (r.reviewed_at as string | null) ?? null,
@@ -208,6 +242,16 @@ function presentRequest(r: Record<string, unknown>, withUser: boolean) {
       profile_photo_url: (r.profile_photo_url as string | null) ?? null,
     },
   };
+}
+
+/** presentRequest over many rows, with one photo query for all of them. */
+async function presentRequests(db: D1Database, rows: Record<string, unknown>[], withUser: boolean) {
+  const ids = await photoIdsByOwner(
+    db,
+    REQUEST_PHOTOS,
+    rows.map((r) => Number(r.id)),
+  );
+  return rows.map((r) => presentRequest(r, withUser, ids.get(Number(r.id))));
 }
 
 // GET /orgs/:orgId/me/point-requestable
@@ -248,38 +292,40 @@ pointRequestRoutes.get('/:orgId/me/point-requestable', async (c) => {
       kind: kindFor(r.rule),
       photo_required: r.rule === 'photo_proof',
     })),
-    requests: (mine ?? []).map((r) => presentRequest(r, false)),
+    requests: await presentRequests(c.env.DB, mine ?? [], false),
   });
 });
 
-/** event_id, reason and the photo, from multipart or JSON. */
+/** event_id, reason and the photos (see the header), from multipart or JSON. */
 async function readSubmission(request: Request): Promise<{
   eventId: unknown;
   reason: unknown;
-  photo: File | null;
+  photos: File[];
 } | null> {
   const type = request.headers.get('Content-Type') ?? '';
   if (type.includes('multipart/form-data')) {
     const form = await request.formData().catch(() => null);
     if (!form) return null;
-    const photo = form.get('photo');
     return {
       eventId: form.get('event_id'),
       reason: form.get('reason'),
-      photo: photo && isFileLike(photo) && photo.size > 0 ? photo : null,
+      photos: formPhotos(form, ['photos', 'photo']),
     };
   }
   const body = await request.json().catch(() => null);
   if (!body || typeof body !== 'object') return null;
   const b = body as Record<string, unknown>;
-  return { eventId: b.event_id, reason: b.reason, photo: null };
+  return { eventId: b.event_id, reason: b.reason, photos: [] };
 }
 
-// POST /orgs/:orgId/point-requests  (multipart: event_id, reason?, photo?)
+// POST /orgs/:orgId/point-requests  (multipart: event_id, reason?, photos*)
 //
 // 201 { request }. JSON is accepted too, for a missed check-in with no photo.
 // Errors: 409 POINTS_DISABLED, 409 ALREADY_REQUESTED, 409 NOT_REQUESTABLE,
-// 400 VALIDATION_ERROR { fields: { event_id | reason | photo } }.
+// 400 VALIDATION_ERROR { fields: { event_id | reason | photo | photos } } --
+// `photo` for a missing or unstorable photo (the pre-0046 key), `photos` for
+// more than MAX_POINT_REQUEST_PHOTOS. The count is checked with the other
+// fields, before any lookup or upload, so an oversized request costs nothing.
 pointRequestRoutes.post('/:orgId/point-requests', async (c) => {
   const me = await resolveOrgMember(c);
   if (!me.ok) return c.json({ error: me.error }, me.status);
@@ -302,6 +348,8 @@ pointRequestRoutes.post('/:orgId/point-requests', async (c) => {
       }
     }
   }
+  const countProblem = photoCountProblem(sub.photos.length, MAX_POINT_REQUEST_PHOTOS);
+  if (countProblem) fields.photos = countProblem;
   if (Object.keys(fields).length) return c.json({ error: 'VALIDATION_ERROR', fields }, 400);
 
   const existing = await db
@@ -313,29 +361,27 @@ pointRequestRoutes.post('/:orgId/point-requests', async (c) => {
   const [target] = await requestableEvents(db, me.orgId, me.userId, eventId);
   if (!target) return c.json({ error: 'NOT_REQUESTABLE' }, 409);
 
-  if (target.rule === 'photo_proof' && !sub.photo) {
+  if (target.rule === 'photo_proof' && sub.photos.length === 0) {
     return c.json({ error: 'VALIDATION_ERROR', fields: { photo: 'A photo is required' } }, 400);
   }
-  if (sub.photo) {
-    const problem = imageUploadProblem(
-      c.env.EVENT_IMAGES,
-      sub.photo.type,
-      sub.photo.size,
-      MAX_POINT_REQUEST_PHOTO_BYTES,
-    );
-    if (problem) return c.json({ error: 'VALIDATION_ERROR', fields: { photo: problem } }, 400);
-  }
+  // Every file is checked before any is stored: one bad file fails the
+  // request without leaving the good ones behind in R2.
+  const problem = photosUploadProblem(
+    c.env.EVENT_IMAGES,
+    sub.photos,
+    MAX_POINT_REQUEST_PHOTO_BYTES,
+  );
+  if (problem) return c.json({ error: 'VALIDATION_ERROR', fields: { photo: problem } }, 400);
 
-  const photoKey = sub.photo
-    ? await putImageBytes(
-        c.env.EVENT_IMAGES!,
-        `orgs/${me.orgId}/point-requests`,
-        new Uint8Array(await sub.photo.arrayBuffer()),
-        sub.photo.type,
-        sub.photo.name,
-        { orgId: String(me.orgId), userId: String(me.userId) },
-      )
-    : null;
+  const photoKeys =
+    sub.photos.length > 0
+      ? await putPhotos(c.env.EVENT_IMAGES!, `orgs/${me.orgId}/point-requests`, sub.photos, {
+          orgId: String(me.orgId),
+          userId: String(me.userId),
+        })
+      : [];
+  // Mirrors position 0 (see the header).
+  const photoKey = photoKeys[0] ?? null;
 
   let insertedId: number;
   try {
@@ -357,10 +403,15 @@ pointRequestRoutes.post('/:orgId/point-requests', async (c) => {
       )
       .run();
     insertedId = Number(res.meta.last_row_id);
+    // After the parent (the rows need its id). Not one batch with it for
+    // the reason createOrgPost gives: last_row_id is needed first.
+    if (photoKeys.length > 0) {
+      await db.batch(replacePhotoRows(db, REQUEST_PHOTOS, insertedId, photoKeys));
+    }
   } catch (err) {
     // A double tap: the UNIQUE (org, user, event) caught the second insert.
-    // Drop the photo it uploaded so it isn't orphaned in the bucket.
-    if (photoKey) await c.env.EVENT_IMAGES!.delete(photoKey).catch(() => undefined);
+    // Drop the photos it uploaded so they aren't orphaned in the bucket.
+    await deletePhotoObjects(c.env.EVENT_IMAGES, photoKeys);
     if (String(err).includes('UNIQUE')) return c.json({ error: 'ALREADY_REQUESTED' }, 409);
     throw err;
   }
@@ -377,7 +428,8 @@ pointRequestRoutes.post('/:orgId/point-requests', async (c) => {
     .prepare(`${REQUEST_SELECT} WHERE q.id = ?`)
     .bind(insertedId)
     .first<Record<string, unknown>>();
-  return c.json({ request: presentRequest(row!, false) }, 201);
+  const [request] = await presentRequests(db, [row!], false);
+  return c.json({ request }, 201);
 });
 
 // GET /orgs/:orgId/point-requests?status=pending|approved|declined|all
@@ -412,7 +464,7 @@ pointRequestRoutes.get('/:orgId/point-requests', async (c) => {
   for (const r of counts.results ?? []) byStatus[r.status] = Number(r.n);
 
   return c.json({
-    requests: (results ?? []).map((r) => presentRequest(r, true)),
+    requests: await presentRequests(c.env.DB, results ?? [], true),
     counts: byStatus,
     viewer_user_id: team.userId,
   });
@@ -517,31 +569,36 @@ pointRequestRoutes.patch('/:orgId/point-requests/:requestId', async (c) => {
     .prepare(`${REQUEST_SELECT} WHERE q.id = ?`)
     .bind(requestId)
     .first<Record<string, unknown>>();
+  const [presented] = await presentRequests(db, [row!], true);
   return c.json({
-    request: presentRequest(row!, true),
+    request: presented,
     points_awarded: pointsAwarded ? Number(request.points) : 0,
   });
 });
 
-// GET /orgs/:orgId/point-requests/:id/photo
-//
-// The requester or the org's team; anyone else is 404 (not 403), so a request
-// id says nothing about whether it exists. private caching only.
-pointRequestRoutes.get('/:orgId/point-requests/:requestId/photo', async (c) => {
+/**
+ * The R2 key of one photo on a request, if the caller may see it: the
+ * requester or the org's team. `photoId` null = the first photo (the pre-0046
+ * /photo route). Otherwise the refusal to send -- 404 (not 403) for anyone
+ * else, so a request id says nothing about whether it exists.
+ */
+async function requestPhotoKey(
+  c: Parameters<typeof resolveMembership>[0],
+  photoId: number | null,
+): Promise<{ key: string } | { status: 400 | 401 | 404; error: string }> {
   const member = await resolveOrgMember(c);
   const team = await resolveMembership(c);
   if (!member.ok && !team.ok) {
     const failure = !team.ok ? team : member;
     if (failure.status === 401 || failure.status === 400) {
-      return c.json({ error: failure.error }, failure.status);
+      return { status: failure.status, error: failure.error };
     }
   }
   const viewerId = team.ok ? team.userId : member.ok ? member.userId : null;
   const orgId = team.ok ? team.orgId : member.ok ? member.orgId : null;
   const requestId = Number(c.req.param('requestId'));
-  if (viewerId === null || orgId === null || !Number.isSafeInteger(requestId)) {
-    return c.json({ error: 'NOT_FOUND' }, 404);
-  }
+  const notFound = { status: 404 as const, error: 'NOT_FOUND' };
+  if (viewerId === null || orgId === null || !Number.isSafeInteger(requestId)) return notFound;
 
   const row = await c.env.DB.prepare(
     'SELECT user_id, photo_key FROM org_point_requests WHERE id = ? AND org_id = ?',
@@ -549,15 +606,43 @@ pointRequestRoutes.get('/:orgId/point-requests/:requestId/photo', async (c) => {
     .bind(requestId, orgId)
     .first<{ user_id: number; photo_key: string | null }>();
   const allowed = row && (team.ok || Number(row.user_id) === viewerId);
-  if (!row || !allowed || !row.photo_key) return c.json({ error: 'NOT_FOUND' }, 404);
-  if (!c.env.EVENT_IMAGES) return c.json({ error: 'STORAGE_UNAVAILABLE' }, 503);
+  if (!row || !allowed) return notFound;
+  // Scoped to THIS request: a photo id from another request (even the
+  // caller's own) is not found here.
+  const key =
+    photoId === null
+      ? row.photo_key
+      : await photoKeyById(c.env.DB, REQUEST_PHOTOS, requestId, photoId, row.photo_key);
+  return key ? { key } : notFound;
+}
 
-  const object = await c.env.EVENT_IMAGES.get(row.photo_key);
-  if (!object) return c.json({ error: 'NOT_FOUND' }, 404);
+async function serveRequestPhoto(bucket: R2Bucket | undefined, key: string): Promise<Response> {
+  if (!bucket) return Response.json({ error: 'STORAGE_UNAVAILABLE' }, { status: 503 });
+  const object = await bucket.get(key);
+  if (!object) return Response.json({ error: 'NOT_FOUND' }, { status: 404 });
   return new Response(object.body, {
     headers: {
       'Content-Type': object.httpMetadata?.contentType ?? 'application/octet-stream',
       'Cache-Control': 'private, max-age=300',
     },
   });
+}
+
+// GET /orgs/:orgId/point-requests/:id/photo -- the first photo (pre-0046).
+//
+// The requester or the org's team; anyone else is 404. private caching only.
+pointRequestRoutes.get('/:orgId/point-requests/:requestId/photo', async (c) => {
+  const found = await requestPhotoKey(c, null);
+  if (!('key' in found)) return c.json({ error: found.error }, found.status);
+  return serveRequestPhoto(c.env.EVENT_IMAGES, found.key);
+});
+
+// GET /orgs/:orgId/point-requests/:id/photos/:photoId -- any photo, by the id
+// in the request's `photos` list. Same audience as above.
+pointRequestRoutes.get('/:orgId/point-requests/:requestId/photos/:photoId', async (c) => {
+  const photoId = Number(c.req.param('photoId'));
+  if (!Number.isSafeInteger(photoId) || photoId < 0) return c.json({ error: 'NOT_FOUND' }, 404);
+  const found = await requestPhotoKey(c, photoId);
+  if (!('key' in found)) return c.json({ error: found.error }, found.status);
+  return serveRequestPhoto(c.env.EVENT_IMAGES, found.key);
 });

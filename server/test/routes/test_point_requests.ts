@@ -13,6 +13,7 @@
  */
 
 import { beforeEach, describe, expect, it } from 'vitest';
+import { MAX_POINT_REQUEST_PHOTOS } from '../../../shared/orgPhotos';
 import worker from '../../src/worker';
 import {
   createHarness,
@@ -370,5 +371,130 @@ describeOrSkip('point requests (LOOP-373)', () => {
       expect((await photoFetch(who, id)).status).toBe(404);
     }
     expect((await photoFetch(null, id)).status).toBe(401);
+  });
+
+  // ---- Several photos (migration 0046) ----
+
+  /** Multipart POST with `count` repeated `photos` parts. */
+  async function submitMany(who: { email: string }, eventId: number, count: number) {
+    const form = new FormData();
+    form.set('event_id', String(eventId));
+    for (let i = 0; i < count; i++) {
+      form.append('photos', new File([new Uint8Array(8 + i)], `p${i}.png`, { type: 'image/png' }));
+    }
+    const res = await worker.fetch(
+      new Request(`http://longhorn-loop.test/orgs/${ORG}/point-requests`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${await signJwt(who.email)}` },
+        body: form,
+      }),
+      h.env,
+    );
+    return { status: res.status, body: await res.json() };
+  }
+  const fetchPath = async (who: { email: string } | null, path: string) =>
+    worker.fetch(
+      new Request(`http://longhorn-loop.test${path}`, {
+        headers: who ? { Authorization: `Bearer ${await signJwt(who.email)}` } : {},
+      }),
+      h.env,
+    );
+
+  it('stores up to MAX_POINT_REQUEST_PHOTOS in order and lists them all', async () => {
+    const res = await submitMany(U.member, SERVICE, MAX_POINT_REQUEST_PHOTOS);
+    expect(res.status).toBe(201);
+    const request = res.body.request;
+    expect(request.photos).toHaveLength(MAX_POINT_REQUEST_PHOTOS);
+    // Response shape: an id and an API path per photo, never an R2 key.
+    for (const p of request.photos) {
+      expect(p).toEqual({
+        id: expect.any(Number),
+        url: `/orgs/${ORG}/point-requests/${request.id}/photos/${p.id}`,
+      });
+    }
+    // Stored keys end in the file extension; no URL in the response does.
+    expect(JSON.stringify(res.body)).not.toContain('.png');
+    // Back-compat: has_photo / photo_url still describe the first photo.
+    expect(request.has_photo).toBe(true);
+    expect(request.photo_url).toBe(`/orgs/${ORG}/point-requests/${request.id}/photo`);
+    expect(bucket.objects.size).toBe(MAX_POINT_REQUEST_PHOTOS);
+
+    const rows = h.db
+      .prepare(
+        'SELECT position, r2_key FROM org_point_request_photos WHERE request_id = ? ORDER BY position',
+      )
+      .all(request.id);
+    expect(rows.map((r: { position: number }) => r.position)).toEqual([0, 1, 2, 3]);
+    const legacy = h.db
+      .prepare('SELECT photo_key FROM org_point_requests WHERE id = ?')
+      .get(request.id).photo_key;
+    expect(legacy).toBe(rows[0].r2_key);
+
+    // Order is the order sent: photo n is the (8 + n)-byte file.
+    for (const [i, p] of request.photos.entries()) {
+      const photo = await fetchPath(U.admin, p.url);
+      expect(photo.status).toBe(200);
+      expect((await photo.arrayBuffer()).byteLength).toBe(8 + i);
+    }
+
+    // The team's queue carries the same set.
+    const queue = await h.json(U.admin.email, 'GET', `/orgs/${ORG}/point-requests`);
+    expect(queue.body.requests[0].photos).toEqual(request.photos);
+  });
+
+  it('refuses more than MAX_POINT_REQUEST_PHOTOS before storing anything', async () => {
+    const res = await submitMany(U.member, SERVICE, MAX_POINT_REQUEST_PHOTOS + 1);
+    expect(res.status).toBe(400);
+    expect(res.body.fields.photos).toBe(`Add up to ${MAX_POINT_REQUEST_PHOTOS} photos`);
+    expect(bucket.objects.size).toBe(0);
+    expect(h.db.prepare('SELECT COUNT(*) AS c FROM org_point_requests').get().c).toBe(0);
+  });
+
+  it('a request with no photo has an empty photos list', async () => {
+    const res = await h.json(U.member.email, 'POST', `/orgs/${ORG}/point-requests`, {
+      event_id: GM,
+    });
+    expect(res.status).toBe(201);
+    expect(res.body.request).toMatchObject({ photos: [], has_photo: false, photo_url: null });
+  });
+
+  it('serves each photo only to the requester and the team, and only under its own request', async () => {
+    const mine = (await submitMany(U.member, SERVICE, 2)).body.request;
+    const theirs = (await submitMany(U.other, SERVICE, 1)).body.request;
+    const url = mine.photos[1].url;
+
+    for (const who of [U.member, U.editor, U.admin]) {
+      expect((await fetchPath(who, url)).status).toBe(200);
+    }
+    for (const who of [U.other, U.rival, U.outsider]) {
+      expect((await fetchPath(who, url)).status).toBe(404);
+    }
+    expect((await fetchPath(null, url)).status).toBe(401);
+
+    // Another request's photo id under this request's path: not found, even
+    // for the team, so ids can't be walked across requests.
+    const crossed = `/orgs/${ORG}/point-requests/${mine.id}/photos/${theirs.photos[0].id}`;
+    expect((await fetchPath(U.admin, crossed)).status).toBe(404);
+  });
+
+  it('serves a pre-0046 row (legacy key, no child rows) as photo 0', async () => {
+    const { body } = await submit(U.member, { event_id: String(SERVICE) }, { type: 'image/webp' });
+    const id = body.request.id;
+    h.db.prepare('DELETE FROM org_point_request_photos WHERE request_id = ?').run(id);
+
+    const queue = await h.json(U.admin.email, 'GET', `/orgs/${ORG}/point-requests`);
+    expect(queue.body.requests[0].photos).toEqual([
+      { id: 0, url: `/orgs/${ORG}/point-requests/${id}/photos/0` },
+    ]);
+    expect((await fetchPath(U.admin, `/orgs/${ORG}/point-requests/${id}/photos/0`)).status).toBe(
+      200,
+    );
+  });
+
+  it('drops the photo rows with the request (ON DELETE CASCADE)', async () => {
+    const { body } = await submitMany(U.member, SERVICE, 3);
+    h.db.exec('PRAGMA foreign_keys = ON');
+    h.db.prepare('DELETE FROM org_point_requests WHERE id = ?').run(body.request.id);
+    expect(h.db.prepare('SELECT COUNT(*) AS c FROM org_point_request_photos').get().c).toBe(0);
   });
 });

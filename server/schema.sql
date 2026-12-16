@@ -429,6 +429,18 @@ CREATE TABLE IF NOT EXISTS org_point_requests (
 );
 CREATE INDEX IF NOT EXISTS idx_org_point_requests_org ON org_point_requests(org_id, status, created_at);
 
+-- Proof photos, up to MAX_POINT_REQUEST_PHOTOS per request (migration 0046,
+-- see it for why a child table). photo_key above mirrors position 0 for older
+-- clients. r2_key is never sent to a client.
+CREATE TABLE IF NOT EXISTS org_point_request_photos (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  request_id INTEGER NOT NULL REFERENCES org_point_requests(id) ON DELETE CASCADE,
+  position   INTEGER NOT NULL,
+  r2_key     TEXT    NOT NULL,
+  created_at TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  UNIQUE (request_id, position)
+);
+
 -- Org files library (LOOP-364, migration 0034). r2_key is never sent to a
 -- client: downloads are Worker-proxied and re-check audience every request.
 CREATE TABLE IF NOT EXISTS org_files (
@@ -596,6 +608,17 @@ CREATE TABLE IF NOT EXISTS org_post_poll_votes (
 
 CREATE INDEX IF NOT EXISTS idx_org_post_poll_votes_user
   ON org_post_poll_votes (user_id, post_id);
+
+-- Post photos, up to MAX_ORG_POST_PHOTOS per post (migration 0046).
+-- org_posts.image_key mirrors position 0 for older clients.
+CREATE TABLE IF NOT EXISTS org_post_photos (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  post_id    INTEGER NOT NULL REFERENCES org_posts(id) ON DELETE CASCADE,
+  position   INTEGER NOT NULL,
+  r2_key     TEXT    NOT NULL,
+  created_at TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  UNIQUE (post_id, position)
+);
 
 -- Per-org notification toggles (Figma Frame 470). One row per org; defaults
 -- match the design's on-by-default state.

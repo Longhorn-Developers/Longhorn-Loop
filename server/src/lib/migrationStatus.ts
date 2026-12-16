@@ -73,6 +73,7 @@ export const EXPECTED_MIGRATIONS: readonly string[] = [
   '0043_add_event_location_history.sql',
   '0044_add_user_home_building.sql',
   '0045_add_org_dues.sql',
+  '0046_add_multi_photos.sql',
 ];
 
 export type MigrationStatus =

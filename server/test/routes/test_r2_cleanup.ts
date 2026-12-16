@@ -78,7 +78,9 @@ describeOrSkip('R2 cleanup on account and org deletion (LOOP-382)', () => {
       .prepare(
         `SELECT r2_key AS k FROM org_files
          UNION SELECT photo_key FROM org_point_requests WHERE photo_key IS NOT NULL
-         UNION SELECT image_key FROM org_posts WHERE image_key IS NOT NULL`,
+         UNION SELECT image_key FROM org_posts WHERE image_key IS NOT NULL
+         UNION SELECT r2_key FROM org_point_request_photos
+         UNION SELECT r2_key FROM org_post_photos`,
       )
       .all() as { k: string }[];
     const keys = new Set(rows.map((r) => r.k));
@@ -139,6 +141,21 @@ describeOrSkip('R2 cleanup on account and org deletion (LOOP-382)', () => {
     proof.run(ORG, U.leaver.id, EVENT, put(`orgs/${ORG}/point-requests/leaver.jpg`));
     proof.run(OTHER_ORG, U.leaver.id, EVENT, put(`orgs/${OTHER_ORG}/point-requests/leaver.jpg`));
     proof.run(ORG, U.member.id, EVENT, put(`orgs/${ORG}/point-requests/member.jpg`));
+    // Migration 0046: a second photo on the leaver's ORG request, only in the
+    // child table -- the legacy column alone would miss it.
+    const leaverRequest = h.db
+      .prepare('SELECT id FROM org_point_requests WHERE org_id = ? AND user_id = ?')
+      .get(ORG, U.leaver.id).id;
+    h.db
+      .prepare(
+        `INSERT INTO org_point_request_photos (request_id, position, r2_key) VALUES (?, 0, ?), (?, 1, ?)`,
+      )
+      .run(
+        leaverRequest,
+        `orgs/${ORG}/point-requests/leaver.jpg`,
+        leaverRequest,
+        put(`orgs/${ORG}/point-requests/leaver-2.jpg`),
+      );
 
     // A file and a post image the leaver uploaded: the org's, not theirs.
     h.db
@@ -158,6 +175,12 @@ describeOrSkip('R2 cleanup on account and org deletion (LOOP-382)', () => {
         `INSERT INTO org_posts (org_id, author_user_id, body, image_key) VALUES (?, ?, 'Hi', ?)`,
       )
       .run(ORG, U.leaver.id, put(`orgs/${ORG}/posts/hi.jpg`));
+    const postId = h.db.prepare('SELECT id FROM org_posts WHERE org_id = ?').get(ORG).id;
+    h.db
+      .prepare(
+        `INSERT INTO org_post_photos (post_id, position, r2_key) VALUES (?, 0, ?), (?, 1, ?)`,
+      )
+      .run(postId, `orgs/${ORG}/posts/hi.jpg`, postId, put(`orgs/${ORG}/posts/hi-2.jpg`));
 
     expect(orphans()).toEqual([`${avatarPrefix(U.leaver.id)}old.jpg`]);
   });
@@ -181,6 +204,7 @@ describeOrSkip('R2 cleanup on account and org deletion (LOOP-382)', () => {
     // Gone: both of the leaver's proof photos and every avatar upload.
     expect(bucket.objects.has(`orgs/${ORG}/point-requests/leaver.jpg`)).toBe(false);
     expect(bucket.objects.has(`orgs/${OTHER_ORG}/point-requests/leaver.jpg`)).toBe(false);
+    expect(bucket.objects.has(`orgs/${ORG}/point-requests/leaver-2.jpg`)).toBe(false);
     expect([...bucket.objects].some((k) => k.startsWith(avatarPrefix(U.leaver.id)))).toBe(false);
     // Kept: the org's file and post image, the surviving event's flyer, and
     // everyone else's objects.
@@ -192,6 +216,7 @@ describeOrSkip('R2 cleanup on account and org deletion (LOOP-382)', () => {
         `orgs/${ORG}/files/slides`,
         `orgs/${OTHER_ORG}/files/x`,
         `orgs/${ORG}/posts/hi.jpg`,
+        `orgs/${ORG}/posts/hi-2.jpg`,
       ]),
     );
   });

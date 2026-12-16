@@ -129,7 +129,9 @@ export const avatarPrefix = (userId: number): string => `users/avatars/${userId}
  * R2 keys that belong to the departing user and nobody else. Read BEFORE the
  * cascade in lib/accountDeletion.ts, which deletes the rows that name them.
  *
- * Included: their point-request proof photos (LOOP-373), in every org.
+ * Included: their point-request proof photos (LOOP-373), in every org --
+ * every photo of the set (org_point_request_photos, migration 0046), plus the
+ * legacy photo_key, which mirrors the first one (UNION drops the duplicate).
  *
  * Deliberately NOT included:
  *   - org_files they uploaded and org_posts images they attached. Those are
@@ -146,7 +148,12 @@ export const avatarPrefix = (userId: number): string => `users/avatars/${userId}
 export function userOwnedR2Keys(db: KeyDb, userId: number): Promise<string[]> {
   return column(
     db,
-    'SELECT photo_key AS k FROM org_point_requests WHERE user_id = ? AND photo_key IS NOT NULL',
+    `SELECT photo_key AS k FROM org_point_requests WHERE user_id = ? AND photo_key IS NOT NULL
+     UNION
+     SELECT ph.r2_key FROM org_point_request_photos ph
+       JOIN org_point_requests q ON q.id = ph.request_id
+      WHERE q.user_id = ?`,
+    userId,
     userId,
   );
 }
@@ -170,14 +177,25 @@ export function userOwnedR2Keys(db: KeyDb, userId: number): Promise<string[]> {
 export async function orgR2Keys(db: KeyDb, orgId: number): Promise<string[]> {
   const [files, photos, posts] = await Promise.all([
     column(db, 'SELECT r2_key AS k FROM org_files WHERE org_id = ?', orgId),
+    // Each with its 0046 photo set; the legacy column mirrors photo 0.
     column(
       db,
-      'SELECT photo_key AS k FROM org_point_requests WHERE org_id = ? AND photo_key IS NOT NULL',
+      `SELECT photo_key AS k FROM org_point_requests WHERE org_id = ? AND photo_key IS NOT NULL
+       UNION
+       SELECT ph.r2_key FROM org_point_request_photos ph
+         JOIN org_point_requests q ON q.id = ph.request_id
+        WHERE q.org_id = ?`,
+      orgId,
       orgId,
     ),
     column(
       db,
-      'SELECT image_key AS k FROM org_posts WHERE org_id = ? AND image_key IS NOT NULL',
+      `SELECT image_key AS k FROM org_posts WHERE org_id = ? AND image_key IS NOT NULL
+       UNION
+       SELECT ph.r2_key FROM org_post_photos ph
+         JOIN org_posts p ON p.id = ph.post_id
+        WHERE p.org_id = ?`,
+      orgId,
       orgId,
     ),
   ]);
