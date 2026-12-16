@@ -1,9 +1,15 @@
-// How much of a tab screen the native tab bar covers (LOOP-328).
+// Which tab bar is showing, and how much of a tab screen it covers (LOOP-328).
 //
-// The tab bar is the system one now (expo-router NativeTabs, see
-// app/(tabs)/_layout.tsx). On iOS it is drawn by UITabBarController: the
-// floating Liquid Glass pill on iOS 26+, the classic translucent bar before
-// that. Either way the screen's view runs to the bottom of the display and
+// Two bars exist (see app/(tabs)/_layout.tsx):
+//  - the SYSTEM bar (expo-router NativeTabs, drawn by UITabBarController) —
+//    only on iOS 26+, where it is the floating Liquid Glass pill, and only
+//    while the user hasn't turned it off in Settings or turned on Reduce
+//    Transparency. useGlassTabBar() below decides.
+//  - the CLASSIC JS bar (app/components/nav/ClassicTabBarLayout.tsx) —
+//    everywhere else: iOS < 26, Android, web. It is solid and takes its own
+//    space, exactly as before native tabs.
+//
+// On the system bar the screen's view runs to the bottom of the display and
 // the bar sits on top of it, so a screen has to pad its last items clear of
 // the bar or they end up behind it.
 //
@@ -25,21 +31,92 @@
 // there is exactly one source for the number: this hook.
 //
 // Everywhere else this is 0:
-//  - Android: NativeTabs wraps each tab in a bottom-edge SafeAreaView, so the
-//    content already ends at the top of the Material bar.
-//  - Web: the bar is the JS one (app/(tabs)/_layout.web.tsx) and takes its own
-//    space.
+//  - The classic bar (iOS < 26, Android, web, or glass switched off): it is
+//    not absolutely positioned, so the screen already ends at its top edge.
+//    Adding its height too would double the padding. The classic layout
+//    simply doesn't mount TabBarOverlapProvider, and the default is false.
 //  - Outside the tabs (settings, onboarding): no bar to clear.
 
-import { createContext, useContext, type ReactNode } from 'react';
+import { useLiquidGlassTabBarPreference } from '@/app/lib/glassTabBarPreference';
+import { isLiquidGlassAvailable } from 'expo-glass-effect';
+import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import { AccessibilityInfo, Platform } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+/**
+ * Can this device show the system glass bar at all? iOS 26 or later, and a
+ * build that has it.
+ *
+ * Two checks because each misses a case. Platform.Version is the OS ("26.1"
+ * as a string on iOS); isLiquidGlassAvailable() (expo-glass-effect, what
+ * LOOP-328's original useGlassTabBar used) also checks that the binary was
+ * built against the iOS 26 SDK — an app built with an older Xcode runs on iOS
+ * 26 in compatibility mode with the old-style bar. The version check is the
+ * cheap, explicit guard; isLiquidGlassAvailable is the one that knows about
+ * the build. Constant for the life of the process, so computed once.
+ */
+export const GLASS_TAB_BAR_SUPPORTED: boolean =
+  Platform.OS === 'ios' &&
+  parseInt(String(Platform.Version), 10) >= 26 &&
+  (() => {
+    try {
+      return isLiquidGlassAvailable();
+    } catch {
+      // A missing native module (an old dev client) means no glass.
+      return false;
+    }
+  })();
+
+/**
+ * Should the tab layout mount the system glass bar? null while still finding
+ * out (the stored Settings choice and the Reduce Transparency answer are both
+ * async), and the layout renders nothing for that tick rather than guess:
+ * guessing wrong mounts one navigator and immediately swaps it for the other.
+ *
+ * False whenever:
+ *  - the device can't do it (GLASS_TAB_BAR_SUPPORTED) — decided synchronously,
+ *    so iOS < 26 / Android never wait;
+ *  - the user switched "Liquid Glass tab bar" off in Settings > Preferences;
+ *  - Reduce Transparency is on. Kept from LOOP-328's original hook: someone
+ *    who asked the OS for less translucency gets the solid classic bar rather
+ *    than glass. Followed live, so flipping it mid-session swaps the bar.
+ */
+export function useGlassTabBar(): boolean | null {
+  const preference = useLiquidGlassTabBarPreference();
+  const [reduceTransparency, setReduceTransparency] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    if (!GLASS_TAB_BAR_SUPPORTED) return;
+    let cancelled = false;
+    AccessibilityInfo.isReduceTransparencyEnabled()
+      .then((enabled) => {
+        if (!cancelled) setReduceTransparency(enabled);
+      })
+      .catch(() => {
+        if (!cancelled) setReduceTransparency(false);
+      });
+    const subscription = AccessibilityInfo.addEventListener(
+      'reduceTransparencyChanged',
+      setReduceTransparency,
+    );
+    return () => {
+      cancelled = true;
+      subscription.remove();
+    };
+  }, []);
+
+  if (!GLASS_TAB_BAR_SUPPORTED) return false;
+  if (preference === false || reduceTransparency === true) return false;
+  if (preference === null || reduceTransparency === null) return null;
+  return true;
+}
 
 const TabBarOverlapContext = createContext(false);
 
 /**
  * Set by the tab layout: true when the tab bar is drawn OVER the screens and
- * reported through the safe area (iOS native tabs), false when it takes its
- * own space.
+ * reported through the safe area (the iOS system bar), false when it takes
+ * its own space (the classic bar).
  */
 export function TabBarOverlapProvider({
   overlaps,

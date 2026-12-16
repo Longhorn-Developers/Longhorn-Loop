@@ -1,157 +1,25 @@
-import TabCreateActiveIcon from '@/assets/images/tab-create-active.svg';
-import TabCreateIcon from '@/assets/images/tab-create.svg';
-import TabExploreActiveIcon from '@/assets/images/tab-explore-active.svg';
-import TabExploreIcon from '@/assets/images/tab-explore.svg';
-import TabHomeActiveIcon from '@/assets/images/tab-home-active.svg';
-import TabHomeIcon from '@/assets/images/tab-home.svg';
-import OrgsTabIcon from '@/app/components/OrgsTabIcon';
-import ProfileTabIcon from '@/app/components/ProfileTabIcon';
+import ClassicTabBarLayout from '@/app/components/nav/ClassicTabBarLayout';
 import { CreateEventProvider } from '@/app/context/CreateEventContext';
-import { useThemeColors } from '@/app/lib/themeColors';
-import { Tabs } from 'expo-router';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-// WEB ONLY. iOS and Android use the system tab bar in _layout.tsx.
+// WEB ONLY. iOS and Android go through _layout.tsx, which picks between the
+// system glass bar and this same classic bar.
 //
 // expo-router's NativeTabs does render on web, but as something else
 // entirely: a dark text-only pill fixed 24px from the TOP of the page
 // (native-tabs.module.css, .navigationMenuRoot), with no icons and colours
 // that ignore our theme. It would sit on top of every screen's header. So web
-// keeps the JS bar it always had — same icons, same solid surface — over the
-// same route tree: one Stack per tab, so the bar stays under pushed screens
-// here too.
+// always gets the JS bar it always had — same icons, same solid surface — over
+// the same route tree: one Stack per tab, so the bar stays under pushed
+// screens here too. The bar itself lives in ClassicTabBarLayout so the native
+// fallback renders the identical thing.
 //
 // The bar takes its own space, so useTabBarOverlap() is 0 on web and the
-// screens' padding is unchanged (no TabBarOverlapProvider needed: its default
-// is "doesn't overlap").
-
-/**
- * Height of the bar ABOVE the home indicator — the part the icons live in.
- *
- * The bar used to be a flat 72 with paddingBottom: 0, which put the icons
- * inside the ~34pt gesture strip on a home-indicator iPhone (and in Safari's
- * bottom toolbar zone on web). A fixed content height, plus the bottom inset
- * underneath as padding, keeps the icons clear of it.
- */
-const TAB_BAR_CONTENT_HEIGHT = 64;
-
-/** Floor for devices with no inset, so the bar is still taller than it was. */
-const MIN_BOTTOM_PADDING = 10;
-
-// The icons are SVGs that paint with `currentColor` and take the tint from
-// here, which is why a single `color` prop is enough to flip them for dark
-// mode.
-//
-// The active icons are SOLID; the inactive ones are outlines. They used to be
-// the same artwork in two colours — so on a small screen, in sunlight, the
-// only thing separating "you are here" from "you are not" was a hue shift on a
-// 1.6pt stroke. Weight reads at a glance in a way colour does not, and it keeps
-// working for the ~8% of men with a red-green deficiency.
+// screens' padding is unchanged (no TabBarOverlapProvider: its default is
+// "doesn't overlap").
 export default function TabsLayout() {
-  const colors = useThemeColors();
-  const insets = useSafeAreaInsets();
-
-  const active = colors.accent;
-  const inactive = colors.inkMuted;
-
-  const bottomPadding = Math.max(insets.bottom, MIN_BOTTOM_PADDING);
-
   return (
     <CreateEventProvider>
-      <Tabs
-        // Switching tabs and then pressing the browser's Back should return
-        // to the tab you came from, not always to Home ('firstRoute').
-        backBehavior="history"
-        screenOptions={{
-          headerShown: false,
-          tabBarShowLabel: false,
-          tabBarActiveTintColor: 'transparent',
-          tabBarInactiveTintColor: 'transparent',
-          tabBarStyle: {
-            // Surface, not background: the bar is raised off the page in both
-            // themes, and in dark that separation is the only thing giving it
-            // an edge beyond the hairline.
-            backgroundColor: colors.surface,
-            borderTopColor: colors.divider,
-            height: TAB_BAR_CONTENT_HEIGHT + bottomPadding,
-            paddingTop: 6,
-            // The inset, as padding rather than height, is what lifts the icons
-            // out of the gesture strip instead of just making the bar bigger.
-            paddingBottom: bottomPadding,
-          },
-          tabBarItemStyle: {
-            paddingVertical: 0,
-          },
-          tabBarIconStyle: {
-            width: 42,
-            height: 42,
-          },
-        }}
-      >
-        {/* See all, event detail and the rest are pushed INSIDE these stacks,
-            so whichever tab opened them stays lit. The old bar needed a
-            pathname check to light Home on /view-all; that is gone. */}
-        <Tabs.Screen
-          name="(home)"
-          options={{
-            title: 'Home',
-            tabBarIcon: ({ focused }) =>
-              focused ? (
-                <TabHomeActiveIcon width={42} height={39} color={active} />
-              ) : (
-                <TabHomeIcon width={42} height={39} color={inactive} />
-              ),
-          }}
-        />
-
-        <Tabs.Screen
-          name="(explore)"
-          options={{
-            title: 'Explore',
-            tabBarIcon: ({ focused }) =>
-              focused ? (
-                <TabExploreActiveIcon width={42} height={38} color={active} />
-              ) : (
-                <TabExploreIcon width={42} height={38} color={inactive} />
-              ),
-          }}
-        />
-
-        {/* Orgs (LOOP-330), between Explore and Create per the design's
-            Home · Explore · Orgs · Create · Profile order. */}
-        <Tabs.Screen
-          name="(orgs)"
-          options={{
-            title: 'Orgs',
-            tabBarIcon: ({ focused }) => (
-              <OrgsTabIcon focused={focused} color={focused ? active : inactive} />
-            ),
-          }}
-        />
-
-        <Tabs.Screen
-          name="create"
-          options={{
-            title: 'Create',
-            tabBarIcon: ({ focused }) =>
-              focused ? (
-                <TabCreateActiveIcon width={42} height={38} color={active} />
-              ) : (
-                <TabCreateIcon width={42} height={38} color={inactive} />
-              ),
-          }}
-        />
-
-        <Tabs.Screen
-          name="(profile)"
-          options={{
-            title: 'Profile',
-            tabBarIcon: ({ focused }) => (
-              <ProfileTabIcon focused={focused} activeColor={active} inactiveColor={inactive} />
-            ),
-          }}
-        />
-      </Tabs>
+      <ClassicTabBarLayout />
     </CreateEventProvider>
   );
 }
