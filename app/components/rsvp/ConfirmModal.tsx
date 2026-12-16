@@ -12,6 +12,7 @@
 //   - Primary button on bottom (filled; red when destructive)
 //   - ...or the other way round with `primaryFirst` (Cancel RSVP)
 
+import { useElevation } from '@/app/lib/elevation';
 import type { ThemeColors } from '@/app/lib/themeColors';
 import { useThemeColors } from '@/app/lib/themeColors';
 import React, { useMemo, useState } from 'react';
@@ -89,6 +90,7 @@ export default function ConfirmModal({
   onDismissed,
 }: ConfirmModalProps) {
   const colors = useThemeColors();
+  const elevation = useElevation();
   const styles = useMemo(() => makeStyles(colors), [colors]);
 
   /**
@@ -164,7 +166,11 @@ export default function ConfirmModal({
       onDismiss={onDismissed}
     >
       <View style={styles.backdrop}>
-        <View style={styles.card}>
+        {/* floating: the dialog sits above the page and the scrim, and white on
+            the white light-mode page, with no edge, read as flat and slightly
+            off. The shared shadow plus the soft hairline give it the same
+            lift as other things that float (toasts, sheets). */}
+        <View style={[styles.card, elevation.floating]}>
           <Text style={styles.title}>{title}</Text>
 
           {emphasisFirst && emphasis ? <Text style={styles.emphasis}>{emphasis}</Text> : null}
@@ -202,6 +208,8 @@ const makeStyles = (c: ThemeColors) => ({
     // to separate from it, which same-as-page would not do in dark.
     backgroundColor: c.surface,
     borderRadius: 18,
+    borderWidth: 1,
+    borderColor: c.borderSoft,
     paddingHorizontal: 24,
     paddingTop: 28,
     paddingBottom: 22,
