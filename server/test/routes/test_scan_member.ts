@@ -5,21 +5,31 @@
  *
  * Pins: a valid pass checks in once with the manual-path method; an expired
  * or tampered pass is refused; an officer of a DIFFERENT org can't use a
- * genuine pass; the window's times are enforced (but Pause is not); and a
- * second scan is idempotent.
+ * genuine pass; the window's times are enforced (but Pause is not); a
+ * second scan is idempotent; a cancelled or draft event, a deleted account,
+ * and a door token / JWT presented as a pass are all refused before any
+ * write; a scan after a door self check-in awards no second points; and
+ * GET /events/:id reports the door window and viewer_checked_in that the
+ * event page's "Show my check-in pass" reads.
  *
  * Skips below Node 22 (node:sqlite); see harness.ts.
  */
 
 import { beforeEach, describe, expect, it } from 'vitest';
 import { MEMBER_PASS_TTL_MS, parseMemberPass } from '../../../shared/checkin';
-import { signMemberPass, verifyMemberPass } from '../../src/lib/checkinToken';
+import {
+  checkinSlot,
+  signCheckinToken,
+  signMemberPass,
+  verifyMemberPass,
+} from '../../src/lib/checkinToken';
 import {
   createHarness,
   DatabaseSync,
   hoursFromNow,
   JWT_SECRET,
   seedUsers,
+  signJwt,
   type Harness,
 } from './harness';
 
@@ -178,6 +188,96 @@ describeOrSkip('scan a member (LOOP-363/366)', () => {
     // Pause shuts the self-serve door code; the officer's scan still works.
     expect((await h.json(U.admin.email, 'POST', `/events/${LIVE}/checkin/pause`)).status).toBe(200);
     expect((await scanMember(U.admin, pass)).status).toBe(201);
+  });
+
+  it('refuses a cancelled event (409) and a draft event (404) without writing', async () => {
+    const pass = await mintPass(U.going);
+    h.db.prepare(`UPDATE events SET status = 'cancelled' WHERE id = ?`).run(LIVE);
+    const cancelled = await scanMember(U.admin, pass);
+    expect(cancelled.status).toBe(409);
+    expect(cancelled.body.error).toBe('EVENT_CANCELLED');
+
+    // A draft is "not found" to everyone, its own officers' scans included.
+    h.db.prepare(`UPDATE events SET status = 'draft' WHERE id = ?`).run(LIVE);
+    const draft = await scanMember(U.admin, pass);
+    expect(draft.status).toBe(404);
+    expect(draft.body.error).toBe('EVENT_NOT_FOUND');
+    expect(attendanceRows()).toEqual([]);
+  });
+
+  it('refuses a genuine pass whose account was deleted after minting', async () => {
+    const pass = await mintPass(U.walkin);
+    h.db.prepare('DELETE FROM users WHERE id = ?').run(U.walkin.id);
+    const res = await scanMember(U.admin, pass);
+    expect(res.status).toBe(404);
+    expect(res.body.error).toBe('USER_NOT_FOUND');
+    expect(attendanceRows()).toEqual([]);
+  });
+
+  it('keeps the pass domain separate from door tokens and JWTs', async () => {
+    // Both are signed with the same JWT_SECRET; neither may pass as a pass,
+    // bare or with the loop-pass: prefix glued on.
+    const door = await signCheckinToken(JWT_SECRET, LIVE, checkinSlot(Date.now()));
+    const jwt = await signJwt(U.going.email);
+    for (const bad of [door, `loop-pass:${door}`, jwt, `loop-pass:${jwt}`]) {
+      const res = await scanMember(U.admin, bad);
+      expect(res.status).toBe(403);
+      expect(res.body.error).toBe('INVALID_PASS');
+    }
+    expect(attendanceRows()).toEqual([]);
+  });
+
+  it('after a door self check-in, a scan is a no-op: no second row, no second points', async () => {
+    // Points program on with an auto_checkin category, so the door scan awards.
+    expect(
+      (await h.json(U.admin.email, 'PATCH', `/orgs/${ORG}/points/settings`, { enabled: true }))
+        .status,
+    ).toBe(200);
+    const category = h.db
+      .prepare(`SELECT id FROM org_point_categories WHERE org_id = ? AND rule = 'auto_checkin'`)
+      .get(ORG) as { id: number };
+    h.db.prepare('UPDATE events SET point_category_id = ? WHERE id = ?').run(category.id, LIVE);
+
+    const token = await signCheckinToken(JWT_SECRET, LIVE, checkinSlot(Date.now()));
+    const door = await h.json(U.going.email, 'POST', `/events/${LIVE}/checkin`, { token });
+    expect(door.body.checked_in).toBe(true);
+    expect(door.body.points_awarded).toBeGreaterThan(0);
+
+    const res = await scanMember(U.editor, await mintPass(U.going));
+    expect(res.status).toBe(200);
+    expect(res.body.already_checked_in).toBe(true);
+    expect(res.body.points_awarded).toBe(0);
+    // The door row survives as 'qr', self-attributed.
+    expect(attendanceRows()).toEqual([
+      { event_id: LIVE, user_id: U.going.id, method: 'qr', checked_in_by: null },
+    ]);
+    expect(
+      h.db.prepare('SELECT COUNT(*) AS n FROM org_point_ledger WHERE user_id = ?').get(U.going.id),
+    ).toEqual({ n: 1 });
+  });
+
+  it('GET /events/:id carries the door window and viewer_checked_in for the pass entry point', async () => {
+    const detail = async () => (await h.json(U.going.email, 'GET', `/events/${LIVE}`)).body;
+    const before = await detail();
+    expect(before.checkin).toMatchObject({ is_open: true, paused: false });
+    expect(before.viewer_checked_in).toBe(false);
+
+    await scanMember(U.editor, await mintPass(U.going));
+    expect((await detail()).viewer_checked_in).toBe(true);
+    expect((await h.json(U.going.email, 'GET', `/events/${LATER}`)).body.checkin.is_open).toBe(
+      false,
+    );
+
+    // No host org, no door.
+    h.db
+      .prepare(
+        `INSERT INTO events (id, source, source_event_id, title, start_datetime, end_datetime)
+         VALUES (23, 'user_created', 'e23', 'Personal', ?, ?)`,
+      )
+      .run(hoursFromNow(-0.5), hoursFromNow(1));
+    const personal = (await h.json(U.going.email, 'GET', '/events/23')).body;
+    expect(personal.checkin).toBeNull();
+    expect(personal.viewer_checked_in).toBe(false);
   });
 
   it('verifies with the clock: a pass dies exactly at its expiry', async () => {

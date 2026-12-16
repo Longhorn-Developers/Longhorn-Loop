@@ -25,6 +25,7 @@ import { blockedAuthorFilter, blockedUserFilter, isBlockedBetween } from '../lib
 import { imageUploadProblem, isFileLike, putImageBytes } from '../lib/images';
 import { parsePointCategoryId } from '../lib/orgPoints';
 import { getAuthUser, getUserId } from '../lib/utils';
+import { checkinWindow } from '../lib/checkinToken';
 import { isCronAuthorized } from '../lib/cronAuth';
 import { notifyFollowersOfNewEvent } from '../lib/orgFollowerNotifications';
 import { notifyHeadcountMilestone } from '../lib/orgHeadcountNotifications';
@@ -2102,8 +2103,38 @@ eventRoutes.get('/:id', async (c) => {
           .first())
       : false;
 
+  // The door window and whether the caller is already in (LOOP-366), the
+  // same pair GET /orgs/:orgId/profile/events puts on My Orgs' rows, so the
+  // event page can offer "Show my check-in pass" while the door is open.
+  // Only host-org events have a door; personal posts and scraped events
+  // get null. Times, not just is_open, so the client re-decides on its own
+  // clock like the Up next card does.
+  const checkin =
+    hostOrgId !== null
+      ? checkinWindow(
+          {
+            start_datetime: (event.start_datetime as string | null) ?? null,
+            end_datetime: (event.end_datetime as string | null) ?? null,
+            checkin_opens_at: (event.checkin_opens_at as string | null) ?? null,
+            checkin_closes_at: (event.checkin_closes_at as string | null) ?? null,
+            checkin_paused_at: (event.checkin_paused_at as string | null) ?? null,
+          },
+          Date.now(),
+        )
+      : null;
+  const viewerCheckedIn =
+    userId !== null && checkin !== null
+      ? !!(await c.env.DB.prepare(
+          'SELECT 1 FROM event_attendance WHERE event_id = ? AND user_id = ?',
+        )
+          .bind(id, userId)
+          .first())
+      : false;
+
   return c.json({
     ...presentEventDates(event),
+    checkin,
+    viewer_checked_in: viewerCheckedIn,
     // 0/1 in the row; a boolean on the wire, as on the org and user event lists.
     org_verified: Number(event.org_verified) === 1,
     is_following_org: isFollowingOrg,
