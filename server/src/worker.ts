@@ -3,7 +3,7 @@ import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 import type { SendEmailBinding } from './email/send';
 import { runEventCleanup } from './lib/eventCleanup';
-import { attendanceRoutes } from './routes/attendance.worker';
+import { attendanceRoutes, checkinPassRoutes } from './routes/attendance.worker';
 import { feedbackRoutes } from './routes/feedback.worker';
 import { authRoutes } from './routes/auth.worker';
 import { eventRoutes } from './routes/events.worker';
@@ -102,6 +102,10 @@ app.get('/health/schema', async (c) => {
 // Routes
 app.route('/auth', authRoutes);
 app.route('/users', userRoutes);
+// GET /users/me/checkin-pass ("Scan a member"), kept beside the route that
+// verifies it in attendance.worker.ts. No userRoutes path has the shape
+// /me/checkin-pass, so the two sub-apps never compete for it.
+app.route('/users', checkinPassRoutes);
 // Attendance / QR check-in (LOOP-363) shares the /events prefix. Every one of
 // its paths is deeper than eventRoutes' `/:id`, so the two never compete.
 app.route('/events', attendanceRoutes);
