@@ -1844,6 +1844,17 @@ orgRoutes.get('/:orgId/events', async (c) => {
             -- Distinct people checked in (LOOP-363), for the Past row and
             -- the tonight card.
             (SELECT COUNT(*) FROM event_attendance a WHERE a.event_id = e.id) AS checkin_count,
+            -- The Past card's "4.6" pill (10463:41473): the mean of the
+            -- headline ratings (event_feedback_responses.rating, copied from
+            -- the form's first rating question -- lib/eventFeedback.ts
+            -- headlineRating) and how many there are. The same number the
+            -- Feedback results screen leads with (aggregateFeedback's
+            -- average_rating), and the same team-only audience, so it shows
+            -- nothing that screen doesn't. NULL / 0 with no rated response.
+            (SELECT AVG(fr.rating) FROM event_feedback_responses fr
+              WHERE fr.event_id = e.id AND fr.rating IS NOT NULL) AS average_rating,
+            (SELECT COUNT(*) FROM event_feedback_responses fr
+              WHERE fr.event_id = e.id AND fr.rating IS NOT NULL) AS rating_count,
             CASE WHEN ${PAST_EVENT_CONDITION} THEN 1 ELSE 0 END AS is_past,
             -- The bucket the edit overlay's tag picker should open on. A
             -- user-created event has exactly one; a scraped one may carry
@@ -1889,6 +1900,13 @@ orgRoutes.get('/:orgId/events', async (c) => {
       point_category_id: event.point_category_id === null ? null : Number(event.point_category_id),
       point_category_points:
         event.point_category_points === null ? null : Number(event.point_category_points),
+      // One decimal, rounded like aggregateFeedback, so the pill and the
+      // results screen never disagree in the last digit.
+      average_rating:
+        event.average_rating === null || event.average_rating === undefined
+          ? null
+          : Math.round(Number(event.average_rating) * 10) / 10,
+      rating_count: Number(event.rating_count ?? 0),
       tags: (tags as { tag: string }[]).map((t) => t.tag),
     });
   }
