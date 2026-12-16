@@ -42,7 +42,14 @@
 // why); the old room is drawn struck through before the new one. PATCH
 // /events/:id records the move (events.previous_location, migration 0043).
 //
-// Still left out: "12 min walk from GDC" (needs a home building).
+// "12 MIN WALK FROM GDC" (LOOP-340) needs both ends: the user's home building
+// (users.home_building, set on Edit Profile; GET /users/me resolves it to a
+// position) and the venue (the event's own pin, else the venue_building the
+// org events route resolves from the location text). Either one missing --
+// no home building, an online event, a room the building list can't place --
+// and the line is simply not drawn. Same building at both ends draws nothing
+// too: "1 min walk from GDC" to a room in GDC is noise. The minutes are the
+// event page's estimate (walkMinutesFor, straight line at walking pace).
 
 import type { ApiEvent } from '@/app/components/EventCard';
 import { SegmentedControl } from '@/app/components/org/console/ConsoleUi';
@@ -60,7 +67,8 @@ import {
 } from '@/app/components/orgs/OrgsUi';
 import { api } from '@/app/lib/api';
 import { useElevation } from '@/app/lib/elevation';
-import { org as orgKeys } from '@/app/lib/queryKeys';
+import { org as orgKeys, user as userKeys } from '@/app/lib/queryKeys';
+import { distanceMeters, walkMinutesFor } from '@/app/lib/useEventLocation';
 import { useGoingEventIds } from '@/app/lib/useGoingEventIds';
 import { isRecentRoomChange } from '@/shared/eventLocationChange';
 import { useThemeColors } from '@/app/lib/themeColors';
@@ -157,7 +165,34 @@ export type OrgUpcomingEvent = ApiEvent & {
   /** Room before the latest move of a published event (migration 0043). */
   previous_location?: string | null;
   location_changed_at?: string | null;
+  /** The UT building the location text names, when it names one. */
+  venue_building?: PlacedBuilding | null;
 };
+
+/** A UT building with its position, as the server resolves it. */
+interface PlacedBuilding {
+  code: string;
+  name: string;
+  latitude: number;
+  longitude: number;
+}
+
+/** The slice of GET /users/me this panel reads (the Profile tab's cache entry). */
+interface MeHomeBuilding {
+  user: { home_building_detail?: PlacedBuilding | null };
+}
+
+/** "12 min walk from GDC", or null when either end is unknown (file header). */
+function walkLine(event: OrgUpcomingEvent, home: PlacedBuilding | null | undefined) {
+  if (!home) return null;
+  const venue =
+    event.latitude != null && event.longitude != null
+      ? { latitude: event.latitude, longitude: event.longitude }
+      : event.venue_building;
+  if (!venue) return null;
+  if (event.venue_building?.code === home.code) return null;
+  return `${walkMinutesFor(distanceMeters(home, venue))} min walk from ${home.code}`;
+}
 
 interface OrgEventsResponse {
   events: OrgUpcomingEvent[];
@@ -323,7 +358,13 @@ function useTickingNow(): number {
   return nowMs;
 }
 
-function UpNextCard({ event }: { event: OrgUpcomingEvent }) {
+function UpNextCard({
+  event,
+  home,
+}: {
+  event: OrgUpcomingEvent;
+  home: PlacedBuilding | null | undefined;
+}) {
   const elevation = useElevation();
   const router = useRouter();
   const colors = useThemeColors();
@@ -337,6 +378,7 @@ function UpNextCard({ event }: { event: OrgUpcomingEvent }) {
   // "Room changed" (LOOP-340): the 48h rule lives in shared/ so the server
   // tests pin the same thing this reads.
   const roomChanged = !!where && isRecentRoomChange(event, nowMs);
+  const walk = walkLine(event, home);
   return (
     // The screen's one featured card: it leads the tab, so it alone sits higher.
     <View
@@ -392,6 +434,11 @@ function UpNextCard({ event }: { event: OrgUpcomingEvent }) {
               {where}
             </Text>
           </View>
+        ) : null}
+        {walk ? (
+          <Text numberOfLines={1} style={TYPE.body} className="text-lhlSecondaryTextGrey">
+            {walk}
+          </Text>
         ) : null}
         <Text style={TYPE.body} className="text-lhlSecondaryTextGrey">
           {[event.host_organization_name, `${(event.rsvp_count ?? 0).toLocaleString()} going`]
@@ -473,6 +520,14 @@ export default function MyOrgsPanel({
   const [showAllUpcoming, setShowAllUpcoming] = useState(false);
   const { rows, isLoading } = useMyOrgs(token);
   const going = useGoingEventIds(token);
+  // The home building for the Up next walk line. Same key as the Profile tab
+  // and Edit Profile, so saving a building there refreshes this.
+  const me = useQuery({
+    queryKey: userKeys.me(),
+    queryFn: () => api.get<MeHomeBuilding>('/users/me', { token }),
+    enabled: !!token,
+  });
+  const home = me.data?.user.home_building_detail ?? null;
 
   const joinedCount = rows.filter((r) => r.relation !== 'following').length;
   const followingCount = rows.length - joinedCount;
@@ -583,7 +638,7 @@ export default function MyOrgsPanel({
   return (
     <View className="gap-[24px] pt-[24px]">
       {modeSwitch}
-      {nextUp ? <UpNextCard event={nextUp} /> : null}
+      {nextUp ? <UpNextCard event={nextUp} home={home} /> : null}
 
       {nudges.length > 0 ? (
         <View className="gap-[12px] px-[20px]">

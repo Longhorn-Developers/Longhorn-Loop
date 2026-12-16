@@ -22,7 +22,10 @@ CREATE TABLE IF NOT EXISTS users (
   -- uploaded photo URL, both replacing `avatar` as what onboarding writes
   -- (migration 0018). See that file for display precedence.
   avatar_config TEXT,
-  profile_photo_url TEXT
+  profile_photo_url TEXT,
+  -- Home building code from lib/utBuildings.ts (LOOP-340, migration 0044),
+  -- e.g. 'GDC'. NULL = unset. Drives My Orgs' "N min walk from GDC".
+  home_building TEXT
 );
 
 -- Linked socials -- up to MAX_LINKED_SOCIALS (3) per user (LOOP-181).

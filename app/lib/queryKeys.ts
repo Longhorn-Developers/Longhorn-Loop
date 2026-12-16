@@ -49,6 +49,9 @@ export const notifications = {
 export const user = {
   all: ['user'] as const,
   me: () => [...user.all, 'me'] as const,
+  // GET /users/buildings, Edit Profile's home-building picker (LOOP-340).
+  // Static data, but under user.all like the rest of /users.
+  buildings: () => [...user.all, 'buildings'] as const,
   socials: () => [...user.all, 'socials'] as const,
   pastEvents: () => [...user.all, 'past-events'] as const,
   // My Events grid. The params object is part of the key so switching tab,

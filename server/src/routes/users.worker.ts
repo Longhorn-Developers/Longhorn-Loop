@@ -48,6 +48,7 @@ import {
 import type { Env } from '../worker';
 import { SQL_NOW_ISO } from '../lib/eventDatetime';
 import { NOT_DRAFT_CONDITION } from '../lib/eventVisibility';
+import { buildingByCode, listBuildings } from '../lib/utBuildings';
 import { profileEventFilterClause } from '../lib/profileEventFilter';
 import { deleteUserR2Objects, runAfterResponse, userOwnedR2Keys } from '../lib/r2Cleanup';
 
@@ -363,6 +364,21 @@ userRoutes.post('/me/profile', async (c) => {
   return c.json({ message: 'PROFILE_SAVED' });
 });
 
+// GET /users/buildings -- Edit Profile's home-building picker (LOOP-340).
+//
+// The UT building list lives on the server (data/ut-buildings.json, read by
+// lib/utBuildings.ts) and is not bundled into the app, so the picker asks for
+// it. Code and name only: the picker needs nothing else, and the one
+// building whose coordinates the client does need -- the user's own -- comes
+// back on GET /users/me. Signed-in only, like everything else under /users,
+// though nothing in it is private. Above every /:userId route, though none of
+// them is a single segment today.
+userRoutes.get('/buildings', async (c) => {
+  const user = await getAuthUser(c.req.header('Authorization'), c.env.JWT_SECRET);
+  if (!user) return c.json({ error: 'UNAUTHORIZED' }, 401);
+  return c.json({ buildings: listBuildings().map((b) => ({ code: b.code, name: b.name })) });
+});
+
 // GET /users/me -- get current user profile
 userRoutes.get('/me', async (c) => {
   const user = await getAuthUser(c.req.header('Authorization'), c.env.JWT_SECRET);
@@ -426,6 +442,16 @@ userRoutes.get('/me', async (c) => {
       majors: majors.results.map((r) => r.major),
       tags: tags.results.map((r) => r.tag),
       socials: socials.results,
+      // users.home_building (LOOP-340) is the bare code; the card that shows
+      // "12 min walk from GDC" needs the building's short name and position,
+      // resolved here so the client never carries the building list. Null
+      // for no home building, or for a code the list no longer has.
+      home_building_detail: (() => {
+        const b = buildingByCode(dbUser.home_building as string | null);
+        return b
+          ? { code: b.code, name: b.name, latitude: b.latitude, longitude: b.longitude }
+          : null;
+      })(),
       ...counts,
     },
   });
@@ -482,6 +508,7 @@ userRoutes.patch('/me/profile', async (c) => {
     bio,
     majors,
     tags,
+    home_building,
   } = body as Record<string, unknown>;
 
   // The photo URL is only ever CLEARED through JSON. Setting one is the upload
@@ -514,9 +541,29 @@ userRoutes.patch('/me/profile', async (c) => {
     if (bio.length > MAX_BIO) return c.json({ error: 'BIO_TOO_LONG', max: MAX_BIO }, 400);
   }
 
+  // Home building (LOOP-340): a code from GET /users/buildings, or null / ""
+  // to clear it. Checked against the list so a typo can't be stored as a
+  // building that will never resolve; stored in the list's own casing.
+  let homeBuildingCode: string | null | undefined;
+  if (home_building !== undefined) {
+    if (home_building === null || home_building === '') {
+      homeBuildingCode = null;
+    } else if (typeof home_building !== 'string') {
+      return c.json({ error: 'INVALID_HOME_BUILDING' }, 400);
+    } else {
+      const building = buildingByCode(home_building);
+      if (!building) return c.json({ error: 'INVALID_HOME_BUILDING' }, 400);
+      homeBuildingCode = building.code;
+    }
+  }
+
   // Build the UPDATE from only the keys actually supplied.
   const sets: string[] = [];
   const binds: unknown[] = [];
+  if (homeBuildingCode !== undefined) {
+    sets.push('home_building = ?');
+    binds.push(homeBuildingCode);
+  }
   if (first_name !== undefined) {
     sets.push('first_name = ?');
     binds.push((first_name as string).trim());

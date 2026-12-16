@@ -63,6 +63,7 @@ import {
 import { MAX_MEETINGS_PER_ORG, validateMeeting } from '../../../shared/orgMeetings';
 import { SQL_NOW_ISO } from '../lib/eventDatetime';
 import { checkinWindow } from '../lib/checkinToken';
+import { resolveBuilding } from '../lib/utBuildings';
 import { NOT_DRAFT_CONDITION, presentEventDates } from '../lib/eventVisibility';
 import { ORG_EVENT_TABS, isOrgEventTab, type OrgEventTab } from '../../../shared/eventStatus';
 import { profileEventFilterClause } from '../lib/profileEventFilter';
@@ -3146,6 +3147,18 @@ orgRoutes.get('/:orgId/profile/events', async (c) => {
       ...e,
       org_verified: Number(e.org_verified) === 1,
       viewer_checked_in: Number(e.viewer_checked_in) === 1,
+      // The UT building the location names (LOOP-340), for My Orgs' "N min
+      // walk from <home building>". Resolved here from the text rather than
+      // read off latitude / longitude, which scraped events often lack until
+      // somebody opens the event page and the client backfills them.
+      venue_building: (() => {
+        const b = resolveBuilding(
+          (e.location_full as string | null) ?? (e.location_short as string | null),
+        );
+        return b
+          ? { code: b.code, name: b.name, latitude: b.latitude, longitude: b.longitude }
+          : null;
+      })(),
       // A cancelled event keeps its times but has no door (POST /checkin
       // answers 409 EVENT_CANCELLED), so it reports no window at all.
       checkin:

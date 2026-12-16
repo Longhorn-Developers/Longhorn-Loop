@@ -36,6 +36,16 @@ export function distanceMeters(a: Coord, b: Coord): number {
   return 2 * R * Math.asin(Math.sqrt(h));
 }
 
+/**
+ * Straight-line metres -> whole walking minutes, floored at 1 so a venue next
+ * door doesn't read "0 min walk". Exported so every walk time in the app --
+ * the event page here, My Orgs' "N min walk from GDC" (LOOP-340) -- is the
+ * same estimate.
+ */
+export function walkMinutesFor(meters: number): number {
+  return Math.max(1, Math.round(meters / WALK_METERS_PER_MIN));
+}
+
 /** "0.3 mi". Floors at 0.1 so a venue next door doesn't read "0.0 mi". */
 export function formatMiles(meters: number): string {
   const miles = Math.max(0.1, Math.round((meters / METERS_PER_MILE) * 10) / 10);
@@ -221,10 +231,7 @@ export function useEventLocation(
   }, [locating]);
 
   const meters = useMemo(() => (user && coord ? distanceMeters(user, coord) : null), [user, coord]);
-  const walkMinutes = useMemo(
-    () => (meters == null ? null : Math.max(1, Math.round(meters / WALK_METERS_PER_MIN))),
-    [meters],
-  );
+  const walkMinutes = useMemo(() => (meters == null ? null : walkMinutesFor(meters)), [meters]);
 
   // 'search' drops a pin on the venue; 'directions' starts a walking route from
   // wherever the viewer is, which is what the route card's button promises.
