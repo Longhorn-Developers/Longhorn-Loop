@@ -86,14 +86,28 @@ export default function CreateEventTab() {
   }, [goBack, dragX]);
 
   const edgeSwipe = Gesture.Pan()
+    // The pan only ever HEARS touches that land in the left edge strip.
+    //
+    // It used to listen across the whole screen and throw non-edge touches
+    // away in onBegin. But onBegin runs after the pan has already taken the
+    // touch, so every vertical drag on every step had to be arbitrated between
+    // this pan and the step's ScrollView -- and the ScrollView lost: the
+    // wizard was reported not to scroll, leaving anything below the fold
+    // (Continue, Save as draft, the Extras fields) unreachable. SettingsDrawer hit the
+    // same thing and fixed it the same way; DragDismissSheet and
+    // ExploreListPanel avoid it by keeping their pans off their lists.
+    //
+    // hitSlop is a hit area on the gesture, not a view laid over the screen,
+    // so it does not swallow taps the way an overlay strip would: the header's
+    // back arrow, partly inside these 28pt, still gets its press.
+    .hitSlop({ left: 0, width: EDGE_WIDTH })
     // Claim only clear rightward drags, and let vertical scrolling win first.
     .activeOffsetX([20, 9999])
     .failOffsetY([-18, 18])
     .onBegin((e) => {
-      // The gesture spans the whole screen rather than a 28pt strip laid over
-      // it, because such a strip swallows every tap in the left margin --
-      // including the header's back arrow. So the edge test happens here, on
-      // where the finger actually landed, and everything else no-ops.
+      // Kept alongside hitSlop as a second check on where the finger landed,
+      // so a platform that ignores a width-only hitSlop still only drags from
+      // the edge.
       //
       // This records WHERE the touch started and nothing else. Mounting the
       // layer behind used to happen here too, and that was the jitter: onBegin

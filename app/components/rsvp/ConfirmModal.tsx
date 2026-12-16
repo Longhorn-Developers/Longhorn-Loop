@@ -10,7 +10,9 @@
 //     with `emphasisFirst` — see the prop
 //   - Secondary button on top (outlined / safe option)
 //   - Primary button on bottom (filled; red when destructive)
+//   - ...or the other way round with `primaryFirst` (Cancel RSVP)
 
+import { useElevation } from '@/app/lib/elevation';
 import type { ThemeColors } from '@/app/lib/themeColors';
 import { useThemeColors } from '@/app/lib/themeColors';
 import React, { useMemo, useState } from 'react';
@@ -36,6 +38,14 @@ interface ConfirmModalProps {
   onPrimary: () => void;
   onSecondary: () => void;
   primaryDestructive?: boolean;
+  /**
+   * Put the primary (filled) button ABOVE the secondary one.
+   *
+   * The default keeps the safe option on top. Cancel RSVP asks for the
+   * opposite: the user opened that dialog to cancel, so the red button goes
+   * first. Only the order changes; styles, presses and spacing are the same.
+   */
+  primaryFirst?: boolean;
   /** Greys out the primary button while its action is in flight. */
   primaryDisabled?: boolean;
   /**
@@ -75,10 +85,12 @@ export default function ConfirmModal({
   onPrimary,
   onSecondary,
   primaryDestructive = false,
+  primaryFirst = false,
   primaryDisabled = false,
   onDismissed,
 }: ConfirmModalProps) {
   const colors = useThemeColors();
+  const elevation = useElevation();
   const styles = useMemo(() => makeStyles(colors), [colors]);
 
   /**
@@ -108,6 +120,43 @@ export default function ConfirmModal({
    */
   const primaryPressedBg = primaryDestructive ? DESTRUCTIVE_PRESSED : BRAND_PRESSED;
 
+  // The 12pt gap between the two buttons belongs to whichever one is on top.
+  const secondaryButton = (
+    <Pressable
+      onPress={onSecondary}
+      onPressIn={() => setPressed('secondary')}
+      onPressOut={() => setPressed(null)}
+      accessibilityRole="button"
+      style={[
+        styles.secondaryButton,
+        { marginBottom: primaryFirst ? 0 : 12 },
+        pressed === 'secondary'
+          ? { backgroundColor: colors.surfaceMuted, borderColor: colors.inkSecondary }
+          : null,
+      ]}
+    >
+      <Text style={styles.secondaryText}>{secondaryLabel}</Text>
+    </Pressable>
+  );
+  const primaryButton = (
+    <Pressable
+      onPress={onPrimary}
+      onPressIn={() => setPressed('primary')}
+      onPressOut={() => setPressed(null)}
+      accessibilityRole="button"
+      accessibilityState={{ disabled: primaryDisabled, busy: primaryDisabled }}
+      disabled={primaryDisabled}
+      style={[
+        styles.primaryButton,
+        { marginBottom: primaryFirst ? 12 : 0 },
+        { backgroundColor: pressed === 'primary' ? primaryPressedBg : primaryBg },
+        primaryDisabled ? { opacity: 0.6 } : null,
+      ]}
+    >
+      <Text style={styles.primaryText}>{primaryLabel}</Text>
+    </Pressable>
+  );
+
   return (
     <Modal
       visible={visible}
@@ -117,43 +166,28 @@ export default function ConfirmModal({
       onDismiss={onDismissed}
     >
       <View style={styles.backdrop}>
-        <View style={styles.card}>
+        {/* floating: the dialog sits above the page and the scrim, and white on
+            the white light-mode page, with no edge, read as flat and slightly
+            off. The shared shadow plus the soft hairline give it the same
+            lift as other things that float (toasts, sheets). */}
+        <View style={[styles.card, elevation.floating]}>
           <Text style={styles.title}>{title}</Text>
 
           {emphasisFirst && emphasis ? <Text style={styles.emphasis}>{emphasis}</Text> : null}
           {body ? <Text style={styles.body}>{body}</Text> : null}
           {!emphasisFirst && emphasis ? <Text style={styles.emphasis}>{emphasis}</Text> : null}
 
-          <Pressable
-            onPress={onSecondary}
-            onPressIn={() => setPressed('secondary')}
-            onPressOut={() => setPressed(null)}
-            accessibilityRole="button"
-            style={[
-              styles.secondaryButton,
-              pressed === 'secondary'
-                ? { backgroundColor: colors.surfaceMuted, borderColor: colors.inkSecondary }
-                : null,
-            ]}
-          >
-            <Text style={styles.secondaryText}>{secondaryLabel}</Text>
-          </Pressable>
-
-          <Pressable
-            onPress={onPrimary}
-            onPressIn={() => setPressed('primary')}
-            onPressOut={() => setPressed(null)}
-            accessibilityRole="button"
-            accessibilityState={{ disabled: primaryDisabled, busy: primaryDisabled }}
-            disabled={primaryDisabled}
-            style={[
-              styles.primaryButton,
-              { backgroundColor: pressed === 'primary' ? primaryPressedBg : primaryBg },
-              primaryDisabled ? { opacity: 0.6 } : null,
-            ]}
-          >
-            <Text style={styles.primaryText}>{primaryLabel}</Text>
-          </Pressable>
+          {primaryFirst ? (
+            <>
+              {primaryButton}
+              {secondaryButton}
+            </>
+          ) : (
+            <>
+              {secondaryButton}
+              {primaryButton}
+            </>
+          )}
         </View>
       </View>
     </Modal>
@@ -174,6 +208,8 @@ const makeStyles = (c: ThemeColors) => ({
     // to separate from it, which same-as-page would not do in dark.
     backgroundColor: c.surface,
     borderRadius: 18,
+    borderWidth: 1,
+    borderColor: c.borderSoft,
     paddingHorizontal: 24,
     paddingTop: 28,
     paddingBottom: 22,
@@ -204,7 +240,6 @@ const makeStyles = (c: ThemeColors) => ({
     backgroundColor: c.surface,
     borderWidth: 1,
     borderColor: c.border,
-    marginBottom: 12,
   },
   secondaryText: {
     color: c.inkSecondary,

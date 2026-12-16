@@ -33,4 +33,24 @@
     <md:OrganizationDisplayName xml:lang="en">Longhorn Loop</md:OrganizationDisplayName>
     <md:OrganizationURL xml:lang="en">https://loop.longhorndevelopers.org</md:OrganizationURL>
   </md:Organization>
+  <md:ContactPerson contactType="technical">
+    <md:Company>Longhorn Developers</md:Company>
+    <md:GivenName>Longhorn Loop Technical</md:GivenName>
+    <md:EmailAddress>mailto:matthewevwalker@gmail.com</md:EmailAddress>
+  </md:ContactPerson>
+  <md:ContactPerson contactType="administrative">
+    <md:Company>Longhorn Developers</md:Company>
+    <md:GivenName>Longhorn Loop Administrative</md:GivenName>
+    <md:EmailAddress>mailto:matthewevwalker@gmail.com</md:EmailAddress>
+  </md:ContactPerson>
+  <md:ContactPerson contactType="support">
+    <md:Company>Longhorn Developers</md:Company>
+    <md:GivenName>Longhorn Loop Support</md:GivenName>
+    <md:EmailAddress>mailto:matthewevwalker@gmail.com</md:EmailAddress>
+  </md:ContactPerson>
+  <md:ContactPerson contactType="other" xmlns:remd="http://refeds.org/metadata" remd:contactType="http://refeds.org/metadata/contactType/security">
+    <md:Company>Longhorn Developers</md:Company>
+    <md:GivenName>Longhorn Loop Security</md:GivenName>
+    <md:EmailAddress>mailto:matthewevwalker@gmail.com</md:EmailAddress>
+  </md:ContactPerson>
 </md:EntityDescriptor>

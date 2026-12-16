@@ -85,7 +85,7 @@ there before public launch.**
 | Browser test page for UT's test phase                              | Done                           |
 | `JWT_SECRET` set on loop-auth                                      | **To do** (needed for testing) |
 | SP private key in the team password manager                        | **To do**                      |
-| Technical contact in metadata (`SAML_SP_CONTACT_EMAIL`)            | Optional; team alias only      |
+| Contacts in metadata (`SAML_SP_CONTACT_EMAIL`) — UT must-have      | Done (2026-12-16)              |
 
 ## Not built yet
 

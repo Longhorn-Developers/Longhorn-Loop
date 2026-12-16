@@ -65,10 +65,16 @@ describe('GET /saml/metadata', () => {
     );
   });
 
-  it('adds a technical contact only when one is configured', async () => {
+  it('publishes the contacts UT requires, all at the configured address', async () => {
     expect(await (await get(ENV)).text()).not.toContain('ContactPerson');
     const xml = await (await get({ ...ENV, SAML_SP_CONTACT_EMAIL: 'team@example.org' })).text();
-    expect(xml).toContain('<md:EmailAddress>mailto:team@example.org</md:EmailAddress>');
+    for (const type of ['technical', 'administrative', 'support', 'other']) {
+      expect(xml).toContain(`<md:ContactPerson contactType="${type}"`);
+    }
+    expect(xml).toContain('remd:contactType="http://refeds.org/metadata/contactType/security"');
+    expect(xml.match(/<md:EmailAddress>mailto:team@example.org<\/md:EmailAddress>/g)).toHaveLength(
+      4,
+    );
   });
 
   it('503s rather than publish metadata UT would cache without a certificate', async () => {
