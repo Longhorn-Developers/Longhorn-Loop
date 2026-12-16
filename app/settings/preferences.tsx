@@ -25,6 +25,11 @@ import { useOnboarding } from '@/app/context/OnboardingContext';
 import { ApiError, api } from '@/app/lib/api';
 import { settings as settingsKeys } from '@/app/lib/queryKeys';
 import { useAppTheme } from '@/app/context/ThemeContext';
+import { GLASS_TAB_BAR_SUPPORTED } from '@/app/lib/glassTabBar';
+import {
+  setLiquidGlassTabBarPreference,
+  useLiquidGlassTabBarPreference,
+} from '@/app/lib/glassTabBarPreference';
 import type { ThemePreference } from '@/app/lib/themePreference';
 import ArrowLeftIcon from '@/assets/images/arrow-left.svg';
 import LhlSearchIcon from '@/assets/icons/LhlSearchIcon';
@@ -70,6 +75,13 @@ type Row =
    * device — see app/lib/themePreference.ts.
    */
   | { kind: 'theme'; label: string; hint?: string }
+  /**
+   * The system Liquid Glass tab bar vs the classic one. A device preference
+   * like Appearance (app/lib/glassTabBarPreference.ts), not a settings key,
+   * and only listed on devices that can show the glass bar — see
+   * visibleSections.
+   */
+  | { kind: 'glassTabBar'; label: string; hint?: string }
   | { kind: 'lead'; label: string }
   /**
    * A read-only fact about the account. Not a link, and deliberately not
@@ -106,6 +118,14 @@ const SECTIONS: { title: string; rows: Row[] }[] = [
         kind: 'theme',
         label: 'Appearance',
         hint: 'Light, dark, or match your phone’s Display setting',
+      },
+      {
+        // Right under Appearance: both are "how the app looks on this phone".
+        // "bottom", "navigation" and "classic" are in the hint so a search finds
+        // it without knowing the bar by its Apple name.
+        kind: 'glassTabBar',
+        label: 'Liquid Glass tab bar',
+        hint: 'The floating iOS bottom navigation bar. Off uses the classic bar.',
       },
     ],
   },
@@ -160,6 +180,9 @@ export default function SettingsPreferencesScreen() {
   const token = onboarding.token || null;
   const queryClient = useQueryClient();
   const { preference, setPreference } = useAppTheme();
+  // null only for the first tick while it is read; shown as ON (the default)
+  // rather than flashing OFF.
+  const liquidGlassTabBar = useLiquidGlassTabBarPreference() ?? true;
 
   const [search, setSearch] = useState('');
   const [manuallyOpen, setManuallyOpen] = useState<Record<string, boolean>>({
@@ -196,17 +219,27 @@ export default function SettingsPreferencesScreen() {
 
   // Filter rows by the search text, dropping sections that end up empty.
   const visibleSections = useMemo(() => {
+    // The tab bar switch would do nothing on iOS < 26, Android or web (they
+    // only have the classic bar), so it isn't offered there at all.
+    const sections = GLASS_TAB_BAR_SUPPORTED
+      ? SECTIONS
+      : SECTIONS.map((section) => ({
+          ...section,
+          rows: section.rows.filter((row) => row.kind !== 'glassTabBar'),
+        }));
     const term = search.trim().toLowerCase();
-    if (!term) return SECTIONS;
-    return SECTIONS.map((section) => ({
-      ...section,
-      rows: section.rows.filter(
-        (row) =>
-          row.label.toLowerCase().includes(term) ||
-          section.title.toLowerCase().includes(term) ||
-          ('hint' in row && row.hint?.toLowerCase().includes(term)),
-      ),
-    })).filter((section) => section.rows.length > 0);
+    if (!term) return sections;
+    return sections
+      .map((section) => ({
+        ...section,
+        rows: section.rows.filter(
+          (row) =>
+            row.label.toLowerCase().includes(term) ||
+            section.title.toLowerCase().includes(term) ||
+            ('hint' in row && row.hint?.toLowerCase().includes(term)),
+        ),
+      }))
+      .filter((section) => section.rows.length > 0);
   }, [search]);
 
   const isSearching = search.trim().length > 0;
@@ -366,6 +399,40 @@ export default function SettingsPreferencesScreen() {
                                 setError(null);
                                 update.mutate({ [row.key]: next });
                               }}
+                              trackColor={{ false: colors.border, true: colors.brand }}
+                              thumbColor={colors.surface}
+                            />
+                          </View>
+                        );
+                      }
+
+                      if (row.kind === 'glassTabBar') {
+                        // Same layout as the notification toggles above, but
+                        // never disabled: like Appearance it is stored on the
+                        // device, so there is no request in flight to wait on.
+                        // The tab layout re-renders off the same store and
+                        // swaps bars immediately, no restart.
+                        return (
+                          <View
+                            key="glassTabBar"
+                            className={`flex-row items-center justify-between px-[14px] py-[12px] ${
+                              index > 0 ? 'border-t border-lhlSurfaceGrey' : ''
+                            }`}
+                          >
+                            <View className="flex-1 pr-[12px]">
+                              <Text className="font-['Roboto-Flex'] text-[13px] text-lhlInk">
+                                {row.label}
+                              </Text>
+                              {row.hint ? (
+                                <Text className="font-['Roboto-Flex'] mt-[1px] text-[11px] text-lhlSecondaryTextGrey">
+                                  {row.hint}
+                                </Text>
+                              ) : null}
+                            </View>
+                            <Switch
+                              value={liquidGlassTabBar}
+                              onValueChange={setLiquidGlassTabBarPreference}
+                              accessibilityLabel="Liquid Glass tab bar"
                               trackColor={{ false: colors.border, true: colors.brand }}
                               thumbColor={colors.surface}
                             />
