@@ -133,6 +133,14 @@ const AVATAR_OVERLAP = COVER_HEIGHT - 102;
 /** Minimum space between the cover's Back / ••• row and the top of the avatar. */
 const COVER_ROW_GAP = 4;
 
+/**
+ * Show the member quick actions (My points / Request points / Check in) to
+ * every viewer, ignoring membership and the org's points setting. Temporary,
+ * until the gating rules are decided; flip to false to restore member-only
+ * tiles with points tiles only while the program is on.
+ */
+const SHOW_QUICK_ACTIONS_TO_ALL = true;
+
 type PageTab = 'events' | 'updates' | 'people';
 
 interface OrgProfileResponse {
@@ -839,12 +847,21 @@ export default function PublicOrgProfileScreen() {
                 frame puts the shortcut on the member view, and a visitor
                 with the code can still use the OS camera's deep link.
                 My points / Request points (LOOP-380) join it only while the
-                org's points program is on. */}
-            {isMemberOrTeam ? (
+                org's points program is on.
+
+                TEMPORARY: the row and all three tiles now show for every
+                viewer, whatever their membership or the org's points
+                setting, so the frame's buttons are always on the page. Who
+                should see which tile (non-members, orgs with points off)
+                is still to be decided; until then a viewer who isn't a
+                member can open a points screen that has no data for them
+                (/me/points answers 403 NOT_A_MEMBER). The YOUR STATUS card
+                below stays gated: it has nothing to draw without myPoints. */}
+            {SHOW_QUICK_ACTIONS_TO_ALL || isMemberOrTeam ? (
               <View className="mt-[16px]">
                 <MemberQuickActions
                   actions={[
-                    ...(myPoints?.enabled
+                    ...(SHOW_QUICK_ACTIONS_TO_ALL || myPoints?.enabled
                       ? [
                           {
                             key: 'points',
