@@ -98,6 +98,7 @@ import OpenLinkModal, { useOpenLinkGuard } from '@/app/components/modals/OpenLin
 import { getSocialPlatformUI, type LinkedSocial } from '@/app/lib/socialPlatforms';
 import ArrowLeftIcon from '@/assets/images/arrow-left.svg';
 import CheckmarkIcon from '@/assets/images/checkmark.svg';
+import FollowCheckIcon from '@/assets/images/check-selected.svg';
 import VerifiedIcon from '@/assets/images/verified.svg';
 import {
   type JoinExternalConfirm,
@@ -634,6 +635,34 @@ export default function PublicOrgProfileScreen() {
     : (membershipPrimary ?? followPrimary);
   // Follow sits in the secondary slot whenever it isn't the primary.
   const secondaryIsFollow = isTeam || membershipPrimary !== null;
+  // "Following" gets its own look: brand tint, orange border, accent text and
+  // a check, the same treatment as GoingPill's "✓ Going". It used to drop to
+  // the grey outline every other secondary button uses, so a followed org's
+  // button looked exactly like Share, and in the secondary slot Follow and
+  // Following were identical apart from one word. Users couldn't tell
+  // whether they were following.
+  const primaryIsFollowing = !isTeam && membershipPrimary === null && isFollowing;
+  const followCheck = <FollowCheckIcon width={12} height={9} color={colors.accent} />;
+  const primaryBox = primaryIsFollowing
+    ? 'border border-lhlBurntOrange bg-lhlBrandTint'
+    : primary.filled
+      ? 'bg-lhlBurntOrange'
+      : 'border border-lhlDivider bg-lhlSurface';
+  const primaryText = primaryIsFollowing
+    ? 'text-lhlAccent'
+    : primary.filled
+      ? 'text-white'
+      : 'text-lhlSecondaryTextGrey';
+  const primaryIcon = primaryIsFollowing ? followCheck : primary.icon;
+  // Secondary Follow: orange outline while unfollowed, so it reads as an
+  // action next to a grey Share/Member button; tinted with a check once
+  // followed.
+  const secondaryBox = !secondaryIsFollow
+    ? 'border border-lhlDivider bg-lhlSurface'
+    : isFollowing
+      ? 'border border-lhlBurntOrange bg-lhlBrandTint'
+      : 'border border-lhlBurntOrange bg-lhlSurface';
+  const secondaryText = secondaryIsFollow ? 'text-lhlAccent' : 'text-lhlSecondaryTextGrey';
   const showIApplied =
     !isTeam &&
     membershipState === 'none' &&
@@ -773,16 +802,10 @@ export default function PublicOrgProfileScreen() {
                 disabled={primary.busy}
                 onPress={primary.onPress}
                 style={{ flex: 222 }}
-                className={`h-[36px] flex-row items-center justify-center gap-[8px] rounded-[8px] ${
-                  primary.filled ? 'bg-lhlBurntOrange' : 'border border-lhlDivider bg-lhlSurface'
-                }`}
+                className={`h-[36px] flex-row items-center justify-center gap-[8px] rounded-[8px] ${primaryBox}`}
               >
-                {primary.icon}
-                <Text
-                  className={`font-roboto-semibold text-[12px] ${
-                    primary.filled ? 'text-white' : 'text-lhlSecondaryTextGrey'
-                  }`}
-                >
+                {primaryIcon}
+                <Text className={`font-roboto-semibold text-[12px] ${primaryText}`}>
                   {primary.label}
                 </Text>
               </Pressable>
@@ -804,9 +827,10 @@ export default function PublicOrgProfileScreen() {
                       }
                 }
                 style={{ flex: 124 }}
-                className="h-[36px] items-center justify-center rounded-[8px] border border-lhlDivider bg-lhlSurface"
+                className={`h-[36px] flex-row items-center justify-center gap-[6px] rounded-[8px] ${secondaryBox}`}
               >
-                <Text className="font-roboto-semibold text-[12px] text-lhlSecondaryTextGrey">
+                {secondaryIsFollow && isFollowing ? followCheck : null}
+                <Text className={`font-roboto-semibold text-[12px] ${secondaryText}`}>
                   {secondaryIsFollow ? (isFollowing ? 'Following' : 'Follow') : 'Share'}
                 </Text>
               </Pressable>
@@ -1031,16 +1055,10 @@ export default function PublicOrgProfileScreen() {
               accessibilityLabel={primary.a11y}
               disabled={primary.busy}
               onPress={primary.onPress}
-              className={`h-[32px] flex-row items-center justify-center gap-[6px] rounded-[8px] px-[14px] ${
-                primary.filled ? 'bg-lhlBurntOrange' : 'border border-lhlDivider bg-lhlSurface'
-              }`}
+              className={`h-[32px] flex-row items-center justify-center gap-[6px] rounded-[8px] px-[14px] ${primaryBox}`}
             >
-              {primary.icon}
-              <Text
-                className={`font-roboto-semibold text-[12px] ${
-                  primary.filled ? 'text-white' : 'text-lhlSecondaryTextGrey'
-                }`}
-              >
+              {primaryIcon}
+              <Text className={`font-roboto-semibold text-[12px] ${primaryText}`}>
                 {primary.label}
               </Text>
             </Pressable>
