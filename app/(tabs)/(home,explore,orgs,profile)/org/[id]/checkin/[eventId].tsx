@@ -44,9 +44,10 @@
 //    the manual route has no window check, by design.
 //
 // 6. The roster row's frame subtitle leads with major and class year
-//    ("Aerospace '29 · Member"). The attendance route does not return them,
-//    so the row shows only how the person is here (RSVP'd / Maybe / Walk-in).
-//    Avatars use the console's one initials disc (lhlBrandTint) rather than
+//    ("Aerospace '29 · Member"): personLine (checkinTypes) from the first
+//    major and users.year_classification, which the attendance route returns,
+//    then how the person is here (RSVP'd / Maybe / Walk-in). Someone who
+//    skipped both at onboarding shows just the second half. Avatars use the console's one initials disc (lhlBrandTint) rather than
 //    the frame's per-person pastel, which has no token.
 
 import type { ApiEvent } from '@/app/components/EventCard';
@@ -63,6 +64,7 @@ import CheckinQrOverlay from '@/app/components/org/console/checkin/CheckinQrOver
 import ShowRateRing from '@/app/components/org/console/checkin/ShowRateRing';
 import {
   type AttendanceResponse,
+  personLine,
   type RosterRow,
   windowLine,
   windowState,
@@ -93,11 +95,16 @@ const ROSTER_POLL_MS = 10_000;
 type RosterFilter = 'all' | 'in' | 'not_yet';
 
 /** Note 6: how this person is here. */
-function rosterSubtitle(row: RosterRow): string {
+function attendanceKind(row: RosterRow): string {
   if (row.method === 'walk_in') return 'Walk-in';
   if (row.rsvp_status === 'going') return 'RSVP’d';
   if (row.rsvp_status === 'maybe') return 'Maybe';
   return 'Checked in';
+}
+
+/** Note 6: "Computer Science · Senior · RSVP’d". */
+function rosterSubtitle(row: RosterRow): string {
+  return [personLine(row.user), attendanceKind(row)].filter(Boolean).join(' · ');
 }
 
 function RosterRowView({
