@@ -52,12 +52,20 @@
 //    So a row is tappable when it has a menu (note 3) OR can be awarded. For
 //    an admin on a non-officer row the menu gains "Award points"; everywhere
 //    else the tap opens the award sheet directly, rather than a menu of one.
+//
+// 7. DUES (LOOP-340) sit on top of the roster because marking paid is a
+//    roster job: the row opens org/[id]/dues, where admins set the amount and
+//    payment link and the team marks members paid. Tracking only -- Loop
+//    never processes the payment (shared/orgDues.ts).
 
 import ProfileModal, { ModalAction } from '@/app/components/modals/ProfileModal';
 import { InitialsAvatar, Pill } from '@/app/components/org/console/ConsoleUi';
 import { describeError } from '@/app/components/org/console/OrgOfficersSection';
 import type { Membership, MembershipsResponse } from '@/app/components/org/console/consoleTypes';
 import AwardPointsSheet, { type AwardTarget } from '@/app/components/org/points/AwardPointsSheet';
+import type { OrgDuesResponse } from '@/app/(tabs)/(home,explore,orgs,profile)/org/[id]/dues';
+import { formatDuesAmount } from '@/shared/orgDues';
+import { useRouter } from 'expo-router';
 import type { PointsSettingsResponse } from '@/app/components/org/points/pointsTypes';
 import { ApiError, api } from '@/app/lib/api';
 import { useElevation } from '@/app/lib/elevation';
@@ -167,6 +175,13 @@ export default function OrgMembersSection({
   const [notice, setNotice] = useState<string | null>(null);
   const [awardFor, setAwardFor] = useState<AwardTarget | null>(null);
   const enabled = !!token && Number.isFinite(orgId);
+  const router = useRouter();
+  // Note 7: the Dues row's summary; the same entry the Dues screen opens on.
+  const dues = useQuery({
+    queryKey: orgKeys.dues(orgId),
+    queryFn: () => api.get<OrgDuesResponse>(`/orgs/${orgId}/dues`, { token }),
+    enabled,
+  });
 
   useEffect(() => {
     const t = setTimeout(() => setDebounced(search.trim()), 300);
@@ -263,6 +278,29 @@ export default function OrgMembersSection({
 
   return (
     <View className="gap-[24px]">
+      {/* Note 7. */}
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Dues"
+        onPress={() => router.push(`/org/${orgId}/dues`)}
+        className="flex-row items-center justify-between rounded-[16px] border border-lhlBorderSoft bg-lhlSurface px-[16px] py-[14px]"
+        style={elevation.card}
+      >
+        <View className="flex-1 gap-[2px]">
+          <Text className="font-roboto-semibold text-[16px] text-lhlInk">Dues</Text>
+          <Text numberOfLines={1} className="font-roboto text-[14px] text-lhlSecondaryTextGrey">
+            {dues.data?.dues
+              ? `${formatDuesAmount(dues.data.dues.amount_cents)}${
+                  dues.data.dues.label ? ` · ${dues.data.dues.label}` : ''
+                } · ${dues.data.counts.unpaid} unpaid`
+              : 'Track who has paid. Loop never handles the money.'}
+          </Text>
+        </View>
+        <Text className="font-roboto-medium text-[14px] text-lhlAccent">
+          {dues.data?.dues ? 'Manage' : 'Set up'}
+        </Text>
+      </Pressable>
+
       {/* Search row 10463:40365: a 45pt field (12 inset + 1 edge, 16pt
           placeholder, no glyph in the frame) and the 44pt share square 8 to
           its right. */}

@@ -101,6 +101,7 @@ import {
 } from '../../../shared/orgContact';
 import { getSocialPlatform } from '../../../shared/socialPlatforms';
 import { checkExternalUrlInput, MAX_EXTERNAL_URL_LENGTH } from '../../../shared/externalUrl';
+import { isDuesDate, MAX_DUES_CENTS, MAX_DUES_LABEL } from '../../../shared/orgDues';
 import {
   ACTIVITY_LEVELS,
   activityLevel,
@@ -514,6 +515,50 @@ interface OrgSearchCursor {
 // "no orgs" from "field missing". Rows whose category is NULL or a legacy
 // value outside ORG_CATEGORIES are ignored -- no tile could show them.
 //
+// GET /orgs/mine/dues -- the caller's UNPAID dues, across every org they are
+// a member of (LOOP-340). My Orgs' NEEDS YOU row: "AIAA dues – $20 · Due Fri
+// – covers Fall semester · Pay".
+//
+// A member owes when their org has a current org_dues row and no
+// org_dues_payments row exists for them in that period. Marked paid by an
+// officer -> the row is gone from here, which is the whole member-side flow:
+// Loop never sees the money (shared/orgDues.ts). Officers are members too
+// (migration 0030), so a treasurer who has not paid their own dues sees the
+// row like anyone else.
+//
+// Soonest due first, undated last, then by org name. MUST stay above /:orgId.
+orgRoutes.get('/mine/dues', async (c) => {
+  const auth = await getAuthUser(c.req.header('Authorization'), c.env.JWT_SECRET);
+  if (!auth) return c.json({ error: 'UNAUTHORIZED' }, 401);
+  const userId = await getUserId(c.env.DB, auth.email);
+  if (!userId) return c.json({ error: 'USER_NOT_FOUND' }, 404);
+
+  const { results } = await c.env.DB.prepare(
+    `SELECT d.id, d.org_id, d.amount_cents, d.label, d.due_date, d.payment_url,
+            o.name AS org_name, o.profile_picture AS org_profile_picture
+       FROM org_memberships ms
+       JOIN org_dues d      ON d.org_id = ms.org_id
+       JOIN organizations o ON o.id = ms.org_id
+      WHERE ms.user_id = ? AND ms.status = 'active'
+        AND NOT EXISTS (SELECT 1 FROM org_dues_payments p
+                         WHERE p.dues_id = d.id AND p.user_id = ms.user_id)
+      ORDER BY d.due_date IS NULL, d.due_date ASC, o.name COLLATE NOCASE ASC`,
+  )
+    .bind(userId)
+    .all();
+
+  return c.json({
+    dues: (results as Record<string, unknown>[]).map((r) => ({
+      ...presentDues(r),
+      org: {
+        id: Number(r.org_id),
+        name: String(r.org_name ?? ''),
+        profile_picture: (r.org_profile_picture as string | null) ?? null,
+      },
+    })),
+  });
+});
+
 // MUST stay above /:orgId (see above).
 orgRoutes.get('/category-counts', async (c) => {
   const auth = await getAuthUser(c.req.header('Authorization'), c.env.JWT_SECRET);
@@ -3858,4 +3903,228 @@ orgRoutes.delete('/:orgId/memberships/:userId', async (c) => {
     .bind(member.orgId, targetId)
     .run();
   return c.json({ removed: deleted.meta.changes > 0 });
+});
+
+// ---------------------------------------------------------------------------
+// Dues TRACKING (LOOP-340). Loop does not process payments -- no card fields,
+// no provider. Officers record what is owed and the org's own payment link,
+// members tap Pay (that link, behind the app's external-link warning), and an
+// officer marks them paid once the money arrives wherever the org collects
+// it. See shared/orgDues.ts and migration 0045.
+//
+//   GET    /orgs/:orgId/dues                   team: the dues + every member's paid state
+//   PUT    /orgs/:orgId/dues                   admin: set / edit the current dues
+//   DELETE /orgs/:orgId/dues                   admin: end the period (marks go with it)
+//   PUT    /orgs/:orgId/dues/payments/:userId  team: mark a member paid
+//   DELETE /orgs/:orgId/dues/payments/:userId  team: mark them unpaid again
+//
+// WHO. Setting the amount and the link is an admin's call, like the join
+// settings: it is what every member is asked to pay, and where. Marking paid
+// is the whole TEAM's, editors included, because the officer at the table
+// taking cash or watching the Venmo feed is as often an editor (a treasurer
+// is rarely the club's Loop admin), and a wrong mark is one tap to undo.
+// (GET /orgs/mine/dues, the member side, is above /:orgId.)
+// ---------------------------------------------------------------------------
+
+function presentDues(r: Record<string, unknown>) {
+  return {
+    id: Number(r.id),
+    amount_cents: Number(r.amount_cents),
+    label: (r.label as string | null) ?? null,
+    due_date: (r.due_date as string | null) ?? null,
+    payment_url: (r.payment_url as string | null) ?? null,
+  };
+}
+
+async function currentDues(db: D1Database, orgId: number) {
+  return db
+    .prepare(
+      `SELECT id, amount_cents, label, due_date, payment_url, updated_at
+         FROM org_dues WHERE org_id = ?`,
+    )
+    .bind(orgId)
+    .first<Record<string, unknown>>();
+}
+
+orgRoutes.get('/:orgId/dues', async (c) => {
+  const member = await resolveMembership(c);
+  if (!member.ok) return c.json({ error: member.error }, member.status);
+
+  const dues = await currentDues(c.env.DB, member.orgId);
+  // Every active member, paid or not, unpaid first so the list reads as the
+  // officer's to-do; then by name. With no dues set there is nothing to be
+  // paid or unpaid, so the roster is not sent at all.
+  const members = dues
+    ? (
+        await c.env.DB.prepare(
+          `SELECT u.id, u.first_name, u.last_name, u.email, p.marked_at
+             FROM org_memberships ms
+             JOIN users u ON u.id = ms.user_id
+             LEFT JOIN org_dues_payments p ON p.dues_id = ? AND p.user_id = ms.user_id
+            WHERE ms.org_id = ? AND ms.status = 'active'
+            ORDER BY p.marked_at IS NOT NULL, u.first_name COLLATE NOCASE, u.last_name COLLATE NOCASE`,
+        )
+          .bind(dues.id, member.orgId)
+          .all()
+      ).results.map((r) => ({
+        user: {
+          id: Number(r.id),
+          first_name: String(r.first_name ?? ''),
+          last_name: String(r.last_name ?? ''),
+          email: String(r.email ?? ''),
+        },
+        paid: r.marked_at != null,
+        paid_at: (r.marked_at as string | null) ?? null,
+      }))
+    : [];
+  const paid = members.filter((m) => m.paid).length;
+
+  return c.json({
+    dues: dues ? presentDues(dues) : null,
+    members,
+    counts: { members: members.length, paid, unpaid: members.length - paid },
+    can_manage: member.role === 'admin',
+  });
+});
+
+// PUT /orgs/:orgId/dues { amount_cents, label?, due_date?, payment_url? }
+//
+// Whole-object write (PUT, not PATCH): the form always sends all four, and a
+// missing optional key means "none". Upserts on org_id so an edit keeps the
+// row's id -- and with it everyone's paid marks. To start a fresh period with
+// nobody paid, DELETE first.
+orgRoutes.put('/:orgId/dues', async (c) => {
+  const member = await resolveMembership(c);
+  if (!member.ok) return c.json({ error: member.error }, member.status);
+  if (member.role !== 'admin') return c.json({ error: 'FORBIDDEN' }, 403);
+
+  const body = await c.req.json().catch(() => null);
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    return c.json({ error: 'INVALID_BODY' }, 400);
+  }
+  const b = body as Record<string, unknown>;
+  const errors: Record<string, string> = {};
+
+  const amount = b.amount_cents;
+  if (
+    typeof amount !== 'number' ||
+    !Number.isInteger(amount) ||
+    amount <= 0 ||
+    amount > MAX_DUES_CENTS
+  ) {
+    errors.amount_cents = `Must be a whole number of cents, 1 to ${MAX_DUES_CENTS}`;
+  }
+
+  let label: string | null = null;
+  if (b.label !== undefined && b.label !== null) {
+    if (typeof b.label !== 'string') errors.label = 'Must be a string or null';
+    else if (b.label.trim().length > MAX_DUES_LABEL) {
+      errors.label = `${MAX_DUES_LABEL} characters or fewer`;
+    } else label = b.label.trim() || null;
+  }
+
+  let dueDate: string | null = null;
+  if (b.due_date !== undefined && b.due_date !== null && b.due_date !== '') {
+    if (isDuesDate(b.due_date)) dueDate = b.due_date;
+    else errors.due_date = 'Must be a date, YYYY-MM-DD';
+  }
+
+  // The org's own link, checked like the join link and RSVP links
+  // (shared/externalUrl.ts): http(s) only, so a Pay tap can only ever open a
+  // web page behind the external-link warning, never an app scheme.
+  let paymentUrl: string | null = null;
+  if (b.payment_url !== undefined && b.payment_url !== null) {
+    if (typeof b.payment_url !== 'string') errors.payment_url = 'Must be a string or null';
+    else {
+      const checked = checkExternalUrlInput(b.payment_url);
+      if (checked.kind === 'valid') paymentUrl = checked.url;
+      else if (checked.kind === 'invalid') errors.payment_url = checked.reason;
+    }
+  }
+
+  if (Object.keys(errors).length > 0) {
+    return c.json({ error: 'VALIDATION_ERROR', fields: errors }, 400);
+  }
+
+  await c.env.DB.prepare(
+    `INSERT INTO org_dues (org_id, amount_cents, label, due_date, payment_url, updated_by)
+     VALUES (?, ?, ?, ?, ?, ?)
+     ON CONFLICT (org_id) DO UPDATE SET
+       amount_cents = excluded.amount_cents,
+       label        = excluded.label,
+       due_date     = excluded.due_date,
+       payment_url  = excluded.payment_url,
+       updated_by   = excluded.updated_by,
+       updated_at   = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')`,
+  )
+    .bind(member.orgId, amount, label, dueDate, paymentUrl, member.userId)
+    .run();
+
+  const dues = await currentDues(c.env.DB, member.orgId);
+  return c.json({ dues: dues ? presentDues(dues) : null });
+});
+
+// DELETE /orgs/:orgId/dues -- end the current period. Its paid marks go with
+// it (explicitly, not by cascade: D1 does not promise foreign_keys is on).
+// Idempotent.
+orgRoutes.delete('/:orgId/dues', async (c) => {
+  const member = await resolveMembership(c);
+  if (!member.ok) return c.json({ error: member.error }, member.status);
+  if (member.role !== 'admin') return c.json({ error: 'FORBIDDEN' }, 403);
+
+  await c.env.DB.batch([
+    c.env.DB.prepare(
+      'DELETE FROM org_dues_payments WHERE dues_id IN (SELECT id FROM org_dues WHERE org_id = ?)',
+    ).bind(member.orgId),
+    c.env.DB.prepare('DELETE FROM org_dues WHERE org_id = ?').bind(member.orgId),
+  ]);
+  return c.json({ dues: null });
+});
+
+/** The team caller, the current dues and the target member, or the failure. */
+async function resolveDuesPayment(c: {
+  req: { header: (k: string) => string | undefined; param: (k: string) => string };
+  env: Env;
+}): Promise<
+  | { ok: true; userId: number; duesId: number; targetId: number }
+  | { ok: false; status: 400 | 401 | 403 | 404 | 409; error: string }
+> {
+  const member = await resolveMembership(c);
+  if (!member.ok) return member;
+  const targetId = parseInt(c.req.param('userId'), 10);
+  if (Number.isNaN(targetId)) return { ok: false, status: 400, error: 'INVALID_USER_ID' };
+  const dues = await currentDues(c.env.DB, member.orgId);
+  if (!dues) return { ok: false, status: 409, error: 'NO_DUES' };
+  // Only members owe dues. A follower, or someone removed since, can't be
+  // marked -- that would be a paid row nobody could ever see.
+  const isMember = await c.env.DB.prepare(
+    `SELECT 1 AS hit FROM org_memberships WHERE org_id = ? AND user_id = ? AND status = 'active'`,
+  )
+    .bind(member.orgId, targetId)
+    .first();
+  if (!isMember) return { ok: false, status: 404, error: 'MEMBERSHIP_NOT_FOUND' };
+  return { ok: true, userId: member.userId, duesId: Number(dues.id), targetId };
+}
+
+// PUT /orgs/:orgId/dues/payments/:userId -- mark paid. Idempotent: a second
+// mark keeps the first time and officer.
+orgRoutes.put('/:orgId/dues/payments/:userId', async (c) => {
+  const r = await resolveDuesPayment(c);
+  if (!r.ok) return c.json({ error: r.error }, r.status);
+  await c.env.DB.prepare(
+    'INSERT OR IGNORE INTO org_dues_payments (dues_id, user_id, marked_by) VALUES (?, ?, ?)',
+  )
+    .bind(r.duesId, r.targetId, r.userId)
+    .run();
+  return c.json({ user_id: r.targetId, paid: true });
+});
+
+// DELETE /orgs/:orgId/dues/payments/:userId -- mark unpaid (undo). Idempotent.
+orgRoutes.delete('/:orgId/dues/payments/:userId', async (c) => {
+  const r = await resolveDuesPayment(c);
+  if (!r.ok) return c.json({ error: r.error }, r.status);
+  await c.env.DB.prepare('DELETE FROM org_dues_payments WHERE dues_id = ? AND user_id = ?')
+    .bind(r.duesId, r.targetId)
+    .run();
+  return c.json({ user_id: r.targetId, paid: false });
 });

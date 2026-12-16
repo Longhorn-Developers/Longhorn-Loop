@@ -6,10 +6,14 @@
 //      only for someone on at least one org's officer team. Manage mode is
 //      ManageOrgsPanel; N is the number of to-do rows across their teams.
 //   1. Up next  -- the soonest upcoming event across the user's orgs.
-//   2. NEEDS YOU -- officers only (10463:39415): up to two people-waiting rows
-//      from GET /orgs/mine/attention ("3 join requests · AIAA - you're an
-//      admin" + Review), the nudge that sends them to Manage. Dues (the
-//      frame's other row) have no backend and are not drawn.
+//   2. NEEDS YOU (10463:39415): the caller's unpaid dues (GET /orgs/mine/dues,
+//      LOOP-340: "AIAA dues – $20 · Due Fri – covers Fall semester · Pay"),
+//      for everyone; then, for officers, up to two people-waiting rows from
+//      GET /orgs/mine/attention ("3 join requests · AIAA - you're an admin" +
+//      Review), the nudge that sends them to Manage. Dues are TRACKING only:
+//      Pay opens the org's own link through the external-link warning
+//      (useOpenLinkGuard), and the row goes away when an officer marks the
+//      member paid in the console. Loop never takes a payment.
 //   3. YOUR ORGS -- All / Joined / Following.
 //   4. UPCOMING -- events from those orgs.
 //
@@ -70,6 +74,8 @@ import { useElevation } from '@/app/lib/elevation';
 import { org as orgKeys, user as userKeys } from '@/app/lib/queryKeys';
 import { distanceMeters, walkMinutesFor } from '@/app/lib/useEventLocation';
 import { useGoingEventIds } from '@/app/lib/useGoingEventIds';
+import OpenLinkModal, { useOpenLinkGuard } from '@/app/components/modals/OpenLinkModal';
+import { describeDueDate, formatDuesAmount } from '@/shared/orgDues';
 import { isRecentRoomChange } from '@/shared/eventLocationChange';
 import { useThemeColors } from '@/app/lib/themeColors';
 import { TYPE } from '@/app/lib/typography';
@@ -192,6 +198,26 @@ function walkLine(event: OrgUpcomingEvent, home: PlacedBuilding | null | undefin
   if (!venue) return null;
   if (event.venue_building?.code === home.code) return null;
   return `${walkMinutesFor(distanceMeters(home, venue))} min walk from ${home.code}`;
+}
+
+/** A row of GET /orgs/mine/dues (LOOP-340). */
+interface MineDue {
+  id: number;
+  amount_cents: number;
+  label: string | null;
+  due_date: string | null;
+  payment_url: string | null;
+  org: { id: number; name: string; profile_picture: string | null };
+}
+
+interface MineDuesResponse {
+  dues: MineDue[];
+}
+
+/** The viewer's local calendar date, YYYY-MM-DD, for describeDueDate. */
+function localToday(d: Date): string {
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 }
 
 interface OrgEventsResponse {
@@ -528,6 +554,14 @@ export default function MyOrgsPanel({
     enabled: !!token,
   });
   const home = me.data?.user.home_building_detail ?? null;
+  const duesQuery = useQuery({
+    queryKey: orgKeys.mineDues(),
+    queryFn: () => api.get<MineDuesResponse>('/orgs/mine/dues', { token }),
+    enabled: !!token,
+    // An older deployed Worker 404s this route; the rows then just don't show.
+    retry: false,
+  });
+  const openLink = useOpenLinkGuard();
 
   const joinedCount = rows.filter((r) => r.relation !== 'following').length;
   const followingCount = rows.length - joinedCount;
@@ -634,15 +668,51 @@ export default function MyOrgsPanel({
   const nudges = (attention.data?.attention ?? [])
     .filter((row) => row.kind === 'join_requests' || row.kind === 'point_requests')
     .slice(0, 2);
+  const duesRows = duesQuery.data?.dues ?? [];
+  const needsCount = duesRows.length + nudges.length;
 
   return (
     <View className="gap-[24px] pt-[24px]">
       {modeSwitch}
       {nextUp ? <UpNextCard event={nextUp} home={home} /> : null}
 
-      {nudges.length > 0 ? (
+      {needsCount > 0 ? (
         <View className="gap-[12px] px-[20px]">
-          <SectionHeading title="Needs you" count={nudges.length} />
+          <SectionHeading title="Needs you" count={needsCount} />
+          {duesRows.map((due) => {
+            const when = describeDueDate(due.due_date, localToday(now));
+            const subtitle =
+              [when, due.label ? `covers ${due.label}` : null].filter(Boolean).join(' – ') ||
+              (due.payment_url ? 'Pay through the org’s link' : 'Pay an officer');
+            const title = `${due.org.name} dues – ${formatDuesAmount(due.amount_cents)}`;
+            const payUrl = due.payment_url;
+            return (
+              <RowCard
+                key={`dues-${due.id}`}
+                accessibilityLabel={`${title}. ${subtitle}${payUrl ? '. Pay' : ''}`}
+                onPress={() =>
+                  payUrl ? openLink.request(payUrl) : router.push(`/org/${due.org.id}/profile`)
+                }
+              >
+                <OrgLogo name={due.org.name} uri={due.org.profile_picture} size={40} />
+                <View className="flex-1 gap-[2px]">
+                  <Text numberOfLines={1} style={TYPE.cardTitle} className="text-lhlInk">
+                    {title}
+                  </Text>
+                  <Text numberOfLines={1} style={TYPE.body} className="text-lhlSecondaryTextGrey">
+                    {subtitle}
+                  </Text>
+                </View>
+                {payUrl ? (
+                  <View className="h-[30px] items-center justify-center rounded-[8px] bg-lhlBurntOrange px-[14px]">
+                    <Text style={TYPE.button} className="text-white">
+                      Pay
+                    </Text>
+                  </View>
+                ) : null}
+              </RowCard>
+            );
+          })}
           {nudges.map((row) => {
             const d = describeAttention(row, now);
             const role = roles.get(row.org_id);
@@ -752,6 +822,7 @@ export default function MyOrgsPanel({
           </View>
         )}
       </View>
+      <OpenLinkModal {...openLink.modalProps} />
     </View>
   );
 }

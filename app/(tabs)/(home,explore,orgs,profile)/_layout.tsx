@@ -85,6 +85,8 @@ export default function TabStackLayout() {
       <Stack.Screen name="org/[id]/notifications" />
       {/* How people join (LOOP-367), from People > Requests. */}
       <Stack.Screen name="org/[id]/join-settings" />
+      {/* Dues tracking (LOOP-340), from People > Members. */}
+      <Stack.Screen name="org/[id]/dues" />
       {/* Live check-in, the officer side (LOOP-366). The MEMBER side —
           checkin/scan and checkin/[eventId] — stays on the root stack; see the
           comment there. */}

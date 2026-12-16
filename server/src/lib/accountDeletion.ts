@@ -293,6 +293,9 @@ const USER_OWNED_TABLES = [
   // Their poll votes (LOOP-385). The poll's totals drop by one voter, as a
   // feedback form's do; the options and the post are the org's and stay.
   'org_post_poll_votes',
+  // Their dues paid marks (LOOP-340). The org's dues row is the org's and
+  // stays; marks they made as an officer stay too, detached, below.
+  'org_dues_payments',
 ];
 
 /**
@@ -388,6 +391,16 @@ export function accountDeletionStatements(
   // Exports they pulled stay on the org's log, unattributed (LOOP-374).
   statements.push({
     sql: 'UPDATE org_export_log SET user_id = NULL WHERE user_id = ?',
+    binds: [userId],
+  });
+  // Dues marks they made as an officer, and dues they last edited, stay
+  // (LOOP-340): the member really did pay.
+  statements.push({
+    sql: 'UPDATE org_dues_payments SET marked_by = NULL WHERE marked_by = ?',
+    binds: [userId],
+  });
+  statements.push({
+    sql: 'UPDATE org_dues SET updated_by = NULL WHERE updated_by = ?',
     binds: [userId],
   });
   // Requests they decided as an admin stay in the org's history (LOOP-336).

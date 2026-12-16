@@ -189,6 +189,11 @@ export const org = {
   // team) drops this too; a review done in the console is picked up by the
   // 30s staleTime on the next visit to My Orgs.
   mineAttention: () => [...org.mine(), 'attention'] as const,
+  // The caller's unpaid dues across their orgs (GET /orgs/mine/dues, LOOP-340),
+  // under mine() so anything refreshing "my orgs" refreshes it.
+  mineDues: () => [...org.mine(), 'dues'] as const,
+  // An org's dues + roster paid state (GET /orgs/:id/dues, team only).
+  dues: (id: number | string) => [...org.all, 'dues', String(id)] as const,
   // Points program (LOOP-379 console, LOOP-380 member side). pointsAll(id) is
   // the prefix a settings / tier / category edit drops, because the member's
   // own total, tier and requestable list all derive from them; each key

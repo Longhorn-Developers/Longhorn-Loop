@@ -307,6 +307,31 @@ CREATE TABLE IF NOT EXISTS org_memberships (
 );
 CREATE INDEX IF NOT EXISTS idx_org_memberships_user ON org_memberships(user_id);
 
+-- Dues TRACKING (LOOP-340, migration 0045). Loop never moves money: officers
+-- set what is owed and the org's own payment link, members tap Pay (the link),
+-- officers mark them paid. One current period per org; DELETE ends it and its
+-- payments, so the next period starts with nobody paid. See the migration.
+CREATE TABLE IF NOT EXISTS org_dues (
+  id           INTEGER PRIMARY KEY AUTOINCREMENT,
+  org_id       INTEGER NOT NULL UNIQUE REFERENCES organizations(id) ON DELETE CASCADE,
+  amount_cents INTEGER NOT NULL CHECK (amount_cents > 0),
+  label        TEXT,
+  due_date     TEXT,
+  payment_url  TEXT,
+  updated_by   INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  created_at   TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  updated_at   TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+-- No row = unpaid for that period.
+CREATE TABLE IF NOT EXISTS org_dues_payments (
+  dues_id   INTEGER NOT NULL REFERENCES org_dues(id) ON DELETE CASCADE,
+  user_id   INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  marked_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  marked_at TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  PRIMARY KEY (dues_id, user_id)
+);
+CREATE INDEX IF NOT EXISTS idx_org_dues_payments_user ON org_dues_payments(user_id);
+
 -- "Request To Join" queue (LOOP-336). At most one pending row per person per
 -- org (partial unique index); declined requesters may ask again as a new row.
 CREATE TABLE IF NOT EXISTS org_join_requests (
