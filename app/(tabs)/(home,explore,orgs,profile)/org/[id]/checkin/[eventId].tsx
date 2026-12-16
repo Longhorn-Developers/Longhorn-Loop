@@ -28,10 +28,12 @@
 //    the ring always agree. Walk-ins (no RSVP) are their own chip, and "not
 //    yet" is Going RSVPs still to arrive.
 //
-// 4. "SCAN A MEMBER" IS NOT BUILT. The frame's primary button is an officer
-//    scanning a member's pass, which the LOOP-359 brief defers; members scan
-//    the door code instead. The row keeps the frame's 45pt geometry with
-//    "+ Add walk-in" alone, promoted to primary since it is the only action.
+// 4. "SCAN A MEMBER" is the frame's primary button: the officer scans the
+//    member's personal pass (app/checkin/pass.tsx) in ScanMemberModal, and
+//    the server checks them in through the same path as the roster's Check
+//    in, so method and points match. "+ Add walk-in" -- search by name, the
+//    manual fallback for a member without their phone -- sits beside it as
+//    the outline button, matching the frame's two-button row.
 //
 // 5. PAUSE / END are the server's door controls (POST /events/:id/checkin/
 //    pause | resume | end). Pause holds the door shut without touching the
@@ -61,6 +63,7 @@ import {
 import { describeError } from '@/app/components/org/console/OrgOfficersSection';
 import AddWalkInModal from '@/app/components/org/console/checkin/AddWalkInModal';
 import CheckinQrOverlay from '@/app/components/org/console/checkin/CheckinQrOverlay';
+import ScanMemberModal from '@/app/components/org/console/checkin/ScanMemberModal';
 import ShowRateRing from '@/app/components/org/console/checkin/ShowRateRing';
 import {
   type AttendanceResponse,
@@ -183,6 +186,7 @@ export default function EventCheckinScreen() {
   const [filter, setFilter] = useState<RosterFilter>('all');
   const [qrOpen, setQrOpen] = useState(false);
   const [walkInOpen, setWalkInOpen] = useState(false);
+  const [scanOpen, setScanOpen] = useState(false);
   const [walkInError, setWalkInError] = useState<string | null>(null);
   const [undoRow, setUndoRow] = useState<RosterRow | null>(null);
   const [confirmEnd, setConfirmEnd] = useState(false);
@@ -381,11 +385,19 @@ export default function EventCheckinScreen() {
                 <ShowRateRing rate={data.counts.show_rate} />
               </View>
 
-              {/* Note 4: one action where the frame has two. */}
+              {/* Note 4. */}
               <View className="flex-row gap-[12px]">
                 <ConsoleButton
-                  label="+ Add walk-in"
+                  label="Scan a member"
                   variant="primary"
+                  size="large"
+                  onPress={() => {
+                    setActionError(null);
+                    setScanOpen(true);
+                  }}
+                />
+                <ConsoleButton
+                  label="+ Add walk-in"
                   size="large"
                   onPress={() => {
                     setWalkInError(null);
@@ -520,6 +532,14 @@ export default function EventCheckinScreen() {
         title={[data?.event.title, location].filter(Boolean).join(' · ')}
         token={token}
         onClose={() => setQrOpen(false)}
+      />
+
+      <ScanMemberModal
+        visible={scanOpen}
+        eventId={eventId}
+        token={token}
+        onCheckedIn={refreshRoster}
+        onClose={() => setScanOpen(false)}
       />
 
       <AddWalkInModal
