@@ -24,9 +24,29 @@
 // 3. The door QR (longhornloop://checkin/...) is recognised and explained:
 //    it is the most likely wrong code to be pointed at this camera, since the
 //    officer's own overlay shows it.
+//
+// 4. THE FACE, NOT JUST THE NAME. A pass isn't bound to an event and lives two
+//    minutes, so a member who isn't here could screen-share or text a fresh
+//    one to a friend at the door. The officer's check against that relay is
+//    the photo: the result shows the scanned account's profile photo (or
+//    their Bevo) large, through the same AvatarDisplay precedence every
+//    profile uses, with "Check this is them" under it. Initials are only the
+//    fallback for someone who has set neither.
+//
+// 5. "SCAN NEXT" WON'T RE-READ THE LAST PHONE. The camera remounts at once,
+//    and the officer is usually still pointing at the member they just
+//    scanned -- whose pass would be submitted again in the first frame and
+//    come back "Already checked in", reading as if the NEXT person was. The
+//    last submitted pass is ignored for SAME_PASS_COOLDOWN_MS after Scan next
+//    (or until a different code is seen), with a hint to move on.
 
 import { ConsoleButton, InitialsAvatar } from '@/app/components/org/console/ConsoleUi';
 import { personLine, type RosterUser } from '@/app/components/org/console/checkin/checkinTypes';
+import {
+  AvatarDisplay,
+  type AvatarFields,
+  hasAvatar,
+} from '@/app/components/profile/AvatarDisplay';
 import { ApiError, api } from '@/app/lib/api';
 import { useThemeColors } from '@/app/lib/themeColors';
 import { CHECKIN_DEEP_LINK_PREFIX, MEMBER_PASS_PREFIX } from '@/shared/checkin';
@@ -36,10 +56,15 @@ import React, { useRef, useState } from 'react';
 import { ActivityIndicator, Linking, Modal, Text, View } from 'react-native';
 
 const CAMERA_SIZE = 240;
+/** Big enough to compare against the face in front of the officer (note 4). */
+const FACE_SIZE = 96;
+/** Note 5. */
+const SAME_PASS_COOLDOWN_MS = 5_000;
 
 /** POST /events/:id/checkin/scan-member. */
 interface ScanMemberResponse {
-  user: RosterUser;
+  // presentUser also returns the avatar fields; the face check needs them.
+  user: RosterUser & AvatarFields;
   already_checked_in: boolean;
   points_awarded: number;
 }
@@ -86,6 +111,8 @@ export default function ScanMemberModal({
   const colors = useThemeColors();
   const [permission, requestPermission] = useCameraPermissions();
   const latched = useRef(false);
+  // Note 5: the last pass submitted, and until when a re-read of it is ignored.
+  const lastPass = useRef<{ pass: string; ignoreUntil: number } | null>(null);
   const [hint, setHint] = useState<string | null>(null);
 
   const scan = useMutation({
@@ -99,6 +126,7 @@ export default function ScanMemberModal({
 
   // Note 2.
   const scanNext = () => {
+    if (lastPass.current) lastPass.current.ignoreUntil = Date.now() + SAME_PASS_COOLDOWN_MS;
     scan.reset();
     setHint(null);
     latched.current = false;
@@ -106,6 +134,8 @@ export default function ScanMemberModal({
 
   const close = () => {
     scanNext();
+    // Reopening later is a fresh line; don't carry the cooldown over.
+    lastPass.current = null;
     onClose();
   };
 
@@ -120,7 +150,14 @@ export default function ScanMemberModal({
       );
       return;
     }
+    // Note 5.
+    const last = lastPass.current;
+    if (last && last.pass === data && Date.now() < last.ignoreUntil) {
+      setHint('Same pass as last time. Point at the next member’s phone.');
+      return;
+    }
     latched.current = true;
+    lastPass.current = { pass: data, ignoreUntil: 0 };
     setHint(null);
     scan.mutate(data);
   };
@@ -173,11 +210,25 @@ export default function ScanMemberModal({
                 <ActivityIndicator color={colors.brand} />
               ) : result ? (
                 <>
-                  <InitialsAvatar
-                    first={result.user.first_name}
-                    last={result.user.last_name}
-                    size={44}
-                  />
+                  {/* Note 4. */}
+                  {hasAvatar(result.user) ? (
+                    <View
+                      className="items-center justify-center overflow-hidden rounded-full border border-lhlBorderSoft"
+                      style={{ width: FACE_SIZE, height: FACE_SIZE }}
+                      accessible
+                      accessibilityRole="image"
+                      accessibilityLabel={`Profile photo of ${result.user.first_name}`.trim()}
+                    >
+                      <AvatarDisplay user={result.user} size={FACE_SIZE} />
+                    </View>
+                  ) : (
+                    <InitialsAvatar
+                      first={result.user.first_name}
+                      last={result.user.last_name}
+                      size={44}
+                      large
+                    />
+                  )}
                   <Text className="font-roboto-semibold text-center text-[20px] text-lhlInk">
                     {`${result.user.first_name} ${result.user.last_name}`.trim() ||
                       result.user.email}
@@ -187,6 +238,9 @@ export default function ScanMemberModal({
                       {personLine(result.user)}
                     </Text>
                   ) : null}
+                  <Text className="font-roboto text-center text-[12px] text-lhlSecondaryTextGrey">
+                    Check this is them before they go in.
+                  </Text>
                   <View className="rounded-[4px] bg-lhlSageFill px-[8px] py-[4px]">
                     <Text className="font-roboto-semibold text-[14px] text-lhlSageText">
                       {result.already_checked_in
