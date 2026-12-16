@@ -8,6 +8,16 @@ import FadingNotice from '@/app/components/FadingNotice';
 // Event detail screen at /event/[id]. RSVP button prefers `rsvp_url`,
 // falls back to `event_url`. Attendees come from GET /events/:id/attendees;
 // the share button opens the platform share sheet (app/lib/shareEvent.ts).
+//
+// CHECK-IN STRIP (LOOP-366). While a host-org event's door is open and the
+// caller is going (or maybe) and not yet checked in, a row above the action
+// bar offers "Check in" (the door-QR scanner) and "Show my check-in pass"
+// (app/checkin/pass.tsx, for an officer to scan). The event page is where a
+// member lands from a notification or their saved list, and "show me your
+// code" at the door shouldn't mean hunting for the Orgs tab. GET /events/:id
+// carries `checkin` and `viewer_checked_in` for this, the same pair My Orgs'
+// Up next card reads, and the open/closed rule is shared (app/lib/checkinOpen).
+// Both routes live on the root stack, so a plain push works from every tab.
 
 import ArrowLeftIcon from '@/assets/images/arrow-left.svg';
 import BookmarkGlyph from '@/app/components/icons/BookmarkGlyph';
@@ -30,6 +40,7 @@ import RsvpSuccessToast from '@/app/components/rsvp/RsvpSuccessToast';
 import { useOnboarding } from '@/app/context/OnboardingContext';
 import { api, ApiError } from '@/app/lib/api';
 import { googleCalendarUrl } from '@/app/lib/addToCalendar';
+import { checkinOpenNow, type MemberCheckinWindow, useTickingNow } from '@/app/lib/checkinOpen';
 import { formatTimeRange, formatWeekdayDate } from '@/app/lib/eventDateTime';
 import { openExternalUrl, toExternalHttpUrl, useExternalLinkHandoff } from '@/app/lib/externalLink';
 import { events as eventsKeys, saved as savedKeys } from '@/app/lib/queryKeys';
@@ -300,6 +311,14 @@ function AttendeesRow({
 
 type SavedListResponse = { events: ApiEvent[] };
 
+/** GET /events/:id: the list shape plus the detail-only fields this screen reads. */
+type EventDetail = ApiEvent & {
+  rsvp_status?: 'going' | 'maybe' | null;
+  /** Door window; null for events with no host org (no door). See file header. */
+  checkin?: MemberCheckinWindow | null;
+  viewer_checked_in?: boolean;
+};
+
 export default function EventDetailScreen() {
   const colors = useThemeColors();
   const elevation = useElevation();
@@ -337,7 +356,7 @@ export default function EventDetailScreen() {
   // Fetch the event.
   const eventQuery = useQuery({
     queryKey: eventsKeys.detail(id!),
-    queryFn: () => api.get<ApiEvent>(`/events/${id}`, { token }),
+    queryFn: () => api.get<EventDetail>(`/events/${id}`, { token }),
     enabled: !!id,
   });
 
@@ -349,6 +368,14 @@ export default function EventDetailScreen() {
   });
 
   const event = eventQuery.data ?? null;
+  // Check-in strip (file header).
+  const nowMs = useTickingNow();
+  const showCheckinStrip =
+    !!token &&
+    !!event &&
+    (isRsvped || event.rsvp_status === 'maybe') &&
+    !event.viewer_checked_in &&
+    checkinOpenNow(event.checkin, nowMs);
   const isSaved = React.useMemo(() => {
     const list = savedQuery.data?.events ?? [];
     return list.some((e) => String(e.id) === String(id));
@@ -642,7 +669,10 @@ export default function EventDetailScreen() {
         // floating tab bar (see app/lib/glassTabBar.tsx), so a flat 120 left
         // the Report link behind the buttons. 108 + the bar's 12pt floor is
         // the old 120 on a device without a home indicator.
-        contentContainerStyle={{ paddingBottom: 108 + Math.max(insets.bottom, 12) }}
+        // +52 clears the check-in strip when it's showing (file header).
+        contentContainerStyle={{
+          paddingBottom: 108 + (showCheckinStrip ? 52 : 0) + Math.max(insets.bottom, 12),
+        }}
       >
         {/* Flat hero, as in the redesign (was a two-layer gradient). segmentTrack is
             the warm grey the design shows behind the flyer in either theme. */}
@@ -824,6 +854,28 @@ export default function EventDetailScreen() {
         fall back to 12 where there isn't.
       */}
       <View style={[styles.actionBarWrapper, { paddingBottom: Math.max(insets.bottom, 12) }]}>
+        {showCheckinStrip ? (
+          <View className="h-[40px] flex-row gap-[12px] px-[20px] pt-[12px]">
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`Check in to ${event.title}`}
+              onPress={() => router.push('/checkin/scan')}
+              className="flex-1 items-center justify-center rounded-[8px] bg-lhlBurntOrange"
+            >
+              <Text className="font-roboto-semibold text-[14px] text-white">Check in</Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Show my check-in pass for an officer to scan"
+              onPress={() => router.push('/checkin/pass')}
+              className="flex-1 items-center justify-center rounded-[8px] bg-lhlBrandTint"
+            >
+              <Text className="font-roboto-semibold text-[14px] text-lhlAccent">
+                Show my check-in pass
+              </Text>
+            </Pressable>
+          </View>
+        ) : null}
         <View style={styles.actionBar}>
           <TouchableOpacity onPress={handleToggleSave} style={styles.bookmarkButton}>
             <BookmarkGlyph saved={isSaved} width={14} height={18} idleColor={colors.ink} />

@@ -37,6 +37,7 @@ import ProfileEmptyState from '@/app/components/profile/ProfileEmptyState';
 import ProfileEventCard from '@/app/components/profile/ProfileEventCard';
 import ProfileTabRow from '@/app/components/profile/ProfileTabRow';
 import OutlinedButton from '@/app/components/profile/OutlinedButton';
+import ScanIcon from '@/assets/images/scan.svg';
 import PencilIcon from '@/assets/images/pencil.svg';
 import LhlGearIcon from '@/assets/icons/LhlGearIcon';
 import TextInputField from '@/app/components/inputs/TextInputField';
@@ -468,6 +469,27 @@ export default function ProfileScreen() {
                     </OutlinedButton>
                   );
                 })}
+              </View>
+
+              {/* My check-in pass (LOOP-366). Its own row: the Edit Profile row
+                  is already full with three socials. On the profile because a
+                  pass isn't tied to an event -- any officer at any event can
+                  scan it -- so it should be reachable without first finding
+                  the event. checkin/pass is on the root stack; a plain push
+                  works from this tab. */}
+              <View className="mt-[8px] flex-row">
+                <OutlinedButton
+                  accessibilityLabel="Show my check-in pass for an officer to scan"
+                  onPress={() => router.push('/checkin/pass')}
+                  borderRadius={8}
+                  width={148}
+                  gap={6}
+                >
+                  <ScanIcon width={14} height={14} color={colors.ink} />
+                  <Text className="font-roboto-medium text-[14px] leading-[16px] text-lhlInk">
+                    Check-in pass
+                  </Text>
+                </OutlinedButton>
               </View>
 
               <ProfileBio bio={profile?.bio} editable />

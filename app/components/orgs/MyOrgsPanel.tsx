@@ -40,6 +40,9 @@
 // the caller's attendance ride on the per-org events rows (checkin,
 // viewer_checked_in); see GET /orgs/:orgId/profile/events. Checking in
 // invalidates org.all (app/checkin/[eventId].tsx), which refetches them.
+// Beside "Check in" sits "My pass" (app/checkin/pass.tsx): when the officer
+// would rather scan the member, or the member's camera won't read the door
+// code, their own pass is one tap from the card they're already looking at.
 //
 // "ROOM CHANGED" (LOOP-340) shows when a published event moved within 48h of
 // its start, or during it (shared/eventLocationChange.ts has the rule and the
@@ -56,6 +59,7 @@
 // event page's estimate (walkMinutesFor, straight line at walking pace).
 
 import type { ApiEvent } from '@/app/components/EventCard';
+import { checkinOpenNow, type MemberCheckinWindow, useTickingNow } from '@/app/lib/checkinOpen';
 import { SegmentedControl } from '@/app/components/org/console/ConsoleUi';
 import ManageOrgsPanel, {
   describeAttention,
@@ -85,7 +89,7 @@ import LocationIcon from '@/assets/images/location.svg';
 import VerifiedIcon from '@/assets/images/verified.svg';
 import { useQueries, useQuery } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { ActivityIndicator, Linking, Platform, Pressable, Text, View } from 'react-native';
 
 /** Most orgs whose upcoming events are fetched for the Upcoming list. */
@@ -156,17 +160,9 @@ function plural(n: number, noun: string): string {
 
 type OrgFilter = 'all' | 'joined' | 'following';
 
-/** The door window as GET /orgs/:id/profile/events resolves it (checkinWindow). */
-interface CheckinWindow {
-  opens_at: string | null;
-  closes_at: string | null;
-  is_open: boolean;
-  paused: boolean;
-}
-
 /** An org events row, with the fields only My Orgs reads (LOOP-340). */
 export type OrgUpcomingEvent = ApiEvent & {
-  checkin?: CheckinWindow | null;
+  checkin?: MemberCheckinWindow | null;
   viewer_checked_in?: boolean;
   /** Room before the latest move of a published event (migration 0043). */
   previous_location?: string | null;
@@ -222,18 +218,6 @@ function localToday(d: Date): string {
 
 interface OrgEventsResponse {
   events: OrgUpcomingEvent[];
-}
-
-/**
- * Is the door open right now? Re-decided from the window's times on the
- * client clock rather than trusting the cached is_open, which was true or
- * false when the list was fetched (see the file header). Paused reads closed:
- * POST /checkin refuses a scan while paused, so offering the button would
- * only send them to an error.
- */
-function checkinOpenNow(w: CheckinWindow | null | undefined, nowMs: number): boolean {
-  if (!w || w.paused || !w.opens_at || !w.closes_at) return false;
-  return nowMs >= Date.parse(w.opens_at) && nowMs < Date.parse(w.closes_at);
 }
 
 /**
@@ -370,20 +354,6 @@ function openDirections(event: ApiEvent) {
   Linking.openURL(url).catch(() => {});
 }
 
-/**
- * Date.now(), re-read every 30s. The door opens on a schedule while the tab
- * may sit open, and the cached list will not refetch on its own to notice;
- * a 30s tick costs one re-render of one card.
- */
-function useTickingNow(): number {
-  const [nowMs, setNowMs] = useState(() => Date.now());
-  useEffect(() => {
-    const id = setInterval(() => setNowMs(Date.now()), 30_000);
-    return () => clearInterval(id);
-  }, []);
-  return nowMs;
-}
-
 function UpNextCard({
   event,
   home,
@@ -488,16 +458,28 @@ function UpNextCard({
             </Text>
           </Pressable>
         ) : canCheckIn ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={`Check in to ${event.title}`}
-            onPress={() => router.push('/checkin/scan')}
-            className="flex-1 items-center justify-center rounded-[8px] bg-lhlBurntOrange"
-          >
-            <Text style={TYPE.button} className="text-white">
-              Check in
-            </Text>
-          </Pressable>
+          <>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`Check in to ${event.title}`}
+              onPress={() => router.push('/checkin/scan')}
+              className="flex-1 items-center justify-center rounded-[8px] bg-lhlBurntOrange"
+            >
+              <Text style={TYPE.button} className="text-white">
+                Check in
+              </Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Show my check-in pass for an officer to scan"
+              onPress={() => router.push('/checkin/pass')}
+              className="flex-1 items-center justify-center rounded-[8px] bg-lhlBrandTint"
+            >
+              <Text style={TYPE.button} className="text-lhlAccent">
+                My pass
+              </Text>
+            </Pressable>
+          </>
         ) : (
           <Pressable
             accessibilityRole="button"
