@@ -1275,10 +1275,26 @@ orgRoutes.get('/:orgId/members', async (c) => {
   // is one-to-many: joining would multiply the member rows and turn "Team (4)"
   // into "Team (7)" for anyone with three majors. Only the first is displayed,
   // so only the first is fetched.
+  //
+  // event_count / post_count are the Officers card's "N events · N posts"
+  // (Figma 10463:40486): what this person has put out FOR THIS ORG. Events
+  // are the org's rows they created (events.created_by_user_id, set by
+  // POST /events/create), published only -- a draft hasn't gone out and a
+  // cancelled event didn't happen. Archived (cleaned-up past) events still
+  // count: they made them. Posts are the org's published posts they authored
+  // (a scheduled one hasn't gone out yet either). Both are correlated
+  // subqueries for the same reason as the major: a JOIN would multiply rows.
   const { results: members } = await c.env.DB.prepare(
     `SELECT u.id, u.first_name, u.last_name, u.email, u.avatar, u.year_classification,
             (SELECT major FROM user_majors WHERE user_id = u.id ORDER BY id ASC LIMIT 1) AS major,
-            m.role, m.title, m.created_at
+            m.role, m.title, m.created_at,
+            (SELECT COUNT(*) FROM events e
+              WHERE e.host_organization_id = m.org_id AND e.created_by_user_id = u.id
+                AND ${NOT_DRAFT_CONDITION} AND COALESCE(e.status, 'active') <> 'cancelled')
+              AS event_count,
+            (SELECT COUNT(*) FROM org_posts p
+              WHERE p.org_id = m.org_id AND p.author_user_id = u.id
+                AND p.published_at IS NOT NULL) AS post_count
      FROM org_members m
      JOIN users u ON u.id = m.user_id
      WHERE m.org_id = ?
