@@ -892,6 +892,7 @@ export default function EventDetailScreen() {
         primaryLabel="Yes, cancel RSVP"
         secondaryLabel="Keep my RSVP"
         primaryDestructive
+        primaryFirst
         primaryDisabled={rsvpPending}
         onPrimary={() => void confirmCancel()}
         onSecondary={() => setShowCancelModal(false)}
