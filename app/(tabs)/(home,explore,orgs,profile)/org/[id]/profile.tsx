@@ -61,6 +61,7 @@
 
 import type { ApiEvent } from '@/app/components/EventCard';
 import SettingsDrawer from '@/app/components/SettingsDrawer';
+import OfficerSummaryCard from '@/app/components/org/OfficerSummaryCard';
 import OrgActionSheet from '@/app/components/org/OrgActionSheet';
 import MemberQuickActions from '@/app/components/org/MemberQuickActions';
 import PointsStatusCard from '@/app/components/org/points/PointsStatusCard';
@@ -814,6 +815,14 @@ export default function PublicOrgProfileScreen() {
               <Text className="font-roboto mt-[8px] text-[12px] text-lhlDestructiveRed">
                 {actionError}
               </Text>
+            ) : null}
+
+            {/* --- Officer summary (10463:39258): the viewer's role and what is
+                waiting on them, opening the console. See OfficerSummaryCard. */}
+            {isTeam && data?.role ? (
+              <View className="mt-[16px]">
+                <OfficerSummaryCard orgId={orgId} role={data.role} token={token} />
+              </View>
             ) : null}
 
             {/* --- Weekly meetings (members only; see the file header) --- */}
