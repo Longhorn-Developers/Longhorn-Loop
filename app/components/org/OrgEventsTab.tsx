@@ -59,6 +59,7 @@ import {
   type OrgEventsResponse,
 } from '@/app/components/org/console/consoleTypes';
 import {
+  dateTileTop,
   editedAgo,
   formatClock,
   isToday,
@@ -66,7 +67,6 @@ import {
   monthShort,
   parseServerDate,
   relativePill,
-  weekdayShort,
 } from '@/app/components/org/console/eventTiming';
 import { rsvpSummary } from '@/app/components/org/console/OrgOverviewTab';
 import { useMessageGoing } from '@/app/components/org/console/useMessageGoing';
@@ -375,7 +375,7 @@ function UpcomingCard({
       <CardTop
         tile={
           <DateTile
-            top={weekdayShort(start)}
+            top={dateTileTop(start, now)}
             bottom={String(start.getDate())}
             tone={today ? 'tint' : 'sage'}
           />

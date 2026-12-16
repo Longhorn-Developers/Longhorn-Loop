@@ -12,6 +12,7 @@
 // app/globals.css for why the tint is its own token and not lhlBrandSoft.
 
 import type { ApiEvent } from '@/app/components/EventCard';
+import { dateTileTop } from '@/app/components/org/console/eventTiming';
 import { useElevation } from '@/app/lib/elevation';
 import { eventHref } from '@/app/lib/signals';
 import { hitSlopFor } from '@/app/lib/tapTarget';
@@ -24,7 +25,6 @@ import { useRouter } from 'expo-router';
 import React from 'react';
 import { Image, Pressable, Text, View } from 'react-native';
 
-const WEEKDAY_SHORT = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
 const WEEKDAY_TITLE = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 /** "AIAA" → "AIAA", "Longhorn Gaming" → "LG", "x" → "X". */
@@ -256,14 +256,17 @@ export function SegmentedToggle<K extends string>({
   );
 }
 
-/** The 40x42 "THU / 26" tile at the left of an event row. */
+/**
+ * The 40x42 "THU / 26" tile at the left of an event row. "JAN / 14" once the
+ * event is a week or more out; see dateTileTop.
+ */
 export function EventDateTile({ iso }: { iso: string }) {
   const d = new Date(iso);
   const valid = !Number.isNaN(d.getTime());
   return (
     <View className="h-[42px] w-[40px] items-center justify-center rounded-[8px] border border-lhlBurntOrange bg-lhlBrandTint">
       <Text className="font-roboto-semibold text-[12px] leading-[14px] text-lhlAccent">
-        {valid ? WEEKDAY_SHORT[d.getDay()] : '—'}
+        {valid ? dateTileTop(d, new Date()) : '—'}
       </Text>
       <Text className="font-roboto-semibold text-[16px] leading-[19px] text-lhlInk">
         {valid ? d.getDate() : ''}
