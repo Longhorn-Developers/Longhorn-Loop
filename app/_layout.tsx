@@ -98,6 +98,9 @@ function ThemedStack() {
             the same stack as the scanner. */}
         <Stack.Screen name="checkin/scan" />
         <Stack.Screen name="checkin/[eventId]" />
+        {/* The member's own pass for an officer to scan ("Scan a member").
+            Root stack like the scanner it is reached from. */}
+        <Stack.Screen name="checkin/pass" />
 
         {/* Settings */}
         <Stack.Screen name="settings/index" />

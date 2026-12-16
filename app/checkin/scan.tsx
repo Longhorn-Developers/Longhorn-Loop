@@ -22,11 +22,16 @@
 //    app.json's expo-camera plugin string. A denied permission that can no
 //    longer be asked (canAskAgain false) points at Settings instead of a
 //    button that does nothing.
+//
+// 4. "SHOW MY PASS INSTEAD" opens app/checkin/pass.tsx, the member's own
+//    signed code for an officer to scan ("Scan a member"). It sits here
+//    because this is where someone who can't scan the door already is --
+//    including with the camera denied, so it shows in every state.
 
 import { ConsoleButton } from '@/app/components/org/console/ConsoleUi';
 import { useThemeColors } from '@/app/lib/themeColors';
 import ArrowLeftIcon from '@/assets/images/arrow-left.svg';
-import { parseCheckinDeepLink } from '@/shared/checkin';
+import { MEMBER_PASS_PREFIX, parseCheckinDeepLink } from '@/shared/checkin';
 import { type BarcodeScanningResult, CameraView, useCameraPermissions } from 'expo-camera';
 import { useRouter } from 'expo-router';
 import React, { useRef, useState } from 'react';
@@ -47,6 +52,12 @@ export default function CheckinScanScreen() {
     if (latched.current) return;
     const parsed = parseCheckinDeepLink(data);
     if (!parsed) {
+      // A member pass held up to this camera by mistake (two members swapping
+      // phones): say what it is rather than the generic hint.
+      if (data.startsWith(MEMBER_PASS_PREFIX)) {
+        setHint('That’s a member pass. Officers scan it from Live Check-in.');
+        return;
+      }
       setHint('That isn’t a Loop check-in code. Scan the code at the door.');
       return;
     }
@@ -131,6 +142,19 @@ export default function CheckinScanScreen() {
           ) : null}
         </View>
       )}
+
+      {/* Note 4. */}
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Show my check-in pass for an officer to scan"
+        hitSlop={8}
+        onPress={() => router.push('/checkin/pass')}
+        className="items-center px-[20px] py-[16px]"
+      >
+        <Text className="font-roboto-semibold text-[14px] text-lhlAccent">
+          Can’t scan? Show my pass instead
+        </Text>
+      </Pressable>
     </SafeAreaView>
   );
 }
