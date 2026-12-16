@@ -43,6 +43,21 @@ export function formatClock(date: Date): string {
 export const weekdayShort = (date: Date) => WEEKDAYS[date.getDay()];
 export const monthShort = (date: Date) => MONTHS[date.getMonth()];
 
+/**
+ * Top line of an event's date tile: "MON" inside the coming week, "JAN"
+ * beyond it.
+ *
+ * A weekday alone only identifies a date within the next seven days. Past
+ * that, "MON / 14" could be any Monday the 14th, and a reader can't tell
+ * whether the event is next week or next month. So from 7 days out (and for
+ * past events) the tile switches to the month. 7 days counts as "beyond": a
+ * tile reading TUE when today is Tuesday would look like today.
+ */
+export function dateTileTop(date: Date, now: Date): string {
+  const days = calendarDaysUntil(date, now);
+  return days >= 0 && days < 7 ? weekdayShort(date) : monthShort(date);
+}
+
 /** "Dec 12" — the draft card's scheduled-for line. */
 export function monthDay(date: Date): string {
   const month = MONTHS[date.getMonth()];
