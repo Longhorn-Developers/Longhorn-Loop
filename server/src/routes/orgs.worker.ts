@@ -62,6 +62,7 @@ import {
 } from '../lib/orgMeetings';
 import { MAX_MEETINGS_PER_ORG, validateMeeting } from '../../../shared/orgMeetings';
 import { SQL_NOW_ISO } from '../lib/eventDatetime';
+import { checkinWindow } from '../lib/checkinToken';
 import { NOT_DRAFT_CONDITION, presentEventDates } from '../lib/eventVisibility';
 import { ORG_EVENT_TABS, isOrgEventTab, type OrgEventTab } from '../../../shared/eventStatus';
 import { profileEventFilterClause } from '../lib/profileEventFilter';
@@ -3077,6 +3078,17 @@ orgRoutes.get('/:orgId/followers', async (c) => {
 // reuses PAST_EVENT_CONDITION as-is and therefore does surface archived events
 // under Past; that predicate is LOOP-200's definition of a user's own history
 // and is not this ticket's to redefine.
+//
+// VIEWER CHECK-IN STATE (LOOP-340). Each row also carries `checkin` -- the
+// resolved door window from lib/checkinToken.ts checkinWindow, the same
+// function POST /events/:id/checkin enforces -- and `viewer_checked_in`. My
+// Orgs' Up next card reads both to swap "View event" for "Check in" while the
+// door is open, and for "Checked in" once the caller has an event_attendance
+// row (by door scan OR an officer's manual check-in). The window ships as
+// times, not just is_open, so the card can re-decide on its own clock: the
+// list is cached for 30s+ and a door that opens while the tab sits open
+// should not wait for a refetch. The tap still goes through the door QR
+// scanner -- there is no "check in without the code" path, by design.
 orgRoutes.get('/:orgId/profile/events', async (c) => {
   const auth = await getAuthUser(c.req.header('Authorization'), c.env.JWT_SECRET);
   if (!auth) return c.json({ error: 'UNAUTHORIZED' }, 401);
@@ -3103,7 +3115,9 @@ orgRoutes.get('/:orgId/profile/events', async (c) => {
   const { results } = await c.env.DB.prepare(
     `SELECT e.*,
             o.profile_picture AS org_profile_picture,
-            o.verified        AS org_verified
+            o.verified        AS org_verified,
+            EXISTS (SELECT 1 FROM event_attendance a
+                     WHERE a.event_id = e.id AND a.user_id = ?) AS viewer_checked_in
        FROM events e
        LEFT JOIN organizations o ON e.host_organization_id = o.id
       WHERE e.host_organization_id = ?
@@ -3112,7 +3126,7 @@ orgRoutes.get('/:orgId/profile/events', async (c) => {
       ORDER BY COALESCE(e.start_datetime, e.end_datetime) ${order}
       LIMIT 100`,
   )
-    .bind(orgId)
+    .bind(viewerId, orgId)
     .all();
 
   const countRow = await c.env.DB.prepare(
@@ -3125,11 +3139,28 @@ orgRoutes.get('/:orgId/profile/events', async (c) => {
     .bind(orgId)
     .first();
 
+  const now = Date.now();
   return c.json({
     tab: rawTab,
     events: (results as Record<string, unknown>[]).map((e) => ({
       ...e,
       org_verified: Number(e.org_verified) === 1,
+      viewer_checked_in: Number(e.viewer_checked_in) === 1,
+      // A cancelled event keeps its times but has no door (POST /checkin
+      // answers 409 EVENT_CANCELLED), so it reports no window at all.
+      checkin:
+        e.status === 'cancelled'
+          ? null
+          : checkinWindow(
+              {
+                start_datetime: (e.start_datetime as string | null) ?? null,
+                end_datetime: (e.end_datetime as string | null) ?? null,
+                checkin_opens_at: (e.checkin_opens_at as string | null) ?? null,
+                checkin_closes_at: (e.checkin_closes_at as string | null) ?? null,
+                checkin_paused_at: (e.checkin_paused_at as string | null) ?? null,
+              },
+              now,
+            ),
     })),
     counts: {
       upcoming: Number(countRow?.upcoming ?? 0),

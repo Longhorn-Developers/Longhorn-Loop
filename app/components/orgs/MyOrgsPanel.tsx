@@ -29,9 +29,16 @@
 //             user who follows forty orgs from firing forty requests; members'
 //             orgs are taken first because they are the ones you show up to.
 //
-// The Up next card's buttons are "View event" and "Directions". The frame's
-// "Check in" and "Room changed" chip need attendance and location history
-// (LOOP-340); its "12 min walk from GDC" needs a home building nobody has set.
+// THE UP NEXT CARD (LOOP-340). Buttons are "View event" and "Directions",
+// except while the event's door is open: then the first becomes "Check in"
+// (to the same door-QR scanner as the org page's Check in action, LOOP-366)
+// until the caller is checked in, when it reads "Checked in". The window and
+// the caller's attendance ride on the per-org events rows (checkin,
+// viewer_checked_in); see GET /orgs/:orgId/profile/events. Checking in
+// invalidates org.all (app/checkin/[eventId].tsx), which refetches them.
+//
+// Still left out: the frame's "Room changed" chip (needs location history)
+// and "12 min walk from GDC" (needs a home building).
 
 import type { ApiEvent } from '@/app/components/EventCard';
 import { SegmentedControl } from '@/app/components/org/console/ConsoleUi';
@@ -54,11 +61,12 @@ import { useGoingEventIds } from '@/app/lib/useGoingEventIds';
 import { useThemeColors } from '@/app/lib/themeColors';
 import { TYPE } from '@/app/lib/typography';
 import { ChevronRightIcon } from '@/assets/icons/LhlOrgsIcons';
+import CheckmarkIcon from '@/assets/images/checkmark.svg';
 import LocationIcon from '@/assets/images/location.svg';
 import VerifiedIcon from '@/assets/images/verified.svg';
 import { useQueries, useQuery } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Linking, Platform, Pressable, Text, View } from 'react-native';
 
 /** Most orgs whose upcoming events are fetched for the Upcoming list. */
@@ -129,8 +137,34 @@ function plural(n: number, noun: string): string {
 
 type OrgFilter = 'all' | 'joined' | 'following';
 
+/** The door window as GET /orgs/:id/profile/events resolves it (checkinWindow). */
+interface CheckinWindow {
+  opens_at: string | null;
+  closes_at: string | null;
+  is_open: boolean;
+  paused: boolean;
+}
+
+/** An org events row, with the fields only My Orgs reads (LOOP-340). */
+export type OrgUpcomingEvent = ApiEvent & {
+  checkin?: CheckinWindow | null;
+  viewer_checked_in?: boolean;
+};
+
 interface OrgEventsResponse {
-  events: ApiEvent[];
+  events: OrgUpcomingEvent[];
+}
+
+/**
+ * Is the door open right now? Re-decided from the window's times on the
+ * client clock rather than trusting the cached is_open, which was true or
+ * false when the list was fetched (see the file header). Paused reads closed:
+ * POST /checkin refuses a scan while paused, so offering the button would
+ * only send them to an error.
+ */
+function checkinOpenNow(w: CheckinWindow | null | undefined, nowMs: number): boolean {
+  if (!w || w.paused || !w.opens_at || !w.closes_at) return false;
+  return nowMs >= Date.parse(w.opens_at) && nowMs < Date.parse(w.closes_at);
 }
 
 /**
@@ -267,12 +301,31 @@ function openDirections(event: ApiEvent) {
   Linking.openURL(url).catch(() => {});
 }
 
-function UpNextCard({ event }: { event: ApiEvent }) {
+/**
+ * Date.now(), re-read every 30s. The door opens on a schedule while the tab
+ * may sit open, and the cached list will not refetch on its own to notice;
+ * a 30s tick costs one re-render of one card.
+ */
+function useTickingNow(): number {
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  useEffect(() => {
+    const id = setInterval(() => setNowMs(Date.now()), 30_000);
+    return () => clearInterval(id);
+  }, []);
+  return nowMs;
+}
+
+function UpNextCard({ event }: { event: OrgUpcomingEvent }) {
   const elevation = useElevation();
   const router = useRouter();
   const colors = useThemeColors();
   const where = event.location_short || event.location_full;
   const canDirect = (event.latitude != null && event.longitude != null) || !!where;
+  // Checked in wins over the window: an officer's manual check-in can land
+  // before the door opens, and after it closes "Checked in" is still true.
+  const checkedIn = !!event.viewer_checked_in;
+  const nowMs = useTickingNow();
+  const canCheckIn = !checkedIn && checkinOpenNow(event.checkin, nowMs);
   return (
     // The screen's one featured card: it leads the tab, so it alone sits higher.
     <View
@@ -308,15 +361,42 @@ function UpNextCard({ event }: { event: ApiEvent }) {
         </Text>
       </View>
       <View className="h-[30px] flex-row gap-[7px]">
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => router.push(`/event/${event.id}`)}
-          className="flex-1 items-center justify-center rounded-[8px] bg-lhlBurntOrange"
-        >
-          <Text style={TYPE.button} className="text-white">
-            View event
-          </Text>
-        </Pressable>
+        {checkedIn ? (
+          // A state, not a button: tapping it would only re-open the scanner
+          // to be told "already checked in". The event is still a tap away.
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Checked in to ${event.title}. View event`}
+            onPress={() => router.push(`/event/${event.id}`)}
+            className="flex-1 flex-row items-center justify-center gap-[6px] rounded-[8px] bg-lhlSageFill"
+          >
+            <CheckmarkIcon width={12} height={12} color={colors.sageText} />
+            <Text style={TYPE.button} className="text-lhlSageText">
+              Checked in
+            </Text>
+          </Pressable>
+        ) : canCheckIn ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Check in to ${event.title}`}
+            onPress={() => router.push('/checkin/scan')}
+            className="flex-1 items-center justify-center rounded-[8px] bg-lhlBurntOrange"
+          >
+            <Text style={TYPE.button} className="text-white">
+              Check in
+            </Text>
+          </Pressable>
+        ) : (
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => router.push(`/event/${event.id}`)}
+            className="flex-1 items-center justify-center rounded-[8px] bg-lhlBurntOrange"
+          >
+            <Text style={TYPE.button} className="text-white">
+              View event
+            </Text>
+          </Pressable>
+        )}
         {canDirect ? (
           <Pressable
             accessibilityRole="button"
@@ -378,7 +458,7 @@ export default function MyOrgsPanel({
   // Merged and sorted on every render: at most UPCOMING_ORG_CAP x 100 rows,
   // and useQueries hands back a fresh array each render anyway, so a memo
   // keyed on it would never hit.
-  const upcoming: ApiEvent[] = [];
+  const upcoming: OrgUpcomingEvent[] = [];
   const seen = new Set<number>();
   for (const q of eventQueries) {
     for (const e of q.data?.events ?? []) {
