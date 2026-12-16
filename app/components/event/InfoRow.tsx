@@ -15,6 +15,7 @@
 //              treat the pair as one element and the inner button unreachable.
 
 import ChevronIcon from '@/assets/images/dropdown-arrow.svg';
+import FollowCheckIcon from '@/assets/images/check-selected.svg';
 import { useThemeColors, type ThemeColors } from '@/app/lib/themeColors';
 import React, { useMemo, type ReactNode } from 'react';
 import {
@@ -190,19 +191,22 @@ export function RowButton({
       style={[
         styles.button,
         shape === 'pill' ? styles.buttonPill : null,
-        // Soft brand fill while unset, outline once done: the same inversion
-        // FollowControl uses for a completed toggle.
+        // Brand fill while unset; once done, the "Following" chip (tint,
+        // brand border, accent label) shared by every Follow button in the app.
         active ? styles.buttonActive : null,
         tone === 'info' ? styles.buttonInfo : null,
         pending ? { opacity: 0.6 } : null,
         disabled ? { opacity: 0.5 } : null,
       ]}
     >
+      {active && tone === 'soft' ? (
+        <FollowCheckIcon width={12} height={9} color={colors.accent} />
+      ) : null}
       {iconPosition === 'start' ? icon : null}
       <Text
         style={[
           styles.buttonText,
-          active ? { color: colors.ink } : null,
+          active ? { color: colors.accent } : null,
           tone === 'info' ? styles.buttonInfoText : null,
         ]}
       >
@@ -280,8 +284,8 @@ const makeStyles = (c: ThemeColors) =>
       justifyContent: 'center',
       borderRadius: 8,
       borderWidth: 1,
-      borderColor: c.brandSoft,
-      backgroundColor: c.brandSoft,
+      borderColor: c.brand,
+      backgroundColor: c.brand,
       paddingHorizontal: 14,
       paddingVertical: 8,
     },
@@ -291,8 +295,8 @@ const makeStyles = (c: ThemeColors) =>
       paddingVertical: 7,
     },
     buttonActive: {
-      borderColor: c.border,
-      backgroundColor: c.surface,
+      borderColor: c.brand,
+      backgroundColor: c.brandTint,
     },
     buttonInfo: {
       borderColor: c.infoFill,
@@ -304,6 +308,7 @@ const makeStyles = (c: ThemeColors) =>
     buttonText: {
       fontFamily: 'Roboto-Flex-SemiBold',
       fontSize: 13,
-      color: c.accent,
+      // White on the brand fill (both themes: the brand clears AA with white).
+      color: '#FFFFFF', // theme-exempt: label on the filled brand button
     },
   });

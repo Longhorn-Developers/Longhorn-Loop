@@ -29,6 +29,7 @@ import { ActivityIndicator, Pressable, Text } from 'react-native';
 import ProfileModal, { ModalAction } from '@/app/components/modals/ProfileModal';
 import { hitSlopFor } from '@/app/lib/tapTarget';
 import { useThemeColors } from '@/app/lib/themeColors';
+import FollowCheckIcon from '@/assets/images/check-selected.svg';
 
 /** Figma: every control in the identity row is 36 tall. */
 export const PROFILE_ACTION_HEIGHT = 36;
@@ -58,24 +59,27 @@ export function FollowButton({
       disabled={pending}
       onPress={onToggleFollow}
       hitSlop={hitSlopFor(PROFILE_ACTION_HEIGHT)}
-      // Filled while unfollowed (it is the primary action on the screen),
-      // outline once followed -- the same inversion the rest of the app uses
-      // for a completed toggle, and it stops "Following" reading as a call to
-      // action.
+      // Filled while unfollowed (it is the primary action on the screen);
+      // once followed, the shared "Following" chip (tint, brand border, accent
+      // label, check). The grey outline it used to drop to looked like every
+      // other secondary button, so people couldn't tell they were following.
       className={`w-[148px] flex-row items-center justify-center gap-[6px] rounded-[8px] border ${
         isFollowing
-          ? 'border-lhlBorderSoft bg-lhlSurface'
+          ? 'border-lhlBurntOrange bg-lhlBrandTint'
           : 'border-lhlBurntOrange bg-lhlBurntOrange'
       } ${pending ? 'opacity-60' : ''}`}
       style={{ height: PROFILE_ACTION_HEIGHT }}
     >
+      {isFollowing && !pending ? (
+        <FollowCheckIcon width={12} height={9} color={colors.accent} />
+      ) : null}
       <Text
-        className={`font-roboto-medium text-[14px] ${isFollowing ? 'text-lhlInk' : 'text-white'}`}
+        className={`font-roboto-medium text-[14px] ${isFollowing ? 'text-lhlAccent' : 'text-white'}`}
       >
         {isFollowing ? 'Following' : 'Follow'}
       </Text>
       {pending ? (
-        <ActivityIndicator size="small" color={isFollowing ? colors.ink : colors.surface} />
+        <ActivityIndicator size="small" color={isFollowing ? colors.accent : colors.surface} />
       ) : null}
     </Pressable>
   );
