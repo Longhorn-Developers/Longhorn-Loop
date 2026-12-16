@@ -46,6 +46,7 @@ import CreativeArtsArt from '@/assets/images/org-categories/creative-arts.svg';
 import TechnologyArt from '@/assets/images/org-categories/technology.svg';
 import { TrendUpIcon } from '@/assets/icons/LhlOrgsIcons';
 import LhlSearchIcon from '@/assets/icons/LhlSearchIcon';
+import FollowCheckIcon from '@/assets/images/check-selected.svg';
 import VerifiedIcon from '@/assets/images/verified.svg';
 import { ORG_CATEGORIES, ORG_SEARCH_MIN_QUERY, type OrgCategory } from '@/shared/orgRegistration';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
@@ -152,14 +153,14 @@ function TrendingCard({ org, token }: { org: DiscoverOrg; token: string | null }
         accessibilityState={{ selected: following, busy: follow.isPending }}
         disabled={follow.isPending}
         onPress={() => follow.mutate(!following)}
-        className={`absolute right-[10px] top-[74px] h-[24px] items-center justify-center rounded-[6px] px-[12px] ${
-          following ? 'border border-lhlDivider bg-lhlSurface' : 'bg-lhlBurntOrange'
+        // Same two states as every Follow button: brand fill, then the
+        // "Following" chip (tint, brand border, accent label, check).
+        className={`absolute right-[10px] top-[74px] h-[24px] flex-row items-center justify-center gap-[4px] rounded-[6px] px-[12px] ${
+          following ? 'border border-lhlBurntOrange bg-lhlBrandTint' : 'bg-lhlBurntOrange'
         }`}
       >
-        <Text
-          style={TYPE.button}
-          className={following ? 'text-lhlSecondaryTextGrey' : 'text-white'}
-        >
+        {following ? <FollowCheckIcon width={10} height={8} color={colors.accent} /> : null}
+        <Text style={TYPE.button} className={following ? 'text-lhlAccent' : 'text-white'}>
           {following ? 'Following' : 'Follow'}
         </Text>
       </Pressable>
