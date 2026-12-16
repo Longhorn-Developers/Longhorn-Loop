@@ -8,7 +8,11 @@
 // app/components/org/console/ (Events is components/org/OrgEventsTab); this
 // file is the shell — header, tab row, deep links, and the org profile block.
 //
-// DEEP LINKS. `?tab=` seeds the opening tab and does not pin it. The old
+// DEEP LINKS. `?tab=` seeds the opening tab, and the console writes the
+// current tab back into it (router.setParams) so the param always names the
+// panel on screen — a re-render, a web reload or a share of the URL lands on
+// the same tab. A later push of this screen with a different `?tab=` moves
+// the pager too. The old
 // three-tab names still resolve — `members` lands on People (the old Members
 // tab was the officer team, now People > Officers) and `analytics` on
 // Insights — because Settings, the org page and notifications were all built
@@ -29,6 +33,26 @@
 // Overview rather than disappearing — the frame's Overview starts with the
 // next-event card, and putting the block above it would push the one thing an
 // officer opens the console for below the fold.
+//
+// SWIPING (Figma 10463:35448 → 38328, the sticky prototype pages sideways).
+// The body is a horizontal paging ScrollView, one page per tab, each page its
+// own vertical ScrollView — perpendicular axes, so UIKit / Android resolve
+// the nesting natively and a vertical scroll inside a panel never turns the
+// page. No pager library: react-native-pager-view / tab-view aren't installed
+// and six static pages don't need virtualisation, so a plain ScrollView with
+// pagingEnabled does the job on iOS, Android and web (scroll-snap) alike.
+//
+// Panels still mount lazily. Before the pager only the active tab was
+// rendered; now a panel mounts the first time it is shown or swiped into view
+// and then STAYS mounted, so swiping back doesn't refetch or lose a segment /
+// filter. A tap that jumps several tabs doesn't mount the ones it flies past.
+//
+// Like create.tsx's edge swipe, the one real conflict is with iOS's back
+// gesture: a horizontal scroll view under the left edge claims the drag
+// before the stack's edge-pan can, so Back-by-swipe stops working. A 20pt
+// strip over the pager's left edge (exactly the panels' side padding, so it
+// covers no tappable content) keeps those touches out of the scroll view and
+// leaves them to the navigator.
 //
 // Permissions are mirrored from the server, never invented here: each tab's
 // endpoint returns its own role / can_manage, and the server re-checks every
@@ -64,8 +88,20 @@ import PencilIcon from '@/assets/images/pencil.svg';
 import VerifiedIcon from '@/assets/images/verified.svg';
 import { useQuery } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, Image, Pressable, ScrollView, Text, View } from 'react-native';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  ActivityIndicator,
+  Image,
+  Platform,
+  Pressable,
+  ScrollView,
+  Text,
+  View,
+  type LayoutChangeEvent,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
+  type ScrollViewInstance,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 const TABS = ['overview', 'events', 'people', 'insights', 'points', 'files'] as const;
@@ -82,6 +118,9 @@ const TAB_LABELS: Record<Tab, string> = {
 
 /** Pre-redesign tab names, still linked to from Settings and the org page. */
 const LEGACY_TABS: Record<string, Tab> = { members: 'people', analytics: 'insights' };
+
+/** Width of the left-edge strip kept clear for iOS's back swipe (see header). */
+const BACK_SWIPE_EDGE = 20;
 
 function resolveTab(value: string | undefined): Tab {
   if (!value) return 'overview';
@@ -214,6 +253,90 @@ export default function OrgConsoleScreen() {
   });
   const [editingProfile, setEditingProfile] = useState(false);
 
+  // --- Pager state (see SWIPING in the file header) ---
+  const pagerRef = useRef<ScrollViewInstance>(null);
+  const [pageWidth, setPageWidth] = useState(0);
+  /** Panels that have been shown once; they stay mounted afterwards. */
+  const [mounted, setMounted] = useState<ReadonlySet<Tab>>(() => new Set([tab]));
+  /**
+   * Set while a tab-row tap is animating the pager, so the scroll events it
+   * produces neither flicker the underline through the tabs in between nor
+   * mount them.
+   */
+  const programmaticTarget = useRef<Tab | null>(null);
+  /** Mirrors `tab` for callbacks that must not re-subscribe on every change. */
+  const tabRef = useRef(tab);
+
+  const mount = useCallback((keys: Tab[]) => {
+    setMounted((prev) => {
+      if (keys.every((k) => prev.has(k))) return prev;
+      const next = new Set(prev);
+      keys.forEach((k) => next.add(k));
+      return next;
+    });
+  }, []);
+
+  /** Make `key` the active tab: state, `?tab=`, and (optionally) the pager. */
+  const commitTab = useCallback(
+    (key: Tab, { scroll, writeParam = true }: { scroll: boolean; writeParam?: boolean }) => {
+      mount([key]);
+      tabRef.current = key;
+      setTab(key);
+      if (writeParam) router.setParams({ tab: key });
+      if (scroll && pageWidth > 0) {
+        programmaticTarget.current = key;
+        pagerRef.current?.scrollTo({ x: TABS.indexOf(key) * pageWidth, animated: true });
+      }
+    },
+    [mount, pageWidth, router],
+  );
+  const selectTab = useCallback((key: Tab) => commitTab(key, { scroll: true }), [commitTab]);
+
+  // A push of this screen with a new `?tab=` (a notification, the org page's
+  // officer card) moves the pager. Our own setParams round-trips here too and
+  // is a no-op because the tab already matches.
+  useEffect(() => {
+    if (!params.tab) return;
+    const next = resolveTab(params.tab);
+    if (next !== tabRef.current) commitTab(next, { scroll: true, writeParam: false });
+  }, [params.tab, commitTab]);
+
+  const onPagerLayout = (e: LayoutChangeEvent) => {
+    const w = Math.round(e.nativeEvent.layout.width);
+    if (w > 0 && w !== pageWidth) setPageWidth(w);
+  };
+
+  // First layout, rotation or a web resize: put the active page back in view.
+  // contentOffset alone isn't honoured on every platform, hence the effect.
+  useEffect(() => {
+    if (pageWidth <= 0) return;
+    pagerRef.current?.scrollTo({ x: TABS.indexOf(tabRef.current) * pageWidth, animated: false });
+  }, [pageWidth]);
+
+  /**
+   * Drives tab state from the pager. onScroll rather than onMomentumScrollEnd
+   * because react-native-web never fires the latter; a page has settled when
+   * the offset sits on a page boundary.
+   */
+  const onPagerScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    if (pageWidth <= 0) return;
+    const position = e.nativeEvent.contentOffset.x / pageWidth;
+    const target = programmaticTarget.current;
+    if (target) {
+      if (Math.abs(position - TABS.indexOf(target)) < 0.01) programmaticTarget.current = null;
+      return;
+    }
+    // Mount whatever is sliding into view so the swipe reveals real content.
+    const lo = Math.max(0, Math.floor(position));
+    const hi = Math.min(TABS.length - 1, Math.ceil(position));
+    mount([TABS[lo], TABS[hi]]);
+    const nearest = Math.round(position);
+    if (Math.abs(position - nearest) < 0.01) {
+      const key = TABS[Math.min(TABS.length - 1, Math.max(0, nearest))];
+      if (key !== tabRef.current) commitTab(key, { scroll: false });
+    }
+  };
+
   const header = useQuery({
     queryKey: orgKeys.detail(orgId),
     queryFn: () => api.get<OrgHeaderResponse>(`/orgs/${orgId}`, { token }),
@@ -259,7 +382,137 @@ export default function OrgConsoleScreen() {
     if (destination.tab === 'insights' && destination.eventId) {
       setInsightsFilter(destination.eventId);
     }
-    setTab(destination.tab);
+    selectTab(destination.tab);
+  };
+
+  const renderPanel = (key: Tab) => {
+    switch (key) {
+      case 'overview':
+        return (
+          <View className="gap-[24px]">
+            <OrgOverviewTab orgId={orgId} token={token} onNavigate={navigate} />
+
+            {/* --- Organization profile (see the file header) --- */}
+            <View className="gap-[12px]">
+              <Text className="font-roboto-semibold text-[16px] text-lhlInk">
+                Organization profile
+              </Text>
+              <View className="flex-row items-center">
+                <View>
+                  <OrgAvatar name={org?.name} uri={org?.profile_picture} size={60} />
+                  {/* Admin-only, the same modal as the description's pill;
+                      PATCH /orgs/:orgId re-checks the role either way. */}
+                  {isAdmin ? (
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="Edit organization picture and description"
+                      hitSlop={8}
+                      onPress={() => setEditingProfile(true)}
+                      className="absolute bottom-0 right-0 h-[22px] w-[22px] items-center justify-center rounded-full border-2 border-lhlBackgroundColor bg-lhlBurntOrange"
+                    >
+                      <PencilIcon width={11} height={11} color="#FFFFFF" />
+                    </Pressable>
+                  ) : null}
+                </View>
+                <View className="ml-[12px] flex-1">
+                  <Text numberOfLines={1} className="font-roboto-semibold text-[17px] text-lhlInk">
+                    {org?.name}
+                  </Text>
+                  <Text className="font-roboto mt-[4px] text-[11px] text-lhlSecondaryTextGrey">
+                    {org?.follower_count ?? 0} followers · {org?.following_count ?? 0} following
+                  </Text>
+                </View>
+              </View>
+
+              {/* Description (LOOP-261). Admin-only edit, matching PATCH
+                  /orgs/:orgId. The empty state is a prompt, because a
+                  missing description is the state most orgs are in. */}
+              <View>
+                {org?.bio ? (
+                  <Text className="font-roboto text-[13px] leading-[18px] text-lhlInk">
+                    {org.bio}
+                  </Text>
+                ) : (
+                  <Text className="font-roboto text-[13px] italic text-lhlSecondaryTextGrey">
+                    No description yet.
+                  </Text>
+                )}
+                {isAdmin ? (
+                  <Pressable
+                    onPress={() => setEditingProfile(true)}
+                    accessibilityRole="button"
+                    accessibilityLabel="Edit organization profile"
+                    hitSlop={8}
+                    className="mt-[8px] self-start rounded-full border border-lhlMutedBorder bg-lhlSurface px-[14px] py-[6px]"
+                  >
+                    <Text className="font-roboto-medium text-[12px] text-lhlInk">
+                      {org?.bio ? 'Edit Profile' : 'Add a description'}
+                    </Text>
+                  </Pressable>
+                ) : null}
+                {/* Socials and public contact email (LOOP-337). Admin-only. */}
+                {isAdmin ? <OrgLinksEditor orgId={orgId} token={token} /> : null}
+              </View>
+
+              <View className="flex-row gap-[8px]">
+                <StatTile
+                  label="Views"
+                  value={stats?.views ?? 0}
+                  icon={<EyeIcon width={16} height={16} color={colors.inkSecondary} />}
+                />
+                <StatTile
+                  label="Going"
+                  value={stats?.going ?? 0}
+                  icon={<PeopleIcon size={16} color={colors.inkSecondary} />}
+                />
+                <StatTile
+                  label="Saved"
+                  value={stats?.saved ?? 0}
+                  icon={<BookmarkIcon width={11} height={15} color={colors.inkSecondary} />}
+                />
+              </View>
+            </View>
+          </View>
+        );
+      case 'events':
+        return (
+          <OrgEventsTab
+            orgId={orgId}
+            token={token}
+            segment={eventSegment}
+            onSegmentChange={setEventSegment}
+            onOpenInsights={(eventId) => {
+              setInsightsFilter(eventId);
+              selectTab('insights');
+            }}
+          />
+        );
+      case 'people':
+        return (
+          <OrgConsolePeopleTab
+            orgId={orgId}
+            orgName={org?.name ?? ''}
+            token={token}
+            segment={peopleSegment}
+            onSegmentChange={setPeopleSegment}
+            onLeft={() => router.back()}
+          />
+        );
+      case 'insights':
+        return (
+          <OrgInsightsTab
+            orgId={orgId}
+            token={token}
+            eventFilter={insightsFilter}
+            onEventFilterChange={setInsightsFilter}
+          />
+        );
+      // Points & Status (10463:42475, LOOP-379); Files (10463:42321, LOOP-371).
+      case 'points':
+        return <OrgPointsTab orgId={orgId} token={token} />;
+      case 'files':
+        return <OrgFilesTab orgId={orgId} token={token} />;
+    }
   };
 
   return (
@@ -323,7 +576,7 @@ export default function OrgConsoleScreen() {
                   key={key}
                   accessibilityRole="tab"
                   accessibilityState={{ selected: active }}
-                  onPress={() => setTab(key)}
+                  onPress={() => selectTab(key)}
                   hitSlop={{ top: 8, bottom: 4 }}
                   className="gap-[8px]"
                 >
@@ -348,143 +601,44 @@ export default function OrgConsoleScreen() {
           <ActivityIndicator color={colors.brand} />
         </View>
       ) : (
-        <ScrollView
-          className="flex-1 bg-lhlBackgroundColor"
-          // Clear of the floating tab bar: this screen is pushed inside a tab now.
-          contentContainerStyle={{
-            paddingHorizontal: 20,
-            paddingTop: 24,
-            paddingBottom: 24 + tabBarOverlap,
-          }}
-          keyboardShouldPersistTaps="handled"
-        >
-          {tab === 'overview' ? (
-            <View className="gap-[24px]">
-              <OrgOverviewTab orgId={orgId} token={token} onNavigate={navigate} />
-
-              {/* --- Organization profile (see the file header) --- */}
-              <View className="gap-[12px]">
-                <Text className="font-roboto-semibold text-[16px] text-lhlInk">
-                  Organization profile
-                </Text>
-                <View className="flex-row items-center">
-                  <View>
-                    <OrgAvatar name={org?.name} uri={org?.profile_picture} size={60} />
-                    {/* Admin-only, the same modal as the description's pill;
-                        PATCH /orgs/:orgId re-checks the role either way. */}
-                    {isAdmin ? (
-                      <Pressable
-                        accessibilityRole="button"
-                        accessibilityLabel="Edit organization picture and description"
-                        hitSlop={8}
-                        onPress={() => setEditingProfile(true)}
-                        className="absolute bottom-0 right-0 h-[22px] w-[22px] items-center justify-center rounded-full border-2 border-lhlBackgroundColor bg-lhlBurntOrange"
-                      >
-                        <PencilIcon width={11} height={11} color="#FFFFFF" />
-                      </Pressable>
-                    ) : null}
-                  </View>
-                  <View className="ml-[12px] flex-1">
-                    <Text
-                      numberOfLines={1}
-                      className="font-roboto-semibold text-[17px] text-lhlInk"
+        <View className="flex-1" onLayout={onPagerLayout}>
+          {pageWidth > 0 ? (
+            <ScrollView
+              ref={pagerRef}
+              horizontal
+              pagingEnabled
+              directionalLockEnabled
+              showsHorizontalScrollIndicator={false}
+              scrollEventThrottle={16}
+              onScroll={onPagerScroll}
+              contentOffset={{ x: TABS.indexOf(tab) * pageWidth, y: 0 }}
+              keyboardShouldPersistTaps="handled"
+            >
+              {TABS.map((key) => (
+                <View key={key} style={{ width: pageWidth }}>
+                  {mounted.has(key) ? (
+                    <ScrollView
+                      className="flex-1 bg-lhlBackgroundColor"
+                      // Clear of the floating tab bar: this screen is pushed
+                      // inside a tab now.
+                      contentContainerStyle={{
+                        paddingHorizontal: 20,
+                        paddingTop: 24,
+                        paddingBottom: 24 + tabBarOverlap,
+                      }}
+                      keyboardShouldPersistTaps="handled"
                     >
-                      {org?.name}
-                    </Text>
-                    <Text className="font-roboto mt-[4px] text-[11px] text-lhlSecondaryTextGrey">
-                      {org?.follower_count ?? 0} followers · {org?.following_count ?? 0} following
-                    </Text>
-                  </View>
-                </View>
-
-                {/* Description (LOOP-261). Admin-only edit, matching PATCH
-                    /orgs/:orgId. The empty state is a prompt, because a
-                    missing description is the state most orgs are in. */}
-                <View>
-                  {org?.bio ? (
-                    <Text className="font-roboto text-[13px] leading-[18px] text-lhlInk">
-                      {org.bio}
-                    </Text>
-                  ) : (
-                    <Text className="font-roboto text-[13px] italic text-lhlSecondaryTextGrey">
-                      No description yet.
-                    </Text>
-                  )}
-                  {isAdmin ? (
-                    <Pressable
-                      onPress={() => setEditingProfile(true)}
-                      accessibilityRole="button"
-                      accessibilityLabel="Edit organization profile"
-                      hitSlop={8}
-                      className="mt-[8px] self-start rounded-full border border-lhlMutedBorder bg-lhlSurface px-[14px] py-[6px]"
-                    >
-                      <Text className="font-roboto-medium text-[12px] text-lhlInk">
-                        {org?.bio ? 'Edit Profile' : 'Add a description'}
-                      </Text>
-                    </Pressable>
+                      {renderPanel(key)}
+                    </ScrollView>
                   ) : null}
-                  {/* Socials and public contact email (LOOP-337). Admin-only. */}
-                  {isAdmin ? <OrgLinksEditor orgId={orgId} token={token} /> : null}
                 </View>
-
-                <View className="flex-row gap-[8px]">
-                  <StatTile
-                    label="Views"
-                    value={stats?.views ?? 0}
-                    icon={<EyeIcon width={16} height={16} color={colors.inkSecondary} />}
-                  />
-                  <StatTile
-                    label="Going"
-                    value={stats?.going ?? 0}
-                    icon={<PeopleIcon size={16} color={colors.inkSecondary} />}
-                  />
-                  <StatTile
-                    label="Saved"
-                    value={stats?.saved ?? 0}
-                    icon={<BookmarkIcon width={11} height={15} color={colors.inkSecondary} />}
-                  />
-                </View>
-              </View>
-            </View>
+              ))}
+            </ScrollView>
           ) : null}
-
-          {tab === 'events' ? (
-            <OrgEventsTab
-              orgId={orgId}
-              token={token}
-              segment={eventSegment}
-              onSegmentChange={setEventSegment}
-              onOpenInsights={(eventId) => {
-                setInsightsFilter(eventId);
-                setTab('insights');
-              }}
-            />
+          {Platform.OS === 'ios' ? (
+            <View className="absolute bottom-0 left-0 top-0" style={{ width: BACK_SWIPE_EDGE }} />
           ) : null}
-
-          {tab === 'people' ? (
-            <OrgConsolePeopleTab
-              orgId={orgId}
-              orgName={org?.name ?? ''}
-              token={token}
-              segment={peopleSegment}
-              onSegmentChange={setPeopleSegment}
-              onLeft={() => router.back()}
-            />
-          ) : null}
-
-          {tab === 'insights' ? (
-            <OrgInsightsTab
-              orgId={orgId}
-              token={token}
-              eventFilter={insightsFilter}
-              onEventFilterChange={setInsightsFilter}
-            />
-          ) : null}
-
-          {/* Points & Status (10463:42475, LOOP-379); Files (10463:42321, LOOP-371). */}
-          {tab === 'points' ? <OrgPointsTab orgId={orgId} token={token} /> : null}
-          {tab === 'files' ? <OrgFilesTab orgId={orgId} token={token} /> : null}
-        </ScrollView>
+        </View>
       )}
 
       <EditOrgProfileModal
