@@ -35,6 +35,13 @@ export interface OrgEvent {
   capacity: number | null;
   /** event_attendance rows (LOOP-363). The Past card's "N attended". */
   checkin_count: number;
+  /**
+   * Mean headline feedback rating, one decimal, and how many rated responses
+   * it is over: the Past card's "4.6 rating" pill. Null / 0 with none; absent
+   * from an older Worker.
+   */
+  average_rating?: number | null;
+  rating_count?: number;
   /** 'active' | 'draft' | 'cancelled'. */
   status: string | null;
   is_draft: boolean;

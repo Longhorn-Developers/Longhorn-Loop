@@ -3,6 +3,8 @@
 //
 // Order, matching the frame: avatar + Edit photo, First Name, Last Name,
 // Linked Socials (3 max), Bio, What's your major(s)?, Classification.
+// Home building (LOOP-340) follows Unique Classification: not in the frame,
+// it feeds My Orgs' "N min walk from GDC" on the Up next card.
 //
 // Two departures from the frame, both deliberate:
 //   - Classification stays a pill row rather than the frame's dropdown —
@@ -78,7 +80,18 @@ interface MeResponse {
     majors: string[];
     tags: string[];
     socials: LinkedSocial[];
+    /** Building code (users.home_building, migration 0044), or null. */
+    home_building?: string | null;
   };
+}
+
+interface BuildingsResponse {
+  buildings: { code: string; name: string }[];
+}
+
+/** The picker's option text: "GDC · Gates Dell Complex". */
+function buildingLabel(b: { code: string; name: string }): string {
+  return `${b.code} · ${b.name}`;
 }
 
 /** Order-insensitive compare, so re-picking the same values isn't a "change". */
@@ -120,6 +133,7 @@ export default function EditProfileScreen() {
   const [droppedMajors, setDroppedMajors] = useState<string[]>([]);
   const [uniqueClass, setUniqueClass] = useState<string[]>([]);
   const [tags, setTags] = useState<string[]>([]);
+  const [homeBuilding, setHomeBuilding] = useState<string | null>(null);
   const [isEditingInterests, setIsEditingInterests] = useState(false);
   const [openCategory, setOpenCategory] = useState<string | null>(null);
   const [showNameError, setShowNameError] = useState(false);
@@ -149,7 +163,30 @@ export default function EditProfileScreen() {
     setMajors(normalizeMajors(loaded.majors));
     setUniqueClass(loaded.unique_classification ?? []);
     setTags(loaded.tags ?? []);
+    setHomeBuilding(loaded.home_building ?? null);
   }, [loaded]);
+
+  // The UT building list (LOOP-340) lives on the server; it changes when UT
+  // adds a building, not during a session, so it is fetched once.
+  const buildings = useQuery({
+    queryKey: userKeys.buildings(),
+    queryFn: () => api.get<BuildingsResponse>('/users/buildings', { token }),
+    enabled: !!token,
+    staleTime: Infinity,
+  });
+  const buildingOptions = useMemo(
+    () => (buildings.data?.buildings ?? []).map(buildingLabel),
+    [buildings.data],
+  );
+  const codeByLabel = useMemo(
+    () => new Map((buildings.data?.buildings ?? []).map((b) => [buildingLabel(b), b.code])),
+    [buildings.data],
+  );
+  const homeBuildingLabel = useMemo(() => {
+    const b = buildings.data?.buildings.find((x) => x.code === homeBuilding);
+    // Before the list loads, the bare code still shows as the selected pill.
+    return b ? buildingLabel(b) : homeBuilding;
+  }, [buildings.data, homeBuilding]);
 
   const socials = loaded?.socials ?? [];
   const connected = socials.map((s) => s.platform);
@@ -175,9 +212,10 @@ export default function EditProfileScreen() {
       // the screen already dirty.
       !sameSet(majors, normalizeMajors(loaded.majors)) ||
       !sameSet(uniqueClass, loaded.unique_classification ?? []) ||
-      !sameSet(tags, loaded.tags ?? [])
+      !sameSet(tags, loaded.tags ?? []) ||
+      homeBuilding !== (loaded.home_building ?? null)
     );
-  }, [loaded, firstName, lastName, year, bio, majors, uniqueClass, tags]);
+  }, [loaded, firstName, lastName, year, bio, majors, uniqueClass, tags, homeBuilding]);
 
   // --- Mutations -----------------------------------------------------------
   const saveProfile = useMutation({
@@ -192,6 +230,7 @@ export default function EditProfileScreen() {
           majors,
           unique_classification: uniqueClass,
           tags,
+          home_building: homeBuilding,
         },
       }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: userKeys.me() }),
@@ -572,6 +611,31 @@ export default function EditProfileScreen() {
                   );
                 })}
               </View>
+            </View>
+
+            {/* Home building (LOOP-340) — not in the frame; see the header
+                comment. The searchable pill field is multi-select, so it is
+                held to one here: picking a second building replaces the
+                first, and removing the pill clears it. */}
+            <View className="mt-[18px]">
+              <SearchablePillDropdownField
+                label="Home building"
+                leftIcon={<LhlSearchIcon size={14} color={colors.inkSecondary} />}
+                placeholder={
+                  buildings.isError ? 'Couldn’t load buildings' : 'Search for a building...'
+                }
+                disabled={!buildings.data}
+                options={buildingOptions}
+                selectedValues={homeBuildingLabel ? [homeBuildingLabel] : []}
+                onSelect={(values) => {
+                  const added = values.find((v) => v !== homeBuildingLabel);
+                  setHomeBuilding(added ? (codeByLabel.get(added) ?? null) : null);
+                }}
+                borderRadius={6}
+              />
+              <Text className="mt-[6px] font-['Roboto-Flex'] text-[12px] text-lhlSecondaryTextGrey">
+                Where you usually are on campus. Your orgs’ events show the walk from here.
+              </Text>
             </View>
 
             {/* Interests — not in the frame; see the header comment.

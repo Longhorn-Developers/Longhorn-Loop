@@ -18,12 +18,12 @@ import {
   org as orgKeys,
   user as userKeys,
 } from '@/app/lib/queryKeys';
+import { useGoToTab } from '@/app/lib/openInTabs';
 import type { ThemeColors } from '@/app/lib/themeColors';
 import { useThemeColors } from '@/app/lib/themeColors';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
-import { useRouter } from 'expo-router';
 import React, { useMemo, useState } from 'react';
 import {
   Alert,
@@ -64,7 +64,7 @@ function getCreateEventErrorMessage(error: unknown): string {
 }
 
 export default function OptionalExtras() {
-  const router = useRouter();
+  const goToTab = useGoToTab();
   const colors = useThemeColors();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const { data, update, reset, goBack, setPreviewing } = useCreateEvent();
@@ -109,7 +109,9 @@ export default function OptionalExtras() {
           : []),
       ]);
       reset();
-      router.replace('/(tabs)/home?justPostedEvent=1');
+      // goToTab, not replace: Home has its own stack now, and a replace
+      // aimed at it would stack a second Home over whatever is open there.
+      goToTab('home', { justPostedEvent: '1' });
     },
     onError: (error) => {
       if (__DEV__) {

@@ -20,6 +20,7 @@
 import FadingNotice from '@/app/components/FadingNotice';
 import TextInputField from '@/app/components/inputs/TextInputField';
 import DragDismissSheet from '@/app/components/modals/DragDismissSheet';
+import { PreviewableAvatar } from '@/app/components/PhotoPreview';
 import { AvatarDisplay, hasAvatar } from '@/app/components/profile/AvatarDisplay';
 import ProfileTabRow from '@/app/components/profile/ProfileTabRow';
 import {
@@ -29,6 +30,7 @@ import {
   type FollowListKind,
   type FollowListSubject,
 } from '@/app/lib/followList';
+import { useGoToTab } from '@/app/lib/openInTabs';
 import { org as orgKeys, user as userKeys } from '@/app/lib/queryKeys';
 import { hitSlopFor } from '@/app/lib/tapTarget';
 import { useThemeColors } from '@/app/lib/themeColors';
@@ -85,6 +87,7 @@ export default function FollowListSheet({
 }: FollowListSheetProps) {
   const colors = useThemeColors();
   const router = useRouter();
+  const goToTab = useGoToTab();
   const queryClient = useQueryClient();
   const { height: windowHeight } = useWindowDimensions();
 
@@ -170,7 +173,9 @@ export default function FollowListSheet({
     }
     onClose();
     if (entry.kind === 'org') router.push(`/org/${entry.id}/profile`);
-    else if (entry.is_self) router.push('/(tabs)/profile');
+    // goToTab, not push: inside the Profile tab, push stacks a second
+    // Profile on top of the real one (see useGoToTab).
+    else if (entry.is_self) goToTab('profile');
     else router.push(`/user/${entry.id}`);
   };
 
@@ -310,7 +315,19 @@ function FollowRow({
         className="flex-1 flex-row items-center gap-[9px] pr-[10px]"
         style={{ minHeight: AVATAR }}
       >
-        <View
+        {/* Its own pressable inside the row's, so it can take the long press
+            (enlarge the picture). onPress is the row's own, so a tap on the
+            avatar still opens the profile exactly as before. */}
+        <PreviewableAvatar
+          preview={
+            isOrg
+              ? entry.profile_picture
+                ? { kind: 'image', uri: entry.profile_picture, shape: 'circle' }
+                : null
+              : { kind: 'user', user: entry }
+          }
+          onPress={onOpen}
+          accessibilityLabel={isOrg ? `${name} logo` : `${name}'s profile picture`}
           className="items-center justify-center overflow-hidden rounded-full bg-lhlPlaceholderGrey"
           style={{ width: AVATAR, height: AVATAR }}
         >
@@ -326,7 +343,7 @@ function FollowRow({
               {initials}
             </Text>
           )}
-        </View>
+        </PreviewableAvatar>
         <View className="flex-1">
           <View className="flex-row items-center gap-[4px]">
             <Text

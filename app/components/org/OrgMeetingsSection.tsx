@@ -20,8 +20,10 @@
 import TextInputField from '@/app/components/inputs/TextInputField';
 import DragDismissSheet from '@/app/components/modals/DragDismissSheet';
 import ProfileModal, { ModalAction } from '@/app/components/modals/ProfileModal';
+import { googleCalendarWeeklyUrl } from '@/app/lib/addToCalendar';
 import { ApiError, api } from '@/app/lib/api';
 import { useElevation } from '@/app/lib/elevation';
+import { openExternalUrl } from '@/app/lib/externalLink';
 import { org as orgKeys } from '@/app/lib/queryKeys';
 import { MIN_TAP_TARGET, hitSlopFor } from '@/app/lib/tapTarget';
 import { useThemeColors } from '@/app/lib/themeColors';
@@ -44,14 +46,47 @@ export interface OrgMeetingsSectionProps {
   orgId: number;
   role: 'admin' | 'editor';
   token: string | null;
+  /** Names the calendar event "Add" creates ("AIAA weekly meeting"). */
+  orgName?: string;
 }
 
-export default function OrgMeetingsSection({ orgId, role, token }: OrgMeetingsSectionProps) {
+export default function OrgMeetingsSection({
+  orgId,
+  role,
+  token,
+  orgName,
+}: OrgMeetingsSectionProps) {
   const elevation = useElevation();
   const colors = useThemeColors();
   const isAdmin = role === 'admin';
   /** null = closed; 'new' = adding; a meeting = editing it. */
   const [editing, setEditing] = useState<OrgMeeting | 'new' | null>(null);
+  const [calendarError, setCalendarError] = useState<string | null>(null);
+
+  // "Add" (10463:39611): the meeting as a weekly Google Calendar series from
+  // its next occurrence -- see googleCalendarWeeklyUrl for why recurring.
+  const addToCalendar = async (m: OrgMeeting) => {
+    setCalendarError(null);
+    const nextDate = new Date();
+    nextDate.setDate(nextDate.getDate() + daysUntilNext(m));
+    const label = m.label?.trim();
+    const url = googleCalendarWeeklyUrl({
+      title: label
+        ? orgName
+          ? `${orgName}: ${label}`
+          : label
+        : orgName
+          ? `${orgName} meeting`
+          : 'Org meeting',
+      day_of_week: m.day_of_week,
+      start_time: m.start_time,
+      end_time: m.end_time,
+      location: m.location,
+      notes: m.notes,
+      nextDate,
+    });
+    if (!url || !(await openExternalUrl(url))) setCalendarError('Couldn’t open Google Calendar.');
+  };
 
   const meetings = useQuery({
     queryKey: orgKeys.meetings(orgId),
@@ -98,10 +133,15 @@ export default function OrgMeetingsSection({ orgId, role, token }: OrgMeetingsSe
             key={m.id}
             meeting={m}
             featured={m.id === soonestId}
+            onAdd={() => void addToCalendar(m)}
             onEdit={isAdmin ? () => setEditing(m) : undefined}
           />
         ))
       )}
+
+      {calendarError ? (
+        <Text className="font-roboto text-[12px] text-lhlDestructiveRed">{calendarError}</Text>
+      ) : null}
 
       {canAdd || list.length > 0 ? (
         <View className="flex-row items-center justify-between">
@@ -163,19 +203,21 @@ function nextMeetingLabel(days: number): string {
  * Figma "Org Page"): a calendar tile, "Meets Thursdays · 6:00 PM", and
  * "BLT 2.503 · Next meeting in 3 days".
  *
- * The frame's right-hand button is "Add" (to calendar). Here it is the admin's
- * edit pencil instead, and absent for everyone else: there is no recurring
- * calendar export (addToCalendar.ts builds one-off Google links), and an Add
- * that quietly adds a single Thursday would be wrong every week after.
+ * The frame's right-hand button is "Add" (to calendar), for everyone who can
+ * see the card. It adds the WEEKLY series (googleCalendarWeeklyUrl), not one
+ * date -- a single Thursday would be wrong every week after. Admins also keep
+ * the edit pencil after it.
  */
 function MeetingCard({
   meeting: m,
   featured,
+  onAdd,
   onEdit,
 }: {
   meeting: OrgMeeting;
   /** The soonest meeting: elevation.featured instead of elevation.card. */
   featured: boolean;
+  onAdd: () => void;
   onEdit?: () => void;
 }) {
   const elevation = useElevation();
@@ -205,6 +247,15 @@ function MeetingCard({
           </Text>
         ) : null}
       </View>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`Add ${label || 'this meeting'} to your calendar, every week`}
+        onPress={onAdd}
+        hitSlop={hitSlopFor(28)}
+        className="h-[28px] items-center justify-center rounded-full border border-lhlBorderSoft bg-lhlSurface px-[12px]"
+      >
+        <Text className="font-roboto-semibold text-[12px] text-lhlAccent">Add</Text>
+      </Pressable>
       {onEdit ? (
         <Pressable
           accessibilityRole="button"

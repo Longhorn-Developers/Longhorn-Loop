@@ -13,6 +13,7 @@ import EventFlyerPlaceholder from '@/app/components/EventFlyerPlaceholder';
 import { formatEventDate, type ApiEvent } from '@/app/components/EventCard';
 import { useOnboarding } from '@/app/context/OnboardingContext';
 import { api } from '@/app/lib/api';
+import { useOpenInTabs } from '@/app/lib/openInTabs';
 import { user as userKeys } from '@/app/lib/queryKeys';
 import ArrowLeftIcon from '@/assets/images/arrow-left.svg';
 import { useQuery } from '@tanstack/react-query';
@@ -96,6 +97,9 @@ function PastEventCard({ event, onPress }: { event: ApiEvent; onPress: () => voi
 export default function PastEventsScreen() {
   const colors = useThemeColors();
   const router = useRouter();
+  // Root-stack screen: tab routes open via useOpenInTabs, not router.push.
+  // See app/lib/openInTabs.ts for why a push would duplicate the tabs.
+  const openInTabs = useOpenInTabs();
   const { data: onboarding } = useOnboarding();
   const token = onboarding.token || null;
 
@@ -185,7 +189,7 @@ export default function PastEventsScreen() {
               <PastEventCard
                 key={`${activeTab}-${event.id}`}
                 event={event}
-                onPress={() => router.push(`/event/${event.id}`)}
+                onPress={() => openInTabs(`/event/${event.id}`)}
               />
             ))
           )}

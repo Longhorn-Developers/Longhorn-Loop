@@ -1,7 +1,7 @@
 // Requests segment of the console's People tab (LOOP-367).
 //
 // Figma: "Org Console · Join Requests" 10463:40658. A "Join method" row that
-// opens How people join (app/org/[id]/join-settings.tsx), a Pending / History
+// opens How people join (app/(tabs)/(home,explore,orgs,profile)/org/[id]/join-settings.tsx), a Pending / History
 // head, then one card per request: 44pt initials, name, major · year, when
 // they asked, the screening answer in a recessed box, and Decline / Approve.
 //

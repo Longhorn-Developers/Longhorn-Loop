@@ -7,10 +7,10 @@
  * builds it with buildCheckinDeepLink, so the two ends cannot disagree on the
  * shape.
  *
- * Design defaults until the open questions are answered (LOOP-359 brief):
- * members scan the door QR; officers check people in manually; "Scan a
- * member" (an officer scanning a member's pass) is deferred; walk-ins must be
- * existing Loop users.
+ * Design defaults (LOOP-359 brief): members scan the door QR; officers check
+ * people in manually; walk-ins must be existing Loop users. "Scan a member"
+ * -- an officer scanning a member's personal pass -- was deferred and is now
+ * built (the member pass below).
  *
  * Dependency-free so both sides can import it.
  */
@@ -46,4 +46,49 @@ export function parseCheckinDeepLink(url: string): { eventId: number; token: str
     return null;
   }
   return token ? { eventId, token } : null;
+}
+
+// ---------------------------------------------------------------------------
+// Member check-in pass ("Scan a member", LOOP-363/366).
+//
+// The reverse of the door QR: the MEMBER shows a code and an officer scans it
+// from Live Check-in. The pass is `loop-pass:{userId}.{expSeconds}.{mac}`,
+// where mac is an HMAC the Worker computes with JWT_SECRET (see
+// server/src/lib/checkinToken.ts) -- the client only ever displays the string
+// it was handed, so nothing secret lives in the app and a pass cannot be
+// minted for someone else.
+//
+// Deliberately NOT a longhornloop:// link: a member's pass is meaningless to
+// anyone but an officer's scanner, so the OS camera opening the app on it
+// would only lead to a dead end. The custom prefix lets each scanner reject
+// the other's code with a useful hint instead of a generic failure.
+//
+// Not bound to an event: one pass works at whichever event the officer is
+// running, and the officer's route checks the team and the window. A short
+// lifetime (below) is what stops a screenshot being reused later.
+
+export const MEMBER_PASS_PREFIX = 'loop-pass:';
+
+/** How long a minted pass is accepted. The pass screen refreshes before this. */
+export const MEMBER_PASS_TTL_MS = 2 * 60_000;
+
+export function buildMemberPass(userId: number, expSeconds: number, mac: string): string {
+  return `${MEMBER_PASS_PREFIX}${userId}.${expSeconds}.${mac}`;
+}
+
+/** null for anything that is not a well-formed pass. Says nothing about validity. */
+export function parseMemberPass(
+  value: string,
+): { userId: number; expSeconds: number; mac: string } | null {
+  if (!value.startsWith(MEMBER_PASS_PREFIX)) return null;
+  const match = /^(\d{1,15})\.(\d{1,15})\.([A-Za-z0-9_-]{10,64})$/.exec(
+    value.slice(MEMBER_PASS_PREFIX.length).trim(),
+  );
+  if (!match) return null;
+  const userId = Number(match[1]);
+  const expSeconds = Number(match[2]);
+  if (!Number.isSafeInteger(userId) || userId <= 0 || !Number.isSafeInteger(expSeconds)) {
+    return null;
+  }
+  return { userId, expSeconds, mac: match[3] };
 }

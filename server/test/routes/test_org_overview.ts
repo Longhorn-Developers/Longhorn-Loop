@@ -199,6 +199,34 @@ describeOrSkip('org overview and attention (LOOP-381)', () => {
     expect((await h.json(null, 'GET', '/orgs/mine/attention')).status).toBe(401);
   });
 
+  it('lists check-in and draft reminders apart from the to-do counts', async () => {
+    const soon = event(A, 2, 4); // default window opens in 1.5h -> soon
+    const open = event(B, 0.25, 2); // window opened 15 min ago -> open now
+    event(A, 30, 32); // opens tomorrow: outside CHECKIN_SOON_HOURS
+    event(A, -5, -3); // closed 2h ago
+    event(A, 3, 4, { status: 'cancelled' });
+    const explicit = event(B, 20, 22, { checkin_opens_at: hoursFromNow(6) }); // explicit opening
+    event(C, 1, 2); // not the caller's org
+    const draftOld = event(A, 48, 50, { status: 'draft', updated_at: '2026-01-01 00:00:00' });
+    const draftNew = event(A, 48, 50, { status: 'draft', updated_at: '2026-02-01 00:00:00' });
+    event(C, 48, 50, { status: 'draft' });
+    void draftOld;
+
+    const body = (await h.json(U.officer.email, 'GET', '/orgs/mine/attention')).body;
+    expect(body.reminders.map((r: any) => [r.kind, r.org.id, r.event.id])).toEqual([
+      ['checkin_opens', B, open],
+      ['checkin_opens', A, soon],
+      ['checkin_opens', B, explicit],
+      ['draft', A, draftNew],
+    ]);
+    expect(body.reminders[0]).toMatchObject({ is_open: true, paused: false });
+    expect(body.reminders[1].is_open).toBe(false);
+    expect(Date.parse(body.reminders[1].opens_at)).toBeGreaterThan(Date.now());
+    expect(body.reminders[3].count).toBe(2);
+    // Reminders aren't to-dos: only A's join requests count.
+    expect(body.counts.total).toBe(1);
+  });
+
   it('lists recent updates newest first', async () => {
     const m = h.db.prepare(
       'INSERT INTO org_memberships (org_id, user_id, source, joined_at) VALUES (?, ?, ?, ?)',

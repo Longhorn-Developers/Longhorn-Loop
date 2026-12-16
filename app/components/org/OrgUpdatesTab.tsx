@@ -7,7 +7,7 @@
 // WHO SEES WHAT. Everyone reads -- GET /orgs/:id/posts is public, like the
 // org's events. The management team (admin AND editor; the server allows both)
 // also gets a "Post an update" button above the feed, which opens the full
-// Post Update composer (app/org/[id]/post.tsx, LOOP-377 -- it replaced the
+// Post Update composer (app/(tabs)/(home,explore,orgs,profile)/org/[id]/post.tsx, LOOP-377 -- it replaced the
 // inline text box this tab had under LOOP-338), and Pin / Delete under each
 // post.
 // Those controls are presentation: every write is checked again on the server

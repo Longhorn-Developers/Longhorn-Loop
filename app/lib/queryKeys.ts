@@ -49,6 +49,9 @@ export const notifications = {
 export const user = {
   all: ['user'] as const,
   me: () => [...user.all, 'me'] as const,
+  // GET /users/buildings, Edit Profile's home-building picker (LOOP-340).
+  // Static data, but under user.all like the rest of /users.
+  buildings: () => [...user.all, 'buildings'] as const,
   socials: () => [...user.all, 'socials'] as const,
   pastEvents: () => [...user.all, 'past-events'] as const,
   // My Events grid. The params object is part of the key so switching tab,
@@ -72,6 +75,10 @@ export const user = {
   followListAll: (id: number | string) => [...user.all, 'follow-list', String(id)] as const,
   followList: (id: number | string, kind: 'followers' | 'following', q = '') =>
     [...user.followListAll(id), kind, q] as const,
+  // My personal check-in pass ("Scan a member", GET /users/me/checkin-pass).
+  // A short-lived signed code: the pass screen refetches it on the server's
+  // refresh_in_ms and never serves a cached one (staleTime/gcTime 0).
+  checkinPass: () => [...user.all, 'checkin-pass'] as const,
 };
 
 // User settings (/settings). One row per user; `mine` is the whole thing.
@@ -186,6 +193,11 @@ export const org = {
   // team) drops this too; a review done in the console is picked up by the
   // 30s staleTime on the next visit to My Orgs.
   mineAttention: () => [...org.mine(), 'attention'] as const,
+  // The caller's unpaid dues across their orgs (GET /orgs/mine/dues, LOOP-340),
+  // under mine() so anything refreshing "my orgs" refreshes it.
+  mineDues: () => [...org.mine(), 'dues'] as const,
+  // An org's dues + roster paid state (GET /orgs/:id/dues, team only).
+  dues: (id: number | string) => [...org.all, 'dues', String(id)] as const,
   // Points program (LOOP-379 console, LOOP-380 member side). pointsAll(id) is
   // the prefix a settings / tier / category edit drops, because the member's
   // own total, tier and requestable list all derive from them; each key

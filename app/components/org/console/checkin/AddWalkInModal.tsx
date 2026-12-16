@@ -6,6 +6,10 @@
 // the method: 'manual' for someone with an RSVP, 'walk_in' for someone
 // without, so the picker does not ask.
 //
+// Each result reads "Computer Science · Senior · email" (personLine): two
+// people can share a name, and major + class year is how an officer at the
+// door tells them apart without reading out an email.
+//
 // The frame has no picker; this reuses the console's centred modal shell
 // (ProfileModal, as the Officers tab's invite flow does) rather than invent a
 // new sheet.
@@ -13,7 +17,10 @@
 import ProfileModal, { ModalAction } from '@/app/components/modals/ProfileModal';
 import TextInputField from '@/app/components/inputs/TextInputField';
 import { InitialsAvatar } from '@/app/components/org/console/ConsoleUi';
-import type { WalkInSearchResponse } from '@/app/components/org/console/checkin/checkinTypes';
+import {
+  personLine,
+  type WalkInSearchResponse,
+} from '@/app/components/org/console/checkin/checkinTypes';
 import { api } from '@/app/lib/api';
 import { events as eventKeys } from '@/app/lib/queryKeys';
 import { useThemeColors } from '@/app/lib/themeColors';
@@ -115,7 +122,7 @@ export default function AddWalkInModal({
                   numberOfLines={1}
                   className="font-roboto text-[12px] text-lhlSecondaryTextGrey"
                 >
-                  {u.email}
+                  {[personLine(u), u.email].filter(Boolean).join(' · ')}
                 </Text>
               </View>
               {pendingUserId === u.id ? (

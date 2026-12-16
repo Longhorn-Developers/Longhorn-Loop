@@ -33,10 +33,11 @@
 //    has yet — so the card picks by the same rules rather than drawing every
 //    button on every card.
 //
-// 4. PAST RATING AND SHOW RATE. The frame's "4.6 rating" pill needs feedback
-//    results; the list row carries no rating, so the pill is not drawn rather
-//    than drawn empty (the rating lives on the Feedback Form screen, LOOP-375,
-//    which the card's Feedback button opens). "41 attended · 79% show rate" is real: checkin_count comes
+// 4. PAST RATING AND SHOW RATE. The frame's "4.6 rating" pill is the row's
+//    average_rating (the mean headline rating, the number the Feedback
+//    results screen leads with, LOOP-375). Drawn only when at least one
+//    response is rated -- an event with no feedback gets no pill rather than
+//    an empty or "0.0" one. "41 attended · 79% show rate" is real: checkin_count comes
 //    from event_attendance (LOOP-363) and the rate is that over Going. With
 //    no check-ins the line says how many were going instead.
 //
@@ -501,8 +502,12 @@ function PastCard({
             tone="mutedInk"
           />
         }
-        // Rating pill omitted until feedback exists — note 4 in the header.
-        pill={null}
+        // Only once someone has rated it -- note 4 in the header.
+        pill={
+          event.average_rating != null && (event.rating_count ?? 0) > 0 ? (
+            <Pill label={`${event.average_rating.toFixed(1)} rating`} tone="tint" />
+          ) : null
+        }
         title={event.title}
         meta={meta}
       />

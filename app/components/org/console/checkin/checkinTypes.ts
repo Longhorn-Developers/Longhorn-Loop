@@ -2,6 +2,7 @@
 // server/src/routes/attendance.worker.ts (LOOP-363).
 
 import { formatClock, parseServerDate } from '@/app/components/org/console/eventTiming';
+import { normalizeYear } from '@/app/lib/yearOptions';
 import type { CheckinMethod } from '@/shared/checkin';
 
 export interface CheckinWindow {
@@ -20,6 +21,13 @@ export interface RosterUser {
   first_name: string;
   last_name: string;
   email: string;
+  /**
+   * users.year_classification and the FIRST of user_majors, as every
+   * attendance route returns them (presentUser in attendance.worker.ts).
+   * Optional and nullable: onboarding lets people skip both.
+   */
+  year_classification?: string | null;
+  major?: string | null;
 }
 
 export interface RosterRow {
@@ -90,4 +98,15 @@ export function windowState(window: CheckinWindow | undefined, now: Date): strin
   const opens = parseServerDate(window.opens_at);
   if (opens && now < opens) return 'CHECK-IN · NOT OPEN YET';
   return 'CHECK-IN · CLOSED';
+}
+
+/**
+ * "Computer Science · Senior" -- who this person is, for the roster row and
+ * the Scan a member result (LOOP-366). Major first, like the frame's
+ * "Aerospace '29" and the console's Members list. The class year goes through
+ * normalizeYear so a legacy "Freshmen" reads like everyone else's. '' when
+ * the person skipped both, so callers can fall back.
+ */
+export function personLine(user: RosterUser): string {
+  return [user.major, normalizeYear(user.year_classification)].filter(Boolean).join(' · ');
 }

@@ -22,7 +22,10 @@ CREATE TABLE IF NOT EXISTS users (
   -- uploaded photo URL, both replacing `avatar` as what onboarding writes
   -- (migration 0018). See that file for display precedence.
   avatar_config TEXT,
-  profile_photo_url TEXT
+  profile_photo_url TEXT,
+  -- Home building code from lib/utBuildings.ts (LOOP-340, migration 0044),
+  -- e.g. 'GDC'. NULL = unset. Drives My Orgs' "N min walk from GDC".
+  home_building TEXT
 );
 
 -- Linked socials -- up to MAX_LINKED_SOCIALS (3) per user (LOOP-181).
@@ -210,6 +213,11 @@ CREATE TABLE IF NOT EXISTS events (
   checkin_paused_at TEXT,
   -- Points category (LOOP-369, migration 0032). NULL = earns no points.
   point_category_id INTEGER REFERENCES org_point_categories(id) ON DELETE SET NULL,
+  -- Room-change history (LOOP-340, migration 0043): the location before the
+  -- latest change to a published event, and when. NULL = never moved (or
+  -- moved back). Drives My Orgs' "Room changed" chip.
+  previous_location TEXT,
+  location_changed_at TEXT,
   UNIQUE(source, source_event_id)
 );
 
@@ -298,6 +306,31 @@ CREATE TABLE IF NOT EXISTS org_memberships (
   PRIMARY KEY (org_id, user_id)
 );
 CREATE INDEX IF NOT EXISTS idx_org_memberships_user ON org_memberships(user_id);
+
+-- Dues TRACKING (LOOP-340, migration 0045). Loop never moves money: officers
+-- set what is owed and the org's own payment link, members tap Pay (the link),
+-- officers mark them paid. One current period per org; DELETE ends it and its
+-- payments, so the next period starts with nobody paid. See the migration.
+CREATE TABLE IF NOT EXISTS org_dues (
+  id           INTEGER PRIMARY KEY AUTOINCREMENT,
+  org_id       INTEGER NOT NULL UNIQUE REFERENCES organizations(id) ON DELETE CASCADE,
+  amount_cents INTEGER NOT NULL CHECK (amount_cents > 0),
+  label        TEXT,
+  due_date     TEXT,
+  payment_url  TEXT,
+  updated_by   INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  created_at   TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  updated_at   TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+-- No row = unpaid for that period.
+CREATE TABLE IF NOT EXISTS org_dues_payments (
+  dues_id   INTEGER NOT NULL REFERENCES org_dues(id) ON DELETE CASCADE,
+  user_id   INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  marked_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  marked_at TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  PRIMARY KEY (dues_id, user_id)
+);
+CREATE INDEX IF NOT EXISTS idx_org_dues_payments_user ON org_dues_payments(user_id);
 
 -- "Request To Join" queue (LOOP-336). At most one pending row per person per
 -- org (partial unique index); declined requesters may ask again as a new row.
@@ -395,6 +428,18 @@ CREATE TABLE IF NOT EXISTS org_point_requests (
   UNIQUE (org_id, user_id, event_id)
 );
 CREATE INDEX IF NOT EXISTS idx_org_point_requests_org ON org_point_requests(org_id, status, created_at);
+
+-- Proof photos, up to MAX_POINT_REQUEST_PHOTOS per request (migration 0046,
+-- see it for why a child table). photo_key above mirrors position 0 for older
+-- clients. r2_key is never sent to a client.
+CREATE TABLE IF NOT EXISTS org_point_request_photos (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  request_id INTEGER NOT NULL REFERENCES org_point_requests(id) ON DELETE CASCADE,
+  position   INTEGER NOT NULL,
+  r2_key     TEXT    NOT NULL,
+  created_at TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  UNIQUE (request_id, position)
+);
 
 -- Org files library (LOOP-364, migration 0034). r2_key is never sent to a
 -- client: downloads are Worker-proxied and re-check audience every request.
@@ -563,6 +608,17 @@ CREATE TABLE IF NOT EXISTS org_post_poll_votes (
 
 CREATE INDEX IF NOT EXISTS idx_org_post_poll_votes_user
   ON org_post_poll_votes (user_id, post_id);
+
+-- Post photos, up to MAX_ORG_POST_PHOTOS per post (migration 0046).
+-- org_posts.image_key mirrors position 0 for older clients.
+CREATE TABLE IF NOT EXISTS org_post_photos (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  post_id    INTEGER NOT NULL REFERENCES org_posts(id) ON DELETE CASCADE,
+  position   INTEGER NOT NULL,
+  r2_key     TEXT    NOT NULL,
+  created_at TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  UNIQUE (post_id, position)
+);
 
 -- Per-org notification toggles (Figma Frame 470). One row per org; defaults
 -- match the design's on-by-default state.

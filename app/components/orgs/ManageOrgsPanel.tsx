@@ -14,11 +14,14 @@
 // they are an admin). The rows are the server's, in its order, so this and
 // the console Overview's Needs attention can never disagree.
 //
-// NOT DRAWN: the frame's "Check-in opens at 5:30 PM" and "Post update is
-// still a draft" rows. There are no draft posts (a post is published or
-// scheduled), and check-in opening is a time, not a to-do; the server's four
-// kinds are join requests, point requests, feedback not sent and insights
-// ready.
+// REMINDERS. The frame's "Check-in opens at 5:30 PM" and "... is still a
+// draft" rows are the response's `reminders` (lib/orgAttention.ts REMINDERS),
+// drawn in the same card after the to-dos. They are NOT in the "N to do" pill:
+// that counts the server's four attention kinds, the same number as the
+// Member / Manage · N switch, and neither a check-in opening nor an unfinished
+// draft is someone waiting on a decision. The draft is an EVENT draft -- posts
+// have no draft state (published or scheduled), so "Post update" drafts
+// can't exist. `reminders` is absent from an older Worker; no rows then.
 
 import { ConsoleButton, Pill } from '@/app/components/org/console/ConsoleUi';
 import {
@@ -35,7 +38,7 @@ import { org as orgKeys } from '@/app/lib/queryKeys';
 import { useThemeColors } from '@/app/lib/themeColors';
 import ChevronRightIcon from '@/assets/images/chevron-right.svg';
 import { useQuery } from '@tanstack/react-query';
-import { useRouter } from 'expo-router';
+import { useRouter, type Href } from 'expo-router';
 import React, { useState } from 'react';
 import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 
@@ -75,6 +78,50 @@ export interface MineAttentionResponse {
     role: 'admin' | 'editor';
     next_event: (EventRef & { rsvp_count: number }) | null;
   })[];
+  /** Absent from a Worker older than the reminders (see the header). */
+  reminders?: Reminder[];
+}
+
+export type Reminder =
+  | {
+      kind: 'checkin_opens';
+      org: OrgRef;
+      event: EventRef;
+      opens_at: string;
+      closes_at: string;
+      is_open: boolean;
+      paused: boolean;
+    }
+  | { kind: 'draft'; org: OrgRef; count: number; event: EventRef };
+
+/** Title, subtitle and destination for one reminder row. */
+export function describeReminder(
+  r: Reminder,
+  now: Date,
+): { title: string; subtitle: string; href: Href } {
+  const title = r.event.title.trim() || 'Untitled event';
+  if (r.kind === 'checkin_opens') {
+    const opens = parseServerDate(r.opens_at);
+    let heading: string;
+    if (r.is_open) heading = 'Check-in is open';
+    else if (r.paused) heading = 'Check-in is paused';
+    else if (!opens) heading = 'Check-in opens soon';
+    else {
+      // The horizon is 12 hours, so "tomorrow" is the only other day it can be.
+      const day = calendarDaysUntil(opens, now) === 0 ? '' : 'tomorrow ';
+      heading = `Check-in opens ${day}at ${formatClock(opens)}`;
+    }
+    return {
+      title: heading,
+      subtitle: `${r.org.name} · ${title}`,
+      href: `/org/${r.org.id}/checkin/${r.event.id}`,
+    };
+  }
+  return {
+    title: r.count === 1 ? `${title} is still a draft` : `${r.count} event drafts not published`,
+    subtitle: r.count === 1 ? r.org.name : `${r.org.name} · latest: ${title}`,
+    href: `/org/${r.org.id}?tab=events&segment=drafts`,
+  };
 }
 
 /** The shared query: MyOrgsPanel reads it for the switch's count and the nudge. */
@@ -268,6 +315,7 @@ export default function ManageOrgsPanel({ token }: { token: string | null }) {
   }
 
   const todo = data.attention.length;
+  const reminders = data.reminders ?? [];
 
   return (
     <View className="gap-[24px] px-[20px]">
@@ -276,7 +324,7 @@ export default function ManageOrgsPanel({ token }: { token: string | null }) {
           title="Needs your attention"
           right={todo > 0 ? <Pill label={`${todo} to do`} tone="tint" /> : undefined}
         />
-        {todo === 0 ? (
+        {todo === 0 && reminders.length === 0 ? (
           <View
             className="rounded-[16px] border border-lhlBorderSoft bg-lhlSurface px-[16px] py-[12px]"
             style={elevation.card}
@@ -287,19 +335,34 @@ export default function ManageOrgsPanel({ token }: { token: string | null }) {
           </View>
         ) : (
           <Group>
-            {data.attention.map((row) => {
-              const d = describeAttention(row, now);
-              return (
-                <GroupRow
-                  key={`${row.kind}-${row.org_id}`}
-                  org={row.org}
-                  title={d.title}
-                  subtitle={d.subtitle}
-                  onPress={() => router.push(d.href)}
-                  right={<ChevronRightIcon width={18} height={18} color={colors.inkSecondary} />}
-                />
-              );
-            })}
+            {[
+              ...data.attention.map((row) => {
+                const d = describeAttention(row, now);
+                return (
+                  <GroupRow
+                    key={`${row.kind}-${row.org_id}`}
+                    org={row.org}
+                    title={d.title}
+                    subtitle={d.subtitle}
+                    onPress={() => router.push(d.href)}
+                    right={<ChevronRightIcon width={18} height={18} color={colors.inkSecondary} />}
+                  />
+                );
+              }),
+              ...reminders.map((r) => {
+                const d = describeReminder(r, now);
+                return (
+                  <GroupRow
+                    key={`${r.kind}-${r.org.id}-${r.event.id}`}
+                    org={r.org}
+                    title={d.title}
+                    subtitle={d.subtitle}
+                    onPress={() => router.push(d.href)}
+                    right={<ChevronRightIcon width={18} height={18} color={colors.inkSecondary} />}
+                  />
+                );
+              }),
+            ]}
           </Group>
         )}
       </View>

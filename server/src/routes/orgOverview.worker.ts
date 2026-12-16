@@ -17,6 +17,7 @@ import {
   recentUpdates,
   type AttentionKind,
   type AttentionRow,
+  type OrgAttention,
 } from '../lib/orgAttention';
 import { getAuthUser, getUserId } from '../lib/utils';
 import type { Env } from '../worker';
@@ -30,7 +31,13 @@ export const orgOverviewRoutes = new Hono<{ Bindings: Env }>();
 //            total},
 //   attention: [{kind, org:{id,name,profile_picture}, count, oldest_at, event}],
 //   recent_updates: [{kind:'join'|'feedback_score'|'rsvp_milestone', org, at, ...}],
-//   organizations: [{id, name, profile_picture, role, next_event}] }
+//   organizations: [{id, name, profile_picture, role, next_event}],
+//   reminders: [{kind:'checkin_opens', org, event, opens_at, closes_at, is_open, paused}
+//             | {kind:'draft', org, count, event}] }
+//
+// reminders are lib/orgAttention.ts's REMINDERS: not counted in `counts` (they
+// aren't anyone waiting on a decision), check-ins first, soonest opening first,
+// then one draft row per org with any.
 //
 // counts are ROWS' counts summed (3 join requests in one org and 2 in another
 // is join_requests: 5); insights_ready counts orgs with an event ready. A
@@ -98,8 +105,59 @@ orgOverviewRoutes.get('/mine/attention', async (c) => {
       role: o.role,
       next_event: state.get(o.id)?.next_event ?? null,
     })),
+    reminders: mineReminders(ids, state).map(({ org_id, ...r }) => ({ ...r, org: orgRef(org_id) })),
   });
 });
+
+type Reminder =
+  | {
+      kind: 'checkin_opens';
+      org_id: number;
+      event: { id: number; title: string; start_datetime: string | null };
+      opens_at: string;
+      closes_at: string;
+      is_open: boolean;
+      paused: boolean;
+    }
+  | {
+      kind: 'draft';
+      org_id: number;
+      count: number;
+      event: { id: number; title: string; start_datetime: string | null };
+    };
+
+/** The reminders for /mine/attention, in display order (see the route comment). */
+function mineReminders(ids: number[], state: Map<number, OrgAttention>): Reminder[] {
+  const checkins: Reminder[] = [];
+  const drafts: Reminder[] = [];
+  for (const id of ids) {
+    const a = state.get(id);
+    if (!a) continue;
+    for (const e of a.checkin_soon) {
+      checkins.push({
+        kind: 'checkin_opens',
+        org_id: id,
+        event: { id: e.id, title: e.title, start_datetime: e.start_datetime },
+        opens_at: e.opens_at,
+        closes_at: e.closes_at,
+        is_open: e.is_open,
+        paused: e.paused,
+      });
+    }
+    if (a.drafts.latest) {
+      const e = a.drafts.latest;
+      drafts.push({
+        kind: 'draft',
+        org_id: id,
+        count: a.drafts.count,
+        event: { id: e.id, title: e.title, start_datetime: e.start_datetime },
+      });
+    }
+  }
+  const opens = (r: Reminder) => (r.kind === 'checkin_opens' ? r.opens_at : '');
+  checkins.sort((a, b) => opens(a).localeCompare(opens(b)) || a.event.id - b.event.id);
+  return [...checkins, ...drafts];
+}
 
 // GET /orgs/:orgId/overview -- the console's Overview tab.
 //

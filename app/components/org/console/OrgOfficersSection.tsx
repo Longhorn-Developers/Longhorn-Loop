@@ -11,8 +11,11 @@
 // 1. THE PERMISSION LINE IS THE ROLE, NOT PER-PERSON GRANTS. The frame reads
 //    like each officer has their own permission set, but org_members has only
 //    a role, so the line is derived from it: admins can do everything, editors
-//    everything except the team and the org's settings. The frame's "N events"
-//    count is not drawn — nothing records who created an event for an org.
+//    everything except the team and the org's settings. The frame's "N events
+//    · N posts" beside it IS per person: the server counts the org's
+//    published events each officer created (events.created_by_user_id) and
+//    the org's published posts they authored (GET /members event_count /
+//    post_count). Absent from an older Worker, so the counts just don't draw.
 //
 // 2. THE MANAGEMENT CONTROLS MOVED INTO A SHEET. The old rows carried a swap
 //    icon, a trash can and a "+ Add title" link inline; the frame's cards carry
@@ -57,6 +60,9 @@ export interface Officer {
   role: 'admin' | 'editor';
   /** Officer title ("President"), LOOP-337. Null until an admin sets one. */
   title?: string | null;
+  /** Note 1 in the header. Absent from an older Worker. */
+  event_count?: number;
+  post_count?: number;
 }
 
 interface MembersResponse {
@@ -155,6 +161,13 @@ export function OfficerTitleModal({
       ) : null}
     </ProfileModal>
   );
+}
+
+/** "3 events · 1 post" (note 1), or null when the Worker sent no counts. */
+export function officerActivity(m: Pick<Officer, 'event_count' | 'post_count'>): string | null {
+  if (m.event_count === undefined || m.post_count === undefined) return null;
+  const n = (count: number, noun: string) => `${count} ${noun}${count === 1 ? '' : 's'}`;
+  return `${n(m.event_count, 'event')} · ${n(m.post_count, 'post')}`;
 }
 
 /** Note 1 in the header: what the role allows, in the frame's words. */
@@ -339,9 +352,19 @@ export default function OrgOfficersSection({
                   <Pill label="Editor" tone="sage" semibold />
                 )}
               </View>
-              <Text numberOfLines={1} className="font-roboto text-[14px] text-lhlSecondaryTextGrey">
-                {permissionSummary(m.role)}
-              </Text>
+              <View className="flex-row items-center justify-between gap-[8px]">
+                <Text
+                  numberOfLines={1}
+                  className="font-roboto shrink text-[14px] text-lhlSecondaryTextGrey"
+                >
+                  {permissionSummary(m.role)}
+                </Text>
+                {officerActivity(m) ? (
+                  <Text numberOfLines={1} className="font-roboto text-[14px] text-lhlInk">
+                    {officerActivity(m)}
+                  </Text>
+                ) : null}
+              </View>
             </Pressable>
           ))}
 

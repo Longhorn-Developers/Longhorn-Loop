@@ -62,6 +62,8 @@ import {
 } from '../lib/orgMeetings';
 import { MAX_MEETINGS_PER_ORG, validateMeeting } from '../../../shared/orgMeetings';
 import { SQL_NOW_ISO } from '../lib/eventDatetime';
+import { checkinWindow } from '../lib/checkinToken';
+import { resolveBuilding } from '../lib/utBuildings';
 import { NOT_DRAFT_CONDITION, presentEventDates } from '../lib/eventVisibility';
 import { ORG_EVENT_TABS, isOrgEventTab, type OrgEventTab } from '../../../shared/eventStatus';
 import { profileEventFilterClause } from '../lib/profileEventFilter';
@@ -99,6 +101,7 @@ import {
 } from '../../../shared/orgContact';
 import { getSocialPlatform } from '../../../shared/socialPlatforms';
 import { checkExternalUrlInput, MAX_EXTERNAL_URL_LENGTH } from '../../../shared/externalUrl';
+import { isDuesDate, MAX_DUES_CENTS, MAX_DUES_LABEL } from '../../../shared/orgDues';
 import {
   ACTIVITY_LEVELS,
   activityLevel,
@@ -512,6 +515,50 @@ interface OrgSearchCursor {
 // "no orgs" from "field missing". Rows whose category is NULL or a legacy
 // value outside ORG_CATEGORIES are ignored -- no tile could show them.
 //
+// GET /orgs/mine/dues -- the caller's UNPAID dues, across every org they are
+// a member of (LOOP-340). My Orgs' NEEDS YOU row: "AIAA dues – $20 · Due Fri
+// – covers Fall semester · Pay".
+//
+// A member owes when their org has a current org_dues row and no
+// org_dues_payments row exists for them in that period. Marked paid by an
+// officer -> the row is gone from here, which is the whole member-side flow:
+// Loop never sees the money (shared/orgDues.ts). Officers are members too
+// (migration 0030), so a treasurer who has not paid their own dues sees the
+// row like anyone else.
+//
+// Soonest due first, undated last, then by org name. MUST stay above /:orgId.
+orgRoutes.get('/mine/dues', async (c) => {
+  const auth = await getAuthUser(c.req.header('Authorization'), c.env.JWT_SECRET);
+  if (!auth) return c.json({ error: 'UNAUTHORIZED' }, 401);
+  const userId = await getUserId(c.env.DB, auth.email);
+  if (!userId) return c.json({ error: 'USER_NOT_FOUND' }, 404);
+
+  const { results } = await c.env.DB.prepare(
+    `SELECT d.id, d.org_id, d.amount_cents, d.label, d.due_date, d.payment_url,
+            o.name AS org_name, o.profile_picture AS org_profile_picture
+       FROM org_memberships ms
+       JOIN org_dues d      ON d.org_id = ms.org_id
+       JOIN organizations o ON o.id = ms.org_id
+      WHERE ms.user_id = ? AND ms.status = 'active'
+        AND NOT EXISTS (SELECT 1 FROM org_dues_payments p
+                         WHERE p.dues_id = d.id AND p.user_id = ms.user_id)
+      ORDER BY d.due_date IS NULL, d.due_date ASC, o.name COLLATE NOCASE ASC`,
+  )
+    .bind(userId)
+    .all();
+
+  return c.json({
+    dues: (results as Record<string, unknown>[]).map((r) => ({
+      ...presentDues(r),
+      org: {
+        id: Number(r.org_id),
+        name: String(r.org_name ?? ''),
+        profile_picture: (r.org_profile_picture as string | null) ?? null,
+      },
+    })),
+  });
+});
+
 // MUST stay above /:orgId (see above).
 orgRoutes.get('/category-counts', async (c) => {
   const auth = await getAuthUser(c.req.header('Authorization'), c.env.JWT_SECRET);
@@ -1275,10 +1322,26 @@ orgRoutes.get('/:orgId/members', async (c) => {
   // is one-to-many: joining would multiply the member rows and turn "Team (4)"
   // into "Team (7)" for anyone with three majors. Only the first is displayed,
   // so only the first is fetched.
+  //
+  // event_count / post_count are the Officers card's "N events · N posts"
+  // (Figma 10463:40486): what this person has put out FOR THIS ORG. Events
+  // are the org's rows they created (events.created_by_user_id, set by
+  // POST /events/create), published only -- a draft hasn't gone out and a
+  // cancelled event didn't happen. Archived (cleaned-up past) events still
+  // count: they made them. Posts are the org's published posts they authored
+  // (a scheduled one hasn't gone out yet either). Both are correlated
+  // subqueries for the same reason as the major: a JOIN would multiply rows.
   const { results: members } = await c.env.DB.prepare(
     `SELECT u.id, u.first_name, u.last_name, u.email, u.avatar, u.year_classification,
             (SELECT major FROM user_majors WHERE user_id = u.id ORDER BY id ASC LIMIT 1) AS major,
-            m.role, m.title, m.created_at
+            m.role, m.title, m.created_at,
+            (SELECT COUNT(*) FROM events e
+              WHERE e.host_organization_id = m.org_id AND e.created_by_user_id = u.id
+                AND ${NOT_DRAFT_CONDITION} AND COALESCE(e.status, 'active') <> 'cancelled')
+              AS event_count,
+            (SELECT COUNT(*) FROM org_posts p
+              WHERE p.org_id = m.org_id AND p.author_user_id = u.id
+                AND p.published_at IS NOT NULL) AS post_count
      FROM org_members m
      JOIN users u ON u.id = m.user_id
      WHERE m.org_id = ?
@@ -1844,6 +1907,17 @@ orgRoutes.get('/:orgId/events', async (c) => {
             -- Distinct people checked in (LOOP-363), for the Past row and
             -- the tonight card.
             (SELECT COUNT(*) FROM event_attendance a WHERE a.event_id = e.id) AS checkin_count,
+            -- The Past card's "4.6" pill (10463:41473): the mean of the
+            -- headline ratings (event_feedback_responses.rating, copied from
+            -- the form's first rating question -- lib/eventFeedback.ts
+            -- headlineRating) and how many there are. The same number the
+            -- Feedback results screen leads with (aggregateFeedback's
+            -- average_rating), and the same team-only audience, so it shows
+            -- nothing that screen doesn't. NULL / 0 with no rated response.
+            (SELECT AVG(fr.rating) FROM event_feedback_responses fr
+              WHERE fr.event_id = e.id AND fr.rating IS NOT NULL) AS average_rating,
+            (SELECT COUNT(*) FROM event_feedback_responses fr
+              WHERE fr.event_id = e.id AND fr.rating IS NOT NULL) AS rating_count,
             CASE WHEN ${PAST_EVENT_CONDITION} THEN 1 ELSE 0 END AS is_past,
             -- The bucket the edit overlay's tag picker should open on. A
             -- user-created event has exactly one; a scraped one may carry
@@ -1889,6 +1963,13 @@ orgRoutes.get('/:orgId/events', async (c) => {
       point_category_id: event.point_category_id === null ? null : Number(event.point_category_id),
       point_category_points:
         event.point_category_points === null ? null : Number(event.point_category_points),
+      // One decimal, rounded like aggregateFeedback, so the pill and the
+      // results screen never disagree in the last digit.
+      average_rating:
+        event.average_rating === null || event.average_rating === undefined
+          ? null
+          : Math.round(Number(event.average_rating) * 10) / 10,
+      rating_count: Number(event.rating_count ?? 0),
       tags: (tags as { tag: string }[]).map((t) => t.tag),
     });
   }
@@ -3043,6 +3124,17 @@ orgRoutes.get('/:orgId/followers', async (c) => {
 // reuses PAST_EVENT_CONDITION as-is and therefore does surface archived events
 // under Past; that predicate is LOOP-200's definition of a user's own history
 // and is not this ticket's to redefine.
+//
+// VIEWER CHECK-IN STATE (LOOP-340). Each row also carries `checkin` -- the
+// resolved door window from lib/checkinToken.ts checkinWindow, the same
+// function POST /events/:id/checkin enforces -- and `viewer_checked_in`. My
+// Orgs' Up next card reads both to swap "View event" for "Check in" while the
+// door is open, and for "Checked in" once the caller has an event_attendance
+// row (by door scan OR an officer's manual check-in). The window ships as
+// times, not just is_open, so the card can re-decide on its own clock: the
+// list is cached for 30s+ and a door that opens while the tab sits open
+// should not wait for a refetch. The tap still goes through the door QR
+// scanner -- there is no "check in without the code" path, by design.
 orgRoutes.get('/:orgId/profile/events', async (c) => {
   const auth = await getAuthUser(c.req.header('Authorization'), c.env.JWT_SECRET);
   if (!auth) return c.json({ error: 'UNAUTHORIZED' }, 401);
@@ -3069,7 +3161,9 @@ orgRoutes.get('/:orgId/profile/events', async (c) => {
   const { results } = await c.env.DB.prepare(
     `SELECT e.*,
             o.profile_picture AS org_profile_picture,
-            o.verified        AS org_verified
+            o.verified        AS org_verified,
+            EXISTS (SELECT 1 FROM event_attendance a
+                     WHERE a.event_id = e.id AND a.user_id = ?) AS viewer_checked_in
        FROM events e
        LEFT JOIN organizations o ON e.host_organization_id = o.id
       WHERE e.host_organization_id = ?
@@ -3078,7 +3172,7 @@ orgRoutes.get('/:orgId/profile/events', async (c) => {
       ORDER BY COALESCE(e.start_datetime, e.end_datetime) ${order}
       LIMIT 100`,
   )
-    .bind(orgId)
+    .bind(viewerId, orgId)
     .all();
 
   const countRow = await c.env.DB.prepare(
@@ -3091,11 +3185,40 @@ orgRoutes.get('/:orgId/profile/events', async (c) => {
     .bind(orgId)
     .first();
 
+  const now = Date.now();
   return c.json({
     tab: rawTab,
     events: (results as Record<string, unknown>[]).map((e) => ({
       ...e,
       org_verified: Number(e.org_verified) === 1,
+      viewer_checked_in: Number(e.viewer_checked_in) === 1,
+      // The UT building the location names (LOOP-340), for My Orgs' "N min
+      // walk from <home building>". Resolved here from the text rather than
+      // read off latitude / longitude, which scraped events often lack until
+      // somebody opens the event page and the client backfills them.
+      venue_building: (() => {
+        const b = resolveBuilding(
+          (e.location_full as string | null) ?? (e.location_short as string | null),
+        );
+        return b
+          ? { code: b.code, name: b.name, latitude: b.latitude, longitude: b.longitude }
+          : null;
+      })(),
+      // A cancelled event keeps its times but has no door (POST /checkin
+      // answers 409 EVENT_CANCELLED), so it reports no window at all.
+      checkin:
+        e.status === 'cancelled'
+          ? null
+          : checkinWindow(
+              {
+                start_datetime: (e.start_datetime as string | null) ?? null,
+                end_datetime: (e.end_datetime as string | null) ?? null,
+                checkin_opens_at: (e.checkin_opens_at as string | null) ?? null,
+                checkin_closes_at: (e.checkin_closes_at as string | null) ?? null,
+                checkin_paused_at: (e.checkin_paused_at as string | null) ?? null,
+              },
+              now,
+            ),
     })),
     counts: {
       upcoming: Number(countRow?.upcoming ?? 0),
@@ -3780,4 +3903,228 @@ orgRoutes.delete('/:orgId/memberships/:userId', async (c) => {
     .bind(member.orgId, targetId)
     .run();
   return c.json({ removed: deleted.meta.changes > 0 });
+});
+
+// ---------------------------------------------------------------------------
+// Dues TRACKING (LOOP-340). Loop does not process payments -- no card fields,
+// no provider. Officers record what is owed and the org's own payment link,
+// members tap Pay (that link, behind the app's external-link warning), and an
+// officer marks them paid once the money arrives wherever the org collects
+// it. See shared/orgDues.ts and migration 0045.
+//
+//   GET    /orgs/:orgId/dues                   team: the dues + every member's paid state
+//   PUT    /orgs/:orgId/dues                   admin: set / edit the current dues
+//   DELETE /orgs/:orgId/dues                   admin: end the period (marks go with it)
+//   PUT    /orgs/:orgId/dues/payments/:userId  team: mark a member paid
+//   DELETE /orgs/:orgId/dues/payments/:userId  team: mark them unpaid again
+//
+// WHO. Setting the amount and the link is an admin's call, like the join
+// settings: it is what every member is asked to pay, and where. Marking paid
+// is the whole TEAM's, editors included, because the officer at the table
+// taking cash or watching the Venmo feed is as often an editor (a treasurer
+// is rarely the club's Loop admin), and a wrong mark is one tap to undo.
+// (GET /orgs/mine/dues, the member side, is above /:orgId.)
+// ---------------------------------------------------------------------------
+
+function presentDues(r: Record<string, unknown>) {
+  return {
+    id: Number(r.id),
+    amount_cents: Number(r.amount_cents),
+    label: (r.label as string | null) ?? null,
+    due_date: (r.due_date as string | null) ?? null,
+    payment_url: (r.payment_url as string | null) ?? null,
+  };
+}
+
+async function currentDues(db: D1Database, orgId: number) {
+  return db
+    .prepare(
+      `SELECT id, amount_cents, label, due_date, payment_url, updated_at
+         FROM org_dues WHERE org_id = ?`,
+    )
+    .bind(orgId)
+    .first<Record<string, unknown>>();
+}
+
+orgRoutes.get('/:orgId/dues', async (c) => {
+  const member = await resolveMembership(c);
+  if (!member.ok) return c.json({ error: member.error }, member.status);
+
+  const dues = await currentDues(c.env.DB, member.orgId);
+  // Every active member, paid or not, unpaid first so the list reads as the
+  // officer's to-do; then by name. With no dues set there is nothing to be
+  // paid or unpaid, so the roster is not sent at all.
+  const members = dues
+    ? (
+        await c.env.DB.prepare(
+          `SELECT u.id, u.first_name, u.last_name, u.email, p.marked_at
+             FROM org_memberships ms
+             JOIN users u ON u.id = ms.user_id
+             LEFT JOIN org_dues_payments p ON p.dues_id = ? AND p.user_id = ms.user_id
+            WHERE ms.org_id = ? AND ms.status = 'active'
+            ORDER BY p.marked_at IS NOT NULL, u.first_name COLLATE NOCASE, u.last_name COLLATE NOCASE`,
+        )
+          .bind(dues.id, member.orgId)
+          .all()
+      ).results.map((r) => ({
+        user: {
+          id: Number(r.id),
+          first_name: String(r.first_name ?? ''),
+          last_name: String(r.last_name ?? ''),
+          email: String(r.email ?? ''),
+        },
+        paid: r.marked_at != null,
+        paid_at: (r.marked_at as string | null) ?? null,
+      }))
+    : [];
+  const paid = members.filter((m) => m.paid).length;
+
+  return c.json({
+    dues: dues ? presentDues(dues) : null,
+    members,
+    counts: { members: members.length, paid, unpaid: members.length - paid },
+    can_manage: member.role === 'admin',
+  });
+});
+
+// PUT /orgs/:orgId/dues { amount_cents, label?, due_date?, payment_url? }
+//
+// Whole-object write (PUT, not PATCH): the form always sends all four, and a
+// missing optional key means "none". Upserts on org_id so an edit keeps the
+// row's id -- and with it everyone's paid marks. To start a fresh period with
+// nobody paid, DELETE first.
+orgRoutes.put('/:orgId/dues', async (c) => {
+  const member = await resolveMembership(c);
+  if (!member.ok) return c.json({ error: member.error }, member.status);
+  if (member.role !== 'admin') return c.json({ error: 'FORBIDDEN' }, 403);
+
+  const body = await c.req.json().catch(() => null);
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    return c.json({ error: 'INVALID_BODY' }, 400);
+  }
+  const b = body as Record<string, unknown>;
+  const errors: Record<string, string> = {};
+
+  const amount = b.amount_cents;
+  if (
+    typeof amount !== 'number' ||
+    !Number.isInteger(amount) ||
+    amount <= 0 ||
+    amount > MAX_DUES_CENTS
+  ) {
+    errors.amount_cents = `Must be a whole number of cents, 1 to ${MAX_DUES_CENTS}`;
+  }
+
+  let label: string | null = null;
+  if (b.label !== undefined && b.label !== null) {
+    if (typeof b.label !== 'string') errors.label = 'Must be a string or null';
+    else if (b.label.trim().length > MAX_DUES_LABEL) {
+      errors.label = `${MAX_DUES_LABEL} characters or fewer`;
+    } else label = b.label.trim() || null;
+  }
+
+  let dueDate: string | null = null;
+  if (b.due_date !== undefined && b.due_date !== null && b.due_date !== '') {
+    if (isDuesDate(b.due_date)) dueDate = b.due_date;
+    else errors.due_date = 'Must be a date, YYYY-MM-DD';
+  }
+
+  // The org's own link, checked like the join link and RSVP links
+  // (shared/externalUrl.ts): http(s) only, so a Pay tap can only ever open a
+  // web page behind the external-link warning, never an app scheme.
+  let paymentUrl: string | null = null;
+  if (b.payment_url !== undefined && b.payment_url !== null) {
+    if (typeof b.payment_url !== 'string') errors.payment_url = 'Must be a string or null';
+    else {
+      const checked = checkExternalUrlInput(b.payment_url);
+      if (checked.kind === 'valid') paymentUrl = checked.url;
+      else if (checked.kind === 'invalid') errors.payment_url = checked.reason;
+    }
+  }
+
+  if (Object.keys(errors).length > 0) {
+    return c.json({ error: 'VALIDATION_ERROR', fields: errors }, 400);
+  }
+
+  await c.env.DB.prepare(
+    `INSERT INTO org_dues (org_id, amount_cents, label, due_date, payment_url, updated_by)
+     VALUES (?, ?, ?, ?, ?, ?)
+     ON CONFLICT (org_id) DO UPDATE SET
+       amount_cents = excluded.amount_cents,
+       label        = excluded.label,
+       due_date     = excluded.due_date,
+       payment_url  = excluded.payment_url,
+       updated_by   = excluded.updated_by,
+       updated_at   = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')`,
+  )
+    .bind(member.orgId, amount, label, dueDate, paymentUrl, member.userId)
+    .run();
+
+  const dues = await currentDues(c.env.DB, member.orgId);
+  return c.json({ dues: dues ? presentDues(dues) : null });
+});
+
+// DELETE /orgs/:orgId/dues -- end the current period. Its paid marks go with
+// it (explicitly, not by cascade: D1 does not promise foreign_keys is on).
+// Idempotent.
+orgRoutes.delete('/:orgId/dues', async (c) => {
+  const member = await resolveMembership(c);
+  if (!member.ok) return c.json({ error: member.error }, member.status);
+  if (member.role !== 'admin') return c.json({ error: 'FORBIDDEN' }, 403);
+
+  await c.env.DB.batch([
+    c.env.DB.prepare(
+      'DELETE FROM org_dues_payments WHERE dues_id IN (SELECT id FROM org_dues WHERE org_id = ?)',
+    ).bind(member.orgId),
+    c.env.DB.prepare('DELETE FROM org_dues WHERE org_id = ?').bind(member.orgId),
+  ]);
+  return c.json({ dues: null });
+});
+
+/** The team caller, the current dues and the target member, or the failure. */
+async function resolveDuesPayment(c: {
+  req: { header: (k: string) => string | undefined; param: (k: string) => string };
+  env: Env;
+}): Promise<
+  | { ok: true; userId: number; duesId: number; targetId: number }
+  | { ok: false; status: 400 | 401 | 403 | 404 | 409; error: string }
+> {
+  const member = await resolveMembership(c);
+  if (!member.ok) return member;
+  const targetId = parseInt(c.req.param('userId'), 10);
+  if (Number.isNaN(targetId)) return { ok: false, status: 400, error: 'INVALID_USER_ID' };
+  const dues = await currentDues(c.env.DB, member.orgId);
+  if (!dues) return { ok: false, status: 409, error: 'NO_DUES' };
+  // Only members owe dues. A follower, or someone removed since, can't be
+  // marked -- that would be a paid row nobody could ever see.
+  const isMember = await c.env.DB.prepare(
+    `SELECT 1 AS hit FROM org_memberships WHERE org_id = ? AND user_id = ? AND status = 'active'`,
+  )
+    .bind(member.orgId, targetId)
+    .first();
+  if (!isMember) return { ok: false, status: 404, error: 'MEMBERSHIP_NOT_FOUND' };
+  return { ok: true, userId: member.userId, duesId: Number(dues.id), targetId };
+}
+
+// PUT /orgs/:orgId/dues/payments/:userId -- mark paid. Idempotent: a second
+// mark keeps the first time and officer.
+orgRoutes.put('/:orgId/dues/payments/:userId', async (c) => {
+  const r = await resolveDuesPayment(c);
+  if (!r.ok) return c.json({ error: r.error }, r.status);
+  await c.env.DB.prepare(
+    'INSERT OR IGNORE INTO org_dues_payments (dues_id, user_id, marked_by) VALUES (?, ?, ?)',
+  )
+    .bind(r.duesId, r.targetId, r.userId)
+    .run();
+  return c.json({ user_id: r.targetId, paid: true });
+});
+
+// DELETE /orgs/:orgId/dues/payments/:userId -- mark unpaid (undo). Idempotent.
+orgRoutes.delete('/:orgId/dues/payments/:userId', async (c) => {
+  const r = await resolveDuesPayment(c);
+  if (!r.ok) return c.json({ error: r.error }, r.status);
+  await c.env.DB.prepare('DELETE FROM org_dues_payments WHERE dues_id = ? AND user_id = ?')
+    .bind(r.duesId, r.targetId)
+    .run();
+  return c.json({ user_id: r.targetId, paid: false });
 });

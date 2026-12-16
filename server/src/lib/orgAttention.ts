@@ -23,20 +23,36 @@
 //   insights_ready     the org's most recent event that ended in the last
 //                      INSIGHTS_WINDOW_DAYS with check-ins: "see how it went".
 //
+// REMINDERS (My Orgs manage mode's "Check-in opens at 5:30 PM" and "... is
+// still a draft" rows, 10463:39093). Kept OUT of the four attention kinds on
+// purpose: they are not "someone is waiting on you", so they don't count
+// toward the Manage · N switch or the console Overview's Needs attention.
+//   checkin_soon  live events whose check-in window (lib/checkinToken.ts,
+//                 explicit columns or the 30-min-before default) is open now
+//                 or opens within CHECKIN_SOON_HOURS. Every org event has a
+//                 window, so "with check-in" is the window itself.
+//   drafts        status = 'draft' events, the org's count and the most
+//                 recently edited one. Posts have no draft state (a post is
+//                 published or scheduled), so an event is the only draft.
+//
 // TIMES. Event datetimes are ISO with a Z (lib/eventDatetime.ts), so string
 // comparison against strftime(...'Z') bounds is time comparison.
 
+import { checkinWindow } from './checkinToken';
 import { SQL_NOW_ISO } from './eventDatetime';
 import { NOT_DRAFT_CONDITION } from './eventVisibility';
 
 export const FEEDBACK_WINDOW_DAYS = 14;
 export const INSIGHTS_WINDOW_DAYS = 7;
 export const RECENT_UPDATES_DAYS = 14;
+/** How far ahead a check-in opening counts as "soon" for My Orgs. */
+export const CHECKIN_SOON_HOURS = 12;
 export const RECENT_UPDATES_LIMIT = 20;
 /** D1's 100-bound-parameter cap; an officer of more orgs than this is not a real case. */
 export const MAX_ORGS = 90;
 
 const ago = (days: number) => `strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-${days} days')`;
+const ahead = (hours: number) => `strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '+${hours} hours')`;
 const ENDED_AT = `COALESCE(NULLIF(e.end_datetime, ''), NULLIF(e.start_datetime, ''))`;
 const LIVE_EVENT = `${NOT_DRAFT_CONDITION} AND COALESCE(e.status, 'active') <> 'cancelled'
                     AND e.is_archived = 0`;
@@ -68,6 +84,13 @@ export type OrgAttention = {
         capacity: number | null;
       })
     | null;
+  checkin_soon: (EventRef & {
+    opens_at: string;
+    closes_at: string;
+    is_open: boolean;
+    paused: boolean;
+  })[];
+  drafts: { count: number; latest: (EventRef & { updated_at: string | null }) | null };
 };
 
 const placeholders = (n: number) => Array(n).fill('?').join(', ');
@@ -90,12 +113,14 @@ export async function orgAttention(
       feedback_not_sent: { count: 0, events: [] },
       insights_ready: null,
       next_event: null,
+      checkin_soon: [],
+      drafts: { count: 0, latest: null },
     });
   }
   if (ids.length === 0) return out;
   const inList = placeholders(ids.length);
 
-  const [joins, points, feedback, insights, upcoming] = await Promise.all([
+  const [joins, points, feedback, insights, upcoming, checkins, drafts] = await Promise.all([
     db
       .prepare(
         `SELECT org_id, COUNT(*) AS n, MIN(created_at) AS oldest FROM org_join_requests
@@ -156,6 +181,35 @@ export async function orgAttention(
       )
       .bind(...ids)
       .all<Record<string, unknown>>(),
+    // A liberal SQL cut (started in the last 2 days, or opening within the
+    // horizon by default or by an explicit opens_at); checkinWindow() below
+    // makes the exact call, so the window rule lives in one place.
+    db
+      .prepare(
+        `SELECT e.id, e.title, e.start_datetime, e.end_datetime, e.host_organization_id AS org_id,
+                e.checkin_opens_at, e.checkin_closes_at, e.checkin_paused_at
+           FROM events e
+          WHERE e.host_organization_id IN (${inList}) AND ${LIVE_EVENT}
+            AND e.start_datetime <> '' AND e.start_datetime >= ${ago(2)}
+            AND (e.start_datetime <= ${ahead(CHECKIN_SOON_HOURS + 1)}
+                 OR e.checkin_opens_at <= ${ahead(CHECKIN_SOON_HOURS)})
+          ORDER BY e.start_datetime ASC, e.id ASC
+          LIMIT 300`,
+      )
+      .bind(...ids)
+      .all<Record<string, unknown>>(),
+    // LIVE_EVENT excludes drafts, so this spells out its own conditions.
+    db
+      .prepare(
+        `SELECT e.id, e.title, e.start_datetime, e.updated_at, e.host_organization_id AS org_id
+           FROM events e
+          WHERE e.host_organization_id IN (${inList}) AND e.status = 'draft'
+            AND e.is_archived = 0
+          ORDER BY e.updated_at DESC, e.id DESC
+          LIMIT 500`,
+      )
+      .bind(...ids)
+      .all<Record<string, unknown>>(),
   ]);
 
   for (const r of joins.results ?? []) {
@@ -202,6 +256,39 @@ export async function orgAttention(
       maybe_count: Number(r.maybe_count ?? 0),
       capacity: r.capacity === null || r.capacity === undefined ? null : Number(r.capacity),
     };
+  }
+  const nowMs = Date.now();
+  const horizonMs = nowMs + CHECKIN_SOON_HOURS * 60 * 60 * 1000;
+  for (const r of checkins.results ?? []) {
+    const a = out.get(Number(r.org_id));
+    if (!a) continue;
+    const w = checkinWindow(
+      {
+        start_datetime: (r.start_datetime as string | null) || null,
+        end_datetime: (r.end_datetime as string | null) || null,
+        checkin_opens_at: (r.checkin_opens_at as string | null) || null,
+        checkin_closes_at: (r.checkin_closes_at as string | null) || null,
+        checkin_paused_at: (r.checkin_paused_at as string | null) || null,
+      },
+      nowMs,
+    );
+    if (!w.opens_at || !w.closes_at) continue;
+    if (Date.parse(w.closes_at) <= nowMs || Date.parse(w.opens_at) > horizonMs) continue;
+    a.checkin_soon.push({
+      ...ref(r),
+      opens_at: w.opens_at,
+      closes_at: w.closes_at,
+      is_open: w.is_open,
+      paused: w.paused,
+    });
+  }
+  for (const r of drafts.results ?? []) {
+    const a = out.get(Number(r.org_id));
+    if (!a) continue;
+    a.drafts.count += 1;
+    if (!a.drafts.latest) {
+      a.drafts.latest = { ...ref(r), updated_at: (r.updated_at as string | null) ?? null };
+    }
   }
   return out;
 }

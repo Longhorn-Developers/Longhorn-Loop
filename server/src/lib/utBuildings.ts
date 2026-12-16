@@ -384,3 +384,18 @@ export function resolveBuilding(location: string | null | undefined): UtBuilding
 
   return null;
 }
+
+/**
+ * Exactly one building by its code ("gdc" -> GDC), or null. For a value the
+ * user PICKED (users.home_building, LOOP-340): no alias or room parsing,
+ * because a picker only ever sends a code from listBuildings().
+ */
+export function buildingByCode(code: string | null | undefined): UtBuilding | null {
+  if (!code) return null;
+  return BY_CODE.get(code.trim().toUpperCase()) ?? null;
+}
+
+/** Every building, by code, for Edit Profile's home-building picker (LOOP-340). */
+export function listBuildings(): UtBuilding[] {
+  return [...BY_CODE.values()].sort((a, b) => a.code.localeCompare(b.code));
+}

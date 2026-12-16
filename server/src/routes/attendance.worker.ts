@@ -7,6 +7,8 @@
 //   GET    /events/:id/attendance?q=            org team: live roster + counts
 //   GET    /events/:id/attendance/search?q=     org team: find a walk-in
 //   POST   /events/:id/attendance/:userId       org team: manual / walk-in check-in
+//   POST   /events/:id/checkin/scan-member      org team: scan a member's pass
+//   GET    /users/me/checkin-pass               any signed-in user: mint my pass
 //   DELETE /events/:id/attendance/:userId       org team: undo a check-in
 //
 // Mounted at /events in worker.ts beside eventRoutes. Its own file because
@@ -20,9 +22,9 @@
 // the event, not the admin-only people gate. An event with no host org (a
 // personal post) has no team and no check-in.
 //
-// Defaults until design answers (see shared/checkin.ts): members scan the door
-// QR; officers check people in by hand; "Scan a member" is deferred; walk-ins
-// must be existing Loop users.
+// Defaults (see shared/checkin.ts): members scan the door QR; officers check
+// people in by hand or scan a member's personal pass; walk-ins must be
+// existing Loop users.
 
 import { Hono } from 'hono';
 import { parseStoredAvatarConfig } from '../../../shared/avatar';
@@ -31,13 +33,22 @@ import {
   checkinSlot,
   checkinWindow,
   signCheckinToken,
+  signMemberPass,
   verifyCheckinToken,
+  verifyMemberPass,
 } from '../lib/checkinToken';
 import { awardCheckinPoints, revokeCheckinPoints } from '../lib/orgPoints';
 import { getAuthUser, getUserId } from '../lib/utils';
 import type { Env } from '../worker';
 
 export const attendanceRoutes = new Hono<{ Bindings: Env }>();
+/**
+ * Mounted at /users (worker.ts). Lives here rather than in users.worker.ts so
+ * the pass's mint and its only consumer (POST /checkin/scan-member below) sit
+ * in one file. Not under /events: a single-segment `/events/checkin-pass`
+ * would be shadowed by eventRoutes' `/:id`.
+ */
+export const checkinPassRoutes = new Hono<{ Bindings: Env }>();
 
 export type EventRow = {
   id: number;
@@ -440,10 +451,57 @@ attendanceRoutes.get('/:id/attendance/search', async (c) => {
   });
 });
 
+/**
+ * An officer checks `targetId` in: the one write behind both the manual
+ * check-in and "Scan a member", so the two can never disagree on method or
+ * points.
+ *
+ * method is derived, never sent: 'manual' when the person has an RSVP (going
+ * or maybe), 'walk_in' when they have none. A scanned member gets the same
+ * method as a hand check-in rather than a new 'scan' value: what the roster
+ * and show-rate care about is whether they RSVP'd, and checked_in_by already
+ * records that an officer (not the door) let them in. Adding a method would
+ * also mean rebuilding event_attendance to widen its CHECK constraint.
+ *
+ * Idempotent: INSERT OR IGNORE keeps an existing row (a door scan stays
+ * 'qr'). Points run either way -- the ledger's UNIQUE (org, user, event)
+ * makes a repeat a no-op -- and are attributed to the officer (LOOP-369).
+ */
+async function officerCheckIn(
+  db: D1Database,
+  eventId: number,
+  targetId: number,
+  officerId: number,
+): Promise<{ row: Record<string, unknown> | null; inserted: boolean; pointsAwarded: number }> {
+  const rsvp = await db
+    .prepare('SELECT status FROM event_rsvps WHERE event_id = ? AND user_id = ?')
+    .bind(eventId, targetId)
+    .first();
+  const method = rsvp ? 'manual' : 'walk_in';
+
+  const result = await db
+    .prepare(
+      `INSERT OR IGNORE INTO event_attendance (event_id, user_id, method, checked_in_by)
+       VALUES (?, ?, ?, ?)`,
+    )
+    .bind(eventId, targetId, method, officerId)
+    .run();
+
+  const row = await db
+    .prepare(
+      `SELECT user_id, method, checked_in_at, checked_in_by
+         FROM event_attendance WHERE event_id = ? AND user_id = ?`,
+    )
+    .bind(eventId, targetId)
+    .first<Record<string, unknown>>();
+
+  const pointsAwarded = await awardCheckinPoints(db, eventId, targetId, officerId);
+  return { row, inserted: result.meta.changes > 0, pointsAwarded };
+}
+
 // POST /events/:id/attendance/:userId -- an officer checks someone in.
 //
-// method is derived, never sent: 'manual' when the person has an RSVP (going
-// or maybe), 'walk_in' when they have none. No window check -- officers
+// Method and points per officerCheckIn above. No window check -- officers
 // correct the record after the fact, which is the point of a manual path.
 // Idempotent: an existing check-in (including a QR scan) is kept and returned.
 attendanceRoutes.post('/:id/attendance/:userId', async (c) => {
@@ -458,37 +516,19 @@ attendanceRoutes.post('/:id/attendance/:userId', async (c) => {
   const target = await c.env.DB.prepare('SELECT id FROM users WHERE id = ?').bind(targetId).first();
   if (!target) return c.json({ error: 'USER_NOT_FOUND' }, 404);
 
-  const rsvp = await c.env.DB.prepare(
-    'SELECT status FROM event_rsvps WHERE event_id = ? AND user_id = ?',
-  )
-    .bind(team.event.id, targetId)
-    .first();
-  const method = rsvp ? 'manual' : 'walk_in';
-
-  const inserted = await c.env.DB.prepare(
-    `INSERT OR IGNORE INTO event_attendance (event_id, user_id, method, checked_in_by)
-     VALUES (?, ?, ?, ?)`,
-  )
-    .bind(team.event.id, targetId, method, team.userId)
-    .run();
-
-  const row = await c.env.DB.prepare(
-    `SELECT user_id, method, checked_in_at, checked_in_by
-       FROM event_attendance WHERE event_id = ? AND user_id = ?`,
-  )
-    .bind(team.event.id, targetId)
-    .first();
-
-  // Same award as a door scan (LOOP-369), attributed to the officer.
-  const pointsAwarded = await awardCheckinPoints(c.env.DB, team.event.id, targetId, team.userId);
-
+  const { row, inserted, pointsAwarded } = await officerCheckIn(
+    c.env.DB,
+    team.event.id,
+    targetId,
+    team.userId,
+  );
   return c.json(
     {
       attendance: row,
-      already_checked_in: inserted.meta.changes === 0,
+      already_checked_in: !inserted,
       points_awarded: pointsAwarded,
     },
-    inserted.meta.changes === 0 ? 200 : 201,
+    inserted ? 201 : 200,
   );
 });
 
@@ -512,4 +552,98 @@ attendanceRoutes.delete('/:id/attendance/:userId', async (c) => {
     .run();
   const pointsRemoved = await revokeCheckinPoints(c.env.DB, team.event.id, targetId);
   return c.json({ removed: deleted.meta.changes > 0, points_revoked: pointsRemoved > 0 });
+});
+
+// GET /users/me/checkin-pass -- the caller's personal check-in QR.
+//
+// Any signed-in user, any time: the pass names a person, not an event, and
+// whether it admits them is decided when an officer scans it. The client
+// re-fetches on refresh_in_ms (well before expiry) so the code on screen is
+// always live; MEMBER_PASS_TTL_MS keeps a screenshot useful for minutes, not
+// for the rest of the semester.
+checkinPassRoutes.get('/me/checkin-pass', async (c) => {
+  const auth = await getAuthUser(c.req.header('Authorization'), c.env.JWT_SECRET);
+  if (!auth) return c.json({ error: 'UNAUTHORIZED' }, 401);
+  const userId = await getUserId(c.env.DB, auth.email);
+  if (!userId) return c.json({ error: 'USER_NOT_FOUND' }, 401);
+
+  const now = Date.now();
+  const { pass, expiresAtMs } = await signMemberPass(c.env.JWT_SECRET, userId, now);
+  return c.json({
+    pass,
+    expires_at: new Date(expiresAtMs).toISOString(),
+    // Refresh at the halfway mark: a member holding the phone out while the
+    // officer fumbles with the camera never shows a code that expires mid-scan.
+    refresh_in_ms: Math.max(Math.floor((expiresAtMs - now) / 2), 5_000),
+  });
+});
+
+// POST /events/:id/checkin/scan-member { pass } -- "Scan a member".
+//
+// An officer on Live Check-in scans the pass a member shows. Order matters:
+//   1. team gate (requireEventTeam): 401 / 403 NOT_A_MEMBER for anyone who is
+//      not an admin or editor of the HOST org -- an officer of another org
+//      holding a genuine pass gets nothing.
+//   2. the pass (403 INVALID_PASS / PASS_EXPIRED) -- before the window, so a
+//      forged pass never learns whether the door is open.
+//   3. the window's TIMES (409 CHECKIN_NOT_OPEN / CHECKIN_CLOSED). Unlike the
+//      manual path this does look at the window: a scan is the at-the-door
+//      action, and accepting one at 2 AM the next day would only mean a pass
+//      leaked. Pause is deliberately ignored: it shuts the self-serve door
+//      code, and an officer scanning people in by hand is exactly what runs
+//      the door while it is paused.
+//   4. the write, through officerCheckIn -- same method, idempotency and
+//      points as POST /attendance/:userId.
+//
+// Answers the person (name, major, class year) so the officer can match the
+// face in front of them, and already_checked_in for a second scan.
+attendanceRoutes.post('/:id/checkin/scan-member', async (c) => {
+  const team = await requireEventTeam(c);
+  if (!team.ok) return c.json({ error: team.error }, team.status);
+  const { event } = team;
+  if (event.status === 'cancelled') return c.json({ error: 'EVENT_CANCELLED' }, 409);
+
+  const body = await c.req.json().catch(() => null);
+  const pass =
+    body && typeof body === 'object' && typeof (body as { pass?: unknown }).pass === 'string'
+      ? (body as { pass: string }).pass.trim()
+      : '';
+  if (!pass) return c.json({ error: 'MISSING_PASS' }, 400);
+
+  const now = Date.now();
+  const verified = await verifyMemberPass(c.env.JWT_SECRET, pass, now);
+  if (!verified.ok) return c.json({ error: verified.error }, 403);
+
+  const window = checkinWindow({ ...event, checkin_paused_at: null }, now);
+  if (!window.is_open) {
+    const notYet = window.opens_at !== null && now < Date.parse(window.opens_at);
+    return c.json({ error: notYet ? 'CHECKIN_NOT_OPEN' : 'CHECKIN_CLOSED', window }, 409);
+  }
+
+  const user = await c.env.DB.prepare(
+    `SELECT u.id, u.first_name, u.last_name, u.email, u.avatar, u.avatar_config,
+            u.profile_photo_url, ${USER_YEAR_AND_MAJOR_SQL}
+       FROM users u WHERE u.id = ?`,
+  )
+    .bind(verified.userId)
+    .first<Record<string, unknown>>();
+  // A genuine pass for an account deleted since it was minted.
+  if (!user) return c.json({ error: 'USER_NOT_FOUND' }, 404);
+
+  const { row, inserted, pointsAwarded } = await officerCheckIn(
+    c.env.DB,
+    event.id,
+    verified.userId,
+    team.userId,
+  );
+
+  return c.json(
+    {
+      user: presentUser(user),
+      attendance: row,
+      already_checked_in: !inserted,
+      points_awarded: pointsAwarded,
+    },
+    inserted ? 201 : 200,
+  );
 });

@@ -24,9 +24,12 @@
 // the Worker and in Node's test runner.
 
 import {
+  buildMemberPass,
   CHECKIN_CLOSES_AFTER_END_MS,
   CHECKIN_OPENS_BEFORE_START_MS,
   CHECKIN_TOKEN_ROTATION_MS,
+  MEMBER_PASS_TTL_MS,
+  parseMemberPass,
 } from '../../../shared/checkin';
 
 const TOKEN_BYTES = 16;
@@ -41,11 +44,8 @@ function base64Url(bytes: Uint8Array): string {
   return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
-export async function signCheckinToken(
-  secret: string,
-  eventId: number,
-  slot: number,
-): Promise<string> {
+/** Truncated HMAC-SHA256 of `message`, base64url. Shared by both token kinds. */
+async function hmac(secret: string, message: string): Promise<string> {
   const key = await crypto.subtle.importKey(
     'raw',
     new TextEncoder().encode(secret),
@@ -53,12 +53,16 @@ export async function signCheckinToken(
     false,
     ['sign'],
   );
-  const mac = await crypto.subtle.sign(
-    'HMAC',
-    key,
-    new TextEncoder().encode(`checkin:${eventId}.${slot}`),
-  );
+  const mac = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(message));
   return base64Url(new Uint8Array(mac).slice(0, TOKEN_BYTES));
+}
+
+export async function signCheckinToken(
+  secret: string,
+  eventId: number,
+  slot: number,
+): Promise<string> {
+  return hmac(secret, `checkin:${eventId}.${slot}`);
 }
 
 /** Length-independent of where the strings first differ. */
@@ -152,4 +156,46 @@ export function checkinWindow(
     paused: pausedAt !== null,
     paused_at: pausedAt,
   };
+}
+
+// ---------------------------------------------------------------------------
+// Member check-in pass ("Scan a member"). Format and rationale in
+// shared/checkin.ts; this is the half that holds the secret.
+//
+// Signed input is `member-pass:{userId}.{expSeconds}` -- its own prefix, for
+// the same reason as `checkin:` above: a door token, a JWT signature and a
+// member pass can never be swapped for one another, even though all three
+// are keyed by JWT_SECRET. The expiry is INSIDE the MAC, so editing the
+// visible exp to stretch a screenshot's life breaks the signature.
+
+export async function signMemberPass(
+  secret: string,
+  userId: number,
+  nowMs: number,
+): Promise<{ pass: string; expiresAtMs: number }> {
+  const expSeconds = Math.floor((nowMs + MEMBER_PASS_TTL_MS) / 1000);
+  const mac = await hmac(secret, `member-pass:${userId}.${expSeconds}`);
+  return { pass: buildMemberPass(userId, expSeconds, mac), expiresAtMs: expSeconds * 1000 };
+}
+
+export type MemberPassResult =
+  { ok: true; userId: number } | { ok: false; error: 'INVALID_PASS' | 'PASS_EXPIRED' };
+
+/**
+ * Who a scanned pass belongs to, if it is genuine and unexpired. The MAC is
+ * checked BEFORE the expiry so an attacker can't learn anything about a
+ * forged pass from which error comes back -- a forgery is always
+ * INVALID_PASS, and only a real pass can be told it has expired.
+ */
+export async function verifyMemberPass(
+  secret: string,
+  value: string,
+  nowMs: number,
+): Promise<MemberPassResult> {
+  const parsed = parseMemberPass(value);
+  if (!parsed) return { ok: false, error: 'INVALID_PASS' };
+  const expected = await hmac(secret, `member-pass:${parsed.userId}.${parsed.expSeconds}`);
+  if (!timingSafeEqual(parsed.mac, expected)) return { ok: false, error: 'INVALID_PASS' };
+  if (nowMs >= parsed.expSeconds * 1000) return { ok: false, error: 'PASS_EXPIRED' };
+  return { ok: true, userId: parsed.userId };
 }
