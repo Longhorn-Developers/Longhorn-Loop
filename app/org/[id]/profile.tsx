@@ -130,6 +130,8 @@ const COVER_HEIGHT = 165;
 const AVATAR_SIZE = 88;
 /** How far the picture rides up into the cover (frame: top 102 of 165). */
 const AVATAR_OVERLAP = COVER_HEIGHT - 102;
+/** Minimum space between the cover's Back / ••• row and the top of the avatar. */
+const COVER_ROW_GAP = 4;
 
 type PageTab = 'events' | 'updates' | 'people';
 
@@ -327,6 +329,17 @@ export default function PublicOrgProfileScreen() {
   const colors = useThemeColors();
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  // The cover runs under the status bar and the Back / ••• row sits just below
+  // it, so a fixed 165pt cover isn't always tall enough. The frame's 165 assumes
+  // a ~44pt status bar. On a notch or Dynamic Island iPhone (insets.top ~59) the
+  // row reached down past the avatar's top edge, and the avatar, drawn later,
+  // covered the bottom of the Back disc: the arrow looked clipped. So the cover
+  // grows to keep the row a few points clear of the avatar. The avatar's
+  // overlap into the cover stays the frame's 63pt either way.
+  const coverHeight = Math.max(
+    COVER_HEIGHT,
+    insets.top + 4 + MIN_TAP_TARGET + COVER_ROW_GAP + AVATAR_OVERLAP,
+  );
   const { id } = useLocalSearchParams<{ id: string }>();
   const orgId = Number(id);
   const { data: onboarding } = useOnboarding();
@@ -662,7 +675,7 @@ export default function PublicOrgProfileScreen() {
           scrollEventThrottle={16}
         >
           {/* --- Cover --- */}
-          <View className="bg-lhlOrgCover" style={{ height: COVER_HEIGHT }}>
+          <View className="bg-lhlOrgCover" style={{ height: coverHeight }}>
             <View
               className="flex-row items-center justify-between px-[8px]"
               style={{ marginTop: insets.top + 4 }}
@@ -733,8 +746,8 @@ export default function PublicOrgProfileScreen() {
               onLayout={(e) => {
                 const { y, height } = e.nativeEvent.layout;
                 // y is relative to the identity block, which starts at
-                // COVER_HEIGHT - AVATAR_OVERLAP in scroll coordinates.
-                setStickyAfter(COVER_HEIGHT - AVATAR_OVERLAP + y + height);
+                // coverHeight - AVATAR_OVERLAP in scroll coordinates.
+                setStickyAfter(coverHeight - AVATAR_OVERLAP + y + height);
               }}
             >
               {/* 222 : 124 is Figma 10463:39650's split of the row. */}
