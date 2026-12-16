@@ -639,7 +639,14 @@ export default function EventDetailScreen() {
         <SafeAreaView edges={['top']} style={{ backgroundColor: colors.segmentTrack }}>
           <View
             style={{
-              paddingTop: 8,
+              // The back / edit / fullscreen buttons are absolutely positioned
+              // at the top of the hero. With 8pt here the poster started
+              // underneath them, and a wide (landscape) flyer spans nearly
+              // the full width, so the pencil and expand discs sat on top of
+              // the image and the back arrow over its corner. Reserve the
+              // buttons' row (top 12 + 40 tall + 12 gap) so the poster always
+              // starts below them, whatever its aspect ratio.
+              paddingTop: HERO_BUTTON_ROW,
               paddingBottom: 40,
               paddingHorizontal: 24,
               alignItems: 'center',
@@ -929,6 +936,9 @@ export default function EventDetailScreen() {
     </View>
   );
 }
+
+/** Space above the poster for the hero's button row: top 12 + 40 tall + 12 gap. */
+const HERO_BUTTON_ROW = 12 + 40 + 12;
 
 const makeStyles = (c: ThemeColors, elevation: Elevation) => ({
   // Bare arrow on the hero, no disc behind it, as in the redesign.
