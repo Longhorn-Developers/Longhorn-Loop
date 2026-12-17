@@ -1,7 +1,8 @@
 /**
  * Validates the structure of the shared taxonomy module (shared/taxonomy.ts),
  * which both the app and server import. Guards structural invariants (unique
- * ids, non-empty tags, the expected 16 buckets).
+ * ids, non-empty tags). It does not pin a bucket COUNT; the comment here once
+ * said "16" when there were 12, and a number written in prose goes stale.
  */
 
 import { describe, it, expect } from 'vitest';
