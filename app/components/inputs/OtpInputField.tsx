@@ -2,6 +2,7 @@ import { useThemeColors } from '@/app/lib/themeColors';
 import React, { useState } from 'react';
 import { Platform, Text, TextInput, View } from 'react-native';
 import type { TextInputInstance } from 'react-native';
+import * as haptics from '@/app/lib/haptics';
 
 interface OtpInputProps {
   /** One entry per box; its length is the code length. */
@@ -46,6 +47,9 @@ const OtpInput: React.FC<OtpInputProps> = ({ code, error, inputRef, onChangeCode
     // slice(0, length) also absorbs the iOS quirk of delivering a one-time
     // code twice ("123456123456") on some autofill paths.
     const digits = text.replace(/[^0-9]/g, '').slice(0, length);
+    // A tick when the code actually changes (a digit in, a digit out, or a whole
+    // autofilled code at once), not for keystrokes that were filtered away.
+    if (digits !== value) haptics.select();
     onChangeCode(Array.from({ length }, (_, i) => digits[i] ?? ''));
   };
 

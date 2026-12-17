@@ -42,7 +42,7 @@ import { api, ApiError } from '@/app/lib/api';
 import { googleCalendarUrl } from '@/app/lib/addToCalendar';
 import { checkinOpenNow, type MemberCheckinWindow, useTickingNow } from '@/app/lib/checkinOpen';
 import { formatTimeRange, formatWeekdayDate } from '@/app/lib/eventDateTime';
-import { tap } from '@/app/lib/haptics';
+import { success, tap } from '@/app/lib/haptics';
 import { openExternalUrl, toExternalHttpUrl, useExternalLinkHandoff } from '@/app/lib/externalLink';
 import { events as eventsKeys, saved as savedKeys } from '@/app/lib/queryKeys';
 import { addRsvp, removeRsvp } from '@/app/lib/rsvpStore';
@@ -546,6 +546,9 @@ export default function EventDetailScreen() {
     setRsvpPending(true);
     try {
       await addRsvp(event.id, token);
+      // On the server's yes, not the press: RSVP can go through an external
+      // link first, and a buzz for an RSVP that then failed would be a lie.
+      success();
       setIsRsvped(true);
       setShowToast(true);
       // isRsvped is local state seeded from the event query, and leaving the screen
@@ -570,6 +573,8 @@ export default function EventDetailScreen() {
     setShowCancelModal(false);
     try {
       await removeRsvp(event.id, token);
+      // A plain tap, not success: cancelling is a neutral outcome.
+      tap();
       setIsRsvped(false);
       patchCachedRsvpState(false);
       queryClient.invalidateQueries({ queryKey: eventsKeys.attendees(String(id)) });
@@ -808,7 +813,10 @@ export default function EventDetailScreen() {
                     }
                     active={isFollowingHost}
                     pending={follow.isPending}
-                    onPress={() => follow.mutate(!isFollowingHost)}
+                    onPress={() => {
+                      tap();
+                      follow.mutate(!isFollowingHost);
+                    }}
                   />
                 ) : undefined
               }

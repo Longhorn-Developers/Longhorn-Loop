@@ -125,6 +125,7 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import * as haptics from '@/app/lib/haptics';
 
 /** Cover band height, from the frame. */
 const COVER_HEIGHT = 165;
@@ -422,6 +423,7 @@ export default function PublicOrgProfileScreen() {
 
   const toggleFollow = () => {
     setActionError(null);
+    haptics.tap();
     follow.mutate(!isFollowing);
   };
 

@@ -38,6 +38,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import * as haptics from '@/app/lib/haptics';
 
 type CreateEventResponse = { event: unknown };
 
@@ -83,6 +84,7 @@ export default function OptionalExtras() {
       });
     },
     onSuccess: async () => {
+      haptics.success();
       const postedAsOrgId = data.poster?.kind === 'org' ? data.poster.id : null;
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: eventsKeys.lists() }),

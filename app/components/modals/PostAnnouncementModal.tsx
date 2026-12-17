@@ -35,6 +35,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import * as haptics from '@/app/lib/haptics';
 
 /** Mirrors MAX_ANNOUNCEMENT_LENGTH on the server. Both are the Figma's 0/200. */
 export const MAX_ANNOUNCEMENT_LENGTH = 200;
@@ -107,7 +108,10 @@ export default function PostAnnouncementModal({
               </View>
               <Switch
                 value={notify}
-                onValueChange={setNotify}
+                onValueChange={(next) => {
+                  haptics.select();
+                  setNotify(next);
+                }}
                 // theme-exempt: the filled track is brand in both themes, and
                 // the knob is white on it either way.
                 trackColor={{ false: colors.border, true: colors.brand }}

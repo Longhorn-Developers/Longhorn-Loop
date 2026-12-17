@@ -50,6 +50,7 @@ import {
   View,
   useWindowDimensions,
 } from 'react-native';
+import * as haptics from '@/app/lib/haptics';
 
 /** Figma panel height. Capped to the window on short phones. */
 const SHEET_HEIGHT = 657;
@@ -160,6 +161,7 @@ export default function FollowListSheet({
   const toggle = (entry: FollowListEntry) => {
     const next = !(overrides[rowKey(entry)] ?? entry.is_following);
     setOverrides((prev) => ({ ...prev, [rowKey(entry)]: next }));
+    haptics.tap();
     follow.mutate({ entry, next });
   };
 

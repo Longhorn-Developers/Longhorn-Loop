@@ -17,6 +17,7 @@ import type { ThemeColors } from '@/app/lib/themeColors';
 import { useThemeColors } from '@/app/lib/themeColors';
 import React, { useMemo, useState } from 'react';
 import { Modal, Pressable, Text, View } from 'react-native';
+import * as haptics from '@/app/lib/haptics';
 
 interface ConfirmModalProps {
   visible: boolean;
@@ -140,7 +141,10 @@ export default function ConfirmModal({
   );
   const primaryButton = (
     <Pressable
-      onPress={onPrimary}
+      onPress={() => {
+        if (primaryDestructive) haptics.warning();
+        onPrimary();
+      }}
       onPressIn={() => setPressed('primary')}
       onPressOut={() => setPressed(null)}
       accessibilityRole="button"

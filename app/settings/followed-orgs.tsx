@@ -36,6 +36,7 @@ import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, Switch, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import * as haptics from '@/app/lib/haptics';
 
 type SettingKey = 'paused' | 'new_event_posts' | 'event_detail_changes';
 
@@ -165,6 +166,7 @@ export default function FollowedOrgNotificationsScreen({
               value={paused}
               disabled={update.isPending}
               onValueChange={(next) => {
+                haptics.select();
                 setError(null);
                 update.mutate({ paused: next });
               }}
@@ -196,6 +198,7 @@ export default function FollowedOrgNotificationsScreen({
                 value={values?.[row.key] ?? true}
                 disabled={paused || update.isPending}
                 onValueChange={(next) => {
+                  haptics.select();
                   setError(null);
                   update.mutate({ [row.key]: next });
                 }}

@@ -29,6 +29,7 @@ import React, { useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, Switch, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useThemeColors } from '@/app/lib/themeColors';
+import * as haptics from '@/app/lib/haptics';
 
 type SettingKey = 'new_rsvps' | 'new_followers' | 'event_reports' | 'org_team_invites';
 
@@ -159,6 +160,7 @@ export default function OrgNotificationSettingsScreen() {
                 value={values?.[row.key] ?? true}
                 disabled={!canEdit || update.isPending}
                 onValueChange={(next) => {
+                  haptics.select();
                   setError(null);
                   update.mutate({ [row.key]: next });
                 }}

@@ -55,6 +55,7 @@ import React, { useState } from 'react';
 import { ActivityIndicator, Image, Pressable, ScrollView, Text, View } from 'react-native';
 import type { SvgProps } from 'react-native-svg';
 import { hitSlopFor } from '@/app/lib/tapTarget';
+import * as haptics from '@/app/lib/haptics';
 
 const PAGE_SIZE = 20;
 
@@ -154,7 +155,10 @@ function TrendingCard({ org, token }: { org: DiscoverOrg; token: string | null }
         accessibilityLabel={following ? `Unfollow ${org.name}` : `Follow ${org.name}`}
         accessibilityState={{ selected: following, busy: follow.isPending }}
         disabled={follow.isPending}
-        onPress={() => follow.mutate(!following)}
+        onPress={() => {
+          haptics.tap();
+          follow.mutate(!following);
+        }}
         // Same two states as every Follow button: brand fill, then the
         // "Following" chip (tint, brand border, accent label, check).
         className={`absolute right-[10px] top-[74px] h-[24px] flex-row items-center justify-center gap-[4px] rounded-[6px] px-[12px] ${

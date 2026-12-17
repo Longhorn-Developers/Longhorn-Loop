@@ -19,6 +19,7 @@
 import React from 'react';
 import { Modal, Pressable, Text, View } from 'react-native';
 import { hitSlopFor } from '@/app/lib/tapTarget';
+import * as haptics from '@/app/lib/haptics';
 
 export type ModalActionVariant = 'outline' | 'ink' | 'brand' | 'destructive';
 
@@ -102,7 +103,12 @@ export function ModalAction({
       accessibilityLabel={label}
       accessibilityState={{ disabled }}
       disabled={disabled}
-      onPress={onPress}
+      onPress={() => {
+        // A destructive action ("Yes, Delete") gets the warning pattern as it
+        // is confirmed; the other variants are ordinary taps and stay silent.
+        if (variant === 'destructive') haptics.warning();
+        onPress();
+      }}
       onPressIn={() => setPressed(true)}
       onPressOut={() => setPressed(false)}
       className={[

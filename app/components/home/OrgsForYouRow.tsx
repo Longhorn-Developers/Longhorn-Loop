@@ -38,6 +38,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import React, { useMemo } from 'react';
 import { FlatList, Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import * as haptics from '@/app/lib/haptics';
 
 interface OrgForYou {
   id: number;
@@ -142,6 +143,7 @@ function OrgCard({ org, token }: { org: OrgForYou; token: string | null }) {
         disabled={follow.isPending}
         onPress={() => {
           const next = !following;
+          haptics.tap();
           setCachedFollowing(next);
           // Per-call callbacks, not the hook's options: by the time either
           // runs, `following` has already re-rendered as `next`, so the undo

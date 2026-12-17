@@ -41,6 +41,7 @@ import LhlCaretDownIcon from '@/assets/icons/LhlCaretDownIcon';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useElevation } from '@/app/lib/elevation';
 import { useThemeColors } from '@/app/lib/themeColors';
+import * as haptics from '@/app/lib/haptics';
 
 type ToggleKey =
   | 'event_reminders'
@@ -396,6 +397,7 @@ export default function SettingsPreferencesScreen() {
                               value={values?.[row.key] ?? false}
                               disabled={update.isPending}
                               onValueChange={(next) => {
+                                haptics.select();
                                 setError(null);
                                 update.mutate({ [row.key]: next });
                               }}
@@ -431,7 +433,10 @@ export default function SettingsPreferencesScreen() {
                             </View>
                             <Switch
                               value={liquidGlassTabBar}
-                              onValueChange={setLiquidGlassTabBarPreference}
+                              onValueChange={(next) => {
+                                haptics.select();
+                                setLiquidGlassTabBarPreference(next);
+                              }}
                               accessibilityLabel="Liquid Glass tab bar"
                               trackColor={{ false: colors.border, true: colors.brand }}
                               thumbColor={colors.surface}

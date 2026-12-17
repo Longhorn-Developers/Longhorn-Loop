@@ -67,6 +67,7 @@ import {
 } from 'react-native';
 import type { TextInputInstance } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import * as haptics from '@/app/lib/haptics';
 
 type Step = 'form' | 'code' | 'success';
 
@@ -365,8 +366,10 @@ export default function OrgRegisterScreen() {
         body: { org_id: selectedOrg.id, code: codeValue, category: category || undefined },
       });
       queryClient.invalidateQueries({ queryKey: orgKeys.mine() });
+      haptics.success();
       setStep('success');
     } catch (err) {
+      haptics.error();
       setError(describeError(err, 'That code isn’t right. Check it and try again.'));
     } finally {
       setIsSubmitting(false);

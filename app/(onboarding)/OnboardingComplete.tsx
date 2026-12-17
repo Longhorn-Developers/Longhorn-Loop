@@ -16,6 +16,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import * as haptics from '@/app/lib/haptics';
 
 export default function OnboardingComplete() {
   const colors = useThemeColors();
@@ -211,7 +212,10 @@ export default function OnboardingComplete() {
           </View>
           <Switch
             value={notificationsEnabled}
-            onValueChange={setNotificationsEnabled}
+            onValueChange={(next) => {
+              haptics.select();
+              setNotificationsEnabled(next);
+            }}
             disabled={submitting}
             trackColor={{ true: colors.accent }}
             accessibilityLabel="Event reminders"

@@ -33,6 +33,7 @@ import { toggleInArray } from '@/shared/exploreFilters';
 import { CalendarCheckIcon, SealCheckIcon, type IconProps } from 'phosphor-react-native';
 import React from 'react';
 import { Pressable, ScrollView, Switch, Text, View, useWindowDimensions } from 'react-native';
+import * as haptics from '@/app/lib/haptics';
 
 export interface ExploreOrgFilterSheetProps {
   visible: boolean;
@@ -73,7 +74,10 @@ function ToggleRow({
       </View>
       <Switch
         value={value}
-        onValueChange={onValueChange}
+        onValueChange={(next) => {
+          haptics.select();
+          onValueChange(next);
+        }}
         accessibilityLabel={label}
         trackColor={{ false: colors.segmentTrack, true: colors.brand }}
         // White knob on both platforms, as drawn; iOS ignores it when off.

@@ -77,6 +77,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 import { useThemeColors } from '@/app/lib/themeColors';
 import { useTabBarOverlap } from '@/app/lib/glassTabBar';
+import * as haptics from '@/app/lib/haptics';
 
 interface MeResponse {
   user: {
@@ -292,6 +293,9 @@ export default function ProfileScreen() {
   const [pullRefreshing, setPullRefreshing] = useState(false);
 
   const onRefresh = React.useCallback(() => {
+    // The pull has crossed the threshold and a refresh is starting: the one
+    // moment in a pull-to-refresh that is a discrete event worth feeling.
+    haptics.tap();
     setPullRefreshing(true);
     Promise.allSettled([profileQuery.refetch(), eventsQuery.refetch()]).finally(() =>
       setPullRefreshing(false),
