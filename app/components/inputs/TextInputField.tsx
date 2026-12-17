@@ -119,13 +119,14 @@ export default function TextInputField({
       {/* LABEL */}
       {/* Label is 600; the input below stays regular. */}
       {label && (
-        <Pressable onPress={focusInput}>
+        <Pressable accessible={false} onPress={focusInput}>
           <Text className="font-roboto-semibold text-[16px] text-lhlInk">{label}</Text>
         </Pressable>
       )}
 
       {/* INPUT CONTAINER */}
       <Pressable
+        accessible={false}
         onPress={focusInput}
         className={`
           mt-[6px]

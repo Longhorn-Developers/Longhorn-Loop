@@ -73,7 +73,13 @@ export default function RsvpSuccessToast({ visible, eventTitle, onClose }: RsvpS
       ]}
     >
       <View style={styles.card}>
-        <Pressable onPress={onClose} hitSlop={12} style={styles.closeButton}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Close"
+          onPress={onClose}
+          hitSlop={12}
+          style={styles.closeButton}
+        >
           <XCloseIcon width={14} height={15} color={colors.inkSecondary} />
         </Pressable>
 

@@ -42,6 +42,7 @@ import { api, ApiError } from '@/app/lib/api';
 import { googleCalendarUrl } from '@/app/lib/addToCalendar';
 import { checkinOpenNow, type MemberCheckinWindow, useTickingNow } from '@/app/lib/checkinOpen';
 import { formatTimeRange, formatWeekdayDate } from '@/app/lib/eventDateTime';
+import { tap } from '@/app/lib/haptics';
 import { openExternalUrl, toExternalHttpUrl, useExternalLinkHandoff } from '@/app/lib/externalLink';
 import { events as eventsKeys, saved as savedKeys } from '@/app/lib/queryKeys';
 import { addRsvp, removeRsvp } from '@/app/lib/rsvpStore';
@@ -67,6 +68,7 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { hitSlopFor } from '@/app/lib/tapTarget';
 
 // Container aspect ratio for the poster. Defaults to portrait since most
 // flyers are vertical.
@@ -436,6 +438,9 @@ export default function EventDetailScreen() {
 
   const handleToggleSave = () => {
     if (!token || !event) return;
+    // This screen carries its own save mutation rather than useSavedEvents, so
+    // it fires the same haptic itself. See the note there on why on the press.
+    tap();
     toggleSave.mutate(isSaved);
   };
 
@@ -610,7 +615,11 @@ export default function EventDetailScreen() {
     return (
       <SafeAreaView className="flex-1 bg-lhlSurface">
         <View className="px-5 pt-4">
-          <TouchableOpacity onPress={() => router.back()}>
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel="Go back"
+            onPress={() => router.back()}
+          >
             <Text style={{ fontSize: 16, color: colors.accent }}>‹ Back</Text>
           </TouchableOpacity>
         </View>
@@ -693,6 +702,7 @@ export default function EventDetailScreen() {
             }}
           >
             <TouchableOpacity
+              hitSlop={hitSlopFor(40, 40)}
               accessibilityRole="button"
               accessibilityLabel="Go back"
               onPress={() => router.back()}
@@ -705,6 +715,7 @@ export default function EventDetailScreen() {
                 nothing more to show at full size. */}
             {event.image_url ? (
               <TouchableOpacity
+                hitSlop={hitSlopFor(40, 40)}
                 accessibilityRole="button"
                 accessibilityLabel="View flyer fullscreen"
                 onPress={() => setFlyerOpen(true)}
@@ -722,6 +733,7 @@ export default function EventDetailScreen() {
                 show, so neither moves depending on whether there's a flyer. */}
             {event.can_edit ? (
               <TouchableOpacity
+                hitSlop={hitSlopFor(40, 40)}
                 accessibilityRole="button"
                 accessibilityLabel="Edit event"
                 onPress={() => setEditing(true)}
@@ -841,6 +853,7 @@ export default function EventDetailScreen() {
           />
 
           <TouchableOpacity
+            accessibilityRole="button"
             onPress={() => router.push(`/event/${id}/report`)}
             style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}
           >
@@ -884,7 +897,12 @@ export default function EventDetailScreen() {
           </View>
         ) : null}
         <View style={styles.actionBar}>
-          <TouchableOpacity onPress={handleToggleSave} style={styles.bookmarkButton}>
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel={isSaved ? 'Remove from saved' : 'Save event'}
+            onPress={handleToggleSave}
+            style={styles.bookmarkButton}
+          >
             <BookmarkGlyph saved={isSaved} width={14} height={18} idleColor={colors.ink} />
           </TouchableOpacity>
 

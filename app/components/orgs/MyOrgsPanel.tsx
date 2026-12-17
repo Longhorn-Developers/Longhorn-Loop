@@ -91,6 +91,7 @@ import { useQueries, useQuery } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import React, { useMemo, useState } from 'react';
 import { ActivityIndicator, Linking, Platform, Pressable, Text, View } from 'react-native';
+import { hitSlopFor } from '@/app/lib/tapTarget';
 
 /** Most orgs whose upcoming events are fetched for the Upcoming list. */
 const UPCOMING_ORG_CAP = 8;
@@ -602,6 +603,7 @@ export default function MyOrgsPanel({
           Follow organizations to see their events and meetings here.
         </Text>
         <Pressable
+          hitSlop={hitSlopFor(36)}
           accessibilityRole="button"
           onPress={onDiscover}
           className="mt-[14px] h-[36px] items-center justify-center rounded-[8px] bg-lhlBurntOrange px-[20px]"

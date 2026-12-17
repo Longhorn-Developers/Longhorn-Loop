@@ -12,6 +12,7 @@ import {
   TouchableWithoutFeedback,
   View,
 } from 'react-native';
+import { hitSlopFor } from '@/app/lib/tapTarget';
 
 interface Props {
   visible: boolean;
@@ -39,14 +40,14 @@ export default function EventPostedModal({ visible, onClose, onViewInProfile }: 
 
   return (
     <Modal transparent animationType="fade" visible={visible} onRequestClose={onClose}>
-      <TouchableWithoutFeedback onPress={onClose}>
+      <TouchableWithoutFeedback accessible={false} onPress={onClose}>
         <View style={styles.backdrop}>
           {/* Stopping propagation on the card so backdrop taps still close
               but card taps don't. Using TouchableWithoutFeedback is the
               canonical RN pattern for "modal card with dismissible
               backdrop" — Pressable competes for the responder in a way
               that suppresses child TouchableOpacity taps. */}
-          <TouchableWithoutFeedback>
+          <TouchableWithoutFeedback accessible={false}>
             <View style={styles.card} accessibilityRole="alert">
               <TouchableOpacity
                 style={styles.close}
@@ -69,6 +70,7 @@ export default function EventPostedModal({ visible, onClose, onViewInProfile }: 
               </View>
 
               <TouchableOpacity
+                hitSlop={hitSlopFor(32)}
                 onPress={onViewInProfile}
                 activeOpacity={0.85}
                 style={styles.cta}

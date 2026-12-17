@@ -159,6 +159,8 @@ export default function WhosPosting() {
             };
             return (
               <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityState={{ selected: isSelected }}
                 key={poster.id}
                 activeOpacity={0.85}
                 onPress={() => update({ poster: posterForContext })}
@@ -190,6 +192,7 @@ export default function WhosPosting() {
         </View>
 
         <TouchableOpacity
+          accessibilityRole="button"
           onPress={onContinue}
           activeOpacity={0.85}
           // NOT disabled: a disabled button cannot explain itself.

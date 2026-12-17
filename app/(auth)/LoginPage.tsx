@@ -131,7 +131,7 @@ export default function LoginPage() {
         />
       </View>
 
-      <Pressable className="mt-4" onPress={handleCreateAccount}>
+      <Pressable accessibilityRole="button" className="mt-4" onPress={handleCreateAccount}>
         {/* text-lhlInk, not the default: with no colour set RN renders black,
             which disappeared on the dark-mode background. */}
         <Text className="text-center font-roboto text-base text-lhlInk">

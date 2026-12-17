@@ -56,7 +56,12 @@ export default function InterestTags() {
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.header}>
-          <TouchableOpacity onPress={goBack} hitSlop={12}>
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel="Go back"
+            onPress={goBack}
+            hitSlop={12}
+          >
             <Text style={styles.backArrow}>←</Text>
           </TouchableOpacity>
           <Text style={styles.headerTitle}>Create an Event</Text>
@@ -93,6 +98,8 @@ export default function InterestTags() {
             const disabled = !isSelected && atLimit;
             return (
               <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityState={{ selected: isSelected, disabled }}
                 key={tag}
                 onPress={() => toggleTag(tag)}
                 activeOpacity={disabled ? 1 : 0.85}
@@ -115,6 +122,7 @@ export default function InterestTags() {
         </View>
 
         <TouchableOpacity
+          accessibilityRole="button"
           onPress={onContinue}
           activeOpacity={0.85}
           // NOT disabled: a disabled button cannot explain itself.

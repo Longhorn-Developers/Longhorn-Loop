@@ -190,7 +190,12 @@ export default function OptionalExtras() {
           showsVerticalScrollIndicator={false}
         >
           <View style={styles.header}>
-            <TouchableOpacity onPress={goBack} hitSlop={12}>
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel="Go back"
+              onPress={goBack}
+              hitSlop={12}
+            >
               <Text style={styles.backArrow}>←</Text>
             </TouchableOpacity>
             <Text style={styles.headerTitle}>Create an Event</Text>
@@ -394,6 +399,7 @@ export default function OptionalExtras() {
 
           <View style={styles.buttonRow}>
             <TouchableOpacity
+              accessibilityRole="button"
               onPress={onPreview}
               activeOpacity={createEvent.isPending ? 1 : 0.85}
               disabled={createEvent.isPending}
@@ -402,6 +408,7 @@ export default function OptionalExtras() {
               <Text style={styles.previewText}>Preview Event</Text>
             </TouchableOpacity>
             <TouchableOpacity
+              accessibilityRole="button"
               onPress={onPost}
               activeOpacity={createEvent.isPending ? 1 : 0.85}
               disabled={createEvent.isPending}

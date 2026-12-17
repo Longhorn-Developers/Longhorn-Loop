@@ -182,6 +182,7 @@ export default function OrgLinksEditor({ orgId, token }: { orgId: number; token:
           })}
           {socials.length < MAX_ORG_SOCIALS ? (
             <Pressable
+              hitSlop={hitSlopFor(30, 30)}
               accessibilityRole="button"
               accessibilityLabel="Add a social link"
               onPress={() => setShowPicker(true)}

@@ -8,6 +8,7 @@ import { useRouter } from 'expo-router';
 import { type ViewStyle } from 'react-native';
 import React from 'react';
 import { Image, Pressable, Text, TouchableOpacity, View } from 'react-native';
+import { hitSlopFor } from '@/app/lib/tapTarget';
 
 export interface ApiEvent {
   id: number;
@@ -97,6 +98,7 @@ export default function EventCard({ item, isSaved, onToggleSave, style }: EventC
 
   return (
     <Pressable
+      accessibilityRole="button"
       onPress={handlePress}
       style={[elevation.card, { width: 180 }, style]}
       className="mr-4 rounded-2xl overflow-hidden bg-lhlSurface border border-lhlMutedBorder"
@@ -170,6 +172,9 @@ export default function EventCard({ item, isSaved, onToggleSave, style }: EventC
         )}
 
         <TouchableOpacity
+          hitSlop={hitSlopFor(34, 34)}
+          accessibilityRole="button"
+          accessibilityLabel={isSaved ? 'Remove from saved' : 'Save event'}
           onPress={(e) => {
             // Stop the tap so it doesn't also open the event.
             e.stopPropagation();

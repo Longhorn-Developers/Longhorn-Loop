@@ -52,9 +52,15 @@ export default function EventLocationMapModal({
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <Pressable style={styles.scrim} onPress={onClose}>
-        <Pressable style={styles.card} onPress={(e) => e.stopPropagation()}>
-          <TouchableOpacity style={styles.close} onPress={onClose} hitSlop={12}>
+      <Pressable accessible={false} style={styles.scrim} onPress={onClose}>
+        <Pressable accessible={false} style={styles.card} onPress={(e) => e.stopPropagation()}>
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel="Close"
+            style={styles.close}
+            onPress={onClose}
+            hitSlop={12}
+          >
             <Text style={styles.closeText}>✕</Text>
           </TouchableOpacity>
 
@@ -93,6 +99,7 @@ export default function EventLocationMapModal({
 
                 {coord && (
                   <TouchableOpacity
+                    accessibilityRole="button"
                     style={styles.distancePill}
                     onPress={requestUserLocation}
                     disabled={locating}
@@ -111,6 +118,7 @@ export default function EventLocationMapModal({
               </View>
 
               <TouchableOpacity
+                accessibilityRole="button"
                 style={styles.openButton}
                 onPress={() => openInMaps()}
                 activeOpacity={0.85}

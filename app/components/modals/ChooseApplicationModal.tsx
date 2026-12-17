@@ -75,11 +75,13 @@ export default function ChooseApplicationModal({
       onRequestClose={onClose}
     >
       <Pressable
+        accessible={false}
         style={{ backgroundColor: colors.scrim }}
         className="flex-1 items-center justify-center px-6"
         onPress={onClose}
       >
         <Pressable
+          accessible={false}
           onPress={() => {}}
           className="w-full max-w-[320px] rounded-[10px] bg-lhlBackgroundColor px-[20px] py-[18px]"
         >

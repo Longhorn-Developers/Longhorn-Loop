@@ -37,7 +37,12 @@ export default function FlowLayout({
         keyboardShouldPersistTaps="handled"
       >
         <View className="min-h-screen pt-[70px] px-[20px]">
-          <Pressable onPress={onBackPress} className="mb-[8px]">
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Go back"
+            onPress={onBackPress}
+            className="mb-[8px]"
+          >
             <ArrowLeftIcon size={24} color={colors.ink} />
           </Pressable>
 

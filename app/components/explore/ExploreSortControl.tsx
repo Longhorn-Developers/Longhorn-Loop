@@ -79,6 +79,7 @@ export default function ExploreSortControl({ count, sort, categoryLabel, onChang
         onRequestClose={close}
       >
         <Pressable
+          accessibilityRole="button"
           style={StyleSheet.absoluteFill}
           onPress={close}
           accessibilityLabel="Close sort menu"

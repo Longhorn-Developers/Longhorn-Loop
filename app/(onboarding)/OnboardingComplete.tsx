@@ -219,6 +219,7 @@ export default function OnboardingComplete() {
         </View>
 
         <TouchableOpacity
+          accessibilityRole="button"
           style={[styles.button, submitting && styles.buttonDisabled]}
           onPress={submitOnboarding}
           disabled={submitting}

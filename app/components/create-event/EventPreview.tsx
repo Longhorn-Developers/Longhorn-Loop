@@ -40,6 +40,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import React, { useMemo } from 'react';
 import { Image, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { hitSlopFor } from '@/app/lib/tapTarget';
 
 /** Matches posterAspectRatio's portrait default on the detail screen. */
 const POSTER_ASPECT = 0.72;
@@ -101,6 +102,7 @@ export default function EventPreview() {
               }}
             >
               <TouchableOpacity
+                hitSlop={hitSlopFor(40, 40)}
                 onPress={close}
                 style={styles.backButton}
                 accessibilityRole="button"

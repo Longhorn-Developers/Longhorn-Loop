@@ -138,7 +138,12 @@ export default function DiscoveryBucket() {
       >
         <View style={styles.stickyHeader}>
           <View style={styles.header}>
-            <TouchableOpacity onPress={goBack} hitSlop={12}>
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel="Go back"
+              onPress={goBack}
+              hitSlop={12}
+            >
               <Text style={styles.backArrow}>←</Text>
             </TouchableOpacity>
             <Text style={styles.headerTitle}>Create an Event</Text>

@@ -49,7 +49,12 @@ export default function WhenIsIt() {
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.header}>
-          <TouchableOpacity onPress={goBack} hitSlop={12}>
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel="Go back"
+            onPress={goBack}
+            hitSlop={12}
+          >
             <Text style={styles.backArrow}>←</Text>
           </TouchableOpacity>
           <Text style={styles.headerTitle}>Create an Event</Text>
@@ -109,6 +114,7 @@ export default function WhenIsIt() {
         )}
 
         <TouchableOpacity
+          accessibilityRole="button"
           onPress={onContinue}
           activeOpacity={0.85}
           // NOT disabled: a disabled button cannot explain itself.
@@ -141,6 +147,8 @@ function ModeButton({
 
   return (
     <TouchableOpacity
+      accessibilityRole="button"
+      accessibilityState={{ selected: active }}
       onPress={onPress}
       activeOpacity={0.85}
       style={[styles.modeButton, active && styles.modeButtonActive]}

@@ -18,6 +18,7 @@
 
 import React from 'react';
 import { Modal, Pressable, Text, View } from 'react-native';
+import { hitSlopFor } from '@/app/lib/tapTarget';
 
 export type ModalActionVariant = 'outline' | 'ink' | 'brand' | 'destructive';
 
@@ -96,6 +97,7 @@ export function ModalAction({
 
   return (
     <Pressable
+      hitSlop={hitSlopFor(36)}
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityState={{ disabled }}
@@ -194,6 +196,7 @@ export default function ProfileModal({
       >
         {/* Absorbs taps so pressing the card itself never closes the modal. */}
         <Pressable
+          accessible={false}
           onPress={() => {}}
           className={`${
             wide ? 'w-[320px] max-w-full' : 'w-[266px]'

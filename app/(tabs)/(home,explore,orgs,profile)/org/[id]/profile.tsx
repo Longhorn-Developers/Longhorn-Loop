@@ -88,7 +88,7 @@ import { useElevation } from '@/app/lib/elevation';
 import { useTabBarOverlap } from '@/app/lib/glassTabBar';
 import { org as orgKeys } from '@/app/lib/queryKeys';
 import { shareOrg } from '@/app/lib/shareOrg';
-import { MIN_TAP_TARGET } from '@/app/lib/tapTarget';
+import { hitSlopFor, MIN_TAP_TARGET } from '@/app/lib/tapTarget';
 import { useGoingEventIds } from '@/app/lib/useGoingEventIds';
 import { useOrgFollow } from '@/app/lib/useOrgFollow';
 import { useThemeColors } from '@/app/lib/themeColors';
@@ -817,6 +817,7 @@ export default function PublicOrgProfileScreen() {
             >
               {/* 222 : 124 is Figma 10463:39650's split of the row. */}
               <Pressable
+                hitSlop={hitSlopFor(36)}
                 accessibilityRole="button"
                 accessibilityLabel={primary.a11y}
                 accessibilityState={{ busy: primary.busy }}
@@ -835,6 +836,7 @@ export default function PublicOrgProfileScreen() {
                   membership action (the team can follow their own org too),
                   Share when Follow is the primary. */}
               <Pressable
+                hitSlop={hitSlopFor(36)}
                 accessibilityRole="button"
                 accessibilityLabel={
                   secondaryIsFollow ? (isFollowing ? 'Unfollow' : 'Follow') : 'Share organization'
@@ -1081,6 +1083,7 @@ export default function PublicOrgProfileScreen() {
               {org?.name}
             </Text>
             <Pressable
+              hitSlop={hitSlopFor(32)}
               accessibilityRole="button"
               accessibilityLabel={primary.a11y}
               disabled={primary.busy}

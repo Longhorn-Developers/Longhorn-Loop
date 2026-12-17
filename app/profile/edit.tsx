@@ -61,6 +61,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useThemeColors } from '@/app/lib/themeColors';
 import type { AvatarConfig } from '@/shared/avatar';
 import { BIO_WARN_REMAINING, MAX_BIO, normalizeBio } from '@/shared/bio';
+import { hitSlopFor } from '@/app/lib/tapTarget';
 
 /** Mirrors UNIQUE_CLASS_OPTIONS in app/(onboarding)/CreateAccount.tsx. */
 const UNIQUE_CLASS_OPTIONS = ['First Generation', 'International', 'Transfer', 'Not Applicable'];
@@ -444,6 +445,7 @@ export default function EditProfileScreen() {
                   return (
                     <View key={social.platform} className="h-[34px] w-[34px]">
                       <Pressable
+                        hitSlop={hitSlopFor(30, 30)}
                         accessibilityRole="button"
                         accessibilityLabel={`${meta.label} link`}
                         onPress={() => openLink.request(social.url)}
@@ -468,6 +470,7 @@ export default function EditProfileScreen() {
 
                 {socials.length < MAX_SOCIALS ? (
                   <Pressable
+                    hitSlop={hitSlopFor(30, 30)}
                     accessibilityRole="button"
                     accessibilityLabel="Add a linked social"
                     onPress={() => setShowPicker(true)}

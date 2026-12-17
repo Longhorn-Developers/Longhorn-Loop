@@ -309,6 +309,7 @@ export default function FrontPage() {
 
           {isLastSlide && (
             <Pressable
+              accessibilityRole="button"
               style={{ height: BUTTON_HEIGHT }}
               className="flex-row items-center justify-center rounded-lg border border-lhlBorderColor bg-lhlSurface"
               onPress={() => router.push('/LoginPage')}

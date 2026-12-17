@@ -62,7 +62,12 @@ export default function EventDetails() {
           showsVerticalScrollIndicator={false}
         >
           <View style={styles.header}>
-            <TouchableOpacity onPress={goBack} hitSlop={12}>
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel="Go back"
+              onPress={goBack}
+              hitSlop={12}
+            >
               <Text style={styles.backArrow}>←</Text>
             </TouchableOpacity>
             <Text style={styles.headerTitle}>Create an Event</Text>
@@ -134,6 +139,8 @@ export default function EventDetails() {
                 const isSelected = type.id === data.eventType;
                 return (
                   <TouchableOpacity
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: isSelected }}
                     key={type.id}
                     onPress={() => update({ eventType: type.id })}
                     activeOpacity={0.85}
@@ -150,6 +157,7 @@ export default function EventDetails() {
           </View>
 
           <TouchableOpacity
+            accessibilityRole="button"
             onPress={onContinue}
             activeOpacity={0.85}
             // NOT disabled. A disabled button cannot tell you why it is

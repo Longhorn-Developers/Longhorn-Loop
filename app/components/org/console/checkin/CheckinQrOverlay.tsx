@@ -84,6 +84,7 @@ export default function CheckinQrOverlay({
       >
         {/* Absorbs taps so pressing the card never closes the overlay. */}
         <Pressable
+          accessible={false}
           onPress={() => {}}
           className="w-full items-center gap-[16px] rounded-[16px] border border-lhlBorderSoft bg-lhlSurface p-[24px]"
         >

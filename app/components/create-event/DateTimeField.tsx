@@ -182,8 +182,12 @@ export default function DateTimeField({
           Android: DateTimePicker shows the system dialog directly. */}
       {picker !== null && Platform.OS === 'ios' && (
         <Modal transparent animationType="fade" visible onRequestClose={closePicker}>
-          <Pressable style={styles.modalBackdrop} onPress={closePicker}>
-            <Pressable style={styles.modalCard} onPress={(e) => e.stopPropagation()}>
+          <Pressable accessible={false} style={styles.modalBackdrop} onPress={closePicker}>
+            <Pressable
+              accessible={false}
+              style={styles.modalCard}
+              onPress={(e) => e.stopPropagation()}
+            >
               <DateTimePicker
                 value={pickerValue}
                 mode={picker}
@@ -192,6 +196,7 @@ export default function DateTimeField({
                 minimumDate={minimumDate}
               />
               <TouchableOpacity
+                accessibilityRole="button"
                 style={styles.doneButton}
                 onPress={closePicker}
                 activeOpacity={0.85}

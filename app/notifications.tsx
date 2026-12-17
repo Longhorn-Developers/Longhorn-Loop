@@ -29,6 +29,7 @@ import { api } from '@/app/lib/api';
 import { useOpenInTabs } from '@/app/lib/openInTabs';
 import { notifications as notificationKeys, org as orgKeys } from '@/app/lib/queryKeys';
 import { useQueryClient } from '@tanstack/react-query';
+import { hitSlopFor } from '@/app/lib/tapTarget';
 
 // ---------- Types ----------
 
@@ -261,6 +262,7 @@ function NotificationRow({
         >
           {/* Tappable delete button area */}
           <TouchableOpacity
+            accessibilityRole="button"
             onPress={handleDeleteTap}
             activeOpacity={0.7}
             style={{
@@ -544,7 +546,13 @@ export default function NotificationsScreen() {
       <SafeAreaView className="flex-1 bg-lhlBackgroundColor" edges={['top', 'left', 'right']}>
         {/* Header */}
         <View className="flex-row items-center justify-between px-5 py-4">
-          <TouchableOpacity onPress={() => router.back()} className="w-10 h-10 justify-center">
+          <TouchableOpacity
+            hitSlop={hitSlopFor(40, 40)}
+            accessibilityRole="button"
+            accessibilityLabel="Go back"
+            onPress={() => router.back()}
+            className="w-10 h-10 justify-center"
+          >
             <ArrowLeft size={24} color={colors.ink} />
           </TouchableOpacity>
 
@@ -552,6 +560,7 @@ export default function NotificationsScreen() {
 
           {notifications.length > 0 ? (
             <TouchableOpacity
+              accessibilityRole="button"
               onPress={handleClearAll}
               className="w-[60px] items-end justify-center"
             >
@@ -624,7 +633,7 @@ export default function NotificationsScreen() {
             {/* surface, not white: the panel is bg-lhlInk, which is near-white in
                 dark mode — a fixed white label would vanish. surface inverts with it. */}
             <Text className="text-lhlSurface text-sm flex-1">Notification deleted</Text>
-            <TouchableOpacity onPress={handleUndo}>
+            <TouchableOpacity accessibilityRole="button" onPress={handleUndo}>
               {/* Not accent: this panel is bg-lhlInk in BOTH themes, so an
                   orange label sits at ~2.4:1 on it either way. On an inverted
                   surface the action reads by weight, not by hue. */}

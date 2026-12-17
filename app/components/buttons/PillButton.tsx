@@ -63,6 +63,7 @@ export default function PillButton({
 
   return (
     <Pressable
+      accessibilityRole={selectable ? 'button' : undefined}
       onPress={selectable ? onPress : undefined}
       disabled={!selectable}
       style={{

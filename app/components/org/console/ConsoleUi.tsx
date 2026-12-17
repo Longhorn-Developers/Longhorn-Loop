@@ -27,6 +27,7 @@ import CheckmarkIcon from '@/assets/images/checkmark.svg';
 import { useRouter } from 'expo-router';
 import React from 'react';
 import { Pressable, Text, View } from 'react-native';
+import { hitSlopFor } from '@/app/lib/tapTarget';
 
 /**
  * A 36pt-tall console button (Figma "Button", 4853:1192 / 4853:1198), or the
@@ -78,6 +79,7 @@ export function ConsoleButton({
           : 'text-lhlSecondaryTextGrey';
   return (
     <Pressable
+      hitSlop={hitSlopFor(size === 'large' ? 45 : 36)}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? label}
       accessibilityState={{ disabled: !!disabled }}

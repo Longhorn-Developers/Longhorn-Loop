@@ -54,6 +54,7 @@ import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
 import { ActivityIndicator, Image, Pressable, ScrollView, Text, View } from 'react-native';
 import type { SvgProps } from 'react-native-svg';
+import { hitSlopFor } from '@/app/lib/tapTarget';
 
 const PAGE_SIZE = 20;
 
@@ -148,6 +149,7 @@ function TrendingCard({ org, token }: { org: DiscoverOrg; token: string | null }
         </View>
       </Pressable>
       <Pressable
+        hitSlop={hitSlopFor(24)}
         accessibilityRole="button"
         accessibilityLabel={following ? `Unfollow ${org.name}` : `Follow ${org.name}`}
         accessibilityState={{ selected: following, busy: follow.isPending }}
@@ -412,6 +414,7 @@ export default function DiscoverPanel({ token }: { token: string | null }) {
             ))}
             {list.hasNextPage ? (
               <Pressable
+                hitSlop={hitSlopFor(36)}
                 accessibilityRole="button"
                 disabled={list.isFetchingNextPage}
                 onPress={() => list.fetchNextPage()}
