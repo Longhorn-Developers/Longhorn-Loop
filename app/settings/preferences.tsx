@@ -42,6 +42,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useElevation } from '@/app/lib/elevation';
 import { useThemeColors } from '@/app/lib/themeColors';
 import * as haptics from '@/app/lib/haptics';
+import { useInstantToggles } from '@/app/lib/useInstantToggles';
 
 type ToggleKey =
   | 'event_reminders'
@@ -200,13 +201,25 @@ export default function SettingsPreferencesScreen() {
     enabled: !!token,
   });
 
+  const toggles = useInstantToggles();
+
   const update = useMutation({
     mutationFn: (patch: Record<string, boolean | number>) =>
       api.patch<SettingsResponse>('/settings', { token, body: patch }),
-    // The PATCH returns the full merged settings, so seed the cache directly
-    // rather than invalidating — avoids a round trip and a toggle flicker.
-    onSuccess: (data) => {
-      queryClient.setQueryData(settingsKeys.mine(), data);
+    // OPTIMISTIC, and the switches are no longer disabled while it runs. They were
+    // `disabled={update.isPending}`, which greyed EVERY switch on the screen for
+    // the length of one request — so flipping one made its independent
+    // neighbours dim and twitch, and the flipped switch itself waited for the
+    // answer and then jumped. Now the cache takes the new value in the same
+    // tick as the tap, nothing is disabled, and the server's reply is not
+    // written back: a slow reply to an earlier tap would otherwise overwrite a
+    // later flip with stale state. A failure refetches (below) to get back in
+    // step.
+    onMutate: async (patch) => {
+      await queryClient.cancelQueries({ queryKey: settingsKeys.mine() });
+      queryClient.setQueryData<SettingsResponse>(settingsKeys.mine(), (old) =>
+        old ? { ...old, settings: { ...old.settings, ...patch } } : old,
+      );
     },
     onError: (err) => {
       const body = err instanceof ApiError ? (err.body as Record<string, unknown> | null) : null;
@@ -398,12 +411,15 @@ export default function SettingsPreferencesScreen() {
                             </View>
                             <Switch
                               accessibilityLabel={row.label}
-                              value={values?.[row.key] ?? false}
-                              disabled={update.isPending}
+                              value={toggles.pending[row.key] ?? values?.[row.key] ?? false}
                               onValueChange={(next) => {
                                 haptics.select();
                                 setError(null);
-                                update.mutate({ [row.key]: next });
+                                toggles.set(row.key, next);
+                                update.mutate(
+                                  { [row.key]: next },
+                                  { onSettled: () => toggles.clear(row.key) },
+                                );
                               }}
                               trackColor={{ false: colors.border, true: colors.brand }}
                               thumbColor={colors.surface}

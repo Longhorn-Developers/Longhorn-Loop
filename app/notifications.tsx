@@ -30,6 +30,7 @@ import { useOpenInTabs } from '@/app/lib/openInTabs';
 import { notifications as notificationKeys, org as orgKeys } from '@/app/lib/queryKeys';
 import { useQueryClient } from '@tanstack/react-query';
 import { hitSlopFor } from '@/app/lib/tapTarget';
+import FadeInOnOpen from '@/app/components/FadeInOnOpen';
 
 // ---------- Types ----------
 
@@ -600,32 +601,34 @@ export default function NotificationsScreen() {
             </Text>
           </View>
         ) : (
-          <SectionList
-            sections={sections}
-            keyExtractor={(item) => item.id.toString()}
-            renderItem={({ item }) => (
-              <NotificationRow
-                item={item}
-                onDelete={handleDelete}
-                onPress={
-                  ORG_NOTIFICATION_TYPES.has(item.type)
-                    ? () => void openOrgNotification(item)
-                    : item.type === 'event_feedback_request' && item.event_id
-                      ? // LOOP-375: the invitation to answer the event's form.
-                        () => openInTabs(`/event/${item.event_id}/feedback`)
-                      : undefined
-                }
-              />
-            )}
-            renderSectionHeader={({ section: { title } }) => (
-              <Text className="text-[13px] font-semibold text-lhlAccent px-5 pt-4 pb-2 bg-lhlBackgroundColor">
-                {title}
-              </Text>
-            )}
-            contentContainerStyle={{ paddingBottom: 120 }}
-            showsVerticalScrollIndicator={false}
-            stickySectionHeadersEnabled={false}
-          />
+          <FadeInOnOpen style={{ flex: 1 }}>
+            <SectionList
+              sections={sections}
+              keyExtractor={(item) => item.id.toString()}
+              renderItem={({ item }) => (
+                <NotificationRow
+                  item={item}
+                  onDelete={handleDelete}
+                  onPress={
+                    ORG_NOTIFICATION_TYPES.has(item.type)
+                      ? () => void openOrgNotification(item)
+                      : item.type === 'event_feedback_request' && item.event_id
+                        ? // LOOP-375: the invitation to answer the event's form.
+                          () => openInTabs(`/event/${item.event_id}/feedback`)
+                        : undefined
+                  }
+                />
+              )}
+              renderSectionHeader={({ section: { title } }) => (
+                <Text className="text-[13px] font-semibold text-lhlAccent px-5 pt-4 pb-2 bg-lhlBackgroundColor">
+                  {title}
+                </Text>
+              )}
+              contentContainerStyle={{ paddingBottom: 120 }}
+              showsVerticalScrollIndicator={false}
+              stickySectionHeadersEnabled={false}
+            />
+          </FadeInOnOpen>
         )}
 
         {/* Undo Toast */}

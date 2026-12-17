@@ -25,6 +25,7 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import FadeInOnOpen from '@/app/components/FadeInOnOpen';
 
 type EventsListResponse = { events: ApiEvent[] };
 type FeedHomeSections = { sections: { key: string; events: ApiEvent[] }[] };
@@ -220,44 +221,46 @@ export default function ViewAllScreen() {
           </Text>
         </View>
       ) : (
-        <FlatList
-          key={openKey}
-          data={events}
-          // Redraw cells when saved state changes, or a bookmark tap never
-          // fills the icon (see the same line in home.tsx).
-          extraData={savedIds}
-          numColumns={2}
-          showsVerticalScrollIndicator={false}
-          contentContainerStyle={{
-            paddingHorizontal: GUTTER,
-            paddingBottom: 32 + tabBarOverlap,
-            gap: COLUMN_GAP,
-          }}
-          columnWrapperStyle={{ gap: COLUMN_GAP }}
-          keyExtractor={(item) => `${item.source}-${item.source_event_id}`}
-          ListHeaderComponent={
-            <Text
-              accessibilityRole="header"
-              style={{
-                fontFamily: 'Roboto-Flex-Bold',
-                fontSize: 28,
-                color: colors.ink,
-                marginTop: 8,
-                marginBottom: 8,
-              }}
-            >
-              {title || 'Events'}
-            </Text>
-          }
-          renderItem={({ item }) => (
-            <FlyerCard
-              item={item}
-              width={cardWidth}
-              isSaved={savedIds.has(item.id)}
-              onToggleSave={handleToggleSave}
-            />
-          )}
-        />
+        <FadeInOnOpen style={{ flex: 1 }}>
+          <FlatList
+            key={openKey}
+            data={events}
+            // Redraw cells when saved state changes, or a bookmark tap never
+            // fills the icon (see the same line in home.tsx).
+            extraData={savedIds}
+            numColumns={2}
+            showsVerticalScrollIndicator={false}
+            contentContainerStyle={{
+              paddingHorizontal: GUTTER,
+              paddingBottom: 32 + tabBarOverlap,
+              gap: COLUMN_GAP,
+            }}
+            columnWrapperStyle={{ gap: COLUMN_GAP }}
+            keyExtractor={(item) => `${item.source}-${item.source_event_id}`}
+            ListHeaderComponent={
+              <Text
+                accessibilityRole="header"
+                style={{
+                  fontFamily: 'Roboto-Flex-Bold',
+                  fontSize: 28,
+                  color: colors.ink,
+                  marginTop: 8,
+                  marginBottom: 8,
+                }}
+              >
+                {title || 'Events'}
+              </Text>
+            }
+            renderItem={({ item }) => (
+              <FlyerCard
+                item={item}
+                width={cardWidth}
+                isSaved={savedIds.has(item.id)}
+                onToggleSave={handleToggleSave}
+              />
+            )}
+          />
+        </FadeInOnOpen>
       )}
     </SafeAreaView>
   );

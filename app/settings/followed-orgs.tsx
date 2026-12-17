@@ -37,6 +37,7 @@ import React, { useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, Switch, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import * as haptics from '@/app/lib/haptics';
+import { useInstantToggles } from '@/app/lib/useInstantToggles';
 
 type SettingKey = 'paused' | 'new_event_posts' | 'event_detail_changes';
 
@@ -93,14 +94,26 @@ export default function FollowedOrgNotificationsScreen({
     enabled: !!token,
   });
 
+  const toggles = useInstantToggles();
+
   const update = useMutation({
     mutationFn: (patch: Partial<Record<SettingKey, boolean>>) =>
       api.patch<SettingsResponse>('/settings/followed-orgs', { token, body: patch }),
-    // The PATCH returns the full merged row, so write it straight into the
-    // cache: invalidating would cost a round trip and make the switch visibly
-    // bounce back to its old value before settling. Same pattern as the org
-    // notification screen.
-    onSuccess: (data) => queryClient.setQueryData(settingsKeys.followedOrgs(), data),
+    // OPTIMISTIC, and the switches are no longer disabled while it runs. They were
+    // `disabled={update.isPending}`, which greyed EVERY switch on the screen for
+    // the length of one request — so flipping one made its independent
+    // neighbours dim and twitch, and the flipped switch itself waited for the
+    // answer and then jumped. Now the cache takes the new value in the same
+    // tick as the tap, nothing is disabled, and the server's reply is not
+    // written back: a slow reply to an earlier tap would otherwise overwrite a
+    // later flip with stale state. A failure refetches (below) to get back in
+    // step.
+    onMutate: async (patch) => {
+      await queryClient.cancelQueries({ queryKey: settingsKeys.followedOrgs() });
+      queryClient.setQueryData<SettingsResponse>(settingsKeys.followedOrgs(), (old) =>
+        old ? { ...old, settings: { ...old.settings, ...patch } } : old,
+      );
+    },
     onError: (err) => {
       const body = err instanceof ApiError ? (err.body as Record<string, unknown> | null) : null;
       setError((body?.message as string) ?? 'Could not save that setting.');
@@ -111,7 +124,9 @@ export default function FollowedOrgNotificationsScreen({
   });
 
   const values = settings.data?.settings;
-  const paused = values?.paused ?? false;
+  // The master switch's tapped value counts immediately, so the two switches it
+  // disables grey out in the same frame rather than a beat later.
+  const paused = toggles.pending.paused ?? values?.paused ?? false;
 
   return (
     <SafeAreaView className="flex-1 bg-lhlBackgroundColor" edges={['top']}>
@@ -168,11 +183,11 @@ export default function FollowedOrgNotificationsScreen({
             <Switch
               accessibilityLabel={PAUSE_ROW.label}
               value={paused}
-              disabled={update.isPending}
               onValueChange={(next) => {
                 haptics.select();
                 setError(null);
-                update.mutate({ paused: next });
+                toggles.set('paused', next);
+                update.mutate({ paused: next }, { onSettled: () => toggles.clear('paused') });
               }}
               trackColor={{ false: colors.border, true: colors.brand }}
               thumbColor={colors.surface}
@@ -200,12 +215,13 @@ export default function FollowedOrgNotificationsScreen({
               </View>
               <Switch
                 accessibilityLabel={row.label}
-                value={values?.[row.key] ?? true}
-                disabled={paused || update.isPending}
+                value={toggles.pending[row.key] ?? values?.[row.key] ?? true}
+                disabled={paused}
                 onValueChange={(next) => {
                   haptics.select();
                   setError(null);
-                  update.mutate({ [row.key]: next });
+                  toggles.set(row.key, next);
+                  update.mutate({ [row.key]: next }, { onSettled: () => toggles.clear(row.key) });
                 }}
                 trackColor={{ false: colors.border, true: colors.brand }}
                 thumbColor={colors.surface}

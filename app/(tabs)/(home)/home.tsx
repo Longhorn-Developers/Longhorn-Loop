@@ -33,6 +33,7 @@ import { useTabBarOverlap } from '@/app/lib/glassTabBar';
 import { TYPE } from '@/app/lib/typography';
 import { MOTION } from '@/app/lib/motion';
 import Animated, { FadeInDown } from 'react-native-reanimated';
+import FadeInOnOpen from '@/app/components/FadeInOnOpen';
 
 // Time-of-day greeting and the glyph that goes with it. Read from the DEVICE
 // clock on purpose: "good morning" is about where the person is, so the server's
@@ -114,22 +115,24 @@ function CarouselSection({
           ))}
         </View>
       ) : (
-        <FlatList
-          data={section.events}
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={{ paddingHorizontal: 20, gap: 12 }}
-          keyExtractor={(item) => `${item.source}-${item.source_event_id}`}
-          // FlatList only redraws its cells when `data` or `extraData` changes.
-          // Saved state isn't in `data`, so without this a bookmark tap saved
-          // the event but the card's icon never filled. The compact rows below
-          // aren't in a FlatList, which is why they always updated. Explore's
-          // list has the same line for the same reason.
-          extraData={savedIds}
-          renderItem={({ item }) => (
-            <FlyerCard item={item} isSaved={savedIds.has(item.id)} onToggleSave={onToggleSave} />
-          )}
-        />
+        <FadeInOnOpen>
+          <FlatList
+            data={section.events}
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={{ paddingHorizontal: 20, gap: 12 }}
+            keyExtractor={(item) => `${item.source}-${item.source_event_id}`}
+            // FlatList only redraws its cells when `data` or `extraData` changes.
+            // Saved state isn't in `data`, so without this a bookmark tap saved
+            // the event but the card's icon never filled. The compact rows below
+            // aren't in a FlatList, which is why they always updated. Explore's
+            // list has the same line for the same reason.
+            extraData={savedIds}
+            renderItem={({ item }) => (
+              <FlyerCard item={item} isSaved={savedIds.has(item.id)} onToggleSave={onToggleSave} />
+            )}
+          />
+        </FadeInOnOpen>
       )}
     </View>
   );
