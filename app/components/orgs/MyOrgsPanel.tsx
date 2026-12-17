@@ -606,7 +606,7 @@ export default function MyOrgsPanel({
           hitSlop={hitSlopFor(36)}
           accessibilityRole="button"
           onPress={onDiscover}
-          className="mt-[14px] h-[36px] items-center justify-center rounded-[8px] bg-lhlBurntOrange px-[20px]"
+          className="mt-[14px] min-h-[36px] items-center justify-center rounded-[8px] bg-lhlBurntOrange px-[20px]"
         >
           <Text style={TYPE.button} className="text-white">
             Discover orgs

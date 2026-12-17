@@ -350,6 +350,9 @@ function PhotoPreviewOverlay({
               <AvatarDisplay user={source.user} size={size} />
             ) : (
               <Image
+                accessible
+                accessibilityRole="image"
+                accessibilityLabel="Photo preview"
                 source={{ uri: source.uri }}
                 style={{ width: size, height: size }}
                 resizeMode="cover"

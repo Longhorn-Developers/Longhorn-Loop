@@ -335,6 +335,8 @@ function FollowRow({
         >
           {isOrg && entry.profile_picture ? (
             <Image
+              accessible={false}
+              importantForAccessibility="no"
               source={{ uri: entry.profile_picture }}
               style={{ width: AVATAR, height: AVATAR }}
             />

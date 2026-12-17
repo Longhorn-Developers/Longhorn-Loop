@@ -146,13 +146,17 @@ export default function DiscoveryBucket() {
             >
               <Text style={styles.backArrow}>←</Text>
             </TouchableOpacity>
-            <Text style={styles.headerTitle}>Create an Event</Text>
+            <Text accessibilityRole="header" style={styles.headerTitle}>
+              Create an Event
+            </Text>
             <View style={styles.headerSpacer} />
           </View>
 
           <View style={styles.stepBlock}>
             <Text style={styles.stepLabel}>STEP 2 OF 6</Text>
-            <Text style={styles.stepTitle}>Choose a Discovery Bucket</Text>
+            <Text accessibilityRole="header" style={styles.stepTitle}>
+              Choose a Discovery Bucket
+            </Text>
           </View>
 
           <StepIndicator />

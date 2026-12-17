@@ -62,6 +62,8 @@ export function OrgLogo({
   if (uri) {
     return (
       <Image
+        accessible={false}
+        importantForAccessibility="no"
         source={{ uri }}
         accessibilityIgnoresInvertColors
         style={{ width: size, height: size, borderRadius: radius }}
@@ -413,6 +415,8 @@ export function PastEventRow({ event, viewSource }: { event: ApiEvent; viewSourc
     >
       {event.image_url ? (
         <Image
+          accessible={false}
+          importantForAccessibility="no"
           source={{ uri: event.image_url }}
           accessibilityIgnoresInvertColors
           style={{ width: 64, height: 64, borderRadius: 8 }}

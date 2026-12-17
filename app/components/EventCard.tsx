@@ -119,6 +119,8 @@ export default function EventCard({ item, isSaved, onToggleSave, style }: EventC
             {/* Blurred copy of the poster fills the card, giving the
                 foreground image an atmospheric backdrop. */}
             <Image
+              accessible={false}
+              importantForAccessibility="no"
               source={{ uri: item.image_url! }}
               style={{
                 position: 'absolute',
@@ -132,6 +134,8 @@ export default function EventCard({ item, isSaved, onToggleSave, style }: EventC
               resizeMode="cover"
             />
             <Image
+              accessible={false}
+              importantForAccessibility="no"
               source={{ uri: item.image_url! }}
               style={{ width: '100%', height: '100%' }}
               resizeMode="contain"
@@ -210,6 +214,8 @@ export default function EventCard({ item, isSaved, onToggleSave, style }: EventC
         <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 4 }}>
           {item.org_profile_picture && (
             <Image
+              accessible={false}
+              importantForAccessibility="no"
               source={{ uri: item.org_profile_picture }}
               style={{ width: 14, height: 14, borderRadius: 7, marginRight: 4 }}
             />

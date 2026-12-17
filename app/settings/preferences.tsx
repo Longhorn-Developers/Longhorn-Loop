@@ -292,7 +292,10 @@ export default function SettingsPreferencesScreen() {
           <ArrowLeftIcon width={22} height={22} color={colors.ink} />
         </Pressable>
         <View className="ml-[12px] flex-1 bg-lhlBackgroundColor">
-          <Text className="font-['Roboto-Flex'] text-[20px] font-semibold text-lhlInk">
+          <Text
+            accessibilityRole="header"
+            className="font-['Roboto-Flex'] text-[20px] font-semibold text-lhlInk"
+          >
             Settings
           </Text>
           <Text className="font-['Roboto-Flex'] text-[11px] text-lhlSecondaryTextGrey">
@@ -394,6 +397,7 @@ export default function SettingsPreferencesScreen() {
                               ) : null}
                             </View>
                             <Switch
+                              accessibilityLabel={row.label}
                               value={values?.[row.key] ?? false}
                               disabled={update.isPending}
                               onValueChange={(next) => {

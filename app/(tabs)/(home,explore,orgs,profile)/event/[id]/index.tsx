@@ -759,6 +759,9 @@ export default function EventDetailScreen() {
             >
               {event.image_url ? (
                 <Image
+                  accessible
+                  accessibilityRole="image"
+                  accessibilityLabel={`Flyer for ${event.title}`}
                   source={{ uri: event.image_url }}
                   style={{ width: '100%', height: '100%' }}
                   resizeMode="contain"
@@ -779,7 +782,9 @@ export default function EventDetailScreen() {
             </Text>
           ) : null}
 
-          <Text style={styles.title}>{event.title}</Text>
+          <Text accessibilityRole="header" style={styles.title}>
+            {event.title}
+          </Text>
 
           {/* Host row: avatar + name (+ verified check) open the org's PUBLIC
               profile (LOOP-180), never the management console — most people

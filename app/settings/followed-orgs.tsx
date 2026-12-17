@@ -125,7 +125,10 @@ export default function FollowedOrgNotificationsScreen({
         >
           <ArrowLeftIcon width={22} height={22} color={colors.ink} />
         </Pressable>
-        <Text className="font-['Roboto-Flex'] ml-[12px] text-[18px] font-semibold text-lhlInk">
+        <Text
+          accessibilityRole="header"
+          className="font-['Roboto-Flex'] ml-[12px] text-[18px] font-semibold text-lhlInk"
+        >
           Followed organizations
         </Text>
       </View>
@@ -163,6 +166,7 @@ export default function FollowedOrgNotificationsScreen({
               </Text>
             </View>
             <Switch
+              accessibilityLabel={PAUSE_ROW.label}
               value={paused}
               disabled={update.isPending}
               onValueChange={(next) => {
@@ -195,6 +199,7 @@ export default function FollowedOrgNotificationsScreen({
                 </Text>
               </View>
               <Switch
+                accessibilityLabel={row.label}
                 value={values?.[row.key] ?? true}
                 disabled={paused || update.isPending}
                 onValueChange={(next) => {

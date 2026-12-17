@@ -79,7 +79,7 @@ export default function PillDropdownField({
         className={`
           flex-row items-center
           border
-          p-[9px] h-[38px] gap-[10px]
+          p-[9px] min-h-[38px] gap-[10px]
           bg-lhlSurface
         `}
         style={headerStyle}

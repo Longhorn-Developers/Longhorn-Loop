@@ -89,7 +89,7 @@ export default function LinkedSocialsRow({
             accessibilityLabel="Add a linked social"
             disabled={disabled}
             onPress={onAdd}
-            className="h-[42px] w-[42px] items-center justify-center rounded-full border border-dashed border-lhlMutedBorder bg-lhlSurfaceGrey"
+            className="min-h-[42px] w-[42px] items-center justify-center rounded-full border border-dashed border-lhlMutedBorder bg-lhlSurfaceGrey"
           >
             <Text className="font-['Roboto-Flex'] text-[22px] leading-[24px] text-lhlSecondaryTextGrey">
               +

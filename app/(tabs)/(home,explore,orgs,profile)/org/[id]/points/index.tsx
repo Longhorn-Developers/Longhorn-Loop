@@ -157,7 +157,7 @@ export default function YourPointsScreen() {
                 accessibilityRole="button"
                 accessibilityLabel="Request points"
                 onPress={openRequest}
-                className="h-[38px] w-[38px] items-center justify-center rounded-full border border-lhlBorderSoft bg-lhlSurface"
+                className="min-h-[38px] w-[38px] items-center justify-center rounded-full border border-lhlBorderSoft bg-lhlSurface"
               >
                 <Text className="font-roboto text-[24px] leading-[28px] text-lhlAccent">+</Text>
               </Pressable>

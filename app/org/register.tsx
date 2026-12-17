@@ -131,6 +131,8 @@ function OrgAvatar({
   if (org.profile_picture) {
     return (
       <Image
+        accessible={false}
+        importantForAccessibility="no"
         source={{ uri: org.profile_picture }}
         style={{ width: size, height: size, borderRadius: size / 2 }}
       />
@@ -388,7 +390,10 @@ export default function OrgRegisterScreen() {
             <Text className="text-[30px] text-lhlAccent">✓</Text>
           </View>
 
-          <Text className="font-['Roboto-Flex'] mt-[20px] text-center text-[22px] font-semibold text-lhlInk">
+          <Text
+            accessibilityRole="header"
+            className="font-['Roboto-Flex'] mt-[20px] text-center text-[22px] font-semibold text-lhlInk"
+          >
             Thank you for verifying!
           </Text>
 
@@ -405,7 +410,7 @@ export default function OrgRegisterScreen() {
             // Dismisses the whole registration flow rather than stepping back
             // into the code screen, which is already spent.
             onPress={() => router.replace('/settings')}
-            className="h-[50px] items-center justify-center rounded-[10px] bg-lhlBurntOrange"
+            className="min-h-[50px] items-center justify-center rounded-[10px] bg-lhlBurntOrange"
           >
             <Text className="font-['Roboto-Flex'] text-[16px] font-semibold text-white">Exit</Text>
           </Pressable>
@@ -444,7 +449,10 @@ export default function OrgRegisterScreen() {
           >
             <ArrowLeftIcon width={22} height={22} color={colors.ink} />
           </Pressable>
-          <Text className="font-['Roboto-Flex'] ml-[12px] text-[18px] font-semibold text-lhlInk">
+          <Text
+            accessibilityRole="header"
+            className="font-['Roboto-Flex'] ml-[12px] text-[18px] font-semibold text-lhlInk"
+          >
             {isFormStep ? 'Register an organization' : 'Verify Organization'}
           </Text>
         </View>
@@ -707,7 +715,7 @@ export default function OrgRegisterScreen() {
             accessibilityState={{ disabled: !canSubmit || isSubmitting }}
             disabled={!canSubmit || isSubmitting}
             onPress={isFormStep ? sendEmail : verifyCode}
-            className={`h-[50px] items-center justify-center rounded-[10px] border ${
+            className={`min-h-[50px] items-center justify-center rounded-[10px] border ${
               canSubmit
                 ? 'border-lhlBurntOrange bg-lhlBurntOrange'
                 : 'border-lhlMutedBorder bg-lhlSurface opacity-60'

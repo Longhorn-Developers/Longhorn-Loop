@@ -64,6 +64,8 @@ export default function CompactEventRow({ item, isSaved, onToggleSave }: Compact
       >
         {item.image_url ? (
           <Image
+            accessible={false}
+            importantForAccessibility="no"
             source={{ uri: item.image_url }}
             style={{ width: '100%', height: '100%' }}
             resizeMode="cover"

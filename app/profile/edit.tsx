@@ -400,6 +400,7 @@ export default function EditProfileScreen() {
                 ) : null}
               </View>
               <TextInput
+                accessibilityLabel="First name"
                 value={firstName}
                 onChangeText={(t) => {
                   setFirstName(t);
@@ -416,6 +417,7 @@ export default function EditProfileScreen() {
             <View className="mt-[14px]">
               <FieldLabel>Last Name</FieldLabel>
               <TextInput
+                accessibilityLabel="Last name"
                 value={lastName}
                 onChangeText={(t) => {
                   setLastName(t);
@@ -474,7 +476,7 @@ export default function EditProfileScreen() {
                     accessibilityRole="button"
                     accessibilityLabel="Add a linked social"
                     onPress={() => setShowPicker(true)}
-                    className="h-[30px] w-[30px] items-center justify-center rounded-[8px] bg-lhlBurntOrange"
+                    className="min-h-[30px] w-[30px] items-center justify-center rounded-[8px] bg-lhlBurntOrange"
                   >
                     <Text className="font-['Roboto-Flex'] text-[16px] leading-[18px] text-white">
                       +

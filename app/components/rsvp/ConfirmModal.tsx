@@ -175,7 +175,9 @@ export default function ConfirmModal({
             off. The shared shadow plus the soft hairline give it the same
             lift as other things that float (toasts, sheets). */}
         <View style={[styles.card, elevation.floating]}>
-          <Text style={styles.title}>{title}</Text>
+          <Text accessibilityRole="header" style={styles.title}>
+            {title}
+          </Text>
 
           {emphasisFirst && emphasis ? <Text style={styles.emphasis}>{emphasis}</Text> : null}
           {body ? <Text style={styles.body}>{body}</Text> : null}

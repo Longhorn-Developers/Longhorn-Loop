@@ -157,6 +157,7 @@ export default function OrgNotificationSettingsScreen() {
                 </Text>
               </View>
               <Switch
+                accessibilityLabel={row.label}
                 value={values?.[row.key] ?? true}
                 disabled={!canEdit || update.isPending}
                 onValueChange={(next) => {

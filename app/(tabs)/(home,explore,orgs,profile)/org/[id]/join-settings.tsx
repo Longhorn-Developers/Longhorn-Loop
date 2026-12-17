@@ -355,7 +355,10 @@ export default function JoinSettingsScreen() {
           className="flex-row items-center gap-[14px] self-start"
         >
           <ArrowLeftIcon width={15} height={15} color={colors.ink} />
-          <Text className="font-roboto-semibold text-[19px] leading-[28.5px] text-lhlInk">
+          <Text
+            accessibilityRole="header"
+            className="font-roboto-semibold text-[19px] leading-[28.5px] text-lhlInk"
+          >
             How people join
           </Text>
         </Pressable>

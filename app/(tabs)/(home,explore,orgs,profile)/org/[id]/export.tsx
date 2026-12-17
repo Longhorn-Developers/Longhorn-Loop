@@ -186,7 +186,7 @@ export default function ExportRosterScreen() {
                   accessibilityState={{ checked }}
                   accessibilityLabel={COLUMN_LABELS[column]}
                   onPress={() => toggle(column)}
-                  className="h-[50px] flex-row items-center gap-[12px] px-[16px]"
+                  className="min-h-[50px] flex-row items-center gap-[12px] px-[16px]"
                 >
                   <ConsoleCheckbox checked={checked} />
                   <Text className="font-roboto text-[16px] leading-[19px] text-lhlInk">

@@ -108,7 +108,12 @@ function OrgCard({ org, token }: { org: OrgForYou; token: string | null }) {
       style={styles.card}
     >
       {org.profile_picture ? (
-        <Image source={{ uri: org.profile_picture }} style={styles.logo} />
+        <Image
+          accessible={false}
+          importantForAccessibility="no"
+          source={{ uri: org.profile_picture }}
+          style={styles.logo}
+        />
       ) : (
         <View style={[styles.logo, styles.logoFallback]}>
           {/* theme-exempt: initial sits on the brand-coloured fill */}

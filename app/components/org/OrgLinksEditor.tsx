@@ -186,7 +186,7 @@ export default function OrgLinksEditor({ orgId, token }: { orgId: number; token:
               accessibilityRole="button"
               accessibilityLabel="Add a social link"
               onPress={() => setShowPicker(true)}
-              className="h-[30px] w-[30px] items-center justify-center rounded-[8px] bg-lhlBurntOrange"
+              className="min-h-[30px] w-[30px] items-center justify-center rounded-[8px] bg-lhlBurntOrange"
             >
               <Text className="font-roboto text-[16px] leading-[18px] text-white">+</Text>
             </Pressable>

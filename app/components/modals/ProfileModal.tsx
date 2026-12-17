@@ -117,7 +117,7 @@ export function ModalAction({
         // into the label. At 24 the two buttons in a 266pt card got 110pt each
         // and left 62pt of text room, which truncated "Yes, Delete" to an
         // ellipsis while the shorter "Cancel" beside it looked fine.
-        'h-[36px] items-center justify-center rounded-full px-[12px]',
+        'min-h-[36px] items-center justify-center rounded-full px-[12px]',
         fullWidth ? 'w-full' : 'flex-1',
         pressed && !disabled ? PRESSED_BY_VARIANT[variant] : CONTAINER_BY_VARIANT[variant],
         disabled ? 'opacity-40' : '',
@@ -215,6 +215,7 @@ export default function ProfileModal({
           ) : null}
 
           <Text
+            accessibilityRole="header"
             className={`font-['Roboto-Flex'] text-center font-semibold text-lhlInk ${
               titleSize === 24 ? 'text-[24px]' : 'text-[20px]'
             }`}

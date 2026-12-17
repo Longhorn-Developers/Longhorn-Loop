@@ -200,13 +200,17 @@ export default function OptionalExtras() {
             >
               <Text style={styles.backArrow}>←</Text>
             </TouchableOpacity>
-            <Text style={styles.headerTitle}>Create an Event</Text>
+            <Text accessibilityRole="header" style={styles.headerTitle}>
+              Create an Event
+            </Text>
             <View style={styles.headerSpacer} />
           </View>
 
           <View style={styles.stepBlock}>
             <Text style={styles.stepLabel}>STEP 6 OF 6</Text>
-            <Text style={styles.stepTitle}>Optional Extras</Text>
+            <Text accessibilityRole="header" style={styles.stepTitle}>
+              Optional Extras
+            </Text>
           </View>
 
           <StepIndicator style={{ marginBottom: 20 }} />
@@ -232,6 +236,8 @@ export default function OptionalExtras() {
               >
                 {data.imageUrl ? (
                   <Image
+                    accessible={false}
+                    importantForAccessibility="no"
                     source={{ uri: data.imageUrl }}
                     style={styles.uploadImage}
                     contentFit="cover"
@@ -308,6 +314,7 @@ export default function OptionalExtras() {
               {data.venueType === 'online' ? 'Meeting Link' : 'Location'}
             </Text>
             <TextInput
+              accessibilityLabel={data.venueType === 'online' ? 'Meeting link' : 'Location'}
               value={data.locationFull}
               onChangeText={(text) => update({ locationFull: text })}
               placeholder={LOCATION_PLACEHOLDER[data.venueType]}
@@ -355,6 +362,7 @@ export default function OptionalExtras() {
           <View style={styles.field}>
             <Text style={styles.fieldLabel}>RSVP Link</Text>
             <TextInput
+              accessibilityLabel="RSVP link"
               value={data.rsvpUrl}
               onChangeText={(text) => update({ rsvpUrl: text })}
               placeholder="tickets.example.com/your-event"

@@ -305,7 +305,12 @@ export default function OrgPointsTab({ orgId, token }: { orgId: number; token: s
       <View className="gap-[12px] rounded-[16px] bg-lhlBrandTint p-[16px]">
         <View className="flex-row items-center gap-[12px]">
           <View className="flex-1 gap-[2px]">
-            <Text className="font-roboto-semibold text-[20px] text-lhlAccent">Points program</Text>
+            <Text
+              accessibilityRole="header"
+              className="font-roboto-semibold text-[20px] text-lhlAccent"
+            >
+              Points program
+            </Text>
             <Text className="font-roboto text-[14px] text-lhlSecondaryTextGrey">
               Members earn status for attending events
             </Text>
@@ -401,7 +406,7 @@ export default function OrgPointsTab({ orgId, token }: { orgId: number; token: s
                     accessibilityLabel={`${c.name}, ${c.points} points, ${RULE_LABEL[c.rule]}`}
                     disabled={!canManage}
                     onPress={() => openCategory(c)}
-                    className="h-[59px] flex-row items-center gap-[12px] rounded-[12px] border border-lhlBorderSoft bg-lhlSurface px-[12px]"
+                    className="min-h-[59px] flex-row items-center gap-[12px] rounded-[12px] border border-lhlBorderSoft bg-lhlSurface px-[12px]"
                     style={elevation.card}
                   >
                     <View className="flex-1 gap-[2px]">
@@ -428,7 +433,7 @@ export default function OrgPointsTab({ orgId, token }: { orgId: number; token: s
             accessibilityRole="button"
             accessibilityLabel={`Point requests, ${pending} waiting for review`}
             onPress={() => router.push(`/org/${orgId}/point-requests`)}
-            className="h-[63px] flex-row items-center gap-[12px] rounded-[12px] border border-lhlBorderSoft bg-lhlSurface px-[12px]"
+            className="min-h-[63px] flex-row items-center gap-[12px] rounded-[12px] border border-lhlBorderSoft bg-lhlSurface px-[12px]"
             style={elevation.card}
           >
             <View className="h-[36px] w-[36px] items-center justify-center rounded-[8px] bg-lhlBrandTint">

@@ -312,6 +312,8 @@ function NotificationRow({
               {/* Avatar */}
               {item.avatar_url ? (
                 <Image
+                  accessible={false}
+                  importantForAccessibility="no"
                   source={{ uri: item.avatar_url }}
                   className="w-10 h-10 rounded-full shrink-0"
                 />
@@ -358,6 +360,8 @@ function NotificationRow({
               {/* Event thumbnail */}
               {item.thumbnail_url ? (
                 <Image
+                  accessible={false}
+                  importantForAccessibility="no"
                   source={{ uri: item.thumbnail_url }}
                   className="w-14 h-14 rounded-lg shrink-0"
                 />

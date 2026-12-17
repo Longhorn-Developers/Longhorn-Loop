@@ -118,6 +118,9 @@ export default function EventPreview() {
               <View style={[styles.poster, { aspectRatio: POSTER_ASPECT }]}>
                 {data.imageUrl ? (
                   <Image
+                    accessible
+                    accessibilityRole="image"
+                    accessibilityLabel="Event flyer preview"
                     source={{ uri: data.imageUrl }}
                     style={{ width: '100%', height: '100%' }}
                     resizeMode="contain"

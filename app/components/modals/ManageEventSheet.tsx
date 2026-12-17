@@ -173,6 +173,8 @@ export default function ManageEventSheet({
           <View style={styles.thumb}>
             {event.image_url ? (
               <Image
+                accessible={false}
+                importantForAccessibility="no"
                 source={{ uri: event.image_url }}
                 style={{ width: '100%', height: '100%' }}
                 resizeMode="cover"

@@ -241,7 +241,7 @@ function GroupRow({
       accessibilityLabel={`${title}. ${subtitle}`}
       disabled={!onPress}
       onPress={onPress}
-      className="h-[61px] flex-row items-center gap-[12px] px-[16px]"
+      className="min-h-[61px] flex-row items-center gap-[12px] px-[16px]"
     >
       <OrgLogo name={org.name} uri={org.profile_picture} size={36} radius={8} />
       <View className="flex-1 gap-[2px]">

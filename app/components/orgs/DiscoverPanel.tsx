@@ -161,7 +161,7 @@ function TrendingCard({ org, token }: { org: DiscoverOrg; token: string | null }
         }}
         // Same two states as every Follow button: brand fill, then the
         // "Following" chip (tint, brand border, accent label, check).
-        className={`absolute right-[10px] top-[74px] h-[24px] flex-row items-center justify-center gap-[4px] rounded-[6px] px-[12px] ${
+        className={`absolute right-[10px] top-[74px] min-h-[24px] flex-row items-center justify-center gap-[4px] rounded-[6px] px-[12px] ${
           following ? 'border border-lhlBurntOrange bg-lhlBrandTint' : 'bg-lhlBurntOrange'
         }`}
       >
@@ -197,6 +197,8 @@ function CategoryArt({ category, label }: { category: OrgCategory; label: string
   if (typeof Art === 'number') {
     return (
       <Image
+        accessible={false}
+        importantForAccessibility="no"
         source={Art}
         style={{
           width: CATEGORY_ART_SIZE,
@@ -422,7 +424,7 @@ export default function DiscoverPanel({ token }: { token: string | null }) {
                 accessibilityRole="button"
                 disabled={list.isFetchingNextPage}
                 onPress={() => list.fetchNextPage()}
-                className="h-[36px] items-center justify-center rounded-[8px] border border-lhlDivider bg-lhlSurface"
+                className="min-h-[36px] items-center justify-center rounded-[8px] border border-lhlDivider bg-lhlSurface"
               >
                 {list.isFetchingNextPage ? (
                   <ActivityIndicator color={colors.brand} />

@@ -57,13 +57,17 @@ export default function WhenIsIt() {
           >
             <Text style={styles.backArrow}>←</Text>
           </TouchableOpacity>
-          <Text style={styles.headerTitle}>Create an Event</Text>
+          <Text accessibilityRole="header" style={styles.headerTitle}>
+            Create an Event
+          </Text>
           <View style={styles.headerSpacer} />
         </View>
 
         <View style={styles.stepBlock}>
           <Text style={styles.stepLabel}>STEP 5 OF 6</Text>
-          <Text style={styles.stepTitle}>When is it?</Text>
+          <Text accessibilityRole="header" style={styles.stepTitle}>
+            When is it?
+          </Text>
         </View>
 
         <StepIndicator style={{ marginBottom: 20 }} />

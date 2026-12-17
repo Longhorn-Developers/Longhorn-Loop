@@ -71,7 +71,11 @@ export default function EventLocationMapModal({
           ) : (
             <>
               <View style={styles.headerText}>
-                {locationName && <Text style={styles.title}>{locationName}</Text>}
+                {locationName && (
+                  <Text accessibilityRole="header" style={styles.title}>
+                    {locationName}
+                  </Text>
+                )}
                 <Text style={styles.subtitle} numberOfLines={2}>
                   {event.title}
                 </Text>

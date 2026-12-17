@@ -70,13 +70,17 @@ export default function EventDetails() {
             >
               <Text style={styles.backArrow}>←</Text>
             </TouchableOpacity>
-            <Text style={styles.headerTitle}>Create an Event</Text>
+            <Text accessibilityRole="header" style={styles.headerTitle}>
+              Create an Event
+            </Text>
             <View style={styles.headerSpacer} />
           </View>
 
           <View style={styles.stepBlock}>
             <Text style={styles.stepLabel}>STEP 4 OF 6</Text>
-            <Text style={styles.stepTitle}>Event Details</Text>
+            <Text accessibilityRole="header" style={styles.stepTitle}>
+              Event Details
+            </Text>
           </View>
 
           <StepIndicator style={{ marginBottom: 20 }} />
@@ -89,6 +93,7 @@ export default function EventDetails() {
               <RequiredMark />
             </Text>
             <TextInput
+              accessibilityLabel="Event title"
               value={data.title}
               onChangeText={(text) => update({ title: text })}
               placeholder="Enter Event Title"
@@ -110,6 +115,7 @@ export default function EventDetails() {
               <RequiredMark />
             </Text>
             <TextInput
+              accessibilityLabel="Event description"
               value={data.description}
               onChangeText={(text) => update({ description: text })}
               placeholder="Tell people what your event is about..."

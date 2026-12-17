@@ -91,7 +91,12 @@ export default function CheckinQrOverlay({
           <Text className="font-roboto-semibold text-center text-[12px] text-lhlAccent">
             SELF CHECK-IN
           </Text>
-          <Text className="font-roboto-bold text-center text-[20px] text-lhlInk">{title}</Text>
+          <Text
+            accessibilityRole="header"
+            className="font-roboto-bold text-center text-[20px] text-lhlInk"
+          >
+            {title}
+          </Text>
 
           {/* Note 2: theme-exempt white tile so the code always scans. */}
           <View

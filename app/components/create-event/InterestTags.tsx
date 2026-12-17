@@ -64,13 +64,17 @@ export default function InterestTags() {
           >
             <Text style={styles.backArrow}>←</Text>
           </TouchableOpacity>
-          <Text style={styles.headerTitle}>Create an Event</Text>
+          <Text accessibilityRole="header" style={styles.headerTitle}>
+            Create an Event
+          </Text>
           <View style={styles.headerSpacer} />
         </View>
 
         <View style={styles.stepBlock}>
           <Text style={styles.stepLabel}>STEP 3 OF 6</Text>
-          <Text style={styles.stepTitle}>Add Up to 5 Interest Tags</Text>
+          <Text accessibilityRole="header" style={styles.stepTitle}>
+            Add Up to 5 Interest Tags
+          </Text>
         </View>
 
         <StepIndicator style={{ marginBottom: 20 }} />

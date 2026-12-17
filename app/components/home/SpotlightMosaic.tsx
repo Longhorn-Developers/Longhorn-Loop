@@ -56,6 +56,8 @@ function SpotlightCard({ event, large }: { event: ApiEvent; large: boolean }) {
     >
       {event.image_url ? (
         <Image
+          accessible={false}
+          importantForAccessibility="no"
           source={{ uri: event.image_url }}
           style={StyleSheet.absoluteFill}
           resizeMode="cover"

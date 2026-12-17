@@ -79,7 +79,9 @@ export default function PostAnnouncementModal({
       <View style={styles.backdrop}>
         <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
           <View style={styles.card}>
-            <Text style={styles.title}>Post Announcement</Text>
+            <Text accessibilityRole="header" style={styles.title}>
+              Post Announcement
+            </Text>
             <Text style={styles.body}>Share an update with everyone going to “{eventTitle}”.</Text>
 
             <View style={styles.inputWrap}>

@@ -92,6 +92,8 @@ export default function EventMiniCard({
       >
         {event.image_url != null ? (
           <Image
+            accessible={false}
+            importantForAccessibility="no"
             source={{ uri: event.image_url }}
             style={{ width: '100%', height: '100%' }}
             resizeMode="cover"

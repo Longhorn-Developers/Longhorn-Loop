@@ -124,7 +124,9 @@ export default function ReportEventScreen() {
           keyboardShouldPersistTaps="handled"
         >
           {/* Title */}
-          <Text style={styles.title}>Why are you reporting this event?</Text>
+          <Text accessibilityRole="header" style={styles.title}>
+            Why are you reporting this event?
+          </Text>
 
           {showError && (
             <View style={styles.errorBanner}>
@@ -161,10 +163,13 @@ export default function ReportEventScreen() {
           </View>
 
           {/* Tell us more */}
-          <Text style={[styles.title, { marginTop: 32 }]}>Tell us more:</Text>
+          <Text accessibilityRole="header" style={[styles.title, { marginTop: 32 }]}>
+            Tell us more:
+          </Text>
 
           <View style={styles.textareaWrapper}>
             <TextInput
+              accessibilityLabel="Describe the problem"
               value={description}
               onChangeText={(t) => {
                 setDescription(t);

@@ -250,7 +250,7 @@ export default function HomeScreen() {
             style={{
               position: 'relative',
               width: 44,
-              height: 44,
+              minHeight: 44,
               borderRadius: 22,
               alignItems: 'center',
               justifyContent: 'center',

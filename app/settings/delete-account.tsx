@@ -153,7 +153,10 @@ export default function DeleteAccountScreen() {
           >
             <ArrowLeftIcon width={22} height={22} color={colors.ink} />
           </Pressable>
-          <Text className="font-['Roboto-Flex'] ml-[12px] text-[18px] font-semibold text-lhlInk">
+          <Text
+            accessibilityRole="header"
+            className="font-['Roboto-Flex'] ml-[12px] text-[18px] font-semibold text-lhlInk"
+          >
             Delete Account
           </Text>
         </View>
@@ -198,7 +201,7 @@ export default function DeleteAccountScreen() {
             accessibilityState={{ disabled: !isCodeValid || isSubmitting }}
             disabled={!isCodeValid || isSubmitting}
             onPress={confirmDelete}
-            className={`mt-[26px] h-[50px] items-center justify-center rounded-[10px] border ${
+            className={`mt-[26px] min-h-[50px] items-center justify-center rounded-[10px] border ${
               isCodeValid
                 ? 'border-lhlDestructiveRed bg-lhlDestructiveSoft'
                 : 'border-lhlMutedBorder bg-lhlSurface opacity-60'

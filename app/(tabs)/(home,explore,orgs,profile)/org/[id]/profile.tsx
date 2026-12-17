@@ -826,7 +826,7 @@ export default function PublicOrgProfileScreen() {
                 disabled={primary.busy}
                 onPress={primary.onPress}
                 style={{ flex: 222 }}
-                className={`h-[36px] flex-row items-center justify-center gap-[8px] rounded-[8px] ${primaryBox}`}
+                className={`min-h-[36px] flex-row items-center justify-center gap-[8px] rounded-[8px] ${primaryBox}`}
               >
                 {primaryIcon}
                 <Text className={`font-roboto-semibold text-[12px] ${primaryText}`}>
@@ -852,7 +852,7 @@ export default function PublicOrgProfileScreen() {
                       }
                 }
                 style={{ flex: 124 }}
-                className={`h-[36px] flex-row items-center justify-center gap-[6px] rounded-[8px] ${secondaryBox}`}
+                className={`min-h-[36px] flex-row items-center justify-center gap-[6px] rounded-[8px] ${secondaryBox}`}
               >
                 {secondaryIsFollow && isFollowing ? followCheck : null}
                 <Text className={`font-roboto-semibold text-[12px] ${secondaryText}`}>
@@ -1090,7 +1090,7 @@ export default function PublicOrgProfileScreen() {
               accessibilityLabel={primary.a11y}
               disabled={primary.busy}
               onPress={primary.onPress}
-              className={`h-[32px] flex-row items-center justify-center gap-[6px] rounded-[8px] px-[14px] ${primaryBox}`}
+              className={`min-h-[32px] flex-row items-center justify-center gap-[6px] rounded-[8px] px-[14px] ${primaryBox}`}
             >
               {primaryIcon}
               <Text className={`font-roboto-semibold text-[12px] ${primaryText}`}>

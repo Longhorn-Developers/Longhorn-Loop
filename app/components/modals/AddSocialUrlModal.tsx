@@ -142,6 +142,7 @@ export default function AddSocialUrlModal({
               </View>
 
               <TextInput
+                accessibilityLabel="Social link URL"
                 value={url}
                 onChangeText={setUrl}
                 placeholder="Enter url here"

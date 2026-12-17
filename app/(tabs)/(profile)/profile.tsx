@@ -412,6 +412,7 @@ export default function ProfileScreen() {
             {/* --- Identity block (289 wide in the frame) --- */}
             <View className="w-[289px] max-w-full items-center self-center">
               <Text
+                accessibilityRole="header"
                 numberOfLines={1}
                 className="font-roboto-bold mt-[8px] text-[20px] leading-[23px] text-lhlInk"
               >

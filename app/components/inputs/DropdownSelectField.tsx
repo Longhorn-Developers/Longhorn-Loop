@@ -47,7 +47,7 @@ export default function DropdownSelectField({
           mt-[6px]
           flex-row items-center
           border
-          px-[9px] h-[33px] gap-2
+          px-[9px] min-h-[33px] gap-2
           ${borderColorClass}
           bg-lhlSurface
         `}
