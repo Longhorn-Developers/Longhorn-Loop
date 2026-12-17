@@ -121,6 +121,14 @@ export default function FollowedOrgNotificationsScreen({
       // answer, so refetch to get back in step after a failure.
       queryClient.invalidateQueries({ queryKey: settingsKeys.followedOrgs() });
     },
+    // Per-key, here and NOT in a per-call `mutate(…, { onSettled })`. TanStack
+    // Query v5 runs per-call callbacks only for the LATEST mutate() of a hook,
+    // so flipping switch A and then switch B before A's save returned never
+    // cleared A — and if A's save failed, A kept showing the value the server
+    // rejected. The hook-level callback runs for every save, with its own patch.
+    onSettled: (_data, _err, patch) => {
+      for (const key of Object.keys(patch)) toggles.clear(key);
+    },
   });
 
   const values = settings.data?.settings;
@@ -187,7 +195,7 @@ export default function FollowedOrgNotificationsScreen({
                 haptics.select();
                 setError(null);
                 toggles.set('paused', next);
-                update.mutate({ paused: next }, { onSettled: () => toggles.clear('paused') });
+                update.mutate({ paused: next });
               }}
               trackColor={{ false: colors.border, true: colors.brand }}
               thumbColor={colors.surface}
@@ -221,7 +229,7 @@ export default function FollowedOrgNotificationsScreen({
                   haptics.select();
                   setError(null);
                   toggles.set(row.key, next);
-                  update.mutate({ [row.key]: next }, { onSettled: () => toggles.clear(row.key) });
+                  update.mutate({ [row.key]: next });
                 }}
                 trackColor={{ false: colors.border, true: colors.brand }}
                 thumbColor={colors.surface}

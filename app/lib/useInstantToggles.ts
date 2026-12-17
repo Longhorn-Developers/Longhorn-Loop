@@ -12,6 +12,11 @@
 // the request still happen as before; this only covers the gap until they are
 // done, and each value is dropped once its request settles so the switch goes
 // back to following the real data.
+//
+// Call `clear` from the mutation's own `onSettled` (it receives the patch), not
+// from a per-call `mutate(…, { onSettled })`: TanStack Query v5 only runs the
+// per-call one for the latest mutate(), so a quick second flip would leave the
+// first switch stuck on its pending value.
 
 import { useCallback, useState } from 'react';
 

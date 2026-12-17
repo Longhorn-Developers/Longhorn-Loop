@@ -131,7 +131,11 @@ export default function ProfileEventCard({
       className="mb-[12px] w-[48%] overflow-hidden rounded-[20px] border border-lhlMutedBorder bg-lhlSurface"
       style={elevation.card}
     >
-      <View className="min-h-[150px] w-full bg-lhlPlaceholderGrey">
+      {/* A fixed h-[150px], not min-h: the contained poster below sizes itself
+          with height: '100%', which needs a definite parent height. Under
+          min-h it can resolve to 0 and leave only the blurred fill. This box
+          holds no text, so the large-text min-height pass doesn't apply. */}
+      <View className="h-[150px] w-full bg-lhlPlaceholderGrey">
         {event.image_url ? (
           <>
             {/* Blurred fill behind a contained poster, matching EventCard, so
