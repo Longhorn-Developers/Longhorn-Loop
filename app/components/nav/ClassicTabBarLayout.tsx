@@ -9,6 +9,7 @@ import ProfileTabIcon from '@/app/components/ProfileTabIcon';
 import { useThemeColors } from '@/app/lib/themeColors';
 import { Tabs } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useReduceMotion } from '@/app/lib/motion';
 
 // The CLASSIC tab bar: expo-router's JS <Tabs> with our SVG icons on a solid
 // surface. It is what every platform had before native tabs (LOOP-328), and
@@ -61,6 +62,7 @@ const MIN_BOTTOM_PADDING = 10;
 // working for the ~8% of men with a red-green deficiency.
 export default function ClassicTabBarLayout() {
   const colors = useThemeColors();
+  const reduceMotion = useReduceMotion();
   const insets = useSafeAreaInsets();
 
   const active = colors.accent;
@@ -76,6 +78,9 @@ export default function ClassicTabBarLayout() {
       backBehavior="history"
       screenOptions={{
         headerShown: false,
+        // A soft cross-fade between tabs (the JS bar's default is an abrupt cut);
+        // none at all when the OS asks for reduced motion.
+        animation: reduceMotion ? 'none' : 'fade',
         tabBarShowLabel: false,
         tabBarActiveTintColor: 'transparent',
         tabBarInactiveTintColor: 'transparent',

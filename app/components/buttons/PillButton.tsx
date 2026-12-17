@@ -4,6 +4,7 @@ import { useThemeColors } from '@/app/lib/themeColors';
 import { useAnimatedValue } from '@/app/lib/useAnimatedValue';
 import React, { useEffect } from 'react';
 import { Animated, Easing, Pressable, Text } from 'react-native';
+import { motionMs, useReduceMotion } from '@/app/lib/motion';
 
 interface PillButtonProps {
   label: string;
@@ -30,15 +31,16 @@ export default function PillButton({
 }: PillButtonProps) {
   const colors = useThemeColors();
   const rotationAnim = useAnimatedValue(0);
+  const reduceMotion = useReduceMotion();
 
   useEffect(() => {
     Animated.timing(rotationAnim, {
       toValue: isSelected ? 1 : 0,
-      duration: 200,
+      duration: motionMs(200, reduceMotion),
       easing: Easing.bezier(0.4, 0, 0.2, 1),
       useNativeDriver: true,
     }).start();
-  }, [isSelected, rotationAnim]);
+  }, [isSelected, rotationAnim, reduceMotion]);
 
   const rotateInterpolate = rotationAnim.interpolate({
     inputRange: [0, 1],

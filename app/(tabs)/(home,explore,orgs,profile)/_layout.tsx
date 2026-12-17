@@ -24,6 +24,7 @@
 
 import { useThemeColors } from '@/app/lib/themeColors';
 import { Stack } from 'expo-router';
+import { useStackAnimation } from '@/app/lib/motion';
 
 /**
  * Each tab's bottom screen. Keyed by group name, without the parentheses —
@@ -45,6 +46,7 @@ export const unstable_settings = {
 
 export default function TabStackLayout() {
   const colors = useThemeColors();
+  const animation = useStackAnimation();
 
   return (
     // Same two options as the root stack in app/_layout.tsx, for the same
@@ -54,6 +56,9 @@ export default function TabStackLayout() {
     <Stack
       screenOptions={{
         headerShown: false,
+        // Same push animation as the root stack, so an event opened from a tab
+        // moves like a settings screen opened from the root. See lib/motion.ts.
+        animation,
         contentStyle: { backgroundColor: colors.background },
       }}
     >

@@ -31,6 +31,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useThemeColors } from '@/app/lib/themeColors';
 import { useTabBarOverlap } from '@/app/lib/glassTabBar';
 import { TYPE } from '@/app/lib/typography';
+import { MOTION } from '@/app/lib/motion';
+import Animated, { FadeInDown } from 'react-native-reanimated';
 
 // Time-of-day greeting and the glyph that goes with it. Read from the DEVICE
 // clock on purpose: "good morning" is about where the person is, so the server's
@@ -94,13 +96,21 @@ function CarouselSection({
       />
       {variant === 'compact' ? (
         <View style={{ paddingHorizontal: 20, gap: 10 }}>
-          {section.events.slice(0, COMPACT_ROWS).map((item) => (
-            <CompactEventRow
+          {section.events.slice(0, COMPACT_ROWS).map((item, index) => (
+            // Rows ease in one after another as the section appears, instead of
+            // landing all at once. Only the three rows of a compact section are
+            // animated: they are a plain list, not a virtualized one, so there
+            // is no scrolling-back-into-view replay to worry about.
+            <Animated.View
               key={`${item.source}-${item.source_event_id}`}
-              item={item}
-              isSaved={savedIds.has(item.id)}
-              onToggleSave={onToggleSave}
-            />
+              entering={FadeInDown.duration(MOTION.base).delay(index * 60)}
+            >
+              <CompactEventRow
+                item={item}
+                isSaved={savedIds.has(item.id)}
+                onToggleSave={onToggleSave}
+              />
+            </Animated.View>
           ))}
         </View>
       ) : (

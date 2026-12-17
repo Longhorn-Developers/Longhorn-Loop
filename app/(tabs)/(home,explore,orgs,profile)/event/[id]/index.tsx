@@ -66,9 +66,19 @@ import {
   Text,
   TouchableOpacity,
   View,
+  type StyleProp,
+  type ViewStyle,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { hitSlopFor } from '@/app/lib/tapTarget';
+import { MOTION } from '@/app/lib/motion';
+import Animated, {
+  FadeIn,
+  interpolateColor,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated';
 
 // Container aspect ratio for the poster. Defaults to portrait since most
 // flyers are vertical.
@@ -97,6 +107,35 @@ function posterAspectRatio(kind: string | null): number {
     default:
       return 0.72;
   }
+}
+
+// The RSVP button's body. Its fill eases between "RSVP" (brand) and "I'm Going"
+// (info blue) instead of snapping, and the label cross-fades with it. Under the
+// OS Reduce Motion setting reanimated skips straight to the end values, so it
+// reverts to the old instant swap on its own.
+const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
+
+function RsvpPressable({
+  isRsvped,
+  fromColor,
+  toColor,
+  style,
+  ...props
+}: Omit<React.ComponentProps<typeof Pressable>, 'style'> & {
+  isRsvped: boolean;
+  fromColor: string;
+  toColor: string;
+  style?: StyleProp<ViewStyle>;
+}) {
+  const progress = useSharedValue(isRsvped ? 1 : 0);
+  useEffect(() => {
+    progress.value = withTiming(isRsvped ? 1 : 0, { duration: MOTION.base });
+  }, [isRsvped, progress]);
+  const fill = useAnimatedStyle(
+    () => ({ backgroundColor: interpolateColor(progress.value, [0, 1], [fromColor, toColor]) }),
+    [fromColor, toColor],
+  );
+  return <AnimatedPressable {...props} style={[style, fill]} />;
 }
 
 function InfoCard({
@@ -919,18 +958,24 @@ export default function EventDetailScreen() {
             <BookmarkGlyph saved={isSaved} width={14} height={18} idleColor={colors.ink} />
           </TouchableOpacity>
 
-          <Pressable
+          <RsvpPressable
+            isRsvped={isRsvped}
+            fromColor={colors.brand}
+            toColor={colors.info}
             onPress={handleRsvpPress}
             disabled={rsvpPending}
             accessibilityRole="button"
             accessibilityState={{ busy: rsvpPending, disabled: rsvpPending }}
-            style={[
-              styles.rsvpButton,
-              { backgroundColor: isRsvped ? colors.info : colors.brand },
-              rsvpPending ? { opacity: 0.75 } : null,
-            ]}
+            style={[styles.rsvpButton, rsvpPending ? { opacity: 0.75 } : null]}
           >
-            <Text style={styles.rsvpButtonText}>{isRsvped ? "I'm Going" : 'RSVP'}</Text>
+            <Animated.Text
+              // Re-keyed on the state so the new label mounts and fades in.
+              key={isRsvped ? 'going' : 'rsvp'}
+              entering={FadeIn.duration(MOTION.fast)}
+              style={styles.rsvpButtonText}
+            >
+              {isRsvped ? "I'm Going" : 'RSVP'}
+            </Animated.Text>
             {/*
               A spinner while the write is in flight. Without it the button held
               its resting state through the whole round trip, so a slow network
@@ -950,7 +995,7 @@ export default function EventDetailScreen() {
                 <ExternalLinkIcon width={16} height={16} />
               </View>
             ) : null}
-          </Pressable>
+          </RsvpPressable>
         </View>
       </View>
 

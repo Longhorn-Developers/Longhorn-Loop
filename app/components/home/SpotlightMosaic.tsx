@@ -22,6 +22,8 @@ import { useRouter } from 'expo-router';
 import { eventHref } from '@/app/lib/signals';
 import React, { useMemo } from 'react';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { MOTION } from '@/app/lib/motion';
+import Animated, { FadeIn } from 'react-native-reanimated';
 
 // Whole block height, and the gap between slots. The right-hand cards are each
 // half of the height minus one gap.
@@ -94,7 +96,7 @@ export default function SpotlightMosaic({ events }: { events: ApiEvent[] }) {
   const [tall, topRight, bottomRight] = events;
 
   return (
-    <View style={styles.mosaic}>
+    <Animated.View style={styles.mosaic} entering={FadeIn.duration(MOTION.slow)}>
       {/* Slightly wider than the right column, as in the design (~52 / 48). */}
       <View style={{ flex: 1.1 }}>
         <SpotlightCard event={tall} large />
@@ -103,7 +105,7 @@ export default function SpotlightMosaic({ events }: { events: ApiEvent[] }) {
         <SpotlightCard event={topRight} large={false} />
         <SpotlightCard event={bottomRight} large={false} />
       </View>
-    </View>
+    </Animated.View>
   );
 }
 

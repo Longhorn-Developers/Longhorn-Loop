@@ -87,7 +87,7 @@ export default function EditOrgProfileModal({
   const remaining = MAX_BIO - draft.length;
 
   return (
-    <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
+    <Modal visible={visible} animationType="fade" transparent onRequestClose={onClose}>
       <View className="flex-1 justify-end" style={{ backgroundColor: colors.scrim }}>
         <View className="max-h-[80%] rounded-t-[16px] bg-lhlBackgroundColor px-[20px] pb-[28px] pt-[18px]">
           <View className="flex-row items-center justify-between">

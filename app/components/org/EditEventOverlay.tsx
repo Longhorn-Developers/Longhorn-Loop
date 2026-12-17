@@ -331,7 +331,8 @@ export default function EditEventOverlay({
   return (
     <Modal
       visible={visible && !!form}
-      animationType="slide"
+      // Fade, like every other dialog and sheet in the app.
+      animationType="fade"
       transparent={false}
       statusBarTranslucent
       onRequestClose={requestClose}
