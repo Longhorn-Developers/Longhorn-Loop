@@ -2,6 +2,7 @@ import LhlCaretDownIcon from '@/assets/icons/LhlCaretDownIcon';
 import { useThemeColors } from '@/app/lib/themeColors';
 import React from 'react';
 import { Pressable, Text, View } from 'react-native';
+import { hitSlopFor } from '@/app/lib/tapTarget';
 
 interface DropdownSelectFieldProps {
   label?: string;
@@ -32,12 +33,13 @@ export default function DropdownSelectField({
   return (
     <View>
       {label && (
-        <Pressable onPress={onToggle}>
+        <Pressable accessible={false} onPress={onToggle}>
           <Text className="font-roboto-semibold text-[16px] text-lhlInk">{label}</Text>
         </Pressable>
       )}
 
       <Pressable
+        hitSlop={hitSlopFor(33)}
         onPress={onToggle}
         accessibilityRole="combobox"
         accessibilityState={{ expanded: isOpen }}
@@ -45,7 +47,7 @@ export default function DropdownSelectField({
           mt-[6px]
           flex-row items-center
           border
-          px-[9px] h-[33px] gap-2
+          px-[9px] min-h-[33px] gap-2
           ${borderColorClass}
           bg-lhlSurface
         `}
@@ -80,6 +82,8 @@ export default function DropdownSelectField({
         >
           {options.map((option, index) => (
             <Pressable
+              accessibilityRole="button"
+              accessibilityState={{ selected: option === selectedValue }}
               key={option}
               onPress={() => {
                 onSelect(option);

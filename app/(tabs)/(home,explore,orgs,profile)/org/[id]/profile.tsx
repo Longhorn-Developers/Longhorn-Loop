@@ -88,7 +88,7 @@ import { useElevation } from '@/app/lib/elevation';
 import { useTabBarOverlap } from '@/app/lib/glassTabBar';
 import { org as orgKeys } from '@/app/lib/queryKeys';
 import { shareOrg } from '@/app/lib/shareOrg';
-import { MIN_TAP_TARGET } from '@/app/lib/tapTarget';
+import { hitSlopFor, MIN_TAP_TARGET } from '@/app/lib/tapTarget';
 import { useGoingEventIds } from '@/app/lib/useGoingEventIds';
 import { useOrgFollow } from '@/app/lib/useOrgFollow';
 import { useThemeColors } from '@/app/lib/themeColors';
@@ -125,6 +125,7 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import * as haptics from '@/app/lib/haptics';
 
 /** Cover band height, from the frame. */
 const COVER_HEIGHT = 165;
@@ -422,6 +423,7 @@ export default function PublicOrgProfileScreen() {
 
   const toggleFollow = () => {
     setActionError(null);
+    haptics.tap();
     follow.mutate(!isFollowing);
   };
 
@@ -817,13 +819,14 @@ export default function PublicOrgProfileScreen() {
             >
               {/* 222 : 124 is Figma 10463:39650's split of the row. */}
               <Pressable
+                hitSlop={hitSlopFor(36)}
                 accessibilityRole="button"
                 accessibilityLabel={primary.a11y}
                 accessibilityState={{ busy: primary.busy }}
                 disabled={primary.busy}
                 onPress={primary.onPress}
                 style={{ flex: 222 }}
-                className={`h-[36px] flex-row items-center justify-center gap-[8px] rounded-[8px] ${primaryBox}`}
+                className={`min-h-[36px] flex-row items-center justify-center gap-[8px] rounded-[8px] ${primaryBox}`}
               >
                 {primaryIcon}
                 <Text className={`font-roboto-semibold text-[12px] ${primaryText}`}>
@@ -835,6 +838,7 @@ export default function PublicOrgProfileScreen() {
                   membership action (the team can follow their own org too),
                   Share when Follow is the primary. */}
               <Pressable
+                hitSlop={hitSlopFor(36)}
                 accessibilityRole="button"
                 accessibilityLabel={
                   secondaryIsFollow ? (isFollowing ? 'Unfollow' : 'Follow') : 'Share organization'
@@ -848,7 +852,7 @@ export default function PublicOrgProfileScreen() {
                       }
                 }
                 style={{ flex: 124 }}
-                className={`h-[36px] flex-row items-center justify-center gap-[6px] rounded-[8px] ${secondaryBox}`}
+                className={`min-h-[36px] flex-row items-center justify-center gap-[6px] rounded-[8px] ${secondaryBox}`}
               >
                 {secondaryIsFollow && isFollowing ? followCheck : null}
                 <Text className={`font-roboto-semibold text-[12px] ${secondaryText}`}>
@@ -1081,11 +1085,12 @@ export default function PublicOrgProfileScreen() {
               {org?.name}
             </Text>
             <Pressable
+              hitSlop={hitSlopFor(32)}
               accessibilityRole="button"
               accessibilityLabel={primary.a11y}
               disabled={primary.busy}
               onPress={primary.onPress}
-              className={`h-[32px] flex-row items-center justify-center gap-[6px] rounded-[8px] px-[14px] ${primaryBox}`}
+              className={`min-h-[32px] flex-row items-center justify-center gap-[6px] rounded-[8px] px-[14px] ${primaryBox}`}
             >
               {primaryIcon}
               <Text className={`font-roboto-semibold text-[12px] ${primaryText}`}>

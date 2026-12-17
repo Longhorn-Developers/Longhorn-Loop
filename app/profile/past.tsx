@@ -54,6 +54,8 @@ function PastEventCard({ event, onPress }: { event: ApiEvent; onPress: () => voi
       <View className="h-[64px] w-[64px] overflow-hidden rounded-[10px] bg-lhlPlaceholderGrey">
         {event.image_url ? (
           <Image
+            accessible={false}
+            importantForAccessibility="no"
             source={{ uri: event.image_url }}
             style={{ width: '100%', height: '100%', opacity: 0.7 }}
           />
@@ -136,7 +138,10 @@ export default function PastEventsScreen() {
         >
           <ArrowLeftIcon width={22} height={22} color={colors.ink} />
         </Pressable>
-        <Text className="font-['Roboto-Flex'] ml-[12px] text-[20px] font-semibold text-lhlInk">
+        <Text
+          accessibilityRole="header"
+          className="font-['Roboto-Flex'] ml-[12px] text-[20px] font-semibold text-lhlInk"
+        >
           Past Events
         </Text>
       </View>

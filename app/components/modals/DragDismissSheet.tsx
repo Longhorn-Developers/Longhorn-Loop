@@ -261,6 +261,7 @@ export default function DragDismissSheet({
             people to expect. */}
         <Animated.View style={[styles.backdrop, backdropStyle]}>
           <Pressable
+            accessibilityRole="button"
             style={StyleSheet.absoluteFill}
             onPress={closeWithSlide}
             accessibilityLabel="Close"

@@ -194,7 +194,13 @@ function PatternSwatch({ pattern }: { pattern: BevoPattern }) {
   const tile = PATTERN_TILES[pattern];
   return (
     <View style={{ width: '100%', height: '100%', borderRadius: 8, overflow: 'hidden' }}>
-      <Image source={tile.src} style={{ width: '100%', height: '100%' }} resizeMode="cover" />
+      <Image
+        accessible={false}
+        importantForAccessibility="no"
+        source={tile.src}
+        style={{ width: '100%', height: '100%' }}
+        resizeMode="cover"
+      />
     </View>
   );
 }
@@ -571,7 +577,7 @@ export default function CustomizeBevo() {
             onPress={handleReset}
             style={{
               flex: 1,
-              height: 48,
+              minHeight: 48,
               borderRadius: 16,
               borderWidth: 1,
               borderColor: TILE_BORDER, // theme-exempt: fixed Bevo-world button border
@@ -590,7 +596,7 @@ export default function CustomizeBevo() {
             onPress={handleDone}
             style={{
               flex: 1,
-              height: 48,
+              minHeight: 48,
               borderRadius: 16,
               backgroundColor: BURNT_ORANGE, // theme-exempt: fixed Bevo-world primary action
               alignItems: 'center',

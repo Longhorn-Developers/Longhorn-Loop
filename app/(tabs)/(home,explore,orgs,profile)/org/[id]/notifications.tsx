@@ -29,6 +29,8 @@ import React, { useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, Switch, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useThemeColors } from '@/app/lib/themeColors';
+import * as haptics from '@/app/lib/haptics';
+import { useInstantToggles } from '@/app/lib/useInstantToggles';
 
 type SettingKey = 'new_rsvps' | 'new_followers' | 'event_reports' | 'org_team_invites';
 
@@ -76,17 +78,38 @@ export default function OrgNotificationSettingsScreen() {
     enabled: !!token && Number.isFinite(orgId),
   });
 
+  const toggles = useInstantToggles();
+
   const update = useMutation({
     mutationFn: (patch: Partial<Record<SettingKey, boolean>>) =>
       api.patch<SettingsResponse>(`/orgs/${orgId}/notification-settings`, { token, body: patch }),
-    // Write the server's response straight into the cache instead of
-    // invalidating: the PATCH already returns the full merged settings, so a
-    // refetch would be a wasted round trip and a visible toggle flicker.
-    onSuccess: (data) => queryClient.setQueryData(orgKeys.notificationSettings(orgId), data),
+    // OPTIMISTIC, and the switches are no longer disabled while it runs. They were
+    // `disabled={update.isPending}`, which greyed EVERY switch on the screen for
+    // the length of one request — so flipping one made its independent
+    // neighbours dim and twitch, and the flipped switch itself waited for the
+    // answer and then jumped. Now the cache takes the new value in the same
+    // tick as the tap, nothing is disabled, and the server's reply is not
+    // written back: a slow reply to an earlier tap would otherwise overwrite a
+    // later flip with stale state. A failure refetches (below) to get back in
+    // step.
+    onMutate: async (patch) => {
+      await queryClient.cancelQueries({ queryKey: orgKeys.notificationSettings(orgId) });
+      queryClient.setQueryData<SettingsResponse>(orgKeys.notificationSettings(orgId), (old) =>
+        old ? { ...old, settings: { ...old.settings, ...patch } } : old,
+      );
+    },
     onError: (err) => {
       const body = err instanceof ApiError ? (err.body as Record<string, unknown> | null) : null;
       setError((body?.message as string) ?? 'Could not save that setting.');
       queryClient.invalidateQueries({ queryKey: orgKeys.notificationSettings(orgId) });
+    },
+    // Per-key, here and NOT in a per-call `mutate(…, { onSettled })`. TanStack
+    // Query v5 runs per-call callbacks only for the LATEST mutate() of a hook,
+    // so flipping switch A and then switch B before A's save returned never
+    // cleared A — and if A's save failed, A kept showing the value the server
+    // rejected. The hook-level callback runs for every save, with its own patch.
+    onSettled: (_data, _err, patch) => {
+      for (const key of Object.keys(patch)) toggles.clear(key);
     },
   });
 
@@ -156,10 +179,13 @@ export default function OrgNotificationSettingsScreen() {
                 </Text>
               </View>
               <Switch
-                value={values?.[row.key] ?? true}
-                disabled={!canEdit || update.isPending}
+                accessibilityLabel={row.label}
+                value={toggles.pending[row.key] ?? values?.[row.key] ?? true}
+                disabled={!canEdit}
                 onValueChange={(next) => {
+                  haptics.select();
                   setError(null);
+                  toggles.set(row.key, next);
                   update.mutate({ [row.key]: next });
                 }}
                 trackColor={{ false: colors.border, true: colors.brand }}

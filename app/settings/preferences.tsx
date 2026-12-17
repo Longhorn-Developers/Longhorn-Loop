@@ -41,6 +41,8 @@ import LhlCaretDownIcon from '@/assets/icons/LhlCaretDownIcon';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useElevation } from '@/app/lib/elevation';
 import { useThemeColors } from '@/app/lib/themeColors';
+import * as haptics from '@/app/lib/haptics';
+import { useInstantToggles } from '@/app/lib/useInstantToggles';
 
 type ToggleKey =
   | 'event_reminders'
@@ -199,18 +201,38 @@ export default function SettingsPreferencesScreen() {
     enabled: !!token,
   });
 
+  const toggles = useInstantToggles();
+
   const update = useMutation({
     mutationFn: (patch: Record<string, boolean | number>) =>
       api.patch<SettingsResponse>('/settings', { token, body: patch }),
-    // The PATCH returns the full merged settings, so seed the cache directly
-    // rather than invalidating — avoids a round trip and a toggle flicker.
-    onSuccess: (data) => {
-      queryClient.setQueryData(settingsKeys.mine(), data);
+    // OPTIMISTIC, and the switches are no longer disabled while it runs. They were
+    // `disabled={update.isPending}`, which greyed EVERY switch on the screen for
+    // the length of one request — so flipping one made its independent
+    // neighbours dim and twitch, and the flipped switch itself waited for the
+    // answer and then jumped. Now the cache takes the new value in the same
+    // tick as the tap, nothing is disabled, and the server's reply is not
+    // written back: a slow reply to an earlier tap would otherwise overwrite a
+    // later flip with stale state. A failure refetches (below) to get back in
+    // step.
+    onMutate: async (patch) => {
+      await queryClient.cancelQueries({ queryKey: settingsKeys.mine() });
+      queryClient.setQueryData<SettingsResponse>(settingsKeys.mine(), (old) =>
+        old ? { ...old, settings: { ...old.settings, ...patch } } : old,
+      );
     },
     onError: (err) => {
       const body = err instanceof ApiError ? (err.body as Record<string, unknown> | null) : null;
       setError((body?.message as string) ?? (body?.error as string) ?? 'Could not save that.');
       queryClient.invalidateQueries({ queryKey: settingsKeys.mine() });
+    },
+    // Per-key, here and NOT in a per-call `mutate(…, { onSettled })`. TanStack
+    // Query v5 runs per-call callbacks only for the LATEST mutate() of a hook,
+    // so flipping switch A and then switch B before A's save returned never
+    // cleared A — and if A's save failed, A kept showing the value the server
+    // rejected. The hook-level callback runs for every save, with its own patch.
+    onSettled: (_data, _err, patch) => {
+      for (const key of Object.keys(patch)) toggles.clear(key);
     },
   });
 
@@ -291,7 +313,10 @@ export default function SettingsPreferencesScreen() {
           <ArrowLeftIcon width={22} height={22} color={colors.ink} />
         </Pressable>
         <View className="ml-[12px] flex-1 bg-lhlBackgroundColor">
-          <Text className="font-['Roboto-Flex'] text-[20px] font-semibold text-lhlInk">
+          <Text
+            accessibilityRole="header"
+            className="font-['Roboto-Flex'] text-[20px] font-semibold text-lhlInk"
+          >
             Settings
           </Text>
           <Text className="font-['Roboto-Flex'] text-[11px] text-lhlSecondaryTextGrey">
@@ -393,10 +418,12 @@ export default function SettingsPreferencesScreen() {
                               ) : null}
                             </View>
                             <Switch
-                              value={values?.[row.key] ?? false}
-                              disabled={update.isPending}
+                              accessibilityLabel={row.label}
+                              value={toggles.pending[row.key] ?? values?.[row.key] ?? false}
                               onValueChange={(next) => {
+                                haptics.select();
                                 setError(null);
+                                toggles.set(row.key, next);
                                 update.mutate({ [row.key]: next });
                               }}
                               trackColor={{ false: colors.border, true: colors.brand }}
@@ -431,7 +458,10 @@ export default function SettingsPreferencesScreen() {
                             </View>
                             <Switch
                               value={liquidGlassTabBar}
-                              onValueChange={setLiquidGlassTabBarPreference}
+                              onValueChange={(next) => {
+                                haptics.select();
+                                setLiquidGlassTabBarPreference(next);
+                              }}
                               accessibilityLabel="Liquid Glass tab bar"
                               trackColor={{ false: colors.border, true: colors.brand }}
                               thumbColor={colors.surface}

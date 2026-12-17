@@ -131,7 +131,15 @@ export function RowBadge({ children }: { children: ReactNode }) {
 export function RowAvatar({ uri, name }: { uri?: string | null; name: string }) {
   const colors = useThemeColors();
   const styles = useMemo(() => makeStyles(colors), [colors]);
-  if (uri) return <Image source={{ uri }} style={styles.avatar} />;
+  if (uri)
+    return (
+      <Image
+        accessible={false}
+        importantForAccessibility="no"
+        source={{ uri }}
+        style={styles.avatar}
+      />
+    );
   return (
     <View style={[styles.avatar, styles.avatarFallback]}>
       {/* theme-exempt: initial sits on the brand-coloured fill */}

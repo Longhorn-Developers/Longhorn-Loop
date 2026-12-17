@@ -10,12 +10,16 @@ import {
   useCreateEvent,
   type CreateEventStep,
 } from '@/app/context/CreateEventContext';
+import { MOTION } from '@/app/lib/motion';
 import { useThemeColors } from '@/app/lib/themeColors';
 import { useTabBarOverlap } from '@/app/lib/glassTabBar';
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
 import Animated, {
+  Easing,
+  FadeInLeft,
+  FadeInRight,
   runOnJS,
   useAnimatedStyle,
   useSharedValue,
@@ -39,6 +43,13 @@ const COMMIT_FRACTION = 0.35;
 const COMMIT_VELOCITY = 800;
 const SPRING = { damping: 26, stiffness: 260, mass: 0.9 };
 
+/** The entrance for a step that has just mounted, or none. */
+function enteringFor(direction: 'forward' | 'backward' | 'none', skip: boolean) {
+  if (skip || direction === 'none') return undefined;
+  const enter = direction === 'forward' ? FadeInRight : FadeInLeft;
+  return enter.duration(MOTION.slow).easing(Easing.out(Easing.cubic));
+}
+
 /** iOS's rubber band, for the step-1 case where there is nothing behind. */
 function resist(overshoot: number, dimension: number): number {
   'worklet';
@@ -50,7 +61,7 @@ function resist(overshoot: number, dimension: number): number {
 // switching tabs and coming back lands on the same step with data intact.
 export default function CreateEventTab() {
   const tabBarOverlap = useTabBarOverlap();
-  const { step, stepIndex, goBack, previewing } = useCreateEvent();
+  const { step, stepIndex, goBack, previewing, stepDirection } = useCreateEvent();
   const colors = useThemeColors();
   const { width } = useWindowDimensions();
 
@@ -67,6 +78,16 @@ export default function CreateEventTab() {
 
   const canGoBack = stepIndex > 0 && !previewing;
 
+  /**
+   * Set when a back swipe commits, cleared once that step has mounted. A ref,
+   * not state: it must be readable in the very render goBack() triggers, and
+   * setting state here would cost a second render of a whole wizard step.
+   */
+  const swipeCommit = useRef(false);
+  useEffect(() => {
+    swipeCommit.current = false;
+  }, [step]);
+
   const beginDrag = useCallback(() => setDragging(true), []);
   const endDrag = useCallback(() => setDragging(false), []);
 
@@ -80,6 +101,9 @@ export default function CreateEventTab() {
    * seam is invisible. Parallaxing the back layer would break exactly that.
    */
   const commitBack = useCallback(() => {
+    // Tell the render this back came from the swipe, so it does not also play
+    // the "back" entrance — see the comment where `entering` is chosen.
+    swipeCommit.current = true;
     goBack();
     dragX.value = 0;
     setDragging(false);
@@ -163,6 +187,12 @@ export default function CreateEventTab() {
   // index that never moved has nothing to swipe between.
   if (previewing) return <EventPreview />;
 
+  // Reading the ref during render is deliberate: it is written immediately
+  // before goBack() in the same handler, so the render that publishes the new
+  // step is the one that reads it (the same pattern stepDirection uses in
+  // CreateEventContext).
+  const skipEnter = swipeCommit.current;
+
   const StepScreen = STEP_SCREENS[step];
   const PreviousScreen = stepIndex > 0 ? STEP_SCREENS[CREATE_EVENT_STEPS[stepIndex - 1]] : null;
 
@@ -186,7 +216,25 @@ export default function CreateEventTab() {
           {/* Opaque on purpose: the layer behind is a whole other screen, and
               a translucent front would show both at once through the drag. */}
           <Animated.View style={[styles.fill, { backgroundColor: colors.background }, frontStyle]}>
-            <StepScreen />
+            {/* The new step eases in, in the direction you are travelling: from the
+                right going forward, from the left going back — a short slide with
+                a fade, where this used to be an instant swap.
+
+                Keyed on the step so each one mounts fresh and plays it.
+
+                The one exception is a back SWIPE. That gesture has already shown
+                the previous step full-size behind your finger, and fading it in
+                again at the commit would blink it out and back in, so the swipe
+                path skips the entrance (swipeCommit). Back via the header arrow,
+                or by tapping an earlier step, does play it. Under the OS Reduce
+                Motion setting reanimated skips all of this: an instant swap. */}
+            <Animated.View
+              key={step}
+              style={styles.fill}
+              entering={enteringFor(stepDirection, skipEnter)}
+            >
+              <StepScreen />
+            </Animated.View>
           </Animated.View>
         </View>
       </GestureDetector>

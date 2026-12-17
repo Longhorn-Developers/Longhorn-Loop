@@ -10,6 +10,7 @@ import { FONT } from '@/app/lib/typography';
 import { useAnimatedValue } from '@/app/lib/useAnimatedValue';
 import React, { useEffect, useMemo } from 'react';
 import { Animated, Easing, Pressable, Text, View } from 'react-native';
+import { motionMs, useReduceMotion } from '@/app/lib/motion';
 
 interface RsvpSuccessToastProps {
   visible: boolean;
@@ -25,6 +26,7 @@ export default function RsvpSuccessToast({ visible, eventTitle, onClose }: RsvpS
   const styles = useMemo(() => makeStyles(colors, elevation), [colors, elevation]);
   const opacity = useAnimatedValue(0);
   const translateY = useAnimatedValue(20);
+  const reduceMotion = useReduceMotion();
 
   useEffect(() => {
     if (!visible) return;
@@ -32,13 +34,13 @@ export default function RsvpSuccessToast({ visible, eventTitle, onClose }: RsvpS
     Animated.parallel([
       Animated.timing(opacity, {
         toValue: 1,
-        duration: 200,
+        duration: motionMs(200, reduceMotion),
         easing: Easing.out(Easing.ease),
         useNativeDriver: true,
       }),
       Animated.timing(translateY, {
         toValue: 0,
-        duration: 200,
+        duration: motionMs(200, reduceMotion),
         easing: Easing.out(Easing.ease),
         useNativeDriver: true,
       }),
@@ -49,7 +51,7 @@ export default function RsvpSuccessToast({ visible, eventTitle, onClose }: RsvpS
     }, AUTO_DISMISS_MS);
 
     return () => clearTimeout(timer);
-  }, [visible, opacity, translateY, onClose]);
+  }, [visible, opacity, translateY, onClose, reduceMotion]);
 
   // Reset values when hidden so the next show animates fresh.
   useEffect(() => {
@@ -73,7 +75,13 @@ export default function RsvpSuccessToast({ visible, eventTitle, onClose }: RsvpS
       ]}
     >
       <View style={styles.card}>
-        <Pressable onPress={onClose} hitSlop={12} style={styles.closeButton}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Close"
+          onPress={onClose}
+          hitSlop={12}
+          style={styles.closeButton}
+        >
           <XCloseIcon width={14} height={15} color={colors.inkSecondary} />
         </Pressable>
 

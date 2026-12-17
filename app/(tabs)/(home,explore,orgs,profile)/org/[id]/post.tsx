@@ -629,7 +629,7 @@ function PostComposer({
             accessibilityRole="button"
             accessibilityLabel={photo || existingImage ? 'Replace photo' : 'Add a photo'}
             onPress={() => void pickPhoto()}
-            className="h-[72px] w-[72px] items-center justify-center rounded-[8px] border border-lhlBorderSoft bg-lhlSurface"
+            className="min-h-[72px] w-[72px] items-center justify-center rounded-[8px] border border-lhlBorderSoft bg-lhlSurface"
           >
             {photo || existingImage ? (
               <ImagePlusIcon width={17} height={17} color={colors.accent} />

@@ -84,13 +84,19 @@ export default function CheckinQrOverlay({
       >
         {/* Absorbs taps so pressing the card never closes the overlay. */}
         <Pressable
+          accessible={false}
           onPress={() => {}}
           className="w-full items-center gap-[16px] rounded-[16px] border border-lhlBorderSoft bg-lhlSurface p-[24px]"
         >
           <Text className="font-roboto-semibold text-center text-[12px] text-lhlAccent">
             SELF CHECK-IN
           </Text>
-          <Text className="font-roboto-bold text-center text-[20px] text-lhlInk">{title}</Text>
+          <Text
+            accessibilityRole="header"
+            className="font-roboto-bold text-center text-[20px] text-lhlInk"
+          >
+            {title}
+          </Text>
 
           {/* Note 2: theme-exempt white tile so the code always scans. */}
           <View

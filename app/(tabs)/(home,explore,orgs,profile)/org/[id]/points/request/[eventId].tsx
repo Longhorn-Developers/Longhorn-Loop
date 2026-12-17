@@ -242,7 +242,7 @@ export default function RequestPointsScreen() {
                   accessibilityRole="button"
                   accessibilityLabel={photo ? 'Replace photo' : 'Add photo'}
                   onPress={() => void pickPhoto()}
-                  className="h-[100px] w-[100px] items-center justify-center gap-[4px] rounded-[8px] border border-lhlBorderSoft bg-lhlSurface"
+                  className="min-h-[100px] w-[100px] items-center justify-center gap-[4px] rounded-[8px] border border-lhlBorderSoft bg-lhlSurface"
                 >
                   <ImagePlusIcon width={24} height={24} color={colors.accent} />
                   <Text className="font-roboto text-[14px] text-lhlAccent">

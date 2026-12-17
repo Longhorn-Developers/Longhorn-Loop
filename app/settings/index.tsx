@@ -74,7 +74,10 @@ export default function SettingsEntryScreen({ onBack }: SettingsEntryScreenProps
         >
           <ArrowLeftIcon width={22} height={22} color={colors.ink} />
         </Pressable>
-        <Text className="font-['Roboto-Flex'] ml-[12px] text-[20px] font-semibold text-lhlInk">
+        <Text
+          accessibilityRole="header"
+          className="font-['Roboto-Flex'] ml-[12px] text-[20px] font-semibold text-lhlInk"
+        >
           Account
         </Text>
       </View>

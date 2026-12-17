@@ -68,7 +68,7 @@ export default function FeedbackQuestionsForm({
                       accessibilityState={{ selected }}
                       // A second tap clears it: every question is optional.
                       onPress={() => onChange(q.id, selected ? undefined : n)}
-                      className={`h-[44px] flex-1 items-center justify-center rounded-[8px] ${
+                      className={`min-h-[44px] flex-1 items-center justify-center rounded-[8px] ${
                         selected ? 'bg-lhlBurntOrange' : 'border border-lhlDivider bg-lhlSurface'
                       }`}
                     >

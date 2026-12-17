@@ -27,6 +27,7 @@ import CheckmarkIcon from '@/assets/images/checkmark.svg';
 import { useRouter } from 'expo-router';
 import React from 'react';
 import { Pressable, Text, View } from 'react-native';
+import { hitSlopFor } from '@/app/lib/tapTarget';
 
 /**
  * A 36pt-tall console button (Figma "Button", 4853:1192 / 4853:1198), or the
@@ -78,12 +79,13 @@ export function ConsoleButton({
           : 'text-lhlSecondaryTextGrey';
   return (
     <Pressable
+      hitSlop={hitSlopFor(size === 'large' ? 45 : 36)}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? label}
       accessibilityState={{ disabled: !!disabled }}
       disabled={disabled}
       onPress={onPress}
-      className={`${size === 'large' ? 'h-[45px]' : 'h-[36px]'} flex-row items-center justify-center gap-[8px] rounded-[8px] ${container} ${
+      className={`${size === 'large' ? 'min-h-[45px]' : 'min-h-[36px]'} flex-row items-center justify-center gap-[8px] rounded-[8px] ${container} ${
         grow ? 'flex-1' : ''
       } ${widthClass ?? ''} ${disabled ? 'opacity-50' : ''}`}
     >
@@ -344,13 +346,13 @@ export function ConsoleToggle({
       disabled={disabled}
       hitSlop={8}
       onPress={() => onChange(!value)}
-      className={`${small ? 'h-[26px] w-[44px]' : 'h-[28px] w-[48px]'} justify-center rounded-full px-[2px] ${
+      className={`${small ? 'min-h-[26px] w-[44px]' : 'min-h-[28px] w-[48px]'} justify-center rounded-full px-[2px] ${
         value ? 'items-end bg-lhlBurntOrange' : 'items-start bg-lhlPlaceholderGrey'
       } ${disabled ? 'opacity-50' : ''}`}
     >
       {/* theme-exempt: the knob is white on both the orange and grey track. */}
       <View
-        className={`${small ? 'h-[22px] w-[22px]' : 'h-[24px] w-[24px]'} rounded-full`}
+        className={`${small ? 'min-h-[22px] w-[22px]' : 'min-h-[24px] w-[24px]'} rounded-full`}
         style={{ backgroundColor: '#FFFFFF' }}
       />
     </Pressable>
@@ -403,6 +405,7 @@ export function ConsoleScreenHeader({
       >
         <ArrowLeftIcon width={15} height={15} color={colors.ink} />
         <Text
+          accessibilityRole="header"
           numberOfLines={1}
           className="font-roboto-semibold shrink text-[19px] leading-[28.5px] text-lhlInk"
         >

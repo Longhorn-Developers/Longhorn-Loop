@@ -29,6 +29,8 @@ import { api } from '@/app/lib/api';
 import { useOpenInTabs } from '@/app/lib/openInTabs';
 import { notifications as notificationKeys, org as orgKeys } from '@/app/lib/queryKeys';
 import { useQueryClient } from '@tanstack/react-query';
+import { hitSlopFor } from '@/app/lib/tapTarget';
+import FadeInOnOpen from '@/app/components/FadeInOnOpen';
 
 // ---------- Types ----------
 
@@ -261,6 +263,7 @@ function NotificationRow({
         >
           {/* Tappable delete button area */}
           <TouchableOpacity
+            accessibilityRole="button"
             onPress={handleDeleteTap}
             activeOpacity={0.7}
             style={{
@@ -310,6 +313,8 @@ function NotificationRow({
               {/* Avatar */}
               {item.avatar_url ? (
                 <Image
+                  accessible={false}
+                  importantForAccessibility="no"
                   source={{ uri: item.avatar_url }}
                   className="w-10 h-10 rounded-full shrink-0"
                 />
@@ -356,6 +361,8 @@ function NotificationRow({
               {/* Event thumbnail */}
               {item.thumbnail_url ? (
                 <Image
+                  accessible={false}
+                  importantForAccessibility="no"
                   source={{ uri: item.thumbnail_url }}
                   className="w-14 h-14 rounded-lg shrink-0"
                 />
@@ -544,7 +551,13 @@ export default function NotificationsScreen() {
       <SafeAreaView className="flex-1 bg-lhlBackgroundColor" edges={['top', 'left', 'right']}>
         {/* Header */}
         <View className="flex-row items-center justify-between px-5 py-4">
-          <TouchableOpacity onPress={() => router.back()} className="w-10 h-10 justify-center">
+          <TouchableOpacity
+            hitSlop={hitSlopFor(40, 40)}
+            accessibilityRole="button"
+            accessibilityLabel="Go back"
+            onPress={() => router.back()}
+            className="w-10 h-10 justify-center"
+          >
             <ArrowLeft size={24} color={colors.ink} />
           </TouchableOpacity>
 
@@ -552,6 +565,7 @@ export default function NotificationsScreen() {
 
           {notifications.length > 0 ? (
             <TouchableOpacity
+              accessibilityRole="button"
               onPress={handleClearAll}
               className="w-[60px] items-end justify-center"
             >
@@ -587,32 +601,34 @@ export default function NotificationsScreen() {
             </Text>
           </View>
         ) : (
-          <SectionList
-            sections={sections}
-            keyExtractor={(item) => item.id.toString()}
-            renderItem={({ item }) => (
-              <NotificationRow
-                item={item}
-                onDelete={handleDelete}
-                onPress={
-                  ORG_NOTIFICATION_TYPES.has(item.type)
-                    ? () => void openOrgNotification(item)
-                    : item.type === 'event_feedback_request' && item.event_id
-                      ? // LOOP-375: the invitation to answer the event's form.
-                        () => openInTabs(`/event/${item.event_id}/feedback`)
-                      : undefined
-                }
-              />
-            )}
-            renderSectionHeader={({ section: { title } }) => (
-              <Text className="text-[13px] font-semibold text-lhlAccent px-5 pt-4 pb-2 bg-lhlBackgroundColor">
-                {title}
-              </Text>
-            )}
-            contentContainerStyle={{ paddingBottom: 120 }}
-            showsVerticalScrollIndicator={false}
-            stickySectionHeadersEnabled={false}
-          />
+          <FadeInOnOpen style={{ flex: 1 }}>
+            <SectionList
+              sections={sections}
+              keyExtractor={(item) => item.id.toString()}
+              renderItem={({ item }) => (
+                <NotificationRow
+                  item={item}
+                  onDelete={handleDelete}
+                  onPress={
+                    ORG_NOTIFICATION_TYPES.has(item.type)
+                      ? () => void openOrgNotification(item)
+                      : item.type === 'event_feedback_request' && item.event_id
+                        ? // LOOP-375: the invitation to answer the event's form.
+                          () => openInTabs(`/event/${item.event_id}/feedback`)
+                        : undefined
+                  }
+                />
+              )}
+              renderSectionHeader={({ section: { title } }) => (
+                <Text className="text-[13px] font-semibold text-lhlAccent px-5 pt-4 pb-2 bg-lhlBackgroundColor">
+                  {title}
+                </Text>
+              )}
+              contentContainerStyle={{ paddingBottom: 120 }}
+              showsVerticalScrollIndicator={false}
+              stickySectionHeadersEnabled={false}
+            />
+          </FadeInOnOpen>
         )}
 
         {/* Undo Toast */}
@@ -624,7 +640,7 @@ export default function NotificationsScreen() {
             {/* surface, not white: the panel is bg-lhlInk, which is near-white in
                 dark mode — a fixed white label would vanish. surface inverts with it. */}
             <Text className="text-lhlSurface text-sm flex-1">Notification deleted</Text>
-            <TouchableOpacity onPress={handleUndo}>
+            <TouchableOpacity accessibilityRole="button" onPress={handleUndo}>
               {/* Not accent: this panel is bg-lhlInk in BOTH themes, so an
                   orange label sits at ~2.4:1 on it either way. On an inverted
                   surface the action reads by weight, not by hue. */}

@@ -50,6 +50,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import React from 'react';
 import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { hitSlopFor } from '@/app/lib/tapTarget';
 
 const SOURCE_LABEL: Record<PointSource, string> = {
   checkin: 'Earned via check-in',
@@ -152,10 +153,11 @@ export default function YourPointsScreen() {
           right={
             data?.enabled ? (
               <Pressable
+                hitSlop={hitSlopFor(38, 38)}
                 accessibilityRole="button"
                 accessibilityLabel="Request points"
                 onPress={openRequest}
-                className="h-[38px] w-[38px] items-center justify-center rounded-full border border-lhlBorderSoft bg-lhlSurface"
+                className="min-h-[38px] w-[38px] items-center justify-center rounded-full border border-lhlBorderSoft bg-lhlSurface"
               >
                 <Text className="font-roboto text-[24px] leading-[28px] text-lhlAccent">+</Text>
               </Pressable>

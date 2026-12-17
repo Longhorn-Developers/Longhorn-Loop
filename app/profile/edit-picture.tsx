@@ -273,6 +273,9 @@ export default function EditProfilePicture() {
     if (pending?.kind === 'photo') {
       return (
         <Image
+          accessible
+          accessibilityRole="image"
+          accessibilityLabel="Profile photo preview"
           source={{ uri: pending.photo.uri }}
           style={{ width: '100%', height: '100%' }}
           resizeMode="cover"

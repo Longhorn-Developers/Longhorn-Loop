@@ -8,6 +8,7 @@ import { useRouter } from 'expo-router';
 import { type ViewStyle } from 'react-native';
 import React from 'react';
 import { Image, Pressable, Text, TouchableOpacity, View } from 'react-native';
+import { hitSlopFor } from '@/app/lib/tapTarget';
 
 export interface ApiEvent {
   id: number;
@@ -97,6 +98,7 @@ export default function EventCard({ item, isSaved, onToggleSave, style }: EventC
 
   return (
     <Pressable
+      accessibilityRole="button"
       onPress={handlePress}
       style={[elevation.card, { width: 180 }, style]}
       className="mr-4 rounded-2xl overflow-hidden bg-lhlSurface border border-lhlMutedBorder"
@@ -117,6 +119,8 @@ export default function EventCard({ item, isSaved, onToggleSave, style }: EventC
             {/* Blurred copy of the poster fills the card, giving the
                 foreground image an atmospheric backdrop. */}
             <Image
+              accessible={false}
+              importantForAccessibility="no"
               source={{ uri: item.image_url! }}
               style={{
                 position: 'absolute',
@@ -130,6 +134,8 @@ export default function EventCard({ item, isSaved, onToggleSave, style }: EventC
               resizeMode="cover"
             />
             <Image
+              accessible={false}
+              importantForAccessibility="no"
               source={{ uri: item.image_url! }}
               style={{ width: '100%', height: '100%' }}
               resizeMode="contain"
@@ -170,6 +176,9 @@ export default function EventCard({ item, isSaved, onToggleSave, style }: EventC
         )}
 
         <TouchableOpacity
+          hitSlop={hitSlopFor(34, 34)}
+          accessibilityRole="button"
+          accessibilityLabel={isSaved ? 'Remove from saved' : 'Save event'}
           onPress={(e) => {
             // Stop the tap so it doesn't also open the event.
             e.stopPropagation();
@@ -205,6 +214,8 @@ export default function EventCard({ item, isSaved, onToggleSave, style }: EventC
         <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 4 }}>
           {item.org_profile_picture && (
             <Image
+              accessible={false}
+              importantForAccessibility="no"
               source={{ uri: item.org_profile_picture }}
               style={{ width: 14, height: 14, borderRadius: 7, marginRight: 4 }}
             />

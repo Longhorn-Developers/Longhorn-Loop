@@ -13,6 +13,7 @@ import { OnboardingProvider } from './context/OnboardingContext';
 import { ThemeProvider, useAppTheme } from './context/ThemeContext';
 import { initMonitoring } from './lib/monitoring';
 import { useThemeColors } from './lib/themeColors';
+import { useStackAnimation } from '@/app/lib/motion';
 
 // One QueryClient for the whole app. 30s staleTime means same-key queries
 // won't refetch within 30s of the last fetch. Mutations still force fresh
@@ -49,6 +50,7 @@ initMonitoring();
 function ThemedStack() {
   const { isDark } = useAppTheme();
   const colors = useThemeColors();
+  const animation = useStackAnimation();
 
   return (
     <>
@@ -56,6 +58,8 @@ function ThemedStack() {
       <Stack
         screenOptions={{
           headerShown: false,
+          // One push animation for every screen on this stack — see lib/motion.ts.
+          animation,
           contentStyle: { backgroundColor: colors.background },
         }}
       >
