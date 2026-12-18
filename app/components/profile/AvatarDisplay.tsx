@@ -27,7 +27,7 @@ export interface AvatarFields {
 // the warm tan a rendered Bevo sits on in every Figma frame that shows one.
 // Fixed rather than themed: part of the Bevo illustration world, not app UI
 // chrome (same reasoning as BevoAvatarBadge's background).
-const BEVO_PREVIEW_BG = '#F2E0BA'; // theme-exempt: fixed Bevo-world preview background
+export const BEVO_PREVIEW_BG = '#F2E0BA'; // theme-exempt: fixed Bevo-world preview background
 
 /** True when there's anything to render — lets callers gate their own fallback (e.g. an initial letter). */
 export function hasAvatar(user: AvatarFields): boolean {
