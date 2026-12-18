@@ -61,15 +61,14 @@ interface MeResponse {
   user: AvatarFields;
 }
 
-export default function ProfileTabIcon({
-  focused,
-  activeColor,
-  inactiveColor,
-}: {
-  focused: boolean;
-  activeColor: string;
-  inactiveColor: string;
-}) {
+/**
+ * The signed-in user's avatar fields, or undefined while loading / signed out.
+ * Exported so the native glass bar's Profile icon (LOOP-396,
+ * app/components/nav/ProfileTabAvatarImage.tsx) reads the SAME query — same
+ * key and same fetcher, so react-query keeps one cache entry for both and a
+ * new picture shows on either bar without any invalidation.
+ */
+export function useMyAvatarFields(): AvatarFields | undefined {
   const { data: onboarding } = useOnboarding();
   const token = onboarding.token || null;
 
@@ -79,7 +78,19 @@ export default function ProfileTabIcon({
     enabled: !!token,
   });
 
-  const user = me.data?.user;
+  return me.data?.user;
+}
+
+export default function ProfileTabIcon({
+  focused,
+  activeColor,
+  inactiveColor,
+}: {
+  focused: boolean;
+  activeColor: string;
+  inactiveColor: string;
+}) {
+  const user = useMyAvatarFields();
 
   if (!user || !hasAvatar(user)) {
     return focused ? (
