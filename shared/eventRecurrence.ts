@@ -289,10 +289,19 @@ export function ruleDates(anchor: DateKey, rule: RepeatRule): DateKey[] {
     }
   }
 
-  // Monthly. The guard only matters for a day-31 rule with a short until;
-  // every other path ends on `limit` or `until` within a few iterations.
+  // Monthly. Months without the anchor's day are skipped, so `limit` dates can
+  // take many more than `limit` steps: a 31st exists in only 7 months of 12,
+  // and a Feb 29 rule every 12 months hits once in 4 steps (once in 8 across a
+  // century year like 2100). The loop therefore ends on `limit` or `until`,
+  // and the step ceiling below is only a backstop against a rule that can
+  // never produce a date. It used to be `(limit + 12) * interval` MONTHS,
+  // which ran out first: "Monthly on the 31st, 20 times" made 19 events and
+  // "Ends: Never" made 37 instead of the 52 cap (LOOP-398 review). 8 steps per
+  // date covers the worst case above, and 416 iterations of integer math is
+  // nothing.
   const start = parseDateKey(anchor)!;
-  for (let k = 0; k < (limit + 12) * interval; k += interval) {
+  const maxSteps = limit * 8 + 12;
+  for (let step = 0, k = 0; step < maxSteps; step++, k += interval) {
     const monthIndex = start.month - 1 + k;
     const year = start.year + Math.floor(monthIndex / 12);
     const month = (monthIndex % 12) + 1;

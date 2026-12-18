@@ -151,6 +151,39 @@ describe('ruleDates', () => {
     ).toEqual(['2027-01-31', '2027-03-31', '2027-05-31', '2027-07-31']);
   });
 
+  // The month guard used to run out before the count did, since a 31st is in
+  // only 7 months of 12: count 20 gave 19 dates and "never" gave 37 (LOOP-398).
+  it('reaches the full count for a monthly rule on the 31st', () => {
+    const monthly31 = (end: RepeatRule['end'], interval = 1): RepeatRule => ({
+      frequency: 'monthly',
+      interval,
+      weekdays: [],
+      end,
+    });
+    const twenty = ruleDates('2027-01-31', monthly31({ kind: 'count', count: 20 }));
+    expect(twenty).toHaveLength(20);
+    expect(twenty.every((d) => d.endsWith('-31'))).toBe(true);
+    expect(ruleDates('2027-01-31', monthly31({ kind: 'never' }))).toHaveLength(
+      MAX_SERIES_OCCURRENCES,
+    );
+    // Every 3 months from Jan 31 lands on Jan, Apr (30 days), Jul, Oct: half
+    // the steps are skipped, and the count is still met.
+    expect(ruleDates('2027-01-31', monthly31({ kind: 'count', count: 20 }, 3))).toHaveLength(20);
+  });
+
+  it('reaches the full count for a yearly Feb 29 rule', () => {
+    const leap = ruleDates('2028-02-29', {
+      frequency: 'monthly',
+      interval: 12,
+      weekdays: [],
+      end: { kind: 'count', count: 30 },
+    });
+    expect(leap).toHaveLength(30);
+    // 2100 is not a leap year, so the series steps over it.
+    expect(leap).not.toContain('2100-02-29');
+    expect(leap).toContain('2104-02-29');
+  });
+
   it('caps an open-ended rule', () => {
     const never = ruleDates('2027-01-12', {
       frequency: 'daily',
