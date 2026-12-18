@@ -123,6 +123,51 @@ export function PrimaryButton({
 }
 
 /**
+ * The outlined second button under a PrimaryButton: same 362 x 45, 8 below it
+ * in every frame that stacks two ("6 Review & post", "7 Posted").
+ */
+export function SecondaryButton({
+  label,
+  onPress,
+  disabled = false,
+}: {
+  label: string;
+  onPress: () => void;
+  disabled?: boolean;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ disabled }}
+      disabled={disabled}
+      onPress={onPress}
+      className={`h-[45px] items-center justify-center rounded-lg border border-lhlMutedBorder bg-lhlSurface active:opacity-80 ${
+        disabled ? 'opacity-65' : ''
+      }`}
+    >
+      <Text className="font-roboto-semibold text-[16px] text-lhlInk">{label}</Text>
+    </Pressable>
+  );
+}
+
+/**
+ * Figma "Date block": 44 x 48, the weekday at 12pt (14 box, y=7.5) over the
+ * day number at 16pt (19 box, y=21.5). The tile on "Dates in this series"
+ * (step 5) and on the Posted screen's event rows (LOOP-399) -- one component
+ * so the two cannot disagree about what a date looks like.
+ */
+export function DateBlock({ weekday, day }: { weekday: string; day: number }) {
+  return (
+    <View className="h-[48px] w-[44px] items-center justify-center rounded-[8px] bg-lhlSurfaceGrey">
+      <Text className="font-roboto-semibold text-[12px] leading-[14px] text-lhlSecondaryTextGrey">
+        {weekday.toUpperCase()}
+      </Text>
+      <Text className="font-roboto-semibold text-[16px] leading-[19px] text-lhlInk">{day}</Text>
+    </View>
+  );
+}
+
+/**
  * Figma "Toggle": 44 x 26, a 22pt knob inset 2. Hand-drawn rather than RN's
  * Switch, whose native size (51 x 31 on iOS) cannot be set and would push the
  * All day row past the frame's 58.

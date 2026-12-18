@@ -16,6 +16,9 @@
 //               the step has one in the same block) sits 24 below.
 //   'refreshed' step 4 onward. Header row, then 24 to the bar, 12 to a 14pt
 //               eyebrow, 4 to a 23pt title, 4 to a 16pt subtitle.
+//   'review'    "6 Review & post" (LOOP-399): 'refreshed' with no bar. The
+//               eyebrow ("ALMOST DONE") sits 24 under the header row, where
+//               the bar would start -- Review is not a numbered step.
 //
 // Font sizes are inferred from those boxes (Figma box height ~= line height)
 // and matched to the existing wizard where that was ambiguous: the header
@@ -32,7 +35,7 @@ import { Pressable, Text, View } from 'react-native';
 /** Figma "maki:arrow": 15 x 15, in a 29pt-tall row, the title 29pt from its left edge. */
 const ARROW_SIZE = 15;
 
-export type CreateStepHeaderVariant = 'kept' | 'refreshed';
+export type CreateStepHeaderVariant = 'kept' | 'refreshed' | 'review';
 
 /**
  * The "<- Create an Event" row. Figma "Frame 483": 362 x 29, the arrow at the
@@ -89,25 +92,32 @@ export interface CreateStepHeaderProps {
    */
   subtitle?: React.ReactNode;
   variant?: CreateStepHeaderVariant;
+  /** 'review' only: the eyebrow in place of "STEP N OF 5". */
+  eyebrow?: string;
 }
 
 export default function CreateStepHeader({
   title,
   subtitle,
   variant = 'kept',
+  eyebrow: eyebrowOverride,
 }: CreateStepHeaderProps) {
   const { stepIndex, goBack } = useCreateEvent();
-  const eyebrow = `STEP ${stepIndex + 1} OF ${CREATE_EVENT_STEPS.length}`;
+  const eyebrow = eyebrowOverride ?? `STEP ${stepIndex + 1} OF ${CREATE_EVENT_STEPS.length}`;
 
-  if (variant === 'refreshed') {
+  if (variant === 'refreshed' || variant === 'review') {
+    const review = variant === 'review';
     return (
       <View>
         <HeaderRow onBack={stepIndex > 0 ? goBack : null} />
         {/* Title block at y=123, 24 under the 29pt row that starts at y=70. */}
-        <StepIndicator style={{ marginTop: 24 }} />
+        {review ? null : <StepIndicator style={{ marginTop: 24 }} />}
         {/* "t" at y=17 under a 5pt bar: 12. Eyebrow 14 / title 23 / subtitle
-            16, each 4 apart (18 - 14, 45 - 41). */}
-        <Text className="mt-[12px] font-roboto-semibold text-[12px] leading-[14px] tracking-[1px] text-lhlSecondaryTextGrey">
+            16, each 4 apart (18 - 14, 45 - 41). Review's block has no bar, so
+            its eyebrow is the block's top, 24 under the header row. */}
+        <Text
+          className={`${review ? 'mt-[24px]' : 'mt-[12px]'} font-roboto-semibold text-[12px] leading-[14px] tracking-[1px] text-lhlSecondaryTextGrey`}
+        >
           {eyebrow}
         </Text>
         <Text

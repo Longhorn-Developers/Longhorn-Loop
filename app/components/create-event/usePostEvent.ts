@@ -6,6 +6,11 @@
 // button (today the placeholder timing step, after LOOP-398 its replacement)
 // can call it without carrying a hundred lines of mutation and cache
 // invalidation that have nothing to do with picking a date.
+//
+// LOOP-399: called from "Review & post", and a series goes over as ONE
+// request (createEventForm adds `occurrences`). Success no longer jumps to
+// Home with a modal: it snapshots what was posted into CreateEventContext and
+// the create tab swaps to the "Posted" screen, which lists the dates.
 
 import { buildCreateEventForm } from '@/app/components/create-event/createEventForm';
 import { parseCapacityInput } from '@/app/components/org/EditEventOverlay';
@@ -13,7 +18,6 @@ import { useCreateEvent } from '@/app/context/CreateEventContext';
 import { useOnboarding } from '@/app/context/OnboardingContext';
 import { ApiError, api } from '@/app/lib/api';
 import * as haptics from '@/app/lib/haptics';
-import { useGoToTab } from '@/app/lib/openInTabs';
 import {
   events as eventsKeys,
   feed as feedKeys,
@@ -25,7 +29,15 @@ import { checkExternalUrlInput } from '@/shared/externalUrl';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Alert } from 'react-native';
 
-type CreateEventResponse = { event: unknown };
+/**
+ * POST /events/create. `event` is the (first) created event in full; a series
+ * (LOOP-399) adds every id in date order and the shared series id.
+ */
+type CreateEventResponse = {
+  event: { id?: number } | null;
+  event_ids?: number[];
+  series_id?: string;
+};
 
 function getCreateEventErrorMessage(error: unknown): string {
   if (error instanceof Error && error.message === 'AUTH_REQUIRED') {
@@ -58,8 +70,7 @@ function getCreateEventErrorMessage(error: unknown): string {
  * the alert has to say which field it means.
  */
 export function usePostEvent() {
-  const goToTab = useGoToTab();
-  const { data, reset } = useCreateEvent();
+  const { data, reset, occurrences, setPosted } = useCreateEvent();
   const { data: onboarding } = useOnboarding();
   const queryClient = useQueryClient();
   const token = onboarding.token || null;
@@ -73,9 +84,26 @@ export function usePostEvent() {
         token,
       });
     },
-    onSuccess: async () => {
+    onSuccess: async (response) => {
       haptics.success();
       const postedAsOrgId = data.poster?.kind === 'org' ? data.poster.id : null;
+      // Taken before reset() empties the draft: the Posted screen describes
+      // these, not the blank wizard behind it.
+      const eventIds =
+        response.event_ids ?? (typeof response.event?.id === 'number' ? [response.event.id] : []);
+      const summary = {
+        title: data.title.trim(),
+        eventIds,
+        // What the server accepted is exactly this list (one row per entry,
+        // same order), so it can stand in for re-reading N events back.
+        occurrences: eventIds.length > 1 ? occurrences : occurrences.slice(0, 1),
+        allDay: data.allDay,
+        // Only a rule the list still matches: once a date was removed or
+        // added, "every Tuesday" is no longer true of what was posted.
+        repeat: data.excludedDates.length > 0 || data.addedDates.length > 0 ? null : data.repeat,
+      };
+      // Every key below is a list or prefix, so one pass covers a series of
+      // 52 as well as a single event -- nothing here is per-id.
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: eventsKeys.lists() }),
         queryClient.invalidateQueries({ queryKey: feedKeys.all }),
@@ -101,9 +129,7 @@ export function usePostEvent() {
           : []),
       ]);
       reset();
-      // goToTab, not replace: Home has its own stack now, and a replace
-      // aimed at it would stack a second Home over whatever is open there.
-      goToTab('home', { justPostedEvent: '1' });
+      setPosted(summary);
     },
     onError: (error) => {
       if (__DEV__) {

@@ -9,7 +9,9 @@ import {
   describeRulePattern,
   describeRuleSentence,
   describeRuleShort,
+  describeOccurrences,
   expandSchedule,
+  formatWeekdaysShort,
   formatAustinTimeRange,
   formatDateRange,
   isoFromWall,
@@ -265,5 +267,53 @@ describe('words', () => {
     expect(describeRulePattern(rule, '2027-01-12')).toBe('Tuesdays and Thursdays');
     expect(formatDateRange('2027-01-12', '2027-02-18', true)).toBe('Jan 12 – Feb 18, 2027');
     expect(formatDateRange('2027-01-12', '2027-01-28')).toBe('Jan 12 – Jan 28');
+  });
+});
+
+describe('describeOccurrences (LOOP-399 Review & post)', () => {
+  // Tue Jan 12 2027, 6-7 PM Austin.
+  const start = isoFromWall({ year: 2027, month: 1, day: 12, hour: 18, minute: 0, second: 0 });
+  const end = isoFromWall({ year: 2027, month: 1, day: 12, hour: 19, minute: 0, second: 0 });
+  const base: ScheduleInput = {
+    startIso: start,
+    endIso: end,
+    allDay: false,
+    repeat: null,
+    pickedDates: [],
+    excludedDates: [],
+    addedDates: [],
+  };
+
+  it('reads a weekly series the way the Figma does', () => {
+    const occ = expandSchedule({
+      ...base,
+      repeat: weekly([2, 4], { kind: 'until', date: '2027-02-18' }),
+    });
+    expect(occ).toHaveLength(12);
+    expect(describeOccurrences(occ, false)).toBe('Tue & Thu · 6:00 – 7:00 PM · Jan 12 – Feb 18');
+  });
+
+  it('reads a single event as its day and times', () => {
+    expect(describeOccurrences(expandSchedule(base), false)).toBe('Tue, Jan 12 · 6:00 – 7:00 PM');
+    expect(describeOccurrences(expandSchedule({ ...base, allDay: true }), true)).toBe(
+      'Tue, Jan 12 · All day',
+    );
+  });
+
+  it('names both days for an event that ends on another one', () => {
+    const late = isoFromWall({ year: 2027, month: 1, day: 13, hour: 1, minute: 0, second: 0 });
+    expect(describeOccurrences(expandSchedule({ ...base, endIso: late }), false)).toBe(
+      'Tue, Jan 12, 6:00 PM – Wed, Jan 13, 1:00 AM',
+    );
+  });
+
+  it('drops the weekdays once there are too many to be useful', () => {
+    expect(formatWeekdaysShort([1, 3, 5])).toBe('Mon, Wed & Fri');
+    expect(formatWeekdaysShort([1, 2, 3, 4])).toBeNull();
+    const daily = expandSchedule({
+      ...base,
+      repeat: { frequency: 'daily', interval: 1, weekdays: [], end: { kind: 'count', count: 7 } },
+    });
+    expect(describeOccurrences(daily, false)).toBe('6:00 – 7:00 PM · Jan 12 – Jan 18');
   });
 });

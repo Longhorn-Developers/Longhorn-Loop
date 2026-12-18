@@ -1,13 +1,15 @@
 import DiscoveryBucket from '@/app/components/create-event/DiscoveryBucket';
 import EventPreview from '@/app/components/create-event/EventPreview';
 import EventDetails from '@/app/components/create-event/EventDetails';
+import EventPosted from '@/app/components/create-event/EventPosted';
 import InterestTags from '@/app/components/create-event/InterestTags';
+import ReviewPost from '@/app/components/create-event/ReviewPost';
 import WhenIsIt from '@/app/components/create-event/WhenIsIt';
 import WhosPosting from '@/app/components/create-event/WhosPosting';
 import {
-  CREATE_EVENT_STEPS,
+  CREATE_EVENT_SCREENS,
   useCreateEvent,
-  type CreateEventStep,
+  type CreateEventScreen,
 } from '@/app/context/CreateEventContext';
 import { MOTION } from '@/app/lib/motion';
 import { useThemeColors } from '@/app/lib/themeColors';
@@ -26,12 +28,15 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 
-const STEP_SCREENS: Record<CreateEventStep, React.ComponentType> = {
+const STEP_SCREENS: Record<CreateEventScreen, React.ComponentType> = {
   whosPosting: WhosPosting,
   discoveryBucket: DiscoveryBucket,
   interestTags: InterestTags,
   eventDetails: EventDetails,
   whenIsIt: WhenIsIt,
+  // Not a numbered step (no progress bar), but a screen in the same line, so
+  // Back and the edge swipe from it land on "When is it?" (LOOP-399).
+  review: ReviewPost,
 };
 
 /** How far in from the left edge a drag must start to count as a back swipe. */
@@ -59,7 +64,7 @@ function resist(overshoot: number, dimension: number): number {
 // switching tabs and coming back lands on the same step with data intact.
 export default function CreateEventTab() {
   const tabBarOverlap = useTabBarOverlap();
-  const { step, stepIndex, goBack, previewing, stepDirection } = useCreateEvent();
+  const { step, stepIndex, goBack, previewing, stepDirection, posted } = useCreateEvent();
   const colors = useThemeColors();
   const { width } = useWindowDimensions();
 
@@ -74,7 +79,7 @@ export default function CreateEventTab() {
    */
   const [dragging, setDragging] = useState(false);
 
-  const canGoBack = stepIndex > 0 && !previewing;
+  const canGoBack = stepIndex > 0 && !previewing && !posted;
 
   /**
    * Set when a back swipe commits, cleared once that step has mounted. A ref,
@@ -185,6 +190,20 @@ export default function CreateEventTab() {
   // index that never moved has nothing to swipe between.
   if (previewing) return <EventPreview />;
 
+  // "Posted" (LOOP-399) stands in for the whole wizard until it is dismissed.
+  // The draft behind it has already been reset, so there is nothing to swipe
+  // back to -- and a swipe that revealed an empty step 1 would read as the
+  // post having been lost.
+  if (posted) {
+    return (
+      <View
+        style={[styles.fill, { paddingBottom: tabBarOverlap, backgroundColor: colors.background }]}
+      >
+        <EventPosted />
+      </View>
+    );
+  }
+
   // Reading the ref during render is deliberate: it is written immediately
   // before goBack() in the same handler, so the render that publishes the new
   // step is the one that reads it (the same pattern stepDirection uses in
@@ -192,7 +211,7 @@ export default function CreateEventTab() {
   const skipEnter = swipeCommit.current;
 
   const StepScreen = STEP_SCREENS[step];
-  const PreviousScreen = stepIndex > 0 ? STEP_SCREENS[CREATE_EVENT_STEPS[stepIndex - 1]] : null;
+  const PreviousScreen = stepIndex > 0 ? STEP_SCREENS[CREATE_EVENT_SCREENS[stepIndex - 1]] : null;
 
   return (
     // The step screens end in fixed buttons, so they stop above a floating

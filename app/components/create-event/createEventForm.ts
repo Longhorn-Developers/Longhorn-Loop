@@ -1,8 +1,8 @@
 // The POST /events/create form body, built from the create wizard's answers.
 //
-// Its own module (LOOP-365) because two things submit it: Post Event (via
-// usePostEvent, on the last step since LOOP-397), and Save as draft on the
-// last two steps. A draft is the
+// Its own module (LOOP-365) because two things submit it: Post (via
+// usePostEvent, on Review & post since LOOP-399), and Save as draft on
+// Event details and Review. A draft is the
 // same form plus status=draft, so both go through this one builder rather
 // than a second copy that would drift from it.
 
@@ -71,9 +71,7 @@ export async function buildCreateEventForm(
   // the step fills it in (start + 1 hr) rather than asking whether there is
   // one, and expandSchedule never yields an end before its start.
   //
-  // Only the first: posting every occurrence of a series is LOOP-399, which
-  // reads CreateEventContext's `occurrences` for the rest.
-  const first = data.startDatetime
+  const occurrences = data.startDatetime
     ? expandSchedule({
         startIso: data.startDatetime,
         endIso: data.endDatetime,
@@ -82,11 +80,28 @@ export async function buildCreateEventForm(
         pickedDates: data.pickedDates,
         excludedDates: data.excludedDates,
         addedDates: data.addedDates,
-      })[0]
-    : undefined;
+      })
+    : [];
+  const first = occurrences[0];
   if (first) {
     form.append('start_datetime', first.startIso);
     form.append('end_datetime', first.endIso);
+  }
+  // A series (LOOP-399): every date, so the Worker writes one event per row
+  // of the "Dates in this series" list in a single atomic request. The
+  // top-level start/end above still go too -- a Worker that predates the
+  // field ignores it and posts the first date, rather than failing.
+  //
+  // Never for a draft: the server refuses a series draft (the Drafts tab has
+  // no notion of one), so Save as draft keeps the first date, as it always
+  // has, and Review & post only offers it for a single event.
+  if (occurrences.length > 1 && !options.draft) {
+    form.append(
+      'occurrences',
+      JSON.stringify(
+        occurrences.map((o) => ({ start_datetime: o.startIso, end_datetime: o.endIso })),
+      ),
+    );
   }
   appendOptional(form, 'location', data.locationFull);
   // Not appendOptional: the column is NOT NULL and the server validates the

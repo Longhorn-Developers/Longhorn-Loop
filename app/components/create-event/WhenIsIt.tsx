@@ -18,12 +18,10 @@
 // America/Chicago (AustinPicker) and the footer repeats it, because a student
 // can create an event from anywhere but the event happens on campus.
 //
-// STILL THE STEP THAT POSTS. LOOP-399 adds "6 Review & post"; until then
-// capacity, the org points category, Post and Preview stay at the bottom of
-// this screen (where LOOP-397 parked them) so an event can be published end to
-// end. Post sends the FIRST occurrence (createEventForm); for a series it asks
-// first, rather than quietly creating one event where the screen listed
-// twelve.
+// Continue goes to "Review & post" (LOOP-399), which now owns everything this
+// step used to carry for posting -- capacity, the points category, Preview,
+// Post and Save as draft -- and posts the whole list of occurrences at once.
+// This screen is back to the frames' single button.
 //
 // Dimensions are the frames'; the comments name the node. Content x=20 of a
 // 402 frame (20pt gutters); blocks 24 apart throughout.
@@ -34,11 +32,13 @@ import CreateStepHeader from '@/app/components/create-event/CreateStepHeader';
 import PickDatesSheet from '@/app/components/create-event/PickDatesSheet';
 import RepeatSheet from '@/app/components/create-event/RepeatSheet';
 import { FieldError } from '@/app/components/create-event/RequiredField';
-import SaveDraftButton from '@/app/components/create-event/SaveDraftButton';
-import { usePostEvent } from '@/app/components/create-event/usePostEvent';
-import { Pill, PrimaryButton, SectionLabel, Toggle } from '@/app/components/create-event/WhenParts';
-import { parseCapacityInput } from '@/app/components/org/EditEventOverlay';
-import PointCategoryPicker from '@/app/components/org/points/PointCategoryPicker';
+import {
+  DateBlock,
+  Pill,
+  PrimaryButton,
+  SectionLabel,
+  Toggle,
+} from '@/app/components/create-event/WhenParts';
 import { useCreateEvent } from '@/app/context/CreateEventContext';
 import { useThemeColors } from '@/app/lib/themeColors';
 import { hitSlopFor } from '@/app/lib/tapTarget';
@@ -48,7 +48,6 @@ import ClockIcon from '@/assets/images/clock.svg';
 import PlusIcon from '@/assets/images/plus.svg';
 import RepeatIcon from '@/assets/images/repeat.svg';
 import XIcon from '@/assets/images/x-close.svg';
-import { MAX_EVENT_CAPACITY } from '@/shared/eventStatus';
 import {
   MAX_SERIES_OCCURRENCES,
   WEEKDAY_SHORT,
@@ -82,7 +81,6 @@ import {
   SafeAreaView,
   ScrollView,
   Text,
-  TextInput,
   View,
 } from 'react-native';
 import type { SvgProps } from 'react-native-svg';
@@ -118,8 +116,7 @@ const plusMs = (iso: string, ms: number) => new Date(Date.parse(iso) + ms).toISO
 
 export default function WhenIsIt() {
   const colors = useThemeColors();
-  const { data, update, setPreviewing, occurrences } = useCreateEvent();
-  const { post, isPending, token } = usePostEvent();
+  const { data, update, goNext, occurrences } = useCreateEvent();
 
   const start = data.startDatetime;
   const end = data.endDatetime ?? (start ? plusMs(start, HOUR_MS) : null);
@@ -133,7 +130,7 @@ export default function WhenIsIt() {
   } | null>(null);
   const [sheet, setSheet] = useState<'repeat' | 'dates' | null>(null);
   const [showAll, setShowAll] = useState(false);
-  /** Set by a Post press, never on arrival: see EventDetails for why. */
+  /** Set by a Continue press, never on arrival: see EventDetails for why. */
   const [attempted, setAttempted] = useState(false);
 
   /** Moving the start carries the end with it, so the duration survives. */
@@ -221,29 +218,14 @@ export default function WhenIsIt() {
     }
   };
 
-  // --- Post ---------------------------------------------------------------
+  // --- Continue -----------------------------------------------------------
 
-  const onPost = () => {
+  const onContinue = () => {
     if (!start || occurrences.length === 0) {
       setAttempted(true);
       return;
     }
-    if (occurrences.length > 1) {
-      // Interim, until LOOP-399 posts the whole list: say what will happen
-      // instead of letting twelve listed dates become one event silently.
-      Alert.alert(
-        'Post the first date?',
-        `Posting all ${occurrences.length} dates at once is coming soon. For now this posts ${formatDayDate(
-          occurrences[0].date,
-        )} only.`,
-        [
-          { text: 'Cancel', style: 'cancel' },
-          { text: 'Post first date', onPress: post },
-        ],
-      );
-      return;
-    }
-    post();
+    goNext();
   };
 
   // --- Words --------------------------------------------------------------
@@ -442,68 +424,17 @@ export default function WhenIsIt() {
             </>
           ) : null}
 
-          {/* Capacity and points: not in the step-5 frames. They ride here
-              until LOOP-399's Review & post screen takes them, because the
-              post action is here and they only mean something next to it. */}
-          <View className="mt-[24px]">
-            <SectionLabel>Capacity</SectionLabel>
-            <TextInput
-              value={data.capacity}
-              onChangeText={(text) => update({ capacity: text })}
-              placeholder="No limit"
-              placeholderTextColor={colors.inkMuted}
-              keyboardType="number-pad"
-              accessibilityLabel="Capacity"
-              className="mt-[8px] h-[45px] rounded-lg border border-lhlMutedBorder bg-lhlSurface px-[13px] font-roboto text-[16px] text-lhlInk"
-              style={{ paddingVertical: 0, includeFontPadding: false, textAlignVertical: 'center' }}
-            />
-            {parseCapacityInput(data.capacity) === 'invalid' ? (
-              <Text className="mt-[6px] font-roboto text-[12px] text-lhlDestructiveRed">
-                Use a whole number from 1 to {MAX_EVENT_CAPACITY.toLocaleString()}.
-              </Text>
-            ) : null}
-          </View>
-
-          {/* Points category (LOOP-379): only when posting as an org whose
-              points program is on; the picker renders nothing otherwise. */}
-          {data.poster?.kind === 'org' ? (
-            <View className="mt-[24px]">
-              <PointCategoryPicker
-                orgId={Number(data.poster.id)}
-                token={token}
-                value={data.pointCategoryId}
-                onChange={(pointCategoryId) => update({ pointCategoryId })}
-                label={<SectionLabel>Points category</SectionLabel>}
-              />
-            </View>
-          ) : null}
-
           {/* Footer: 24 above the button; 12pt on a 14pt line. */}
           <Text className="mt-[24px] font-roboto text-[12px] leading-[14px] text-lhlSecondaryTextGrey">
             Times are shown in Central Time (Austin, TX).
           </Text>
 
-          {/* Button: 24 under the footer, 362 x 45. NOT disabled for a missing
-              start -- a disabled button cannot say what it is waiting for --
-              only while a post is in flight. Preview sits 8 under it, the
-              spacing the frames give a second button ("6 Review & post"). */}
+          {/* Button: y=1187, 24 under the footer, 362 x 45. Never disabled --
+              a disabled button cannot say what it is waiting for; a press
+              without a start names the missing field instead. */}
           <View className="mt-[24px]">
-            <PrimaryButton
-              label={isPending ? 'Posting...' : 'Post Event'}
-              onPress={onPost}
-              disabled={isPending}
-            />
+            <PrimaryButton label="Continue" onPress={onContinue} />
           </View>
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => setPreviewing(true)}
-            disabled={isPending}
-            className="mt-[8px] h-[45px] items-center justify-center rounded-lg border border-lhlMutedBorder bg-lhlSurface active:opacity-80"
-          >
-            <Text className="font-roboto-semibold text-[16px] text-lhlInk">Preview Event</Text>
-          </Pressable>
-          {/* Not gated on a date: a draft is exactly the event without one. */}
-          <SaveDraftButton disabled={isPending} />
         </ScrollView>
       </KeyboardAvoidingView>
 
@@ -696,14 +627,7 @@ function DateRow({
   const when = allDay ? 'All day' : formatAustinTimeRange(occurrence.startIso, occurrence.endIso);
   return (
     <View className="h-[74px] flex-row items-center rounded-[10px] border border-lhlMutedBorder bg-lhlSurface px-[16px]">
-      <View className="h-[48px] w-[44px] items-center justify-center rounded-[8px] bg-lhlSurfaceGrey">
-        <Text className="font-roboto-semibold text-[12px] leading-[14px] text-lhlSecondaryTextGrey">
-          {WEEKDAY_SHORT[weekdayOf(occurrence.date)].toUpperCase()}
-        </Text>
-        <Text className="font-roboto-semibold text-[16px] leading-[19px] text-lhlInk">
-          {day.day}
-        </Text>
-      </View>
+      <DateBlock weekday={WEEKDAY_SHORT[weekdayOf(occurrence.date)]} day={day.day} />
       <View className="ml-[12px] flex-1">
         <Text
           numberOfLines={1}

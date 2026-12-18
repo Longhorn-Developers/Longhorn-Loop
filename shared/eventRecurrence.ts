@@ -546,3 +546,64 @@ export function describeRulePattern(rule: RepeatRule, anchor: DateKey): string {
   if (rule.frequency === 'daily' && n === 1) return 'Every day';
   return describeRuleShort(rule, anchor);
 }
+
+// ---------------------------------------------------------------------------
+// Words for an expanded schedule (LOOP-399). "Review & post" and "Posted"
+// describe the list of occurrences the wizard is about to create (or just
+// did), not the rule -- hand-picked dates have no rule, and a rule with
+// removed or added dates no longer says exactly what is in the list.
+
+/** The distinct weekdays a set of dates falls on, Sunday first. */
+export function weekdaysOf(dates: DateKey[]): number[] {
+  return [...new Set(dates.filter((d) => parseDateKey(d) !== null).map(weekdayOf))].sort(
+    (a, b) => a - b,
+  );
+}
+
+/**
+ * "Tue & Thu", "Mon, Wed & Fri". Ampersands rather than "and": the Figma's
+ * When row is a "·"-separated run of fragments, where a full word reads as a
+ * sentence starting. Null past three days -- "Mon, Tue, Wed, Thu & Fri" is
+ * longer than the date range it sits next to and says less.
+ */
+export function formatWeekdaysShort(days: number[]): string | null {
+  if (days.length === 0 || days.length > 3) return null;
+  const names = days.map((d) => WEEKDAY_SHORT[d]);
+  if (names.length === 1) return names[0];
+  return `${names.slice(0, -1).join(', ')} & ${names[names.length - 1]}`;
+}
+
+/**
+ * The "When" line on Review & post:
+ *   series  "Tue & Thu · 6:00 – 7:00 PM · Jan 12 – Feb 18"
+ *   single  "Tue, Jan 12 · 6:00 – 7:00 PM"
+ *   long    "Fri, Jan 15, 10:00 PM – Sat, Jan 16, 1:00 AM" (ends another day)
+ * All-day events say "All day" where the times would be. Every occurrence of
+ * a series shares the first one's Austin times (expandSchedule), so the first
+ * speaks for all of them.
+ */
+export function describeOccurrences(occurrences: Occurrence[], allDay: boolean): string {
+  const first = occurrences[0];
+  if (!first) return '';
+  const firstEnd = dateKeyFromIso(first.endIso) ?? first.date;
+  const multiDay = firstEnd !== first.date;
+
+  if (occurrences.length === 1) {
+    if (allDay) {
+      return multiDay
+        ? `${formatDayDate(first.date)} – ${formatDayDate(firstEnd)} · All day`
+        : `${formatDayDate(first.date)} · All day`;
+    }
+    if (multiDay) {
+      return `${formatDayDate(first.date)}, ${formatAustinTime(first.startIso)} – ${formatDayDate(
+        firstEnd,
+      )}, ${formatAustinTime(first.endIso)}`;
+    }
+    return `${formatDayDate(first.date)} · ${formatAustinTimeRange(first.startIso, first.endIso)}`;
+  }
+
+  const last = occurrences[occurrences.length - 1];
+  const days = formatWeekdaysShort(weekdaysOf(occurrences.map((o) => o.date)));
+  const time = allDay ? 'All day' : formatAustinTimeRange(first.startIso, first.endIso);
+  return [days, time, formatDateRange(first.date, last.date)].filter(Boolean).join(' · ');
+}
