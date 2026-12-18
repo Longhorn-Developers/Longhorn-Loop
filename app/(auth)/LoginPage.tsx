@@ -2,9 +2,10 @@ import PrimaryButton from '@/app/components/buttons/PrimaryButton';
 import TextInputField from '@/app/components/inputs/TextInputField';
 import { API_BASE_URL } from '@/app/config/api';
 import { useOnboarding } from '@/app/context/OnboardingContext';
+import * as haptics from '@/app/lib/haptics';
 import { EMAIL_INPUT } from '@/app/lib/inputPresets';
 import { useThemeColors } from '@/app/lib/themeColors';
-import { useUtSignIn, type UtSignInError } from '@/app/lib/utSignIn';
+import { useUtSignIn, utSignInErrorMessage } from '@/app/lib/utSignIn';
 import { UT_EMAIL_ERROR, isAllowedUTEmail } from '@/shared/utEmail';
 import { RESEND_COOLDOWN_MS } from '@/shared/verificationCode';
 import { useRouter } from 'expo-router';
@@ -21,12 +22,13 @@ import { SafeAreaView } from 'react-native-safe-area-context';
  * "Forgot password?" link. Neither is built, and that is a security decision,
  * not an omission: the UT password must only ever be typed on UT's own SAML
  * login page, never into this app (see app/lib/utSignIn.ts). "Log in with
- * Duo" hands off to that page; the email here only pre-fills it.
+ * Duo" hands off to that page (UT asks for the EID there; nothing pre-fills).
  *
- * WHY THE OLD EMAIL-CODE LOGIN IS STILL HERE. UT SSO is waiting on UT ISO
- * approval (LOOP-390), and useUtSignIn() is a stub until LOOP-401. Until then
- * "Email me a code instead" is the path that actually signs people in, and it
- * runs the exact send-code mode:'login' request this screen always made.
+ * WHY THE OLD EMAIL-CODE LOGIN IS STILL HERE. useUtSignIn() runs the real
+ * SAML hand-off since LOOP-401, but UT ISO still has to switch the app on as a
+ * service provider (LOOP-390), it has no return URL on web, and some EIDs
+ * release no @utexas.edu address. "Email me a code instead" covers all three
+ * with the exact send-code mode:'login' request this screen always made.
  *
  * Not built on FlowLayout: its 32pt title, 70pt top inset and keyboard-aware
  * scroll belong to the onboarding steps, and this design wants a 24pt H2 and a
@@ -36,13 +38,6 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 /** Helper under an invalid field. Figma's copy; UT_EMAIL_ERROR stays for server rejections. */
 const INVALID_EMAIL_HELPER = 'Use your @utexas.edu email to log in.';
-
-const UT_SIGN_IN_ERRORS: Record<UtSignInError, string> = {
-  // Shown by the LOOP-401 stub on every tap, so it has to point somewhere.
-  UT_SSO_UNAVAILABLE: 'Log in with Duo isn\u2019t available yet. Email yourself a code instead.',
-  CANCELLED: 'Duo sign-in was cancelled or timed out. Check Duo Mobile and try again.',
-  FAILED: 'We couldn\u2019t sign you in with UT. Please try again.',
-};
 
 export default function LoginPage() {
   const router = useRouter();
@@ -141,10 +136,19 @@ export default function LoginPage() {
     setAttempted(true);
     if (!isEmailValid || busy) return;
     setError(null);
-    const result = await utSignIn.signIn(fieldEmail.trim().toLowerCase());
-    // On success LOOP-401 owns the session write and the navigation; this
-    // screen only has to explain a failure.
-    if (!result.ok) setError(UT_SIGN_IN_ERRORS[result.error]);
+    // The address isn't sent anywhere: /saml/login takes no login hint, so
+    // UT's page asks for the EID itself (see app/lib/utSignIn.ts). Requiring
+    // a valid one first keeps LOOP-400's single-form design honest about
+    // who this is for. On success the hook owns the session and navigation.
+    const result = await utSignIn.signIn();
+    if (result.ok) return;
+    if (result.error === 'DUO_FAILED') {
+      haptics.error();
+      router.push('/DuoFailed');
+      return;
+    }
+    // null for CANCELLED: closing UT's page was their choice, not an error.
+    setError(utSignInErrorMessage(result.error));
   };
 
   return (
@@ -253,7 +257,8 @@ export default function LoginPage() {
           />
 
           {/* LOOP-390 fallback. Small and secondary so the design's single
-              primary action stays primary; remove once UT SSO is live. */}
+              primary action stays primary; remove once UT SSO is live
+              everywhere (see the header comment). */}
           <Pressable
             accessibilityRole="button"
             accessibilityState={{ disabled: busy, busy: loading }}
