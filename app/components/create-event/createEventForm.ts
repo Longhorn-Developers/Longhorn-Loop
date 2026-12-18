@@ -10,6 +10,7 @@ import { parseCapacityInput } from '@/app/components/org/EditEventOverlay';
 import type { CreateEventData } from '@/app/context/CreateEventContext';
 import { appendImageFile } from '@/app/lib/imageForm';
 import { searchPlace } from '@/app/lib/localSearch';
+import { expandSchedule } from '@/shared/eventRecurrence';
 import { toExternalHttpUrl } from '@/shared/externalUrl';
 
 function appendOptional(form: FormData, key: string, value: string | null | undefined) {
@@ -63,9 +64,29 @@ export async function buildCreateEventForm(
     form.append('host_organization_id', String(data.poster.id));
   }
   appendOptional(form, 'description', data.description);
-  if (data.startDatetime) form.append('start_datetime', data.startDatetime);
-  if (data.dateMode === 'range' && data.endDatetime) {
-    form.append('end_datetime', data.endDatetime);
+  // The FIRST occurrence of the schedule, not the raw fields (LOOP-398). The
+  // two differ for an all-day event (the raw start still carries whatever
+  // time the pill last showed; the occurrence is Austin midnight) and for a
+  // series whose start date was removed from it. The end is always sent now:
+  // the step fills it in (start + 1 hr) rather than asking whether there is
+  // one, and expandSchedule never yields an end before its start.
+  //
+  // Only the first: posting every occurrence of a series is LOOP-399, which
+  // reads CreateEventContext's `occurrences` for the rest.
+  const first = data.startDatetime
+    ? expandSchedule({
+        startIso: data.startDatetime,
+        endIso: data.endDatetime,
+        allDay: data.allDay,
+        repeat: data.repeat,
+        pickedDates: data.pickedDates,
+        excludedDates: data.excludedDates,
+        addedDates: data.addedDates,
+      })[0]
+    : undefined;
+  if (first) {
+    form.append('start_datetime', first.startIso);
+    form.append('end_datetime', first.endIso);
   }
   appendOptional(form, 'location', data.locationFull);
   // Not appendOptional: the column is NOT NULL and the server validates the

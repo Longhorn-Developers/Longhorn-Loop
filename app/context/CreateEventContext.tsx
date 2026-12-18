@@ -1,6 +1,12 @@
+import {
+  expandSchedule,
+  type DateKey,
+  type Occurrence,
+  type RepeatRule,
+} from '@/shared/eventRecurrence';
 import type { EventTypeId } from '@/shared/eventTypes';
 import { DEFAULT_VENUE_TYPE, type VenueType } from '@/shared/venueType';
-import React, { createContext, useContext, useRef, useState } from 'react';
+import React, { createContext, useContext, useMemo, useRef, useState } from 'react';
 
 export type PosterKind = 'personal' | 'org';
 
@@ -39,8 +45,6 @@ export const MAX_INTEREST_TAGS = 5;
 // 400 at submit time.
 export type { EventTypeId };
 
-export type DateMode = 'single' | 'range';
-
 export interface CreateEventData {
   poster: CreateEventPoster | null;
   discoveryBucket: DiscoveryBucketId | null;
@@ -48,9 +52,29 @@ export interface CreateEventData {
   title: string;
   description: string;
   eventType: EventTypeId | null;
-  dateMode: DateMode;
+  /**
+   * The first (or only) occurrence. Always a start AND an end since LOOP-398:
+   * the refreshed step draws both rows and fills the end in an hour after the
+   * start, so the old Single Day / Date Range switch (`dateMode`) -- which
+   * existed only to decide whether an end was asked for -- is gone. A
+   * multi-day event is simply an Ends date after the Starts date.
+   */
   startDatetime: string | null;
   endDatetime: string | null;
+  /** Midnight to 23:59:59 Austin time; the time pills and Duration hide. */
+  allDay: boolean;
+  /**
+   * The series rule from the Repeat sheet, or null for "Does not repeat".
+   * Mutually exclusive with pickedDates: choosing one clears the other, so
+   * the expansion never has to decide which of two answers wins.
+   */
+  repeat: RepeatRule | null;
+  /** "Select multiple dates" (the Pick dates sheet). Empty when unused. */
+  pickedDates: DateKey[];
+  /** Rule dates removed from the series list with a row's X. */
+  excludedDates: DateKey[];
+  /** Dates added to a rule's series with "Add a date". */
+  addedDates: DateKey[];
   locationFull: string;
   /** In-person vs online. Required by the server since LOOP-260. */
   venueType: VenueType;
@@ -83,11 +107,10 @@ export interface CreateEventData {
 // Details as "Where", tucks flyer / RSVP / perks under a collapsible "More
 // options" on the same step, and leaves timing as the last step on its own.
 //
-// THE SEAM FOR LOOP-398. `whenIsIt` is the timing step and, for now, also the
-// one that posts: it carries the old date/time inputs plus capacity, points
-// category, Preview and Post so a fresh event can still be published end to
-// end. LOOP-398 replaces its body with the new single/series timing UI; the
-// posting itself lives in usePostEvent so that rewrite does not have to move it.
+// `whenIsIt` is the timing step (LOOP-398: single event, repeat rule or picked
+// dates) and, until LOOP-399 adds the Review & post screen, also the one that
+// posts: it still carries capacity, the points category, Preview and Post.
+// The posting itself lives in usePostEvent.
 export const CREATE_EVENT_STEPS = [
   'whosPosting',
   'discoveryBucket',
@@ -117,6 +140,18 @@ export const CREATE_EVENT_STEP_COUNT = CREATE_EVENT_STEPS.length;
 
 interface CreateEventContextType {
   data: CreateEventData;
+  /**
+   * Every event the draft will create, expanded from the timing fields in
+   * Austin time (shared/eventRecurrence.ts). Empty until a start is set; one
+   * entry for a single event.
+   *
+   * THE HAND-OFF TO LOOP-399, which posts a series: it reads this list rather
+   * than re-expanding the rule, so what gets created is exactly the "Dates in
+   * this series" list the officer was shown. Derived (memoised from `data`)
+   * rather than stored next to it, so it cannot go stale when the start time
+   * or the rule changes and some code path forgets to recompute it.
+   */
+  occurrences: Occurrence[];
   update: (partial: Partial<CreateEventData>) => void;
   reset: () => void;
   /** Index into CREATE_EVENT_STEPS of the step currently shown. */
@@ -161,9 +196,13 @@ const DEFAULT_DATA: CreateEventData = {
   title: '',
   description: '',
   eventType: null,
-  dateMode: 'single',
   startDatetime: null,
   endDatetime: null,
+  allDay: false,
+  repeat: null,
+  pickedDates: [],
+  excludedDates: [],
+  addedDates: [],
   locationFull: '',
   venueType: DEFAULT_VENUE_TYPE,
   rsvpUrl: '',
@@ -177,6 +216,7 @@ const DEFAULT_DATA: CreateEventData = {
 
 const CreateEventContext = createContext<CreateEventContextType>({
   data: DEFAULT_DATA,
+  occurrences: [],
   update: () => {},
   reset: () => {},
   stepIndex: 0,
@@ -196,6 +236,30 @@ export function CreateEventProvider({ children }: { children: React.ReactNode })
   // triggers, and it should never cause a render of its own.
   const stepDirection = useRef<'forward' | 'backward' | 'none'>('none');
   const [previewing, setPreviewing] = useState(false);
+
+  const occurrences = useMemo(
+    () =>
+      data.startDatetime
+        ? expandSchedule({
+            startIso: data.startDatetime,
+            endIso: data.endDatetime,
+            allDay: data.allDay,
+            repeat: data.repeat,
+            pickedDates: data.pickedDates,
+            excludedDates: data.excludedDates,
+            addedDates: data.addedDates,
+          })
+        : [],
+    [
+      data.startDatetime,
+      data.endDatetime,
+      data.allDay,
+      data.repeat,
+      data.pickedDates,
+      data.excludedDates,
+      data.addedDates,
+    ],
+  );
 
   const update = (partial: Partial<CreateEventData>) => {
     setData((prev) => ({ ...prev, ...partial }));
@@ -230,6 +294,7 @@ export function CreateEventProvider({ children }: { children: React.ReactNode })
     <CreateEventContext.Provider
       value={{
         data,
+        occurrences,
         update,
         reset,
         stepIndex,

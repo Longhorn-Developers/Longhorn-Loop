@@ -18,6 +18,7 @@
 // Colours map onto the existing lhl* tokens; the Figma's own swatches are not
 // used directly so dark mode keeps working.
 
+import Chip from '@/app/components/create-event/Chip';
 import CreateStepHeader from '@/app/components/create-event/CreateStepHeader';
 import { FieldError, RequiredMark } from '@/app/components/create-event/RequiredField';
 import SaveDraftButton from '@/app/components/create-event/SaveDraftButton';
@@ -57,16 +58,6 @@ import type { SvgProps } from 'react-native-svg';
 const TITLE_MAX = 80;
 const DESCRIPTION_MAX = 500;
 
-/** Figma "Chip": every chip on this step is 26 tall, 8 apart both ways. */
-const CHIP_GAP = 8;
-/**
- * Half the gap on every side, so neighbouring chips' touch areas meet without
- * overlapping. The full 44pt hitSlopFor(26) would reach 9pt past each edge --
- * into the next row of a wrapped chip group -- and a tap between two rows
- * would land on whichever chip happened to be drawn last.
- */
-const CHIP_HIT_SLOP = CHIP_GAP / 2;
-
 /**
  * A single-line TextInput centres its own text when it is given a height, but
  * on Android the font's ascent padding stacks on any vertical padding and the
@@ -98,47 +89,6 @@ function Field({
       </Text>
       {children}
     </View>
-  );
-}
-
-/**
- * One chip. Figma "Chip": 26 tall, the label 13 in from each side on a 16pt
- * line (x=13, y=5 inside 26).
- *
- * Selected is the wizard's existing chosen-state -- a solid brand fill with a
- * white label, as the event type chips always were -- rather than a new
- * swatch, so a chip reads the same on every step.
- */
-function Chip({
-  label,
-  selected,
-  onPress,
-  role,
-}: {
-  label: string;
-  selected: boolean;
-  onPress: () => void;
-  role: 'radio' | 'checkbox';
-}) {
-  return (
-    <Pressable
-      accessibilityRole={role}
-      accessibilityState={role === 'radio' ? { selected } : { checked: selected }}
-      accessibilityLabel={label}
-      onPress={onPress}
-      hitSlop={CHIP_HIT_SLOP}
-      className={`h-[26px] justify-center rounded-full border px-[13px] ${
-        selected ? 'border-lhlBurntOrange bg-lhlBurntOrange' : 'border-lhlMutedBorder bg-lhlSurface'
-      }`}
-    >
-      <Text
-        className={`text-[14px] leading-[16px] ${
-          selected ? 'font-roboto-medium text-white' : 'font-roboto text-lhlInk'
-        }`}
-      >
-        {label}
-      </Text>
-    </Pressable>
   );
 }
 
