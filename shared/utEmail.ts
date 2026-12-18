@@ -101,3 +101,34 @@ export function normalizeUTEmail(value: string): string {
 
 /** The one message users see. Kept here so both sides say the same thing. */
 export const UT_EMAIL_ERROR = 'Use your UT email — utexas.edu, my.utexas.edu or eid.utexas.edu.';
+
+/**
+ * Domain chips above the keyboard (LOOP-400) — the "@gmail.com / @outlook.com"
+ * row ChatGPT shows on its email field, with our three UT domains.
+ *
+ * Which chips to show for what's typed:
+ *   - nothing before the "@" yet        → none (a tap would give "@utexas.edu")
+ *   - "todd.jenkins"                    → all three
+ *   - "todd.jenkins@m"                  → the domains starting with "m"
+ *   - "todd.jenkins@utexas.edu"         → none: it's already a full UT domain
+ * Driven by ALLOWED_UT_DOMAINS so a chip can never offer a domain the server
+ * would reject. Pure, so it's tested in server/test/test_ut_email_domains.ts.
+ */
+export function suggestUTEmailDomains(value: string): string[] {
+  const text = value.trim().toLowerCase();
+  const at = text.indexOf('@');
+  const local = at === -1 ? text : text.slice(0, at);
+  if (!local) return [];
+  if (at === -1) return [...ALLOWED_UT_DOMAINS];
+  const typed = text.slice(at + 1);
+  if ((ALLOWED_UT_DOMAINS as readonly string[]).includes(typed)) return [];
+  return ALLOWED_UT_DOMAINS.filter((d) => d.startsWith(typed));
+}
+
+/** What a chip tap writes: the part before "@" plus the chosen domain. */
+export function applyUTEmailDomain(value: string, domain: string): string {
+  const text = value.trim();
+  const at = text.indexOf('@');
+  const local = at === -1 ? text : text.slice(0, at);
+  return `${local}@${domain}`;
+}

@@ -1,5 +1,8 @@
 import InlineAlert from '@/app/components/alerts/InlineAlert';
 import PrimaryButton from '@/app/components/buttons/PrimaryButton';
+import EmailDomainChips, {
+  emailDomainAccessoryProps,
+} from '@/app/components/inputs/EmailDomainChips';
 import TextInputField from '@/app/components/inputs/TextInputField';
 import FlowLayout from '@/app/components/layouts/FlowLayout';
 import { API_BASE_URL } from '@/app/config/api';
@@ -19,6 +22,8 @@ export default function RegisterPage() {
   const [fieldFirstName, setFieldFirstName] = useState('');
   const [fieldLastName, setFieldLastName] = useState('');
   const [fieldEmail, setFieldEmail] = useState('');
+  // Drives the Android inline domain chips (iOS attaches them to the keyboard).
+  const [emailFocused, setEmailFocused] = useState(false);
   const [alertMessage, setAlertMessage] = useState('');
   const [loading, setLoading] = useState(false);
   // Return on the keyboard walks first name -> last name -> email.
@@ -150,6 +155,7 @@ export default function RegisterPage() {
       <View className="mt-4">
         <TextInputField
           {...EMAIL_INPUT}
+          {...emailDomainAccessoryProps}
           ref={emailRef}
           label="UT Email"
           placeholder="Enter your UT email address"
@@ -160,9 +166,20 @@ export default function RegisterPage() {
           onSubmitEditing={() => {
             if (!loading) void handleSubmit();
           }}
+          onFocus={() => setEmailFocused(true)}
+          onBlur={() => setEmailFocused(false)}
           value={fieldEmail}
           onChangeText={(text) => {
             setFieldEmail(text);
+            setAlertMessage('');
+          }}
+        />
+        {/* LOOP-400: the same UT domain chips as Login. */}
+        <EmailDomainChips
+          value={fieldEmail}
+          focused={emailFocused}
+          onChange={(next) => {
+            setFieldEmail(next);
             setAlertMessage('');
           }}
         />

@@ -152,3 +152,41 @@ if (__DEV__) {
         : '  — production database; set EXPO_PUBLIC_USE_LOCAL_API=1 for a local Worker'),
   );
 }
+
+// ---------------------------------------------------------------------------
+// UT sign-in (LOOP-401)
+// ---------------------------------------------------------------------------
+//
+// "Log in with Duo" talks to a DIFFERENT Worker: `loop-auth`
+// (server/wrangler.auth.toml), which does only SAML, on its own domain, so UT's
+// registered metadata URL never moves when loop-db does. It mints the same JWT
+// loop-db does with loop-db's production JWT_SECRET — so a UT sign-in yields a
+// PRODUCTION session even when EXPO_PUBLIC_USE_LOCAL_API=1, and a local Worker
+// with a different secret will 401 it. Point this somewhere else only if that
+// somewhere shares the secret of the API you are talking to.
+//
+//   EXPO_PUBLIC_AUTH_BASE_URL=...   exact URL; https only in a release build,
+//                                   for the same leftover-.env reason as above
+
+const PROD_AUTH = 'https://auth.longhorndevelopers.org';
+
+const authOverride = normalizeBaseUrl(process.env.EXPO_PUBLIC_AUTH_BASE_URL);
+
+function authOverrideForRelease(value: string | undefined): string | undefined {
+  if (!value) return undefined;
+  if (value.startsWith('https://')) return value;
+
+  console.warn(
+    `[api] Ignoring EXPO_PUBLIC_AUTH_BASE_URL="${value}" in a production build: ` +
+      `only https:// overrides are allowed. Falling back to ${PROD_AUTH}.`,
+  );
+  return undefined;
+}
+
+export const AUTH_BASE_URL = __DEV__
+  ? authOverride || PROD_AUTH
+  : authOverrideForRelease(authOverride) || PROD_AUTH;
+
+if (__DEV__ && authOverride) {
+  console.log(`[api] UT sign-in: ${AUTH_BASE_URL}  (EXPO_PUBLIC_AUTH_BASE_URL)`);
+}
