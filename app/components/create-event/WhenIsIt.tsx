@@ -39,7 +39,7 @@ import {
   SectionLabel,
   Toggle,
 } from '@/app/components/create-event/WhenParts';
-import { useCreateEvent } from '@/app/context/CreateEventContext';
+import { type CreateEventData, useCreateEvent } from '@/app/context/CreateEventContext';
 import { useThemeColors } from '@/app/lib/themeColors';
 import { hitSlopFor } from '@/app/lib/tapTarget';
 import CalendarIcon from '@/assets/images/calendar.svg';
@@ -64,6 +64,7 @@ import {
   isSeries,
   isoFromWall,
   parseDateKey,
+  ruleDates,
   wallFromIso,
   wallFromMs,
   weekdayOf,
@@ -133,19 +134,105 @@ export default function WhenIsIt() {
   /** Set by a Continue press, never on arrival: see EventDetails for why. */
   const [attempted, setAttempted] = useState(false);
 
-  /** Moving the start carries the end with it, so the duration survives. */
+  /**
+   * "Select multiple dates" as one patch: the dates, and a start on the
+   * earliest of them at `timeIso`'s Austin time (end carried along).
+   *
+   * expandSchedule posts pickedDates and never reads the start's DATE, so the
+   * Starts row is only honest if it is kept on the first picked date. Every
+   * pickedDates edit goes through here -- the sheet's Done, a row's X, "Add a
+   * date", and a Starts date change -- so the row cannot drift to a date that
+   * is not in the series (LOOP-398 review). One date left is not a series, as
+   * PickDatesSheet's Done already treats it: it just becomes the event's date.
+   */
+  const pickedDatesPatch = (dates: DateKey[], timeIso: string): Partial<CreateEventData> => {
+    const sorted = [...new Set(dates)].filter((d) => parseDateKey(d) !== null).sort();
+    const wall = wallFromIso(timeIso);
+    if (sorted.length === 0 || !wall) return {};
+    const nextStart = isoFromWall({ ...wall, ...parseDateKey(sorted[0])!, second: 0 });
+    return {
+      startDatetime: nextStart,
+      endDatetime: plusMs(nextStart, Math.max(0, durationMs)),
+      pickedDates: sorted.length > 1 ? sorted : [],
+    };
+  };
+
+  /**
+   * Moving the start carries the end with it, so the duration survives -- and
+   * carries the series with it when the start changes DATE (LOOP-398 review):
+   *
+   *  - Picked dates: the old first date is swapped for the new one (see
+   *    pickedDatesPatch), rather than the Starts row showing a day the list
+   *    and the post leave out.
+   *  - A weekly rule stores explicit weekdays, seeded from the start's weekday
+   *    when the sheet was opened. Left alone, "Weekly on Tuesday" with the
+   *    start moved to a Wednesday silently starts the series on the NEXT
+   *    Tuesday and never creates the Wednesday the Starts row shows. So the
+   *    old start's weekday is swapped for the new one. If the old weekday was
+   *    not in the rule (deliberately unticked), the rule is left as chosen.
+   *  - Removed and added dates were made against the old series and are
+   *    cleared, as RepeatSheet's Done clears them for a new rule.
+   *
+   * A time-only change keeps the date, so none of this fires for it.
+   */
   const setStart = (iso: string) => {
-    update({ startDatetime: iso, endDatetime: plusMs(iso, Math.max(0, durationMs)) });
+    const nextAnchor = dateKeyFromIso(iso);
+    const moved = anchor !== null && nextAnchor !== null && nextAnchor !== anchor;
+    if (moved && data.pickedDates.length > 0) {
+      update(pickedDatesPatch([...data.pickedDates.filter((d) => d !== anchor), nextAnchor], iso));
+      return;
+    }
+    const patch: Partial<CreateEventData> = {
+      startDatetime: iso,
+      endDatetime: plusMs(iso, Math.max(0, durationMs)),
+    };
+    if (moved && data.repeat) {
+      patch.excludedDates = [];
+      patch.addedDates = [];
+      const was = weekdayOf(anchor);
+      const now = weekdayOf(nextAnchor);
+      if (data.repeat.frequency === 'weekly' && was !== now && data.repeat.weekdays.includes(was)) {
+        patch.repeat = {
+          ...data.repeat,
+          weekdays: [...new Set([...data.repeat.weekdays.filter((d) => d !== was), now])].sort(
+            (a, b) => a - b,
+          ),
+        };
+      }
+    }
+    update(patch);
   };
 
   /**
    * An end before the start drags the start back by the current duration,
    * the way calendar apps resolve it, instead of storing an event the server
-   * would refuse (end_datetime must be on or after start_datetime).
+   * would refuse (end_datetime must be on or after start_datetime). The drag
+   * goes through setStart so a series follows the new start date.
+   *
+   * Not for an all-day event (LOOP-398 review): its times are hidden, so the
+   * comparison is by date only. A picked Ends date on or before the Starts
+   * date makes it a one-day event; the start never moves. Comparing instants
+   * there used to drag a 10 PM start back a day because the hidden end time
+   * (1 AM, from an earlier duration chip) was "before" it, and the event
+   * posted on a day nobody picked.
    */
   const setEnd = (iso: string) => {
+    if (start && data.allDay) {
+      const endKey = dateKeyFromIso(iso);
+      const startKey = dateKeyFromIso(start);
+      if (endKey && startKey && endKey <= startKey) {
+        // The hidden end time on the start's day if that is still after the
+        // start (so switching All day back off keeps a sensible length),
+        // otherwise the start itself.
+        const sameDay = withAustinDate(iso, new Date(start));
+        update({ endDatetime: Date.parse(sameDay) >= Date.parse(start) ? sameDay : start });
+        return;
+      }
+      update({ endDatetime: iso });
+      return;
+    }
     if (start && Date.parse(iso) < Date.parse(start)) {
-      update({ startDatetime: plusMs(iso, -Math.max(0, durationMs)), endDatetime: iso });
+      setStart(plusMs(iso, -Math.max(0, durationMs)));
       return;
     }
     update({ endDatetime: iso });
@@ -187,8 +274,13 @@ export default function WhenIsIt() {
 
   // --- Series edits -------------------------------------------------------
 
+  /** The rule's own dates, before exclusions and additions. */
+  const ruleDateSet = new Set(data.repeat && anchor ? ruleDates(anchor, data.repeat) : []);
+
   const addDate = (key: DateKey | null) => {
     if (!key) return;
+    // Already in the list: nothing to add, and not a reason for the limit alert.
+    if (occurrences.some((o) => o.date === key)) return;
     if (occurrences.length >= MAX_SERIES_OCCURRENCES) {
       Alert.alert(
         'That is the limit',
@@ -197,24 +289,38 @@ export default function WhenIsIt() {
       return;
     }
     if (data.repeat) {
+      // A rule date someone removed earlier comes back by un-excluding it, not
+      // as an added date. Otherwise the row would be backed twice, and its X
+      // would only drop the added copy -- a tap that seems to do nothing.
       update({
-        addedDates: [...new Set([...data.addedDates, key])],
+        addedDates: ruleDateSet.has(key) ? data.addedDates : [...data.addedDates, key],
         excludedDates: data.excludedDates.filter((d) => d !== key),
       });
-    } else {
-      update({ pickedDates: [...new Set([...data.pickedDates, key])].sort() });
+    } else if (start) {
+      update(pickedDatesPatch([...data.pickedDates, key], start));
     }
   };
 
+  /**
+   * Removes the row whatever backs it: an added copy AND the rule's own date,
+   * so one tap always takes the row out of the list (LOOP-398 review).
+   */
   const removeDate = (key: DateKey) => {
     if (data.repeat) {
+      update({
+        addedDates: data.addedDates.filter((d) => d !== key),
+        excludedDates:
+          ruleDateSet.has(key) && !data.excludedDates.includes(key)
+            ? [...data.excludedDates, key]
+            : data.excludedDates,
+      });
+    } else if (start) {
       update(
-        data.addedDates.includes(key)
-          ? { addedDates: data.addedDates.filter((d) => d !== key) }
-          : { excludedDates: [...data.excludedDates, key] },
+        pickedDatesPatch(
+          data.pickedDates.filter((d) => d !== key),
+          start,
+        ),
       );
-    } else {
-      update({ pickedDates: data.pickedDates.filter((d) => d !== key) });
     }
   };
 
@@ -491,12 +597,9 @@ export default function WhenIsIt() {
             onDone={(dates) => {
               // The earliest date becomes the start (keeping its time), so the
               // Starts row always shows the first event. One date is not a
-              // series: it just moves the event.
-              const first = parseDateKey(dates[0])!;
-              const startWall = wallFromIso(start)!;
-              setStart(isoFromWall({ ...startWall, ...first, second: 0 }));
+              // series: it just moves the event. See pickedDatesPatch.
               update({
-                pickedDates: dates.length > 1 ? dates : [],
+                ...pickedDatesPatch(dates, start),
                 repeat: null,
                 excludedDates: [],
                 addedDates: [],

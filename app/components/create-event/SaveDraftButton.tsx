@@ -9,6 +9,14 @@
 // a personal draft would vanish. So the button is not drawn for a personal
 // poster rather than drawn and refused.
 //
+// Not drawn for a series either (more than one occurrence). A draft keeps
+// only the first date -- buildCreateEventForm skips the occurrences for a
+// draft, since the server refuses a series draft -- and the reset() that
+// follows a save would throw the rest of the series away. Review & post hid
+// it for that reason, but Event details (reachable from Review by Back or
+// Edit) still drew it, so a 12-date series could be saved as 1 (LOOP-398
+// review). The check lives here so every caller gets it.
+//
 // Only the title is required, matching the server. On success it lands on the
 // console's Drafts segment, so the officer sees the draft they just made
 // instead of being dropped on Home with no sign it saved.
@@ -26,7 +34,7 @@ import { Alert, Pressable, Text } from 'react-native';
 export default function SaveDraftButton({ disabled = false }: { disabled?: boolean }) {
   const router = useRouter();
   const queryClient = useQueryClient();
-  const { data, reset } = useCreateEvent();
+  const { data, reset, occurrences } = useCreateEvent();
   const { data: onboarding } = useOnboarding();
   const token = onboarding.token || null;
   const orgId = data.poster?.kind === 'org' ? data.poster.id : null;
@@ -68,7 +76,7 @@ export default function SaveDraftButton({ disabled = false }: { disabled?: boole
     },
   });
 
-  if (!orgId || !token) return null;
+  if (!orgId || !token || occurrences.length > 1) return null;
 
   const blocked = disabled || save.isPending || !data.title.trim();
 

@@ -48,7 +48,12 @@ const POSTER_ASPECT = 0.72;
 export default function EventPreview() {
   const colors = useThemeColors();
   const styles = useMemo(() => makeStyles(colors), [colors]);
-  const { data, setPreviewing } = useCreateEvent();
+  const { data, setPreviewing, occurrences } = useCreateEvent();
+  // The first event that will actually be posted, not the raw Starts value:
+  // the start's date can be one removed from the series, and an all-day
+  // event has no clock time to show (LOOP-398 review). Review & post and
+  // Posted read occurrences the same way.
+  const first = occurrences[0] ?? null;
   const tabBarOverlap = useTabBarOverlap();
 
   const close = () => setPreviewing(false);
@@ -147,10 +152,12 @@ export default function EventPreview() {
               </View>
               <View style={{ flex: 1 }}>
                 <Text style={styles.metaPrimary}>
-                  {data.startDatetime ? formatShortDate(data.startDatetime) : 'Date TBD'}
+                  {first ? formatShortDate(first.startIso) : 'Date TBD'}
                 </Text>
-                {data.startDatetime ? (
-                  <Text style={styles.metaSecondary}>{formatShortTime(data.startDatetime)}</Text>
+                {first ? (
+                  <Text style={styles.metaSecondary}>
+                    {data.allDay ? 'All day' : formatShortTime(first.startIso)}
+                  </Text>
                 ) : null}
               </View>
             </View>
