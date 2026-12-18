@@ -88,10 +88,17 @@ export function useProfileTabAvatarImage({
       ])
     : null;
 
+  // `pending` collects the two snapshots for the current signature; once both
+  // are in, they're promoted to `shown`, the pair the tab actually displays.
+  // `shown` deliberately outlives a signature change: the signature includes
+  // the ring colours, so every light / dark flip starts a re-snapshot, and
+  // without the old pair the tab would drop back to the generic glyph for a
+  // beat on each flip (longer while a photo re-downloads) — exactly the
+  // "profile tab lost my photo" look LOOP-396 removes. Slightly off ring
+  // colours for that beat are far less noticeable than the swap.
   const [shots, setShots] = useState<{
-    signature: string;
-    default?: ImageSourcePropType;
-    selected?: ImageSourcePropType;
+    pending: { signature: string; default?: ImageSourcePropType; selected?: ImageSourcePropType };
+    shown: { default: ImageSourcePropType; selected: ImageSourcePropType } | null;
   } | null>(null);
 
   const onShot = useCallback((sig: string, variant: Variant, uri: string) => {
@@ -104,16 +111,25 @@ export function useProfileTabAvatarImage({
       scale: PixelRatio.get(),
     };
     setShots((prev) => {
-      const base = prev?.signature === sig ? prev : { signature: sig };
-      return { ...base, [variant]: source };
+      const base = prev?.pending.signature === sig ? prev.pending : { signature: sig };
+      const pending = { ...base, [variant]: source };
+      const shown =
+        pending.default && pending.selected
+          ? { default: pending.default, selected: pending.selected }
+          : (prev?.shown ?? null);
+      return { pending, shown };
     });
   }, []);
 
-  const ready =
-    signature !== null && shots?.signature === signature && shots.default && shots.selected;
+  // No avatar any more (signed out, photo and Bevo removed): forget the old
+  // pair, so a later avatar never flashes the previous person's face while
+  // its own snapshots render.
+  useEffect(() => {
+    if (!show) setShots(null);
+  }, [show]);
 
   return {
-    src: ready ? { default: shots.default!, selected: shots.selected! } : null,
+    src: show ? (shots?.shown ?? null) : null,
     renderer:
       show && signature ? (
         // Off-screen, not hidden: toDataURL draws the view's content directly,
