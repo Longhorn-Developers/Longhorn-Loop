@@ -1,4 +1,4 @@
-import PrimaryButton from '@/app/components/buttons/PrimaryButton';
+import { DuoButton } from '@/app/components/auth/DuoStatusParts';
 import TextInputField from '@/app/components/inputs/TextInputField';
 import { API_BASE_URL } from '@/app/config/api';
 import { useOnboarding } from '@/app/context/OnboardingContext';
@@ -151,6 +151,11 @@ export default function LoginPage() {
     setError(utSignInErrorMessage(result.error));
   };
 
+  // Web has no UT return URL, so signIn() would always answer
+  // UT_SSO_UNAVAILABLE there (LOOP-400). Route the obvious path (button and
+  // Return key) to the emailed code instead of a guaranteed error banner.
+  const primaryAction = utSignIn.available ? handleDuo : handleEmailCode;
+
   return (
     <SafeAreaView className="flex-1 bg-lhlBackgroundColor" edges={['top', 'bottom']}>
       {/* iOS only: Android resizes the window for the keyboard itself, and
@@ -198,7 +203,7 @@ export default function LoginPage() {
             <View
               accessibilityRole="alert"
               accessibilityLiveRegion="polite"
-              className="flex-row items-start gap-[8px] rounded-[8px] border border-lhlDestructiveRed bg-lhlDestructiveSoft px-[12px] py-[10px]"
+              className="flex-row items-start gap-[8px] rounded-[8px] border border-lhlDestructiveRed bg-lhlDestructiveTint px-[12px] py-[10px]"
             >
               <WarningCircleIcon size={16} color={colors.destructive} weight="fill" />
               <Text className="flex-1 font-roboto-medium text-[14px] leading-[16px] text-lhlDestructiveRed">
@@ -219,8 +224,9 @@ export default function LoginPage() {
               clearable={true}
               returnKeyType="go"
               // Return is a submit attempt: it shows the invalid state on a
-              // bad address and otherwise starts Duo, the primary action.
-              onSubmitEditing={handleDuo}
+              // bad address and otherwise runs the primary action (Duo, or
+              // the emailed code on web where Duo can't return).
+              onSubmitEditing={primaryAction}
               onBlur={() => {
                 // An empty field the person merely tapped through isn't wrong yet.
                 if (fieldEmail.trim()) setAttempted(true);
@@ -246,30 +252,38 @@ export default function LoginPage() {
         {/* Pinned footer, inside the KeyboardAvoidingView so it sits right on
             top of the keyboard while typing (Figma "Focused"). Column, gap 14. */}
         <View className="gap-[14px] px-[20px] pb-[12px] pt-[12px]">
-          <PrimaryButton
-            label="Log in with Duo"
-            isFilled={isEmailValid}
-            unfilledTone="muted"
+          {/* DuoButton, not PrimaryButton: PrimaryButton's label only renders
+              600 on web, and Figma wants LHL H3 (600 20/23) here, matching
+              the Duo screens this hands off to (LOOP-400).
+
+              On web there is no UT return URL (utSignIn.available is false),
+              so Duo would always fail there; the code path becomes the
+              primary action instead of a dead-end orange button. */}
+          <DuoButton
+            label={utSignIn.available ? 'Log in with Duo' : 'Email me a code'}
+            muted={!isEmailValid}
             disabled={!isEmailValid || busy}
-            onPress={handleDuo}
-            isLoading={utSignIn.isLoading}
-            loadingLabel="Opening UT login..."
+            onPress={primaryAction}
+            loading={utSignIn.available ? utSignIn.isLoading : loading}
+            loadingLabel={utSignIn.available ? 'Opening UT login...' : 'Sending code...'}
           />
 
           {/* LOOP-390 fallback. Small and secondary so the design's single
               primary action stays primary; remove once UT SSO is live
               everywhere (see the header comment). */}
-          <Pressable
-            accessibilityRole="button"
-            accessibilityState={{ disabled: busy, busy: loading }}
-            disabled={busy}
-            hitSlop={8}
-            onPress={handleEmailCode}
-          >
-            <Text className="text-center font-roboto-semibold text-[14px] leading-[16px] text-lhlAccent">
-              {loading ? 'Sending code...' : 'Email me a code instead'}
-            </Text>
-          </Pressable>
+          {utSignIn.available && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityState={{ disabled: busy, busy: loading }}
+              disabled={busy}
+              hitSlop={8}
+              onPress={handleEmailCode}
+            >
+              <Text className="text-center font-roboto-semibold text-[14px] leading-[16px] text-lhlAccent">
+                {loading ? 'Sending code...' : 'Email me a code instead'}
+              </Text>
+            </Pressable>
+          )}
 
           <Pressable accessibilityRole="button" onPress={() => router.push('/RegisterPage')}>
             {/* LHL Mid P: 400 14/16. text-lhlInk, not the default: with no

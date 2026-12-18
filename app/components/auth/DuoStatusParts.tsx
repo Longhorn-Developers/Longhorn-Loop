@@ -61,10 +61,20 @@ export function DuoButton({
   loading = false,
   loadingLabel,
   disabled = false,
+  muted = false,
 }: {
   label: string;
   onPress: () => void;
   variant?: 'primary' | 'secondary';
+  /**
+   * Login v2's "not ready yet" look for the primary button (LOOP-400, Figma:
+   * white with a border and a muted label until the email is valid). Separate
+   * from `disabled` so a button that is merely busy keeps its orange fill.
+   * Lives here rather than on PrimaryButton because PrimaryButton's label
+   * pairs font-['Roboto-Flex'] with font-semibold, which only renders 600 on
+   * web; this button's font-roboto-semibold 20/23 is LHL H3 on every platform.
+   */
+  muted?: boolean;
   loading?: boolean;
   /**
    * Shown while `loading`. A label rather than a spinner: an ActivityIndicator
@@ -74,6 +84,17 @@ export function DuoButton({
   disabled?: boolean;
 }) {
   const primary = variant === 'primary';
+  const mutedPrimary = primary && muted;
+  const containerClass = mutedPrimary
+    ? 'border border-lhlDivider bg-lhlSurface'
+    : primary
+      ? 'bg-lhlBurntOrange'
+      : 'border border-lhlDivider bg-lhlSurface';
+  const labelClass = mutedPrimary
+    ? 'text-lhlMutedText'
+    : primary
+      ? 'text-white'
+      : 'text-lhlSecondaryTextGrey';
   return (
     <Pressable
       accessibilityRole="button"
@@ -81,16 +102,10 @@ export function DuoButton({
       accessibilityState={{ disabled: disabled || loading, busy: loading }}
       disabled={disabled || loading}
       onPress={onPress}
-      className={`h-[55px] w-full items-center justify-center rounded-[8px] ${
-        primary ? 'bg-lhlBurntOrange' : 'border border-lhlDivider bg-lhlSurface'
-      }`}
+      className={`h-[55px] w-full items-center justify-center rounded-[8px] ${containerClass}`}
     >
       {/* LHL H3: 600 20/23. */}
-      <Text
-        className={`font-roboto-semibold text-[20px] leading-[23px] ${
-          primary ? 'text-white' : 'text-lhlSecondaryTextGrey'
-        }`}
-      >
+      <Text className={`font-roboto-semibold text-[20px] leading-[23px] ${labelClass}`}>
         {loading && loadingLabel ? loadingLabel : label}
       </Text>
     </Pressable>

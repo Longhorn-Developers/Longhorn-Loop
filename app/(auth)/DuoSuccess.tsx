@@ -1,9 +1,9 @@
 import { DuoButton, DuoStatusBadge, DuoStatusMessage } from '@/app/components/auth/DuoStatusParts';
 import LonghornLoopLogo from '@/app/components/icons/LonghornLoopLogo';
 import { useOnboarding } from '@/app/context/OnboardingContext';
-import { useRouter } from 'expo-router';
-import React from 'react';
-import { View } from 'react-native';
+import { Stack, useFocusEffect, useRouter } from 'expo-router';
+import React, { useCallback } from 'react';
+import { BackHandler, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 /*
@@ -27,8 +27,20 @@ export default function DuoSuccess() {
     router.replace(onboardingComplete ? '/(tabs)/home' : '/CreateAccount');
   };
 
+  // Android's back button: swallow it rather than leave a signed-in user on
+  // whatever is under this screen. useUtSignIn already dismissed the auth
+  // stack; this covers a stack it couldn't dismiss (e.g. a deep link here).
+  useFocusEffect(
+    useCallback(() => {
+      const sub = BackHandler.addEventListener('hardwareBackPress', () => true);
+      return () => sub.remove();
+    }, []),
+  );
+
   return (
     <SafeAreaView className="flex-1 bg-lhlBackgroundColor" edges={['top', 'bottom']}>
+      {/* No iOS swipe-back for the same reason as the hardware back above. */}
+      <Stack.Screen options={{ gestureEnabled: false }} />
       <View className="flex-1 px-[20px] pb-[12px]">
         <View className="flex-1 items-center justify-center gap-[20px]">
           <DuoStatusBadge tone="success">

@@ -224,25 +224,35 @@ export function useUtSignIn(): UtSignIn {
       update({ token: outcome.token, email: outcome.email });
 
       // Same onboarding check as AccountVerification, so both sign-in paths
-      // land in the same place. The token is already saved; a failed check
-      // falls through to onboarding, which is where a 404 would send them too.
+      // land in the same place — but only a real 404 (no Loop account yet)
+      // means "new user". A 401, 5xx or dropped connection used to fall
+      // through to onboarding too, which sent an existing user to
+      // CreateAccount, whose POST /users/me/profile upserts and would
+      // overwrite their saved name, year and avatar (LOOP-401). On those,
+      // drop the half-made session and report the failure instead.
       let onboarded = false;
+      let profileRes: Response;
       try {
-        const profileRes = await fetch(`${API_BASE_URL}/users/me`, {
+        profileRes = await fetch(`${API_BASE_URL}/users/me`, {
           headers: { Authorization: `Bearer ${outcome.token}` },
         });
-        if (profileRes.ok) {
-          const profile = await profileRes.json();
-          if (profile.user?.onboarding_completed) {
-            onboarded = true;
-            update({
-              firstName: profile.user.first_name || '',
-              lastName: profile.user.last_name || '',
-            });
-          }
-        }
       } catch {
-        // Fall through to onboarding.
+        update({ token: '' });
+        return { ok: false, error: 'NETWORK' };
+      }
+      if (profileRes.ok) {
+        const profile = await profileRes.json().catch(() => ({}));
+        if (profile.user?.onboarding_completed) {
+          onboarded = true;
+          update({
+            firstName: profile.user.first_name || '',
+            lastName: profile.user.last_name || '',
+          });
+        }
+      } else if (profileRes.status !== 404) {
+        console.warn('[utSignIn] profile check failed:', profileRes.status);
+        update({ token: '' });
+        return { ok: false, error: profileRes.status >= 500 ? 'NETWORK' : 'FAILED' };
       }
 
       if (!onboarded) {
@@ -255,6 +265,10 @@ export function useUtSignIn(): UtSignIn {
       setOnboardingComplete(onboarded);
 
       haptics.success();
+      // Reset the auth stack, not just the top screen: a plain replace left
+      // FrontPage (and LoginPage after a Duo Failed retry) underneath, so
+      // back / swipe-back took a signed-in user to the login form.
+      if (router.canDismiss()) router.dismissAll();
       router.replace('/DuoSuccess');
       return { ok: true };
     } catch (err) {

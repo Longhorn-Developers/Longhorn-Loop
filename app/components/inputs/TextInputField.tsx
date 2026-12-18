@@ -130,7 +130,10 @@ export default function TextInputField({
     : isFocused || forceFocusStyles
       ? 'border-lhlBurntOrange'
       : idleBorderClassName;
-  const backgroundClass = invalid ? 'bg-lhlDestructiveSoft' : 'bg-lhlSurface';
+  // lhlDestructiveTint, not lhlDestructiveSoft: Login v2's invalid fill is
+  // Figma's #FCE9EC (LOOP-400), shared with the error banner and Duo Failed
+  // badge. Only LoginPage sets `invalid`, so no other field changes.
+  const backgroundClass = invalid ? 'bg-lhlDestructiveTint' : 'bg-lhlSurface';
 
   // --- RENDER: TEXT INPUT FIELD ---
   return (
@@ -181,9 +184,16 @@ export default function TextInputField({
             placeholder:text-lhlMutedText
           `}
           underlineColorAndroid="transparent"
+          {...props}
+          /*
+            After the spread, not before it (LOOP-400): a caller's onBlur in
+            ...props would otherwise replace handleBlur, isFocused would never
+            go back to false, and the field stayed burnt-orange with the clear
+            (x) showing after the keyboard closed. Both handlers already call
+            the caller's own props.onFocus / props.onBlur, so nothing is lost.
+          */
           onFocus={handleFocus}
           onBlur={handleBlur}
-          {...props}
           /*
             WHY THE TEXT SAT OFF-CENTRE, and why three properties are needed
             rather than one.
