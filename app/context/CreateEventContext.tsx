@@ -73,32 +73,37 @@ export interface CreateEventData {
   imageMimeType: string | null;
 }
 
-// The six steps of the flow, in order. The create tab renders the component
-// for the current step; advancing/going back moves through this list rather
-// than pushing routes, so the tab bar stays mounted the whole time.
+// The five steps of the flow, in order (LOOP-397). The create tab renders the
+// component for the current step; advancing/going back moves through this
+// list rather than pushing routes, so the tab bar stays mounted the whole time.
+//
+// There used to be six: Details, then When, then an "Optional Extras" step
+// holding venue, location, flyer, perks, RSVP link and capacity. The refreshed
+// Figma (section 7, "Create event -- refreshed") folds venue + location into
+// Details as "Where", tucks flyer / RSVP / perks under a collapsible "More
+// options" on the same step, and leaves timing as the last step on its own.
+//
+// THE SEAM FOR LOOP-398. `whenIsIt` is the timing step and, for now, also the
+// one that posts: it carries the old date/time inputs plus capacity, points
+// category, Preview and Post so a fresh event can still be published end to
+// end. LOOP-398 replaces its body with the new single/series timing UI; the
+// posting itself lives in usePostEvent so that rewrite does not have to move it.
 export const CREATE_EVENT_STEPS = [
   'whosPosting',
   'discoveryBucket',
   'interestTags',
   'eventDetails',
   'whenIsIt',
-  'optionalExtras',
 ] as const;
 
 export type CreateEventStep = (typeof CREATE_EVENT_STEPS)[number];
 
 /**
- * The one-word name of each step, shown under its segment in the indicator.
+ * The name of each step, read out by a screen reader on its progress segment.
  *
- * Deliberately short. Six of these share the screen width, so at 375pt each
- * column gets about 50pt -- "Category" is already close to that, and anything
- * longer either truncates or forces the labels to a size nobody can read.
- *
- * These describe THIS flow, not the one in the design exploration, which was
- * mocked up with Details / Date & Time / Tags / Location / Photo / Review. The
- * real wizard asks who is posting first and folds location and photo into a
- * single optional step at the end, so those labels would have been wrong on
- * four of six segments.
+ * No longer drawn: the refreshed design's progress bar is five bare segments
+ * (LOOP-397), with the step's full title right underneath it. The names stay
+ * so a VoiceOver user tapping a completed segment still hears where it goes.
  */
 export const CREATE_EVENT_STEP_LABELS: Record<CreateEventStep, string> = {
   whosPosting: 'Poster',
@@ -106,7 +111,6 @@ export const CREATE_EVENT_STEP_LABELS: Record<CreateEventStep, string> = {
   interestTags: 'Tags',
   eventDetails: 'Details',
   whenIsIt: 'Date',
-  optionalExtras: 'Extras',
 };
 
 export const CREATE_EVENT_STEP_COUNT = CREATE_EVENT_STEPS.length;
@@ -141,10 +145,10 @@ interface CreateEventContextType {
   /**
    * Whether the draft preview is open over the wizard.
    *
-   * Deliberately NOT a seventh entry in CREATE_EVENT_STEPS: the preview is not
+   * Deliberately NOT a sixth entry in CREATE_EVENT_STEPS: the preview is not
    * a step you complete, it is a look at what you already have. Putting it in
-   * that list would make StepPills read "7 of 7", let Back walk into it from
-   * step 5, and make the linear index mean two different things.
+   * that list would make the header read "STEP 6 OF 6", let Back walk into it
+   * from the last step, and make the linear index mean two different things.
    */
   previewing: boolean;
   setPreviewing: (previewing: boolean) => void;

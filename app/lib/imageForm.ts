@@ -1,5 +1,5 @@
 // Attaching a picked image (from expo-image-picker) to a FormData upload.
-// Shared by anything that posts a photo — event flyers (OptionalExtras) and
+// Shared by anything that posts a photo — event flyers (create wizard step 4) and
 // avatar photos (OnboardingComplete) — so the web/native branching only
 // exists once.
 

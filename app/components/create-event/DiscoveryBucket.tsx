@@ -1,4 +1,4 @@
-import StepIndicator from '@/app/components/create-event/StepIndicator';
+import CreateStepHeader from '@/app/components/create-event/CreateStepHeader';
 import { FieldError, RequiredMark } from '@/app/components/create-event/RequiredField';
 import { useCreateEvent } from '@/app/context/CreateEventContext';
 import type { DiscoveryBucketId } from '@/app/context/CreateEventContext';
@@ -62,7 +62,7 @@ export default function DiscoveryBucket() {
   const elevation = useElevation();
   const colors = useThemeColors();
   const styles = useMemo(() => makeStyles(colors, elevation), [colors, elevation]);
-  const { data, update, goNext, goBack } = useCreateEvent();
+  const { data, update, goNext } = useCreateEvent();
   const selectedId = data.discoveryBucket;
   const canContinue = selectedId !== null;
 
@@ -128,38 +128,16 @@ export default function DiscoveryBucket() {
         // Step 2 alone pins its header. It is the only step with a list long
         // enough to scroll — twelve buckets, roughly 940pt against a ~600pt
         // window — so it is the only one where the pills and the back arrow
-        // leave the screen at all. The other five fit, and pinning there would
+        // leave the screen at all. The other steps fit, and pinning there would
         // spend height to solve nothing.
         //
         // The whole block sticks, not just the pills: a progress bar floating
-        // free of the "STEP 2 OF 6" that explains it reads as decoration, and
+        // free of the "STEP 2 OF 5" that explains it reads as decoration, and
         // losing the back arrow mid-scroll is worse than losing the pills.
         stickyHeaderIndices={[0]}
       >
         <View style={styles.stickyHeader}>
-          <View style={styles.header}>
-            <TouchableOpacity
-              accessibilityRole="button"
-              accessibilityLabel="Go back"
-              onPress={goBack}
-              hitSlop={12}
-            >
-              <Text style={styles.backArrow}>←</Text>
-            </TouchableOpacity>
-            <Text accessibilityRole="header" style={styles.headerTitle}>
-              Create an Event
-            </Text>
-            <View style={styles.headerSpacer} />
-          </View>
-
-          <View style={styles.stepBlock}>
-            <Text style={styles.stepLabel}>STEP 2 OF 6</Text>
-            <Text accessibilityRole="header" style={styles.stepTitle}>
-              Choose a Discovery Bucket
-            </Text>
-          </View>
-
-          <StepIndicator />
+          <CreateStepHeader title="Choose a Discovery Bucket" />
         </View>
 
         <Text style={[styles.instruction, styles.gutter]}>
@@ -227,10 +205,14 @@ const makeStyles = (c: ThemeColors, elevation: Elevation) =>
     // the horizontal padding has to live here rather than on the scroll
     // container — inset by 20pt, cards would show through the gutters as they
     // pass underneath.
+    //
+    // paddingBottom 24 is the Figma's title-to-subtitle gap (Frame 419 at y=93
+    // under a 69pt title block), so the subtitle starts where the design puts
+    // it while the header is at rest.
     stickyHeader: {
       backgroundColor: c.background,
       paddingHorizontal: 20,
-      paddingBottom: 20,
+      paddingBottom: 24,
     },
     // Button height + its padding, so the list can still be scrolled clear of
     // the pinned bar.
@@ -240,8 +222,9 @@ const makeStyles = (c: ThemeColors, elevation: Elevation) =>
     gutter: {
       paddingHorizontal: 20,
     },
+    // Continue 11 under the last bucket (y=802 against a list ending at 791).
     inlineFooter: {
-      marginTop: 4,
+      marginTop: 11,
     },
     pinnedFooter: {
       position: 'absolute',
@@ -255,55 +238,28 @@ const makeStyles = (c: ThemeColors, elevation: Elevation) =>
       borderTopWidth: 1,
       borderTopColor: c.divider,
     },
-    header: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      marginBottom: 24,
-    },
-    backArrow: {
-      fontSize: 22,
-      color: c.ink,
-    },
-    headerTitle: {
-      fontSize: 19,
-      fontWeight: '600',
-      color: c.ink,
-      letterSpacing: -0.5,
-    },
-    headerSpacer: {
-      width: 22,
-    },
-    stepBlock: {
-      marginBottom: 18,
-    },
-    stepLabel: {
-      fontSize: 12,
-      fontWeight: '600',
-      color: c.inkSecondary,
-      letterSpacing: 1,
-      marginBottom: 6,
-    },
-    stepTitle: {
-      fontSize: 24,
-      fontWeight: '500',
-      color: c.ink,
-    },
+    // LOOP-397, Figma "Create · 2 Discovery bucket". The subtitle's frame is
+    // 32 tall around a single 16pt line, and the list starts 9 below that
+    // frame (y=264 against 125 + 130 - 0 + 9).
     instruction: {
       fontSize: 14,
       color: c.ink,
-      lineHeight: 20,
-      marginBottom: 24,
+      lineHeight: 16,
+      minHeight: 32,
     },
+    // Rows 65 tall, 12 apart (Frame 420 at y=77). Same row geometry as step 1:
+    // avatar 15 from the left edge, text 20 right of it.
     bucketList: {
+      marginTop: 9,
       gap: 12,
-      marginBottom: 24,
     },
     bucketCard: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: 14,
-      padding: 12,
+      gap: 20,
+      minHeight: 65,
+      paddingLeft: 15,
+      paddingRight: 10,
       borderRadius: 10,
       borderWidth: 1,
       borderColor: c.border,
@@ -323,8 +279,8 @@ const makeStyles = (c: ThemeColors, elevation: Elevation) =>
       color: '#FFFFFF',
     },
     avatar: {
-      width: 44,
-      height: 44,
+      width: 38,
+      height: 36,
       borderRadius: 10,
       backgroundColor: c.surfaceMuted,
       alignItems: 'center',
@@ -337,23 +293,25 @@ const makeStyles = (c: ThemeColors, elevation: Elevation) =>
     },
     bucketText: {
       flex: 1,
-      gap: 2,
     },
     bucketTitle: {
       fontSize: 16,
+      lineHeight: 19,
       fontWeight: '600',
       color: c.ink,
     },
     bucketDescription: {
       fontSize: 12,
+      lineHeight: 19,
       color: c.ink,
     },
+    // Figma "Continue Button States": 362 x 45.
     continueButton: {
+      height: 45,
       borderRadius: 8,
       borderWidth: 1,
       borderColor: c.border,
       backgroundColor: c.surface,
-      paddingVertical: 14,
       alignItems: 'center',
       justifyContent: 'center',
     },

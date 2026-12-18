@@ -2,7 +2,6 @@ import DiscoveryBucket from '@/app/components/create-event/DiscoveryBucket';
 import EventPreview from '@/app/components/create-event/EventPreview';
 import EventDetails from '@/app/components/create-event/EventDetails';
 import InterestTags from '@/app/components/create-event/InterestTags';
-import OptionalExtras from '@/app/components/create-event/OptionalExtras';
 import WhenIsIt from '@/app/components/create-event/WhenIsIt';
 import WhosPosting from '@/app/components/create-event/WhosPosting';
 import {
@@ -33,7 +32,6 @@ const STEP_SCREENS: Record<CreateEventStep, React.ComponentType> = {
   interestTags: InterestTags,
   eventDetails: EventDetails,
   whenIsIt: WhenIsIt,
-  optionalExtras: OptionalExtras,
 };
 
 /** How far in from the left edge a drag must start to count as a back swipe. */
@@ -71,8 +69,8 @@ export default function CreateEventTab() {
   /**
    * Mounts the previous step behind the current one, but only while a back
    * swipe is actually in flight. Keeping it mounted the whole time would mean
-   * two step screens live at once for the entire flow, and OptionalExtras
-   * alone carries an image picker and a geocoder.
+   * two step screens live at once for the entire flow, and EventDetails
+   * alone carries an image picker and three collapsible editors.
    */
   const [dragging, setDragging] = useState(false);
 

@@ -1,7 +1,8 @@
 // "Save as draft" for the create wizard (LOOP-365).
 //
-// Shown on the last two steps (When is it? and Extras) — the point an officer
-// is most likely to stall on a room booking or a flyer — and posts the
+// Shown on the last two steps (Event details and When is it?, since LOOP-397
+// folded Extras into Details) — the point an officer is most likely to stall
+// on a room booking or a flyer — and posts the
 // wizard's answers so far as a draft (POST /events/create with status=draft,
 // LOOP-360). Drafts are org-only: the server refuses a personal one because
 // the console's Drafts segment is the only place a draft is ever listed, and

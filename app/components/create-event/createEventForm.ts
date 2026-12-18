@@ -1,7 +1,8 @@
 // The POST /events/create form body, built from the create wizard's answers.
 //
-// Its own module (LOOP-365) because two screens now submit it: Post Event on
-// the Extras step, and Save as draft on the last two steps. A draft is the
+// Its own module (LOOP-365) because two things submit it: Post Event (via
+// usePostEvent, on the last step since LOOP-397), and Save as draft on the
+// last two steps. A draft is the
 // same form plus status=draft, so both go through this one builder rather
 // than a second copy that would drift from it.
 

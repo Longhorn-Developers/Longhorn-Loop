@@ -1,25 +1,49 @@
-// Step 5 of the create flow. The date/time field itself lives in
-// DateTimeField.tsx so the Org Management console's edit overlay (LOOP-136)
-// edits datetimes through the same control; this step keeps the wizard
-// chrome and the Single Day / Date Range decision, which is create-only.
+// Step 5 of 5, the last step of the create flow. The date/time field itself
+// lives in DateTimeField.tsx so the Org Management console's edit overlay
+// (LOOP-136) edits datetimes through the same control; this step keeps the
+// wizard chrome and the Single Day / Date Range decision, which is create-only.
+//
+// PLACEHOLDER BODY (LOOP-397 -> LOOP-398). LOOP-397 moved timing out of Event
+// details and made this the final step, which means it also has to post:
+// Optional Extras, which used to carry Post, is gone (its flyer / RSVP / perks
+// are under step 4's "More options"). So this keeps the old date inputs and
+// gains capacity, the org points category, Preview and Post -- enough that an
+// event can still be published end to end. LOOP-398 replaces the date UI with
+// the Figma's "When (single event)" / "When (weekly series)" frames; the
+// posting is in usePostEvent, so that rewrite only touches what is on screen.
 
+import CreateStepHeader from '@/app/components/create-event/CreateStepHeader';
 import SaveDraftButton from '@/app/components/create-event/SaveDraftButton';
-import StepIndicator from '@/app/components/create-event/StepIndicator';
-import { FieldError, RequiredMark } from '@/app/components/create-event/RequiredField';
+import { FieldError } from '@/app/components/create-event/RequiredField';
+import { usePostEvent } from '@/app/components/create-event/usePostEvent';
+import { parseCapacityInput } from '@/app/components/org/EditEventOverlay';
+import PointCategoryPicker from '@/app/components/org/points/PointCategoryPicker';
 import { useCreateEvent } from '@/app/context/CreateEventContext';
 import type { DateMode } from '@/app/context/CreateEventContext';
 import DateTimeField from '@/app/components/create-event/DateTimeField';
 import type { ThemeColors } from '@/app/lib/themeColors';
 import { useThemeColors } from '@/app/lib/themeColors';
+import { MAX_EVENT_CAPACITY } from '@/shared/eventStatus';
 import React, { useState, useMemo } from 'react';
-import { SafeAreaView, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import {
+  KeyboardAvoidingView,
+  Platform,
+  SafeAreaView,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
+} from 'react-native';
 
 export default function WhenIsIt() {
   const colors = useThemeColors();
   const styles = useMemo(() => makeStyles(colors), [colors]);
-  const { data, update, goNext, goBack } = useCreateEvent();
+  const { data, update, setPreviewing } = useCreateEvent();
+  const { post, isPending, token } = usePostEvent();
 
-  const canContinue =
+  const hasDate =
     data.startDatetime !== null && (data.dateMode === 'single' || data.endDatetime !== null);
 
   const setMode = (mode: DateMode) => {
@@ -28,111 +52,152 @@ export default function WhenIsIt() {
   };
 
   /**
-   * Set by a Continue press, never by selecting. Marking the step red before
+   * Set by a Post press, never by selecting. Marking the step red before
    * anyone has tried to leave it is scolding them for not having started.
    */
   const [attempted, setAttempted] = useState(false);
 
-  const onContinue = () => {
-    if (!canContinue) {
+  const onPost = () => {
+    if (!hasDate) {
       setAttempted(true);
       return;
     }
-    goNext();
+    post();
   };
+
+  // Opens EventPreview over the wizard. No validation gate: previewing an
+  // unfinished draft is the point, and the preview fills gaps with the same
+  // placeholders the real page would show.
+  const onPreview = () => setPreviewing(true);
 
   return (
     <SafeAreaView style={styles.container}>
-      <ScrollView
-        contentContainerStyle={styles.scroll}
-        keyboardShouldPersistTaps="handled"
-        showsVerticalScrollIndicator={false}
+      <KeyboardAvoidingView
+        style={styles.flex}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
-        <View style={styles.header}>
-          <TouchableOpacity
-            accessibilityRole="button"
-            accessibilityLabel="Go back"
-            onPress={goBack}
-            hitSlop={12}
-          >
-            <Text style={styles.backArrow}>←</Text>
-          </TouchableOpacity>
-          <Text accessibilityRole="header" style={styles.headerTitle}>
-            Create an Event
-          </Text>
-          <View style={styles.headerSpacer} />
-        </View>
+        <ScrollView
+          contentContainerStyle={styles.scroll}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+        >
+          <CreateStepHeader variant="refreshed" title="When is it?" />
 
-        <View style={styles.stepBlock}>
-          <Text style={styles.stepLabel}>STEP 5 OF 6</Text>
-          <Text accessibilityRole="header" style={styles.stepTitle}>
-            When is it?
-          </Text>
-        </View>
+          <View style={styles.spacer} />
 
-        <StepIndicator style={{ marginBottom: 20 }} />
-
-        <FieldError
-          show={attempted && !canContinue}
-          message={
-            data.dateMode === 'range' && data.startDatetime !== null
-              ? 'Add an end date for a multi-day event.'
-              : 'Set a start date and time.'
-          }
-        />
-
-        <View style={styles.modeRow}>
-          <ModeButton
-            label="Single Day"
-            active={data.dateMode === 'single'}
-            onPress={() => setMode('single')}
+          <FieldError
+            show={attempted && !hasDate}
+            message={
+              data.dateMode === 'range' && data.startDatetime !== null
+                ? 'Add an end date for a multi-day event.'
+                : 'Set a start date and time.'
+            }
           />
-          <ModeButton
-            label="Date Range"
-            active={data.dateMode === 'range'}
-            onPress={() => setMode('range')}
-          />
-        </View>
 
-        {data.dateMode === 'single' ? (
-          <DateTimeField
-            label="Date"
-            iso={data.startDatetime}
-            onChange={(iso) => update({ startDatetime: iso })}
-          />
-        ) : (
-          <>
+          <View style={styles.modeRow}>
+            <ModeButton
+              label="Single Day"
+              active={data.dateMode === 'single'}
+              onPress={() => setMode('single')}
+            />
+            <ModeButton
+              label="Date Range"
+              active={data.dateMode === 'range'}
+              onPress={() => setMode('range')}
+            />
+          </View>
+
+          {data.dateMode === 'single' ? (
             <DateTimeField
-              label="Start"
+              label="Date"
               iso={data.startDatetime}
               onChange={(iso) => update({ startDatetime: iso })}
             />
-            <DateTimeField
-              label="End"
-              iso={data.endDatetime}
-              onChange={(iso) => update({ endDatetime: iso })}
-              minimumIso={data.startDatetime}
-              fallbackIso={data.startDatetime}
-            />
-          </>
-        )}
+          ) : (
+            <>
+              <DateTimeField
+                label="Start"
+                iso={data.startDatetime}
+                onChange={(iso) => update({ startDatetime: iso })}
+              />
+              <DateTimeField
+                label="End"
+                iso={data.endDatetime}
+                onChange={(iso) => update({ endDatetime: iso })}
+                minimumIso={data.startDatetime}
+                fallbackIso={data.startDatetime}
+              />
+            </>
+          )}
 
-        <TouchableOpacity
-          accessibilityRole="button"
-          onPress={onContinue}
-          activeOpacity={0.85}
-          // NOT disabled: a disabled button cannot explain itself.
-          accessibilityState={{ disabled: !canContinue }}
-          style={[styles.continueButton, canContinue && styles.continueButtonEnabled]}
-        >
-          <Text style={[styles.continueText, canContinue && styles.continueTextEnabled]}>
-            Continue
-          </Text>
-        </TouchableOpacity>
-        {/* Not gated on canContinue: a draft is exactly the event that has no
+          <View style={styles.field}>
+            <Text style={styles.fieldLabel}>Capacity</Text>
+            <TextInput
+              value={data.capacity}
+              onChangeText={(text) => update({ capacity: text })}
+              placeholder="No limit"
+              placeholderTextColor={colors.inkMuted}
+              style={styles.input}
+              keyboardType="number-pad"
+              accessibilityLabel="Capacity"
+            />
+            {parseCapacityInput(data.capacity) === 'invalid' ? (
+              <Text style={styles.capacityError}>
+                Use a whole number from 1 to {MAX_EVENT_CAPACITY.toLocaleString()}.
+              </Text>
+            ) : null}
+          </View>
+
+          {/* Points category (LOOP-379): only when posting as an org whose
+            points program is on; the picker renders nothing otherwise. */}
+          {data.poster?.kind === 'org' ? (
+            <View style={styles.field}>
+              <PointCategoryPicker
+                orgId={Number(data.poster.id)}
+                token={token}
+                value={data.pointCategoryId}
+                onChange={(pointCategoryId) => update({ pointCategoryId })}
+                label={<Text style={styles.fieldLabel}>Points category</Text>}
+              />
+            </View>
+          ) : null}
+
+          <View style={styles.buttonRow}>
+            <TouchableOpacity
+              accessibilityRole="button"
+              onPress={onPreview}
+              activeOpacity={isPending ? 1 : 0.85}
+              disabled={isPending}
+              style={[styles.actionButton, styles.previewButton]}
+            >
+              <Text style={styles.previewText}>Preview Event</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              accessibilityRole="button"
+              onPress={onPost}
+              activeOpacity={isPending ? 1 : 0.85}
+              // NOT disabled for a missing date: a disabled button cannot
+              // explain itself. Only an in-flight post disables it.
+              disabled={isPending}
+              accessibilityState={{ disabled: isPending || !hasDate }}
+              style={[
+                styles.actionButton,
+                styles.postButton,
+                isPending && styles.actionButtonDisabled,
+              ]}
+            >
+              {/* text-white on the brand fill, as PrimaryButton does: white
+                sits on lhlBurntOrange in both themes. */}
+              <Text className="font-roboto-semibold text-[14px] text-white">
+                {isPending ? 'Posting...' : 'Post Event'}
+              </Text>
+            </TouchableOpacity>
+          </View>
+          {/* Not gated on a date: a draft is exactly the event that has no
             date yet. */}
-        <SaveDraftButton />
-      </ScrollView>
+          <SaveDraftButton disabled={isPending} />
+        </ScrollView>
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }
@@ -173,39 +238,12 @@ const makeStyles = (c: ThemeColors) =>
       paddingTop: 8,
       paddingBottom: 40,
     },
-    header: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      marginBottom: 24,
+    flex: {
+      flex: 1,
     },
-    backArrow: {
-      fontSize: 22,
-      color: c.ink,
-    },
-    headerTitle: {
-      fontSize: 19,
-      fontWeight: '600',
-      color: c.ink,
-      letterSpacing: -0.5,
-    },
-    headerSpacer: {
-      width: 22,
-    },
-    stepBlock: {
-      marginBottom: 18,
-    },
-    stepLabel: {
-      fontSize: 12,
-      fontWeight: '600',
-      color: c.inkSecondary,
-      letterSpacing: 1,
-      marginBottom: 6,
-    },
-    stepTitle: {
-      fontSize: 24,
-      fontWeight: '500',
-      color: c.ink,
+    // The refreshed header's 24pt rhythm (LOOP-397); LOOP-398 owns the rest.
+    spacer: {
+      height: 24,
     },
     modeRow: {
       flexDirection: 'row',
@@ -233,26 +271,59 @@ const makeStyles = (c: ThemeColors) =>
     modeTextActive: {
       color: '#FFFFFF',
     },
-    continueButton: {
-      borderRadius: 8,
-      borderWidth: 1,
-      borderColor: c.border,
-      backgroundColor: c.surface,
-      paddingVertical: 14,
-      alignItems: 'center',
-      justifyContent: 'center',
-      marginTop: 12,
+    field: {
+      marginBottom: 20,
     },
-    continueButtonEnabled: {
-      backgroundColor: c.brand,
-      borderColor: c.brand,
-    },
-    continueText: {
+    fieldLabel: {
       fontSize: 16,
       fontWeight: '600',
       color: c.ink,
+      marginBottom: 8,
     },
-    continueTextEnabled: {
-      color: '#FFFFFF',
+    input: {
+      height: 45,
+      backgroundColor: c.surface,
+      borderRadius: 8,
+      borderWidth: 1,
+      borderColor: c.border,
+      paddingHorizontal: 13,
+      paddingVertical: 0,
+      includeFontPadding: false,
+      textAlignVertical: 'center',
+      fontSize: 16,
+      color: c.ink,
+    },
+    capacityError: {
+      marginTop: 6,
+      fontSize: 12,
+      color: c.destructive,
+    },
+    buttonRow: {
+      flexDirection: 'row',
+      gap: 12,
+      marginTop: 12,
+    },
+    actionButton: {
+      flex: 1,
+      height: 45,
+      borderRadius: 8,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    actionButtonDisabled: {
+      opacity: 0.65,
+    },
+    previewButton: {
+      backgroundColor: c.surface,
+      borderWidth: 1,
+      borderColor: c.border,
+    },
+    postButton: {
+      backgroundColor: c.brand,
+    },
+    previewText: {
+      fontSize: 14,
+      fontWeight: '600',
+      color: c.ink,
     },
   });
