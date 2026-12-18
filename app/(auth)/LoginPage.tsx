@@ -1,27 +1,69 @@
-import InlineAlert from '@/app/components/alerts/InlineAlert';
 import PrimaryButton from '@/app/components/buttons/PrimaryButton';
 import TextInputField from '@/app/components/inputs/TextInputField';
-import FlowLayout from '@/app/components/layouts/FlowLayout';
 import { API_BASE_URL } from '@/app/config/api';
-import { EMAIL_INPUT } from '@/app/lib/inputPresets';
 import { useOnboarding } from '@/app/context/OnboardingContext';
+import { EMAIL_INPUT } from '@/app/lib/inputPresets';
+import { useThemeColors } from '@/app/lib/themeColors';
+import { useUtSignIn, type UtSignInError } from '@/app/lib/utSignIn';
 import { UT_EMAIL_ERROR, isAllowedUTEmail } from '@/shared/utEmail';
 import { RESEND_COOLDOWN_MS } from '@/shared/verificationCode';
 import { useRouter } from 'expo-router';
+import { ArrowLeftIcon, WarningCircleIcon } from 'phosphor-react-native';
 import React, { useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+
+/*
+ * Login v2 (LOOP-400, Figma "Login" frames, 402pt wide → a 362pt column inside
+ * 20pt gutters). Every size below is copied from Figma Dev Mode, not eyeballed.
+ *
+ * WHAT IS DELIBERATELY MISSING. The frames carry a Password field and a
+ * "Forgot password?" link. Neither is built, and that is a security decision,
+ * not an omission: the UT password must only ever be typed on UT's own SAML
+ * login page, never into this app (see app/lib/utSignIn.ts). "Log in with
+ * Duo" hands off to that page; the email here only pre-fills it.
+ *
+ * WHY THE OLD EMAIL-CODE LOGIN IS STILL HERE. UT SSO is waiting on UT ISO
+ * approval (LOOP-390), and useUtSignIn() is a stub until LOOP-401. Until then
+ * "Email me a code instead" is the path that actually signs people in, and it
+ * runs the exact send-code mode:'login' request this screen always made.
+ *
+ * Not built on FlowLayout: its 32pt title, 70pt top inset and keyboard-aware
+ * scroll belong to the onboarding steps, and this design wants a 24pt H2 and a
+ * footer that rides up with the keyboard (Figma "Focused" frame), which a
+ * footer outside a KeyboardAwareScrollView never does on iOS.
+ */
+
+/** Helper under an invalid field. Figma's copy; UT_EMAIL_ERROR stays for server rejections. */
+const INVALID_EMAIL_HELPER = 'Use your @utexas.edu email to log in.';
+
+const UT_SIGN_IN_ERRORS: Record<UtSignInError, string> = {
+  // Shown by the LOOP-401 stub on every tap, so it has to point somewhere.
+  UT_SSO_UNAVAILABLE: 'Log in with Duo isn\u2019t available yet. Email yourself a code instead.',
+  CANCELLED: 'Duo sign-in was cancelled or timed out. Check Duo Mobile and try again.',
+  FAILED: 'We couldn\u2019t sign you in with UT. Please try again.',
+};
 
 export default function LoginPage() {
   const router = useRouter();
+  const colors = useThemeColors();
   const { update } = useOnboarding();
+  const utSignIn = useUtSignIn();
 
   const [fieldEmail, setFieldEmail] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  // Set once the person has left the field or tried to submit. Invalid styling
+  // waits for it: going red on the first keystroke of "jd" scolds someone
+  // who simply hasn't finished typing. After that it tracks live, so fixing
+  // the address clears the red the moment it becomes valid.
+  const [attempted, setAttempted] = useState(false);
 
   // LOOP-255: the same allow-list the Worker enforces. A generic email
   // regex here let people fill the form and get rejected on submit.
   const isEmailValid = isAllowedUTEmail(fieldEmail);
+  const showInvalid = attempted && !isEmailValid;
+  const busy = loading || utSignIn.isLoading;
 
   /**
    * Request the code here rather than letting the verification screen do it.
@@ -35,7 +77,7 @@ export default function LoginPage() {
    * `mode: 'login'` is what makes the server answer ACCOUNT_NOT_FOUND instead
    * of issuing a code. We only navigate once a code is genuinely on its way.
    */
-  const handleSubmit = async () => {
+  const sendLoginCode = async () => {
     if (!isEmailValid || loading) return;
 
     const email = fieldEmail.trim().toLowerCase();
@@ -88,57 +130,152 @@ export default function LoginPage() {
     }
   };
 
-  const handleCreateAccount = () => {
-    router.push('/RegisterPage');
+  /** Validates first so an invalid address shows the field's error state, not a silent no-op. */
+  const handleEmailCode = () => {
+    setAttempted(true);
+    if (!isEmailValid || busy) return;
+    void sendLoginCode();
+  };
+
+  const handleDuo = async () => {
+    setAttempted(true);
+    if (!isEmailValid || busy) return;
+    setError(null);
+    const result = await utSignIn.signIn(fieldEmail.trim().toLowerCase());
+    // On success LOOP-401 owns the session write and the navigation; this
+    // screen only has to explain a failure.
+    if (!result.ok) setError(UT_SIGN_IN_ERRORS[result.error]);
   };
 
   return (
-    <FlowLayout
-      title="Welcome Back!"
-      subTitle="Staying in the Loop? Log In!"
-      onBackPress={() => router.back()}
-    >
-      {error && (
-        <View className="mt-4">
-          <InlineAlert message={error} />
+    <SafeAreaView className="flex-1 bg-lhlBackgroundColor" edges={['top', 'bottom']}>
+      {/* iOS only: Android resizes the window for the keyboard itself, and
+          padding on top of that double-lifts the footer. Same split as
+          settings/feedback.tsx. */}
+      <KeyboardAvoidingView
+        className="flex-1"
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      >
+        <ScrollView
+          className="flex-1"
+          contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 12, rowGap: 28 }}
+          keyboardShouldPersistTaps="handled"
+        >
+          {/* Header row: 24pt tall, the arrow 24x24. */}
+          <View className="h-[24px] flex-row items-center gap-[14px]">
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Go back"
+              hitSlop={10}
+              onPress={() => router.back()}
+            >
+              <ArrowLeftIcon size={24} color={colors.ink} />
+            </Pressable>
+          </View>
+
+          <View className="gap-[8px]">
+            {/* LHL H2: 500 24/28. */}
+            <Text
+              accessibilityRole="header"
+              className="font-roboto-medium text-[24px] leading-[28px] text-lhlInk"
+            >
+              Welcome back!
+            </Text>
+            {/* LHL H4: 600 16/19, slate. */}
+            <Text className="font-roboto-semibold text-[16px] leading-[19px] text-lhlSecondaryTextGrey">
+              Staying in the Loop? Log in to pick up where you left off.
+            </Text>
+          </View>
+
+          {/* Sign-in failures go in a banner above the form (Figma "Incorrect"
+              frame), separate from the field's own helper: the field says
+              "this address is wrong", the banner says "signing in failed". */}
+          {error && (
+            <View
+              accessibilityRole="alert"
+              accessibilityLiveRegion="polite"
+              className="flex-row items-start gap-[8px] rounded-[8px] border border-lhlDestructiveRed bg-lhlDestructiveSoft px-[12px] py-[10px]"
+            >
+              <WarningCircleIcon size={16} color={colors.destructive} weight="fill" />
+              <Text className="flex-1 font-roboto-medium text-[14px] leading-[16px] text-lhlDestructiveRed">
+                {error}
+              </Text>
+            </View>
+          )}
+
+          <View>
+            <TextInputField
+              {...EMAIL_INPUT}
+              label="UT Email"
+              placeholder="Enter your UT email"
+              height={40}
+              borderRadius={8}
+              idleBorderClassName="border-lhlDivider"
+              invalid={showInvalid}
+              clearable={true}
+              returnKeyType="go"
+              // Return is a submit attempt: it shows the invalid state on a
+              // bad address and otherwise starts Duo, the primary action.
+              onSubmitEditing={handleDuo}
+              onBlur={() => {
+                // An empty field the person merely tapped through isn't wrong yet.
+                if (fieldEmail.trim()) setAttempted(true);
+              }}
+              value={fieldEmail}
+              onChangeText={(text) => {
+                setFieldEmail(text);
+                setError(null);
+              }}
+            />
+            {showInvalid && (
+              <View className="mt-[6px] flex-row items-center gap-[4px]">
+                <WarningCircleIcon size={14} color={colors.destructive} weight="fill" />
+                {/* LHL Semibold P: 600 12/14. */}
+                <Text className="font-roboto-semibold text-[12px] leading-[14px] text-lhlDestructiveRed">
+                  {INVALID_EMAIL_HELPER}
+                </Text>
+              </View>
+            )}
+          </View>
+        </ScrollView>
+
+        {/* Pinned footer, inside the KeyboardAvoidingView so it sits right on
+            top of the keyboard while typing (Figma "Focused"). Column, gap 14. */}
+        <View className="gap-[14px] px-[20px] pb-[12px] pt-[12px]">
+          <PrimaryButton
+            label="Log in with Duo"
+            isFilled={isEmailValid}
+            unfilledTone="muted"
+            disabled={!isEmailValid || busy}
+            onPress={handleDuo}
+            isLoading={utSignIn.isLoading}
+            loadingLabel="Opening UT login..."
+          />
+
+          {/* LOOP-390 fallback. Small and secondary so the design's single
+              primary action stays primary; remove once UT SSO is live. */}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityState={{ disabled: busy, busy: loading }}
+            disabled={busy}
+            hitSlop={8}
+            onPress={handleEmailCode}
+          >
+            <Text className="text-center font-roboto-semibold text-[14px] leading-[16px] text-lhlAccent">
+              {loading ? 'Sending code...' : 'Email me a code instead'}
+            </Text>
+          </Pressable>
+
+          <Pressable accessibilityRole="button" onPress={() => router.push('/RegisterPage')}>
+            {/* LHL Mid P: 400 14/16. text-lhlInk, not the default: with no
+                colour set RN renders black, invisible on the dark background. */}
+            <Text className="text-center font-roboto text-[14px] leading-[16px] text-lhlInk">
+              {'New to Loop? '}
+              <Text className="font-roboto-semibold text-lhlAccent">Create an account</Text>
+            </Text>
+          </Pressable>
         </View>
-      )}
-
-      <View className="mt-[42px]">
-        <TextInputField
-          {...EMAIL_INPUT}
-          label="UT Email"
-          placeholder="Enter your UT Email"
-          clearable={true}
-          returnKeyType="go"
-          // handleSubmit returns early on an invalid email, like the button.
-          onSubmitEditing={handleSubmit}
-          value={fieldEmail}
-          onChangeText={(text) => {
-            setFieldEmail(text);
-            setError(null);
-          }}
-        />
-      </View>
-
-      <View className="mt-[42px]">
-        <PrimaryButton
-          label="Verify Email"
-          isFilled={isEmailValid}
-          onPress={loading ? undefined : handleSubmit}
-          isLoading={loading}
-          loadingLabel="Sending code..."
-        />
-      </View>
-
-      <Pressable accessibilityRole="button" className="mt-4" onPress={handleCreateAccount}>
-        {/* text-lhlInk, not the default: with no colour set RN renders black,
-            which disappeared on the dark-mode background. */}
-        <Text className="text-center font-roboto text-base text-lhlInk">
-          {"Don't have an account? "}
-          <Text className="font-roboto-semibold text-lhlAccent">Sign Up</Text>
-        </Text>
-      </Pressable>
-    </FlowLayout>
+      </KeyboardAvoidingView>
+    </SafeAreaView>
   );
 }

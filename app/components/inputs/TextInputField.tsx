@@ -15,6 +15,19 @@ interface TextInputFieldProps extends TextInputProps {
   borderRadius?: number; // px
   forceFocusStyles?: boolean;
   /**
+   * Error state: red border on a red-tinted fill (Login v2, LOOP-400). Wins
+   * over focus, so a field still reads as wrong while it is being fixed. The
+   * caller decides WHEN it is invalid (after blur, on submit) and renders its
+   * own helper text; this only paints the control.
+   */
+  invalid?: boolean;
+  /**
+   * Idle (unfocused, valid) border class. Opt-in override of lhlBorderColor
+   * for designs that want the softer lhlDivider edge (Login v2, LOOP-400);
+   * every existing field keeps the default.
+   */
+  idleBorderClassName?: string;
+  /**
    * Control height in px.
    *
    * Opt-in rather than a blanket change: 33 is below the 44pt tap-target floor
@@ -43,6 +56,8 @@ export default function TextInputField({
   clearable,
   borderRadius = 4,
   forceFocusStyles = false,
+  invalid = false,
+  idleBorderClassName = 'border-lhlBorderColor',
   height = DEFAULT_HEIGHT,
   ref,
   ...props
@@ -110,8 +125,12 @@ export default function TextInputField({
   };
 
   // --- DERIVED VALUES ---
-  const borderColorClass =
-    isFocused || forceFocusStyles ? 'border-lhlBurntOrange' : 'border-lhlBorderColor';
+  const borderColorClass = invalid
+    ? 'border-lhlDestructiveRed'
+    : isFocused || forceFocusStyles
+      ? 'border-lhlBurntOrange'
+      : idleBorderClassName;
+  const backgroundClass = invalid ? 'bg-lhlDestructiveSoft' : 'bg-lhlSurface';
 
   // --- RENDER: TEXT INPUT FIELD ---
   return (
@@ -134,7 +153,7 @@ export default function TextInputField({
           border
           px-[9px] gap-2
           ${borderColorClass}
-          bg-lhlSurface
+          ${backgroundClass}
         `}
         // height moved out of the className: NativeWind needs static classes at
         // build time, so `h-[${height}px]` would not compile to anything.
