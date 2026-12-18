@@ -1,4 +1,7 @@
 import { DuoButton } from '@/app/components/auth/DuoStatusParts';
+import EmailDomainChips, {
+  emailDomainAccessoryProps,
+} from '@/app/components/inputs/EmailDomainChips';
 import TextInputField from '@/app/components/inputs/TextInputField';
 import { API_BASE_URL } from '@/app/config/api';
 import { useOnboarding } from '@/app/context/OnboardingContext';
@@ -46,6 +49,8 @@ export default function LoginPage() {
   const utSignIn = useUtSignIn();
 
   const [fieldEmail, setFieldEmail] = useState('');
+  // Drives the Android inline domain chips (iOS attaches them to the keyboard).
+  const [emailFocused, setEmailFocused] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   // Set once the person has left the field or tried to submit. Invalid styling
@@ -215,6 +220,7 @@ export default function LoginPage() {
           <View>
             <TextInputField
               {...EMAIL_INPUT}
+              {...emailDomainAccessoryProps}
               label="UT Email"
               placeholder="Enter your UT email"
               height={40}
@@ -227,13 +233,24 @@ export default function LoginPage() {
               // bad address and otherwise runs the primary action (Duo, or
               // the emailed code on web where Duo can't return).
               onSubmitEditing={primaryAction}
+              onFocus={() => setEmailFocused(true)}
               onBlur={() => {
+                setEmailFocused(false);
                 // An empty field the person merely tapped through isn't wrong yet.
                 if (fieldEmail.trim()) setAttempted(true);
               }}
               value={fieldEmail}
               onChangeText={(text) => {
                 setFieldEmail(text);
+                setError(null);
+              }}
+            />
+            {/* LOOP-400: @utexas.edu / @my.utexas.edu / @eid.utexas.edu chips. */}
+            <EmailDomainChips
+              value={fieldEmail}
+              focused={emailFocused}
+              onChange={(next) => {
+                setFieldEmail(next);
                 setError(null);
               }}
             />
