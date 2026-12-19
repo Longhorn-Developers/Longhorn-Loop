@@ -28,10 +28,18 @@ import { useCreateEvent } from '@/app/context/CreateEventContext';
 import { useThemeColors } from '@/app/lib/themeColors';
 import { hitSlopFor } from '@/app/lib/tapTarget';
 import ChevronRightIcon from '@/assets/images/chevron-right.svg';
+import {
+  LinkSimpleIcon,
+  MapPinIcon,
+  SlidersHorizontalIcon,
+  TagIcon,
+  TextAlignLeftIcon,
+  TextTIcon,
+  type IconProps,
+} from 'phosphor-react-native';
 import GiftIcon from '@/assets/images/gift.svg';
 import ImagePlusIcon from '@/assets/images/image-plus.svg';
 import LinkIcon from '@/assets/images/link.svg';
-import PinIcon from '@/assets/images/location.svg';
 import { EVENT_BENEFIT_OPTIONS } from '@/shared/eventBenefits';
 // The picker's options live in shared/ since LOOP-274, because the Worker
 // validates and stores the answer and the two lists must not drift. The eight
@@ -71,25 +79,60 @@ const SINGLE_LINE: TextStyle = {
   textAlignVertical: 'center',
 };
 
+/**
+ * The icon column, Google Calendar's event editor style: every section gets a
+ * glyph in a fixed column at the left, and its label and control line up in
+ * one column to the right, so the form scans as a list of kinds of thing
+ * (what, about, where, which, extras) rather than a stack of boxes.
+ *
+ * 20pt glyph on the label's 19pt line, 12 before the content. Regular weight
+ * in inkSecondary, like GCal's grey outline icons: present, not competing
+ * with the labels.
+ */
+const ICON_SIZE = 20;
+const ICON_GAP = 12;
+
+function IconRow({
+  Icon,
+  className = 'mt-[24px]',
+  children,
+}: {
+  Icon: React.ComponentType<IconProps>;
+  className?: string;
+  children: React.ReactNode;
+}) {
+  const colors = useThemeColors();
+  return (
+    <View className={`flex-row ${className}`} style={{ gap: ICON_GAP }}>
+      <View accessible={false} importantForAccessibility="no-hide-descendants">
+        <Icon size={ICON_SIZE} color={colors.inkSecondary} />
+      </View>
+      <View className="flex-1">{children}</View>
+    </View>
+  );
+}
+
 /** A field: 16pt label on a 19pt line, its control 8 below (Input at y=27). */
 function Field({
+  Icon,
   label,
   required = false,
   children,
 }: {
+  Icon: React.ComponentType<IconProps>;
   label: string;
   required?: boolean;
   children: React.ReactNode;
 }) {
   return (
     // Fields are 24 apart: Field at y=225, the next at 321 after 72 of field.
-    <View className="mt-[24px]">
+    <IconRow Icon={Icon}>
       <Text className="mb-[8px] font-roboto-semibold text-[16px] leading-[19px] text-lhlInk">
         {label}
         {required ? <RequiredMark /> : null}
       </Text>
       {children}
-    </View>
+    </IconRow>
   );
 }
 
@@ -234,7 +277,6 @@ export default function EventDetails() {
   };
 
   const isOnline = data.venueType === 'online';
-  const LocationIcon = isOnline ? LinkIcon : PinIcon;
 
   return (
     // style, not className: this is React Native's SafeAreaView, which
@@ -261,7 +303,7 @@ export default function EventDetails() {
             subtitle="Just the essentials. You can add more after posting."
           />
 
-          <Field label="Event title" required>
+          <Field Icon={TextTIcon} label="Event title" required>
             <TextInput
               accessibilityLabel="Event title"
               value={data.title}
@@ -279,7 +321,7 @@ export default function EventDetails() {
             <FieldError show={attempted && missingTitle} message="Add a title for your event." />
           </Field>
 
-          <Field label="Description" required>
+          <Field Icon={TextAlignLeftIcon} label="Description" required>
             <TextInput
               accessibilityLabel="Event description"
               value={data.description}
@@ -313,7 +355,7 @@ export default function EventDetails() {
             "neither" is not a state an event can be in. Pre-answered with the
             common case, which is why it carries no asterisk.
           */}
-          <Field label="Where">
+          <Field Icon={isOnline ? LinkSimpleIcon : MapPinIcon} label="Where">
             {/* Chips: 26 tall, 8 apart (Online at x=92 after an 84pt chip). */}
             <View accessibilityRole="radiogroup" className="flex-row gap-[8px]">
               {VENUE_TYPES.map((option) => (
@@ -326,10 +368,9 @@ export default function EventDetails() {
                 />
               ))}
             </View>
-            {/* Input 8 under the chips (y=61 against 53); 16pt pin 13 from the
-                left, the text 8 past it (x=37). */}
+            {/* Input 8 under the chips. No pin inside the box any more: the
+                section's own icon (pin, or link when Online) now says it. */}
             <View className="mt-[8px] h-[45px] flex-row items-center rounded-lg border border-lhlMutedBorder bg-lhlSurface pl-[13px]">
-              <LocationIcon width={16} height={16} color={colors.inkSecondary} />
               <TextInput
                 accessibilityLabel={isOnline ? 'Meeting link' : 'Location'}
                 value={data.locationFull}
@@ -339,13 +380,13 @@ export default function EventDetails() {
                 autoCapitalize="none"
                 autoCorrect={false}
                 keyboardType={isOnline ? 'url' : 'default'}
-                className="ml-[8px] h-full flex-1 pr-[13px] font-roboto text-[16px] text-lhlInk"
+                className="h-full flex-1 pr-[13px] font-roboto text-[16px] text-lhlInk"
                 style={SINGLE_LINE}
               />
             </View>
           </Field>
 
-          <Field label="Event type" required>
+          <Field Icon={TagIcon} label="Event type" required>
             {/* Chips wrap 8 apart both ways (rows at y=0, 34, 68). */}
             <View accessibilityRole="radiogroup" className="flex-row flex-wrap gap-[8px]">
               {EVENT_TYPES.map((type) => (
@@ -362,8 +403,9 @@ export default function EventDetails() {
           </Field>
 
           {/* More options: 24 under Event type (y=730 against 706); rows 12
-              under the label (y=31) and 12 apart (105 - 93). */}
-          <View className="mt-[24px]">
+              under the label (y=31) and 12 apart (105 - 93). In the icon
+              column like the fields above. */}
+          <IconRow Icon={SlidersHorizontalIcon}>
             <Pressable
               accessibilityRole="button"
               accessibilityState={{ expanded: moreOpen }}
@@ -511,7 +553,7 @@ export default function EventDetails() {
                 </OptionRow>
               </View>
             ) : null}
-          </View>
+          </IconRow>
 
           {/* Button: 24 under More options (y=995 against 971), 45 tall.
               NOT disabled -- a disabled button cannot say which of the three
