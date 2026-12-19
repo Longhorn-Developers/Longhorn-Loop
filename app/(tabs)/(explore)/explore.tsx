@@ -720,6 +720,16 @@ export default function ExploreScreen() {
     const timer = setTimeout(() => setMapMounted(true), 800);
     return () => clearTimeout(timer);
   }, [mapMounted, feedLoaded]);
+
+  // The kept-alive map doesn't follow the feed while it's hidden. Every pill,
+  // search or filter change produces new pin arrays, and re-rendering a
+  // hundred native Markers behind the list was pure cost on each tap. It
+  // catches up the moment the map is shown again (set during render, so the
+  // first visible frame already has the current pins).
+  const [mapPins, setMapPins] = useState({ located: locatedEvents, dimmed: dimmedEvents });
+  if (!showList && (mapPins.located !== locatedEvents || mapPins.dimmed !== dimmedEvents)) {
+    setMapPins({ located: locatedEvents, dimmed: dimmedEvents });
+  }
   const showOrgSection = !orgMode && isSearching;
   const showEventSection = !orgMode;
 
@@ -1249,8 +1259,8 @@ export default function ExploreScreen() {
   const mapView = (
     <View style={{ flex: 1 }}>
       <MapViewWrapper
-        events={locatedEvents}
-        dimmedEvents={dimmedEvents}
+        events={mapPins.located}
+        dimmedEvents={mapPins.dimmed}
         selectedEventId={selectedEventId}
         onPinPress={handlePinPress}
         onClusterPress={handleClusterPress}
