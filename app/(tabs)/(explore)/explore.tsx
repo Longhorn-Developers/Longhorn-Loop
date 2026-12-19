@@ -1,3 +1,4 @@
+import * as haptics from '@/app/lib/haptics';
 import ResultsErrorBoundary from '@/app/components/ErrorBoundary';
 import { ApiEvent } from '@/app/components/EventCard';
 import EventMiniCard from '@/app/components/EventMiniCard';
@@ -757,6 +758,7 @@ export default function ExploreScreen() {
           >
             <TouchableOpacity
               onPress={() => {
+                haptics.select();
                 setViewMode('list');
                 setSelectedEventId(null);
               }}
@@ -782,7 +784,10 @@ export default function ExploreScreen() {
               />
             </TouchableOpacity>
             <TouchableOpacity
-              onPress={() => setViewMode('map')}
+              onPress={() => {
+                haptics.select();
+                setViewMode('map');
+              }}
               accessibilityRole="button"
               accessibilityLabel="Map view"
               accessibilityState={{ selected: viewMode === 'map' }}
@@ -827,6 +832,7 @@ export default function ExploreScreen() {
           value={query}
           onChangeText={setQuery}
           placeholder="Search events or orgs..."
+          onFocus={haptics.tap}
           autoCorrect={false}
           autoCapitalize="none"
           returnKeyType="search"

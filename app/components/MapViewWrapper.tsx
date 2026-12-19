@@ -1,3 +1,4 @@
+import * as haptics from '@/app/lib/haptics';
 import { ApiEvent } from '@/app/components/EventCard';
 import { buildMapMarkers, clusterDiameter, type ClusterMarker } from '@/app/lib/mapClusters';
 import { useAnimatedValue } from '@/app/lib/useAnimatedValue';
@@ -310,6 +311,7 @@ function ClusterBubble({
   const reduceMotion = useReduceMotion();
 
   const handlePress = useCallback(() => {
+    haptics.tap();
     // Reduce Motion: no press pulse. The tap still does its job.
     if (reduceMotion) {
       onPress();

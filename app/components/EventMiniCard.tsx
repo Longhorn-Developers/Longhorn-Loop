@@ -25,6 +25,7 @@
 // sits above save because it is the one people reach for by muscle memory and
 // the top-right corner is where a dismissible card trains them to look.
 
+import * as haptics from '@/app/lib/haptics';
 import EventFlyerPlaceholder from '@/app/components/EventFlyerPlaceholder';
 import BookmarkGlyph from '@/app/components/icons/BookmarkGlyph';
 import LocationIcon from '@/assets/images/location.svg';
@@ -59,7 +60,10 @@ export default function EventMiniCard({
 
   return (
     <TouchableOpacity
-      onPress={() => onViewDetails(event.id)}
+      onPress={() => {
+        haptics.tap();
+        onViewDetails(event.id);
+      }}
       accessibilityRole="button"
       accessibilityLabel={`View ${event.title}`}
       // The dimming is the only affordance that the card is pressable at all,

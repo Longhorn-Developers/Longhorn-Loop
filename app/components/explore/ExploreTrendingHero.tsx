@@ -1,3 +1,4 @@
+import * as haptics from '@/app/lib/haptics';
 import type { ApiEvent } from '@/app/components/EventCard';
 import EventFlyerPlaceholder from '@/app/components/EventFlyerPlaceholder';
 import { OVERLAY_TEXT } from '@/app/components/home/overlay';
@@ -139,7 +140,10 @@ export default function ExploreTrendingHero({ events, now, onSeeAll }: Props) {
           TRENDING THIS WEEK
         </Text>
         <Pressable
-          onPress={onSeeAll}
+          onPress={() => {
+            haptics.tap();
+            onSeeAll();
+          }}
           hitSlop={10}
           accessibilityRole="button"
           accessibilityLabel="See all trending events"
@@ -253,7 +257,10 @@ function TrendingCard({
       }}
     >
       <Pressable
-        onPress={() => router.push(eventHref(event.id, 'explore'))}
+        onPress={() => {
+          haptics.tap();
+          router.push(eventHref(event.id, 'explore'));
+        }}
         accessibilityRole="button"
         accessibilityLabel={`${when ? `${event.title}, ${when}` : event.title}. Trending, ${position}`}
         style={{

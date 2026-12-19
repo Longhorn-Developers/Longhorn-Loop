@@ -1,3 +1,4 @@
+import * as haptics from '@/app/lib/haptics';
 import LhlPillCross from '@/assets/icons/LhlPillCross';
 import LhlPillPlus from '@/assets/icons/LhlPillPlus';
 import { useThemeColors } from '@/app/lib/themeColors';
@@ -66,7 +67,14 @@ export default function PillButton({
   return (
     <Pressable
       accessibilityRole={selectable ? 'button' : undefined}
-      onPress={selectable ? onPress : undefined}
+      onPress={
+        selectable && onPress
+          ? () => {
+              haptics.select();
+              onPress();
+            }
+          : undefined
+      }
       disabled={!selectable}
       style={{
         flexDirection: 'row',

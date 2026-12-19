@@ -12,6 +12,7 @@
 // (LOOP-283). Pass `onViewAll` and the arrow appears; leave it off and the section
 // simply has none, rather than a dead control.
 
+import * as haptics from '@/app/lib/haptics';
 import ChevronIcon from '@/assets/images/dropdown-arrow.svg';
 import { useThemeColors } from '@/app/lib/themeColors';
 import { TYPE } from '@/app/lib/typography';
@@ -63,7 +64,10 @@ export default function SectionHeader({ eyebrow, title, onViewAll, style }: Sect
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={`See all ${title}`}
-          onPress={onViewAll}
+          onPress={() => {
+            haptics.tap();
+            onViewAll();
+          }}
           // The glyph and label stay small; the TOUCHABLE area is what grows. The
           // control is 20pt tall by its own layout, and 12pt of slop above and
           // below brings it to 44pt (LOOP-283: "too small to hit"). hitSlop

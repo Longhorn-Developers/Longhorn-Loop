@@ -45,6 +45,12 @@ export default function TextInputField({
   forceFocusStyles = false,
   height = DEFAULT_HEIGHT,
   ref,
+  // Pulled out of `...props` for the same reason as `ref`: the spread lands
+  // after the internal handlers on the TextInput, so a caller's onFocus (e.g.
+  // a search bar's haptic tick) would replace handleFocus and silently kill the
+  // focus border. The internal handlers call these instead.
+  onFocus,
+  onBlur,
   ...props
 }: TextInputFieldProps) {
   const colors = useThemeColors();
@@ -86,7 +92,7 @@ export default function TextInputField({
     }
 
     setIsFocused(true);
-    props.onFocus?.(e);
+    onFocus?.(e);
   };
 
   const handleBlur = (e: any) => {
@@ -96,7 +102,7 @@ export default function TextInputField({
       blurTimeoutRef.current = null;
     }, 100);
 
-    props.onBlur?.(e);
+    onBlur?.(e);
   };
 
   const focusInput = () => {

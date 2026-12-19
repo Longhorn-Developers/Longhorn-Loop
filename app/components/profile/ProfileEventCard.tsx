@@ -1,3 +1,4 @@
+import * as haptics from '@/app/lib/haptics';
 import EventFlyerPlaceholder from '@/app/components/EventFlyerPlaceholder';
 // Event card for the two-column "My Events" grid on the profile
 // (Figma "Profile Main" frame).
@@ -124,7 +125,10 @@ export default function ProfileEventCard({
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={event.title}
-      onPress={() => router.push(`/event/${event.id}`)}
+      onPress={() => {
+        haptics.tap();
+        router.push(`/event/${event.id}`);
+      }}
       // Half the row minus the gap. Set here rather than by the parent so the
       // card is self-contained wherever the grid is reused. 12 between rows and
       // the 20 radius are the LOOP-312 profile spec; the contents are unchanged.
