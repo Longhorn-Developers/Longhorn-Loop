@@ -41,7 +41,7 @@ import { useSavedEvents } from '@/app/lib/useSavedEvents';
 import { EventGridSkeleton } from '@/app/components/Skeleton';
 import { MOTION } from '@/app/lib/motion';
 import Animated, { FadeIn } from 'react-native-reanimated';
-import { GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
+import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
 import { useSwipeSwitch } from '@/app/lib/useSwipeSwitch';
 import LhlMapLocationIcon from '@/assets/icons/LhlMapLocationIcon';
 import LhlSearchIcon from '@/assets/icons/LhlSearchIcon';
@@ -227,6 +227,9 @@ const TOGGLE_HEIGHT = TOGGLE_BUTTON_HEIGHT + TOGGLE_INSET * 2;
 const TOGGLE_ICON_SIZE = 24;
 
 const TOGGLE_HIT_SLOP = { top: 7, bottom: 7, left: 2, right: 2 };
+
+/** Width of the swipe-back strip along the map's left edge (see swipe). */
+const MAP_EDGE_STRIP = 24;
 
 /** How long the spinner shows after an interest tile tap (see pendingInterest). */
 const INTEREST_SPINNER_MS = 450;
@@ -812,8 +815,8 @@ export default function ExploreScreen() {
    * sideways drag here is usually meant for something else -- the carousels
    * on the list, panning on the map. The pan waits for 32pt of sideways
    * travel before it starts, commits only past 40% of the width or on a
-   * hard fling, and on the map it can only start in a 28pt strip at the left
-   * edge, so panning the map never switches views. No swipe on web (no map
+   * hard fling, and on the map it can only start in a strip along the left
+   * edge (MAP_EDGE_STRIP), so panning the map never switches views. No swipe on web (no map
    * there) or in the org views (nothing to map).
    */
   const swipe = useSwipeSwitch({
@@ -831,8 +834,12 @@ export default function ExploreScreen() {
     activateAfter: 32,
     commitFraction: 0.4,
     commitVelocity: 1100,
-    edgeWidth: viewMode === 'map' ? 28 : undefined,
   });
+  // On the map the swipe lives on MAP_EDGE_STRIP (below), not on the page:
+  // the page's detector gets this inert stand-in instead, so panning the map
+  // anywhere else is left entirely to the map.
+  const inertGesture = useMemo(() => Gesture.Pan().enabled(false), []);
+  const onMap = viewMode === 'map' && !IS_WEB && !orgMode;
 
   // The map is built once and then kept (see body()). Built on first use, or
   // quietly a moment after the feed has loaded, so even the FIRST tap on the
@@ -1394,6 +1401,23 @@ export default function ExploreScreen() {
             {...(showList ? a11yHidden : {})}
           >
             {mapView}
+            {/* The swipe back to the list. A transparent strip over the map's
+                left edge, ON TOP of the map, so a touch that starts here reaches
+                the swipe and not the map's own pan (which, under a detector on
+                the page, swallowed the drag and the swipe never started). */}
+            {onMap ? (
+              <GestureDetector gesture={swipe.gesture}>
+                <View
+                  style={{
+                    position: 'absolute',
+                    left: 0,
+                    top: 0,
+                    bottom: 0,
+                    width: MAP_EDGE_STRIP,
+                  }}
+                />
+              </GestureDetector>
+            ) : null}
           </View>
         ) : null}
       </View>
@@ -1480,7 +1504,7 @@ export default function ExploreScreen() {
         message="Could not show these results. Try a different search."
       >
         <GestureHandlerRootView style={{ flex: 1 }}>
-          <GestureDetector gesture={swipe.gesture}>
+          <GestureDetector gesture={onMap ? inertGesture : swipe.gesture}>
             <Animated.View style={[{ flex: 1 }, swipe.style]}>{body()}</Animated.View>
           </GestureDetector>
         </GestureHandlerRootView>

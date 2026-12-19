@@ -18,12 +18,11 @@
 //    fling, otherwise it springs back;
 //  - a direction with nothing to go to resists instead of moving, which says
 //    "this moves, just not that way";
-//  - `edgeWidth` limits where a swipe may START to a strip at the left edge,
-//    for views that use sideways drags themselves (a map pans; only a swipe
-//    in from its left edge is a switch). It is the gesture's hitSlop, so a
-//    drag that starts anywhere else never reaches this pan at all, rather
-//    than starting it and being ignored -- an ignored pan would still have
-//    taken the drag away from the map.
+//  - for a view that uses sideways drags itself (a map pans), the screen
+//    attaches the gesture to a thin strip over that view's left edge instead
+//    of to the whole view (see explore.tsx). A pan on an ancestor of the map
+//    never sees the touch at all: the map's own native pan recognizer claims
+//    it first. A strip ON TOP of the map gets the touch before the map does.
 //
 // Horizontal ScrollViews inside the swiped area must be gesture-handler's
 // ScrollView, not React Native's: RNGH arbitrates its own scroll views against
@@ -58,7 +57,6 @@ export function useSwipeSwitch({
   commitFraction = 0.25,
   commitVelocity = 700,
   failAfterY = 12,
-  edgeWidth,
   enabled = true,
 }: {
   /** Whether there is a view to go to in this direction. Read on the JS thread at render. */
@@ -70,20 +68,33 @@ export function useSwipeSwitch({
   commitVelocity?: number;
   /** Vertical travel that turns the touch into a scroll instead. */
   failAfterY?: number;
-  /** If set, a swipe must start within this many points of the left edge. */
-  edgeWidth?: number;
   enabled?: boolean;
 }) {
   const { width } = useWindowDimensions();
   const dragX = useSharedValue(0);
+  // 0 while the incoming view is being built (see finish), so it is never
+  // seen half-rendered or parked on the wrong side.
+  const veil = useSharedValue(1);
 
   // Plain booleans for the worklets: they cannot call canSwipe themselves.
   const canLeft = canSwipe(-1);
   const canRight = canSwipe(1);
 
+  const slideIn = (direction: SwipeDirection) => {
+    dragX.set(-direction * width * SLIDE_FRACTION);
+    veil.set(1);
+    dragX.set(withTiming(0, { duration: SLIDE_IN_MS, easing: Easing.out(Easing.cubic) }));
+  };
+
+  // The switch, then the slide in -- but only once the new view has rendered.
+  // Starting the slide in the same frame as the state change meant its first
+  // frames ran while React was still building the incoming view, which is the
+  // stutter as it settled. Two animation frames: the first lets React commit,
+  // the second lets that commit reach the screen.
   const finish = (direction: SwipeDirection) => {
     haptics.select();
     onSwitch(direction);
+    requestAnimationFrame(() => requestAnimationFrame(() => slideIn(direction)));
   };
 
   // Out in the swipe's direction, switch, then in from the other side.
@@ -95,12 +106,8 @@ export function useSwipeSwitch({
       { duration: SLIDE_OUT_MS, easing: Easing.in(Easing.quad) },
       (done) => {
         if (!done) return;
+        veil.value = 0;
         runOnJS(finish)(direction);
-        dragX.value = -direction * width * SLIDE_FRACTION;
-        dragX.value = withTiming(0, {
-          duration: SLIDE_IN_MS,
-          easing: Easing.out(Easing.cubic),
-        });
       },
     );
   };
@@ -111,7 +118,7 @@ export function useSwipeSwitch({
     slide(direction, dragX.value);
   };
 
-  let gesture = Gesture.Pan()
+  const gesture = Gesture.Pan()
     .enabled(enabled)
     .activeOffsetX([-activateAfter, activateAfter])
     .failOffsetY([-failAfterY, failAfterY])
@@ -141,11 +148,10 @@ export function useSwipeSwitch({
       }
     });
 
-  if (edgeWidth !== undefined) gesture = gesture.hitSlop({ left: 0, width: edgeWidth });
-
   const style = useAnimatedStyle(() => ({
     transform: [{ translateX: dragX.value }],
-    opacity: 1 - Math.min(0.6, (Math.abs(dragX.value) / (width * SLIDE_FRACTION)) * 0.6),
+    opacity:
+      veil.value * (1 - Math.min(0.6, (Math.abs(dragX.value) / (width * SLIDE_FRACTION)) * 0.6)),
   }));
 
   return { gesture, style, slideTo };

@@ -12,7 +12,7 @@
 //
 // Discover stays mounted once visited rather than unmounting on every toggle,
 // so a half-typed search or a "Show more"-expanded list survives a glance at
-// My Orgs. My Orgs is cheap to re-render from cache, so it isn't kept alive.
+// My Orgs. My Orgs is kept mounted too, so switching back is instant.
 
 import ProfileTabRow from '@/app/components/profile/ProfileTabRow';
 import { useTabBarOverlap } from '@/app/lib/glassTabBar';
@@ -109,9 +109,13 @@ export default function OrgsScreen() {
 
             {/* Only the panels slide; the header and toggle stay put. */}
             <Animated.View style={swipe.style}>
-              {tab === 'mine' ? (
+              {/* Both panels stay mounted once shown and are hidden, not
+                  removed, so a swipe back is a re-show rather than a rebuild;
+                  rebuilding My Orgs on every return was part of the hitch as
+                  it slid in. */}
+              <View style={{ display: tab === 'mine' ? 'flex' : 'none' }}>
                 <MyOrgsPanel token={token} onDiscover={() => onToggle('discover')} />
-              ) : null}
+              </View>
               {discoverVisited ? (
                 <View style={{ display: tab === 'discover' ? 'flex' : 'none' }}>
                   <DiscoverPanel token={token} />
