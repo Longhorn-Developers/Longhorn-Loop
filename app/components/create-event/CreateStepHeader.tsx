@@ -33,8 +33,17 @@ import ArrowIcon from '@/assets/images/arrow-back.svg';
 import React from 'react';
 import { Pressable, Text, View } from 'react-native';
 
-/** Figma "maki:arrow": 15 x 15, in a 29pt-tall row, the title 29pt from its left edge. */
+/** Figma "maki:arrow": a 15 x 15 slot in a 29pt-tall row, the title 29pt from its left edge. */
 const ARROW_SIZE = 15;
+/**
+ * The glyph drawn inside that slot. maki draws its arrow inset in the 15pt
+ * frame (about 11pt of ink, centred), but our exported SVG is the bare path
+ * stretched to the full 15. At 15 the arrow ran right up to the title -- the
+ * 14pt gap was measured from the slot, and the ink filled the slot. Drawn at
+ * the Figma ink size and centred, the gap to "Create an Event" reads as it
+ * does in the frame.
+ */
+const ARROW_GLYPH = 11;
 
 export type CreateStepHeaderVariant = 'kept' | 'refreshed' | 'review';
 
@@ -67,8 +76,8 @@ function HeaderRow({ onBack }: { onBack: (() => void) | null }) {
           className="h-[15px] w-[15px] items-center justify-center"
         >
           <ArrowIcon
-            width={ARROW_SIZE}
-            height={ARROW_SIZE}
+            width={ARROW_GLYPH}
+            height={ARROW_GLYPH}
             color={colors.ink}
             style={{ transform: [{ rotate: '180deg' }] }}
           />
