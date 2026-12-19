@@ -25,11 +25,13 @@ import { FieldError, RequiredMark } from '@/app/components/create-event/Required
 import SaveDraftButton from '@/app/components/create-event/SaveDraftButton';
 import UrlInputHint from '@/app/components/create-event/UrlInputHint';
 import { useCreateEvent } from '@/app/context/CreateEventContext';
+import { useElevation } from '@/app/lib/elevation';
 import { useThemeColors } from '@/app/lib/themeColors';
 import { hitSlopFor } from '@/app/lib/tapTarget';
 import ChevronRightIcon from '@/assets/images/chevron-right.svg';
 import {
   LinkSimpleIcon,
+  MagnifyingGlassIcon,
   MapPinIcon,
   SlidersHorizontalIcon,
   TagIcon,
@@ -80,32 +82,54 @@ const SINGLE_LINE: TextStyle = {
 };
 
 /**
- * The icon column, Google Calendar's event editor style: every section gets a
- * glyph in a fixed column at the left, and its label and control line up in
- * one column to the right, so the form scans as a list of kinds of thing
- * (what, about, where, which, extras) rather than a stack of boxes.
+ * Each section is its own card: an orange glyph in a brand-tinted tile on the
+ * left, the label and the control to its right. Google Calendar's editor gave
+ * the icon column; the cards are what separate the sections, so the form
+ * reads as five distinct answers rather than one long sheet.
  *
- * 20pt glyph on the label's 19pt line, 12 before the content. Regular weight
- * in inkSecondary, like GCal's grey outline icons: present, not competing
- * with the labels.
+ * The card's edge carries the state, not the input inside it: soft at rest,
+ * brand while one of its fields has focus, red when it is missing or invalid.
+ * The 1pt edge is always there, so a state change never shifts the layout.
  */
-const ICON_SIZE = 20;
-const ICON_GAP = 12;
+type SectionState = 'idle' | 'focused' | 'invalid';
 
-function IconRow({
+const TILE = 36;
+const ICON_SIZE = 20;
+
+function SectionCard({
   Icon,
-  className = 'mt-[24px]',
+  state = 'idle',
+  centered = false,
   children,
 }: {
   Icon: React.ComponentType<IconProps>;
-  className?: string;
+  state?: SectionState;
+  /** Centre the content on the tile, for a header-only card (More options). */
+  centered?: boolean;
   children: React.ReactNode;
 }) {
   const colors = useThemeColors();
+  const elevation = useElevation();
+  const edge =
+    state === 'invalid'
+      ? 'border-lhlDestructiveRed'
+      : state === 'focused'
+        ? 'border-lhlBurntOrange'
+        : 'border-lhlBorderSoft';
   return (
-    <View className={`flex-row ${className}`} style={{ gap: ICON_GAP }}>
-      <View accessible={false} importantForAccessibility="no-hide-descendants">
-        <Icon size={ICON_SIZE} color={colors.inkSecondary} />
+    <View
+      className={`mt-[14px] flex-row gap-[14px] rounded-2xl border bg-lhlSurface p-[14px] ${edge} ${
+        centered ? 'items-center' : 'items-start'
+      }`}
+      style={elevation.card}
+    >
+      <View
+        accessible={false}
+        importantForAccessibility="no-hide-descendants"
+        className="items-center justify-center rounded-[10px] bg-lhlBrandTint"
+        style={{ width: TILE, height: TILE }}
+      >
+        <Icon size={ICON_SIZE} color={colors.accent} />
       </View>
       <View className="flex-1">{children}</View>
     </View>
@@ -113,15 +137,10 @@ function IconRow({
 }
 
 /**
- * How a text field is drawn: filled, not outlined. A soft warm-grey fill on
- * 12pt corners and no visible border at rest -- the outlined boxes read as a
- * stack of form controls, where a fill sits quietly under the icon column.
- * A border shows only when it means something: brand while the field has
- * focus, red when it is invalid. The 1pt border is always there (transparent
- * at rest) so focusing never shifts the layout by a point.
- *
- * `onCard`: inside a More options card, which has the grey fill itself, so
- * the field takes the surface colour to stand out from it.
+ * A boxed input inside a card (the location, the RSVP link). Outlined in the
+ * soft border at rest, brand on focus, red when invalid. `onCard`: inside a
+ * More options row, which is already grey-filled, so the box takes the
+ * surface colour and drops the outline.
  */
 function fieldClass({
   focused,
@@ -132,12 +151,14 @@ function fieldClass({
   invalid?: boolean;
   onCard?: boolean;
 }): string {
-  const fill = onCard ? 'bg-lhlSurface' : 'bg-lhlSurfaceGrey';
+  const fill = onCard ? 'bg-lhlSurface' : 'bg-transparent';
   const edge = invalid
     ? 'border-lhlDestructiveRed'
     : focused
       ? 'border-lhlBurntOrange'
-      : 'border-transparent';
+      : onCard
+        ? 'border-transparent'
+        : 'border-lhlBorderSoft';
   return `rounded-xl border ${fill} ${edge}`;
 }
 
@@ -146,22 +167,23 @@ function Field({
   Icon,
   label,
   required = false,
+  state,
   children,
 }: {
   Icon: React.ComponentType<IconProps>;
   label: string;
   required?: boolean;
+  state?: SectionState;
   children: React.ReactNode;
 }) {
   return (
-    // Fields are 24 apart: Field at y=225, the next at 321 after 72 of field.
-    <IconRow Icon={Icon}>
-      <Text className="mb-[8px] font-roboto-semibold text-[16px] leading-[19px] text-lhlInk">
+    <SectionCard Icon={Icon} state={state}>
+      <Text className="mb-[6px] font-roboto-semibold text-[16px] leading-[19px] text-lhlInk">
         {label}
         {required ? <RequiredMark /> : null}
       </Text>
       {children}
-    </IconRow>
+    </SectionCard>
   );
 }
 
@@ -264,6 +286,8 @@ export default function EventDetails() {
   const [focused, setFocused] = useState<'title' | 'description' | 'location' | 'rsvp' | null>(
     null,
   );
+  const sectionState = (key: NonNullable<typeof focused>, invalid = false): SectionState =>
+    invalid ? 'invalid' : focused === key ? 'focused' : 'idle';
   const focusProps = (key: NonNullable<typeof focused>) => ({
     onFocus: () => setFocused(key),
     onBlur: () => setFocused((current) => (current === key ? null : current)),
@@ -341,7 +365,12 @@ export default function EventDetails() {
             subtitle="Just the essentials. You can add more after posting."
           />
 
-          <Field Icon={TextTIcon} label="Event title" required>
+          <Field
+            Icon={TextTIcon}
+            label="Event title"
+            required
+            state={sectionState('title', attempted && missingTitle)}
+          >
             <TextInput
               accessibilityLabel="Event title"
               value={data.title}
@@ -350,18 +379,20 @@ export default function EventDetails() {
               placeholderTextColor={colors.inkMuted}
               maxLength={TITLE_MAX}
               returnKeyType="next"
-              // Input: 45 tall, text 13 in from the left.
+              // Bare, inside the card: the card's edge shows focus and errors.
               {...focusProps('title')}
-              className={`h-[45px] px-[13px] font-roboto text-[16px] text-lhlInk ${fieldClass({
-                focused: focused === 'title',
-                invalid: attempted && missingTitle,
-              })}`}
+              className="h-[24px] p-0 font-roboto text-[16px] text-lhlInk"
               style={SINGLE_LINE}
             />
             <FieldError show={attempted && missingTitle} message="Add a title for your event." />
           </Field>
 
-          <Field Icon={TextAlignLeftIcon} label="Description" required>
+          <Field
+            Icon={TextAlignLeftIcon}
+            label="Description"
+            required
+            state={sectionState('description', attempted && missingDescription)}
+          >
             <TextInput
               accessibilityLabel="Event description"
               value={data.description}
@@ -371,11 +402,9 @@ export default function EventDetails() {
               maxLength={DESCRIPTION_MAX}
               multiline
               textAlignVertical="top"
-              // Input: 83 tall, the text 13 in on every side, 16pt on 19.
+              // Bare, like the title; grows with the text from two lines.
               {...focusProps('description')}
-              className={`min-h-[83px] p-[13px] font-roboto text-[16px] leading-[19px] text-lhlInk ${fieldClass(
-                { focused: focused === 'description', invalid: attempted && missingDescription },
-              )}`}
+              className="min-h-[44px] p-0 font-roboto text-[16px] leading-[20px] text-lhlInk"
             />
             <FieldError
               show={attempted && missingDescription}
@@ -394,7 +423,11 @@ export default function EventDetails() {
             "neither" is not a state an event can be in. Pre-answered with the
             common case, which is why it carries no asterisk.
           */}
-          <Field Icon={isOnline ? LinkSimpleIcon : MapPinIcon} label="Where">
+          <Field
+            Icon={isOnline ? LinkSimpleIcon : MapPinIcon}
+            label="Where"
+            state={sectionState('location')}
+          >
             {/* Chips: 26 tall, 8 apart (Online at x=92 after an 84pt chip). */}
             <View accessibilityRole="radiogroup" className="flex-row gap-[8px]">
               {VENUE_TYPES.map((option) => (
@@ -407,13 +440,20 @@ export default function EventDetails() {
                 />
               ))}
             </View>
-            {/* Input 8 under the chips. No pin inside the box any more: the
-                section's own icon (pin, or link when Online) now says it. */}
+            {/* The location box, 10 under the chips: a search glyph for a place,
+                a link glyph for a meeting URL. */}
             <View
-              className={`mt-[8px] h-[45px] flex-row items-center pl-[13px] ${fieldClass({
-                focused: focused === 'location',
-              })}`}
+              className={`mt-[10px] h-[45px] flex-row items-center gap-[8px] pl-[12px] ${fieldClass(
+                {
+                  focused: focused === 'location',
+                },
+              )}`}
             >
+              {isOnline ? (
+                <LinkSimpleIcon size={18} color={colors.inkSecondary} />
+              ) : (
+                <MagnifyingGlassIcon size={18} color={colors.inkSecondary} />
+              )}
               <TextInput
                 {...focusProps('location')}
                 accessibilityLabel={isOnline ? 'Meeting link' : 'Location'}
@@ -430,7 +470,12 @@ export default function EventDetails() {
             </View>
           </Field>
 
-          <Field Icon={TagIcon} label="Event type" required>
+          <Field
+            Icon={TagIcon}
+            label="Event type"
+            required
+            state={attempted && missingType ? 'invalid' : 'idle'}
+          >
             {/* Chips wrap 8 apart both ways (rows at y=0, 34, 68). */}
             <View accessibilityRole="radiogroup" className="flex-row flex-wrap gap-[8px]">
               {EVENT_TYPES.map((type) => (
@@ -449,7 +494,7 @@ export default function EventDetails() {
           {/* More options: 24 under Event type (y=730 against 706); rows 12
               under the label (y=31) and 12 apart (105 - 93). In the icon
               column like the fields above. */}
-          <IconRow Icon={SlidersHorizontalIcon}>
+          <SectionCard Icon={SlidersHorizontalIcon} centered={!moreOpen}>
             <Pressable
               accessibilityRole="button"
               accessibilityState={{ expanded: moreOpen }}
@@ -464,6 +509,7 @@ export default function EventDetails() {
                 More options
               </Text>
               <View style={{ transform: [{ rotate: moreOpen ? '-90deg' : '90deg' }] }}>
+                {/* Down while closed, up while open. */}
                 <ChevronRightIcon width={18} height={19} color={colors.inkMuted} />
               </View>
             </Pressable>
@@ -603,7 +649,7 @@ export default function EventDetails() {
                 </OptionRow>
               </View>
             ) : null}
-          </IconRow>
+          </SectionCard>
 
           {/* Button: 24 under More options (y=995 against 971), 45 tall.
               NOT disabled -- a disabled button cannot say which of the three

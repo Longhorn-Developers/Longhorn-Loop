@@ -9,11 +9,11 @@ import * as haptics from '@/app/lib/haptics';
 import React from 'react';
 import { Pressable, Text } from 'react-native';
 
-/** Figma "Chip": every chip in the wizard is 26 tall, 8 apart both ways. */
+/** Every chip in the wizard is 32 tall (Figma had 26), 8 apart both ways. */
 export const CHIP_GAP = 8;
 /**
  * Half the gap on every side, so neighbouring chips' touch areas meet without
- * overlapping. The full 44pt hitSlopFor(26) would reach 9pt past each edge --
+ * overlapping. The full 44pt hitSlopFor(32) would reach 6pt past each edge --
  * into the next row of a wrapped chip group -- and a tap between two rows
  * would land on whichever chip happened to be drawn last.
  */
@@ -48,15 +48,17 @@ export default function Chip({
         onPress();
       }}
       hitSlop={CHIP_HIT_SLOP}
-      className={`h-[26px] justify-center rounded-full border px-[13px] ${
-        selected
-          ? 'border-lhlBurntOrange bg-lhlBurntOrange'
-          : 'border-transparent bg-lhlSurfaceGrey'
+      // Selected: brand-tinted with a brand edge and accent label, rather than
+      // solid brand -- it marks the choice without shouting over the section
+      // cards' own orange icons. Unselected: a soft outline. 32 tall, up
+      // from 26, so the chips are comfortable thumb targets on their own.
+      className={`h-[32px] justify-center rounded-full border px-[14px] ${
+        selected ? 'border-lhlBurntOrange bg-lhlBrandTint' : 'border-lhlBorderSoft bg-transparent'
       }`}
     >
       <Text
         className={`text-[14px] leading-[16px] ${
-          selected ? 'font-roboto-medium text-white' : 'font-roboto text-lhlInk'
+          selected ? 'font-roboto-medium text-lhlAccent' : 'font-roboto text-lhlInk'
         }`}
       >
         {label}
