@@ -37,6 +37,7 @@ import { useTabBarOverlap } from '@/app/lib/glassTabBar';
 import { TYPE } from '@/app/lib/typography';
 import { useDebounced } from '@/app/lib/useDebounced';
 import { useSavedEvents } from '@/app/lib/useSavedEvents';
+import { EventGridSkeleton } from '@/app/components/Skeleton';
 import LhlMapLocationIcon from '@/assets/icons/LhlMapLocationIcon';
 import LhlSearchIcon from '@/assets/icons/LhlSearchIcon';
 import { COLLEGES, collegeById, collegeForSource } from '@/shared/colleges';
@@ -64,6 +65,7 @@ import {
   Keyboard,
   Platform,
   Pressable,
+  StyleSheet,
   Text,
   TouchableOpacity,
   View,
@@ -705,6 +707,19 @@ export default function ExploreScreen() {
   // They render orgs as the list's own rows (see body()); `orgSection` is only
   // the org block that rides above the events when searching from Trending.
   const showList = viewMode === 'list' || IS_WEB || orgMode;
+
+  // The map is built once and then kept (see body()). Built on first use, or
+  // quietly a moment after the feed has loaded, so even the FIRST tap on the
+  // map toggle finds it ready instead of constructing it on the spot. Never on
+  // web: react-native-maps has no web renderer.
+  const [mapMounted, setMapMounted] = useState(false);
+  if (!showList && !mapMounted) setMapMounted(true);
+  const feedLoaded = eventsQuery.isSuccess;
+  useEffect(() => {
+    if (IS_WEB || mapMounted || !feedLoaded) return;
+    const timer = setTimeout(() => setMapMounted(true), 800);
+    return () => clearTimeout(timer);
+  }, [mapMounted, feedLoaded]);
   const showOrgSection = !orgMode && isSearching;
   const showEventSection = !orgMode;
 
@@ -1097,11 +1112,10 @@ export default function ExploreScreen() {
     if (orgMode) return orgList();
 
     if (eventsQuery.isPending) {
-      return (
-        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-          <ActivityIndicator size="large" color={colors.accent} />
-        </View>
-      );
+      // Skeleton cards, not a spinner: the grid is laid out before the data
+      // lands, so the first page fills in instead of popping in (see
+      // components/Skeleton.tsx).
+      return <EventGridSkeleton cardWidth={cardWidth} columnGap={COLUMN_GAP} gutter={GUTTER} />;
     }
 
     if (eventsQuery.isError) {
@@ -1116,131 +1130,161 @@ export default function ExploreScreen() {
       );
     }
 
-    if (showList) {
-      return (
-        <FlatList
-          key={gridKey}
-          data={showEventSection ? listEvents : []}
-          extraData={savedIds}
-          keyExtractor={keyExtractor}
-          numColumns={2}
-          columnWrapperStyle={{ gap: COLUMN_GAP }}
-          contentContainerStyle={{
-            paddingHorizontal: GUTTER,
-            paddingBottom: 32 + tabBarOverlap,
-            gap: 14,
-          }} // persistTaps "handled": a tap on dead space in the list dismisses
-          showsVerticalScrollIndicator={false}
-          // the keyboard, but a tap on a card still opens the card instead of
-          // being eaten as a dismiss. dismissMode "on-drag": starting a scroll
-          // counts as leaving the field, which is what a scroll means.
-          keyboardShouldPersistTaps="handled"
-          keyboardDismissMode="on-drag"
-          // Android detaches clipped subviews by default. Combined with a data
-          // array that changes on every keystroke, that is the other reliable
-          // way to end up reading a detached cell. Cheap to disable here: the
-          // page is capped at ~100 events.
-          removeClippedSubviews={false}
-          ListHeaderComponent={
-            <>
-              {orgSection}
-              {showHero ? (
-                <ExploreTrendingHero events={heroEvents} now={now} onSeeAll={openTrending} />
-              ) : null}
-              {showInterests ? (
-                <ExploreInterestGrid
-                  tiles={interestTiles.slice(0, 4)}
-                  onSeeAll={() =>
-                    router.push({
-                      pathname: '/view-all' as any,
-                      params: {
-                        section: 'interests',
-                        title: 'Browse by Interest',
-                        interestCounts: JSON.stringify(
-                          interestTiles.map(({ id, count }) => [id, count]),
-                        ),
-                      },
-                    })
-                  }
-                  onSelect={(id) => setFilters((prev) => ({ ...prev, interests: [id] }))}
-                />
-              ) : null}
-              {showEventSection ? resultsHeader : null}
-            </>
-          }
-          ListEmptyComponent={
-            showEventSection ? (
-              <View style={{ marginTop: 40, alignItems: 'center', paddingHorizontal: 24 }}>
-                <Text style={[TYPE.body, { color: colors.inkSecondary, textAlign: 'center' }]}>
-                  {isSearching
-                    ? `No events match “${debouncedQuery}”.`
-                    : hasActiveFilters(filters)
-                      ? 'No events match these filters.'
-                      : 'No events found.'}
-                </Text>
-                {/* An empty list caused by a filter gets the way out, right
+    const listView = (
+      <FlatList
+        key={gridKey}
+        data={showEventSection ? listEvents : []}
+        extraData={savedIds}
+        keyExtractor={keyExtractor}
+        numColumns={2}
+        columnWrapperStyle={{ gap: COLUMN_GAP }}
+        contentContainerStyle={{
+          paddingHorizontal: GUTTER,
+          paddingBottom: 32 + tabBarOverlap,
+          gap: 14,
+        }} // persistTaps "handled": a tap on dead space in the list dismisses
+        showsVerticalScrollIndicator={false}
+        // the keyboard, but a tap on a card still opens the card instead of
+        // being eaten as a dismiss. dismissMode "on-drag": starting a scroll
+        // counts as leaving the field, which is what a scroll means.
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
+        // Android detaches clipped subviews by default. Combined with a data
+        // array that changes on every keystroke, that is the other reliable
+        // way to end up reading a detached cell. Cheap to disable here: the
+        // page is capped at ~100 events.
+        removeClippedSubviews={false}
+        ListHeaderComponent={
+          <>
+            {orgSection}
+            {showHero ? (
+              <ExploreTrendingHero events={heroEvents} now={now} onSeeAll={openTrending} />
+            ) : null}
+            {showInterests ? (
+              <ExploreInterestGrid
+                tiles={interestTiles.slice(0, 4)}
+                onSeeAll={() =>
+                  router.push({
+                    pathname: '/view-all' as any,
+                    params: {
+                      section: 'interests',
+                      title: 'Browse by Interest',
+                      interestCounts: JSON.stringify(
+                        interestTiles.map(({ id, count }) => [id, count]),
+                      ),
+                    },
+                  })
+                }
+                onSelect={(id) => setFilters((prev) => ({ ...prev, interests: [id] }))}
+              />
+            ) : null}
+            {showEventSection ? resultsHeader : null}
+          </>
+        }
+        ListEmptyComponent={
+          showEventSection ? (
+            <View style={{ marginTop: 40, alignItems: 'center', paddingHorizontal: 24 }}>
+              <Text style={[TYPE.body, { color: colors.inkSecondary, textAlign: 'center' }]}>
+                {isSearching
+                  ? `No events match “${debouncedQuery}”.`
+                  : hasActiveFilters(filters)
+                    ? 'No events match these filters.'
+                    : 'No events found.'}
+              </Text>
+              {/* An empty list caused by a filter gets the way out, right
                     here. You can only reach this state from a search or from
                     filters that were non-empty when they were applied and have
                     since gone stale, so the recovery has to be one tap. */}
-                {hasActiveFilters(filters) ? (
-                  <TouchableOpacity
-                    onPress={() => setFilters(EMPTY_FILTERS)}
-                    accessibilityRole="button"
-                    accessibilityLabel="Clear all filters"
-                    style={{ marginTop: 12 }}
-                    hitSlop={10}
-                  >
-                    <Text style={[TYPE.sectionLink, { color: colors.accent }]}>Clear filters</Text>
-                  </TouchableOpacity>
-                ) : null}
-              </View>
-            ) : undefined
-          }
-          renderItem={renderItem}
-        />
-      );
-    }
+              {hasActiveFilters(filters) ? (
+                <TouchableOpacity
+                  onPress={() => setFilters(EMPTY_FILTERS)}
+                  accessibilityRole="button"
+                  accessibilityLabel="Clear all filters"
+                  style={{ marginTop: 12 }}
+                  hitSlop={10}
+                >
+                  <Text style={[TYPE.sectionLink, { color: colors.accent }]}>Clear filters</Text>
+                </TouchableOpacity>
+              ) : null}
+            </View>
+          ) : undefined
+        }
+        renderItem={renderItem}
+      />
+    );
 
+    // Both views stay mounted once the map has been built, stacked, with the
+    // hidden one transparent and untouchable. Swapping them in and out made
+    // every toggle rebuild the native MapView (tiles, markers, clustering) or
+    // re-lay-out the whole grid, which is the second-long hitch on switching.
+    // Stacked with opacity rather than display: 'none', because a MapView that
+    // has been laid out at zero size can come back blank on Android.
+    const hidden = { opacity: 0 } as const;
+    const a11yHidden = {
+      accessibilityElementsHidden: true,
+      importantForAccessibility: 'no-hide-descendants',
+    } as const;
     return (
       <View style={{ flex: 1 }}>
-        <MapViewWrapper
-          events={locatedEvents}
-          dimmedEvents={dimmedEvents}
-          selectedEventId={selectedEventId}
-          onPinPress={handlePinPress}
-          onClusterPress={handleClusterPress}
-          onMapPress={handleMapPress}
-          getInitialRegion={getLastRegion}
-          onRegionSettled={handleRegionSettled}
-        />
-
-        {/* One pin: the mini card, unchanged. */}
-        {selectedEvent != null && (
+        <View
+          style={[StyleSheet.absoluteFill, !showList && hidden]}
+          pointerEvents={showList ? 'auto' : 'none'}
+          {...(showList ? {} : a11yHidden)}
+        >
+          {listView}
+        </View>
+        {mapMounted ? (
           <View
-            style={{ position: 'absolute', bottom: tabBarOverlap, left: 0, right: 0 }}
-            pointerEvents="box-none"
+            style={[StyleSheet.absoluteFill, showList && hidden]}
+            pointerEvents={showList ? 'none' : 'auto'}
+            {...(showList ? a11yHidden : {})}
           >
-            <EventMiniCard
-              event={selectedEvent}
-              isSaved={savedIds.has(selectedEvent.id)}
-              onToggleSave={handleToggleSave}
-              onDismiss={() => setSelectedEventId(null)}
-              onViewDetails={handleViewDetails}
-            />
+            {mapView}
           </View>
-        )}
-
-        {/* One building: the list panel, opened by its bubble and showing only
-            that bubble's events. */}
-        <ExploreListPanel
-          visible={clusterEvents !== null}
-          events={clusterEvents ?? []}
-          onClose={() => setClusterEvents(null)}
-          onSelectEvent={handleViewDetails}
-        />
+        ) : null}
       </View>
     );
   };
+
+  const mapView = (
+    <View style={{ flex: 1 }}>
+      <MapViewWrapper
+        events={locatedEvents}
+        dimmedEvents={dimmedEvents}
+        selectedEventId={selectedEventId}
+        onPinPress={handlePinPress}
+        onClusterPress={handleClusterPress}
+        onMapPress={handleMapPress}
+        getInitialRegion={getLastRegion}
+        onRegionSettled={handleRegionSettled}
+      />
+
+      {/* One pin: the mini card, unchanged. */}
+      {selectedEvent != null && (
+        <View
+          style={{ position: 'absolute', bottom: tabBarOverlap, left: 0, right: 0 }}
+          pointerEvents="box-none"
+        >
+          <EventMiniCard
+            event={selectedEvent}
+            isSaved={savedIds.has(selectedEvent.id)}
+            onToggleSave={handleToggleSave}
+            onDismiss={() => setSelectedEventId(null)}
+            onViewDetails={handleViewDetails}
+          />
+        </View>
+      )}
+
+      {/* One building: the list panel, opened by its bubble and showing only
+            that bubble's events. */}
+      <ExploreListPanel
+        visible={clusterEvents !== null}
+        events={clusterEvents ?? []}
+        onClose={() => setClusterEvents(null)}
+        onSelectEvent={handleViewDetails}
+      />
+    </View>
+  );
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }} edges={['left', 'right']}>
