@@ -16,7 +16,8 @@ import DiscoverPanel from '@/app/components/orgs/DiscoverPanel';
 import MyOrgsPanel, { useMyOrgs } from '@/app/components/orgs/MyOrgsPanel';
 import { useOnboarding } from '@/app/context/OnboardingContext';
 import { TYPE } from '@/app/lib/typography';
-import React, { useState } from 'react';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import React, { useEffect, useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -36,6 +37,20 @@ export default function OrgsScreen() {
     if (next === 'discover') setDiscoverVisited(true);
     setTab(next);
   };
+
+  // Deep link from Home's "Orgs For You" -> "See all": `?view=discover` opens
+  // the directory. The tab stays mounted, so initial state never sees the param
+  // on a second visit; apply it here, then clear it so a later tab switch
+  // doesn't re-apply it and pin the user to Discover.
+  const router = useRouter();
+  const { view } = useLocalSearchParams<{ view?: string }>();
+  useEffect(() => {
+    if (view === 'discover') {
+      setDiscoverVisited(true);
+      setTab('discover');
+      router.setParams({ view: undefined });
+    }
+  }, [view, router]);
 
   return (
     <SafeAreaView className="flex-1 bg-lhlBackgroundColor" edges={['top']}>
