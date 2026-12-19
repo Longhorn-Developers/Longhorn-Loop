@@ -2,6 +2,7 @@ import * as haptics from '@/app/lib/haptics';
 import type { InterestCategory } from '@/app/lib/interestCategories';
 import { useElevation } from '@/app/lib/elevation';
 import { useThemeColors } from '@/app/lib/themeColors';
+import SeeAllLink from '@/app/components/SeeAllLink';
 import { FONT, TYPE } from '@/app/lib/typography';
 import { CaretRightIcon } from 'phosphor-react-native';
 import { MOTION } from '@/app/lib/motion';
@@ -53,19 +54,14 @@ export default function ExploreInterestGrid({ tiles, onSeeAll, onSelect }: Props
           <Text accessibilityRole="header" style={[TYPE.sectionTitle, { color: colors.ink }]}>
             BROWSE BY INTEREST
           </Text>
-          <Pressable
-            onPress={() => {
-              haptics.tap();
-              onSeeAll?.();
-            }}
+          <SeeAllLink
+            onPress={() => onSeeAll?.()}
             hitSlop={10}
-            accessibilityRole="button"
             accessibilityLabel="See all interests"
-            style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}
           >
             <Text style={[TYPE.sectionLink, { color: colors.accent }]}>See all</Text>
             <CaretRightIcon size={14} color={colors.accent} weight="bold" />
-          </Pressable>
+          </SeeAllLink>
         </View>
       ) : null}
 

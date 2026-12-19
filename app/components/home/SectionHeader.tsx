@@ -18,12 +18,12 @@
 // (LOOP-283). Pass `onViewAll` and the arrow appears; leave it off and the section
 // simply has none, rather than a dead control.
 
-import * as haptics from '@/app/lib/haptics';
 import ChevronIcon from '@/assets/images/dropdown-arrow.svg';
 import { useThemeColors } from '@/app/lib/themeColors';
+import SeeAllLink from '@/app/components/SeeAllLink';
 import { TYPE } from '@/app/lib/typography';
 import React from 'react';
-import { Pressable, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Text, View, type StyleProp, type ViewStyle } from 'react-native';
 
 interface SectionHeaderProps {
   /** Small orange line above the title. */
@@ -68,13 +68,9 @@ export default function SectionHeader({ eyebrow, title, onViewAll, style }: Sect
         </View>
 
         {onViewAll ? (
-          <Pressable
-            accessibilityRole="button"
+          <SeeAllLink
             accessibilityLabel={`See all ${title}`}
-            onPress={() => {
-              haptics.tap();
-              onViewAll();
-            }}
+            onPress={onViewAll}
             // The glyph and label stay small; the TOUCHABLE area is what grows. The
             // control is 20pt tall by its own layout, and 12pt of slop above and
             // below brings it to 44pt (LOOP-283: "too small to hit"). hitSlop
@@ -82,13 +78,7 @@ export default function SectionHeader({ eyebrow, title, onViewAll, style }: Sect
             // header's spacing is exactly what it was. Horizontally the label is
             // already wider than 44pt; the slop there is for forgiveness.
             hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-            style={{
-              flexDirection: 'row',
-              alignItems: 'center',
-              gap: 2,
-              minHeight: 20,
-              paddingBottom: 2,
-            }}
+            style={{ minHeight: 20, paddingBottom: 2 }}
           >
             <Text style={[TYPE.sectionLink, { color: colors.accent }]}>See all</Text>
             {/* One chevron asset, turned a quarter turn — same approach as
@@ -99,7 +89,7 @@ export default function SectionHeader({ eyebrow, title, onViewAll, style }: Sect
               color={colors.accent}
               style={{ transform: [{ rotate: '-90deg' }] }}
             />
-          </Pressable>
+          </SeeAllLink>
         ) : null}
       </View>
       {/* The accent, 6 under the title. Decorative, so hidden from screen readers. */}

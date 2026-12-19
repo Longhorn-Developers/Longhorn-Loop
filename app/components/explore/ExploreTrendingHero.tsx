@@ -8,6 +8,7 @@ import { OVERLAY_TEXT } from '@/app/components/home/overlay';
 import { formatDay, formatMonthDay, formatTime } from '@/app/components/home/when';
 import { useElevation } from '@/app/lib/elevation';
 import { useThemeColors } from '@/app/lib/themeColors';
+import SeeAllLink from '@/app/components/SeeAllLink';
 import { FONT, TYPE } from '@/app/lib/typography';
 import { useRouter } from 'expo-router';
 import { eventHref } from '@/app/lib/signals';
@@ -148,19 +149,10 @@ export default function ExploreTrendingHero({ events, now, onSeeAll }: Props) {
         <Text accessibilityRole="header" style={[TYPE.sectionTitle, { color: colors.ink }]}>
           TRENDING THIS WEEK
         </Text>
-        <Pressable
-          onPress={() => {
-            haptics.tap();
-            onSeeAll();
-          }}
-          hitSlop={10}
-          accessibilityRole="button"
-          accessibilityLabel="See all trending events"
-          style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}
-        >
+        <SeeAllLink onPress={onSeeAll} hitSlop={10} accessibilityLabel="See all trending events">
           <Text style={[TYPE.sectionLink, { color: colors.accent }]}>See all</Text>
           <CaretRightIcon size={14} color={colors.accent} weight="bold" />
-        </Pressable>
+        </SeeAllLink>
       </View>
 
       <View onLayout={(e) => setTrackWidth(e.nativeEvent.layout.width)}>
