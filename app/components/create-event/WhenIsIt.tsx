@@ -26,6 +26,7 @@
 // Dimensions are the frames'; the comments name the node. Content x=20 of a
 // 402 frame (20pt gutters); blocks 24 apart throughout.
 
+import * as haptics from '@/app/lib/haptics';
 import AustinPicker from '@/app/components/create-event/AustinPicker';
 import Chip from '@/app/components/create-event/Chip';
 import CreateStepHeader from '@/app/components/create-event/CreateStepHeader';
@@ -506,7 +507,10 @@ export default function WhenIsIt() {
                 {occurrences.length > COLLAPSED_ROWS ? (
                   <Pressable
                     accessibilityRole="button"
-                    onPress={() => setShowAll((v) => !v)}
+                    onPress={() => {
+                      haptics.tap();
+                      setShowAll((v) => !v);
+                    }}
                     className="h-[45px] items-center justify-center rounded-lg border border-lhlMutedBorder bg-lhlSurface active:opacity-80"
                   >
                     <Text className="font-roboto-medium text-[16px] leading-[19px] text-lhlAccent">
@@ -518,7 +522,10 @@ export default function WhenIsIt() {
                 {/* Add a date: 45 tall, a 16pt plus 8 left of the label. */}
                 <Pressable
                   accessibilityRole="button"
-                  onPress={() => setPicker({ field: 'add', mode: 'date' })}
+                  onPress={() => {
+                    haptics.tap();
+                    setPicker({ field: 'add', mode: 'date' });
+                  }}
                   className="h-[45px] flex-row items-center justify-center rounded-lg border border-lhlMutedBorder bg-lhlSurface active:opacity-80"
                 >
                   <PlusIcon width={16} height={16} color={colors.accent} />
@@ -681,7 +688,10 @@ function NavRow({
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={`${title}. ${hint}`}
-      onPress={onPress}
+      onPress={() => {
+        haptics.tap();
+        onPress();
+      }}
       // 60 + the 1pt border top and bottom = the frame's 62; 16 + 1 = its 17.
       className="h-[62px] flex-row items-center rounded-[10px] border border-lhlMutedBorder bg-lhlSurface px-[16px] active:opacity-80"
     >
@@ -749,7 +759,10 @@ function DateRow({
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={`Remove ${formatDayDate(occurrence.date)}`}
-          onPress={onRemove}
+          onPress={() => {
+            haptics.tap();
+            onRemove();
+          }}
           hitSlop={hitSlopFor(18, 18)}
           className="ml-[12px] h-[18px] w-[18px] items-center justify-center"
         >

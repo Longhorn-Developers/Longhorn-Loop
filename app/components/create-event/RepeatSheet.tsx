@@ -16,6 +16,7 @@
 // 12 under the label and 12 apart. The frame is drawn on Weekly; the other
 // presets drop the rows that do not apply to them.
 
+import * as haptics from '@/app/lib/haptics';
 import Chip, { CHIP_GAP } from '@/app/components/create-event/Chip';
 import AustinPicker from '@/app/components/create-event/AustinPicker';
 import DragDismissSheet from '@/app/components/modals/DragDismissSheet';
@@ -220,7 +221,10 @@ function RepeatBody({ visible, onClose, startIso, rule, onDone }: RepeatSheetPro
                   accessibilityLabel="Fewer"
                   accessibilityState={{ disabled: every <= 1 }}
                   disabled={every <= 1}
-                  onPress={() => setEvery((n) => Math.max(1, n - 1))}
+                  onPress={() => {
+                    haptics.tap();
+                    setEvery((n) => Math.max(1, n - 1));
+                  }}
                   hitSlop={hitSlopFor(16, 16)}
                   className={every <= 1 ? 'opacity-30' : ''}
                 >
@@ -237,7 +241,10 @@ function RepeatBody({ visible, onClose, startIso, rule, onDone }: RepeatSheetPro
                   accessibilityLabel="More"
                   accessibilityState={{ disabled: every >= MAX_REPEAT_INTERVAL }}
                   disabled={every >= MAX_REPEAT_INTERVAL}
-                  onPress={() => setEvery((n) => Math.min(MAX_REPEAT_INTERVAL, n + 1))}
+                  onPress={() => {
+                    haptics.tap();
+                    setEvery((n) => Math.min(MAX_REPEAT_INTERVAL, n + 1));
+                  }}
                   hitSlop={hitSlopFor(16, 16)}
                   className={every >= MAX_REPEAT_INTERVAL ? 'opacity-30' : ''}
                 >
@@ -398,7 +405,10 @@ function EndOption({
         accessibilityRole="radio"
         accessibilityState={{ selected }}
         accessibilityLabel={label}
-        onPress={onPress}
+        onPress={() => {
+          haptics.select();
+          onPress();
+        }}
         hitSlop={{ top: CHIP_GAP, bottom: CHIP_GAP }}
         className="flex-1 flex-row items-center"
       >

@@ -1,3 +1,4 @@
+import * as haptics from '@/app/lib/haptics';
 import CreateStepHeader from '@/app/components/create-event/CreateStepHeader';
 import { FieldError, RequiredMark } from '@/app/components/create-event/RequiredField';
 import CheckIcon from '@/assets/images/check-selected.svg';
@@ -155,7 +156,10 @@ export default function WhosPosting() {
                 accessibilityState={{ selected: isSelected }}
                 key={poster.id}
                 activeOpacity={0.85}
-                onPress={() => update({ poster: posterForContext })}
+                onPress={() => {
+                  haptics.select();
+                  update({ poster: posterForContext });
+                }}
                 style={[styles.posterCard, isSelected && styles.posterCardSelected]}
               >
                 <View style={[styles.avatar, isSelected && styles.avatarSelected]}>
@@ -189,7 +193,10 @@ export default function WhosPosting() {
 
         <TouchableOpacity
           accessibilityRole="button"
-          onPress={onContinue}
+          onPress={() => {
+            haptics.tap();
+            onContinue();
+          }}
           activeOpacity={0.85}
           // NOT disabled: a disabled button cannot explain itself.
           accessibilityState={{ disabled: !canContinue }}

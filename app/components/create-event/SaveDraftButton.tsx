@@ -21,6 +21,7 @@
 // console's Drafts segment, so the officer sees the draft they just made
 // instead of being dropped on Home with no sign it saved.
 
+import * as haptics from '@/app/lib/haptics';
 import { buildCreateEventForm } from '@/app/components/create-event/createEventForm';
 import { useCreateEvent } from '@/app/context/CreateEventContext';
 import { useOnboarding } from '@/app/context/OnboardingContext';
@@ -85,7 +86,10 @@ export default function SaveDraftButton({ disabled = false }: { disabled?: boole
       accessibilityRole="button"
       accessibilityState={{ disabled: blocked }}
       disabled={blocked}
-      onPress={() => save.mutate()}
+      onPress={() => {
+        haptics.tap();
+        save.mutate();
+      }}
       hitSlop={8}
       className="mt-[16px] items-center py-[8px]"
     >

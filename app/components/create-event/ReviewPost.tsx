@@ -23,6 +23,7 @@
 // refuses a series draft and a draft of just the first date would quietly drop
 // the rest.
 
+import * as haptics from '@/app/lib/haptics';
 import CreateStepHeader from '@/app/components/create-event/CreateStepHeader';
 import SaveDraftButton from '@/app/components/create-event/SaveDraftButton';
 import { usePostEvent } from '@/app/components/create-event/usePostEvent';
@@ -271,7 +272,10 @@ function DetailRow({ label, value, onEdit }: { label: string; value: string; onE
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`Edit ${label.toLowerCase()}`}
-        onPress={onEdit}
+        onPress={() => {
+          haptics.tap();
+          onEdit();
+        }}
         hitSlop={hitSlopFor(14, 22)}
         className="ml-[12px]"
       >

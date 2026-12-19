@@ -6,6 +6,7 @@
 // times in three files that would each be free to drift by a point.
 // Dimensions are the frames'; each comment names the node it came from.
 
+import * as haptics from '@/app/lib/haptics';
 import React from 'react';
 import { Pressable, Text, View } from 'react-native';
 
@@ -30,7 +31,10 @@ export function Pill({
     <Pressable
       accessibilityRole={onPress ? 'button' : undefined}
       accessibilityLabel={accessibilityLabel}
-      onPress={onPress}
+      onPress={() => {
+        haptics.select();
+        onPress?.();
+      }}
       disabled={!onPress}
       hitSlop={6}
       className="h-[32px] flex-row items-center rounded-lg bg-lhlSurfaceGrey px-[12px] active:opacity-70"
@@ -64,7 +68,14 @@ export function SheetHeader({ title, onDone }: { title: string; onDone: () => vo
       >
         {title}
       </Text>
-      <Pressable accessibilityRole="button" onPress={onDone} hitSlop={12}>
+      <Pressable
+        accessibilityRole="button"
+        onPress={() => {
+          haptics.tap();
+          onDone();
+        }}
+        hitSlop={12}
+      >
         <Text className="font-roboto-semibold text-[16px] leading-[19px] text-lhlAccent">Done</Text>
       </Pressable>
     </View>
@@ -110,7 +121,10 @@ export function PrimaryButton({
       accessibilityRole="button"
       accessibilityState={{ disabled }}
       disabled={disabled}
-      onPress={onPress}
+      onPress={() => {
+        haptics.tap();
+        onPress();
+      }}
       className={`h-[45px] items-center justify-center rounded-lg bg-lhlBurntOrange active:opacity-80 ${
         disabled ? 'opacity-65' : ''
       }`}
@@ -140,7 +154,10 @@ export function SecondaryButton({
       accessibilityRole="button"
       accessibilityState={{ disabled }}
       disabled={disabled}
-      onPress={onPress}
+      onPress={() => {
+        haptics.tap();
+        onPress();
+      }}
       className={`h-[45px] items-center justify-center rounded-lg border border-lhlMutedBorder bg-lhlSurface active:opacity-80 ${
         disabled ? 'opacity-65' : ''
       }`}
@@ -190,7 +207,10 @@ export function Toggle({
       accessibilityRole="switch"
       accessibilityLabel={accessibilityLabel}
       accessibilityState={{ checked: value }}
-      onPress={() => onChange(!value)}
+      onPress={() => {
+        haptics.select();
+        onChange(!value);
+      }}
       hitSlop={9}
       className={`h-[26px] w-[44px] justify-center rounded-full px-[2px] ${
         value ? 'items-end bg-lhlBurntOrange' : 'items-start bg-lhlMutedBorder'
@@ -248,7 +268,10 @@ export function DayCell({
         role === 'radio' ? { selected, disabled } : { checked: selected, disabled }
       }
       disabled={disabled || !onPress}
-      onPress={onPress}
+      onPress={() => {
+        haptics.select();
+        onPress?.();
+      }}
       className={`h-[40px] w-[40px] items-center justify-center rounded-full ${
         selected
           ? 'bg-lhlBurntOrange'

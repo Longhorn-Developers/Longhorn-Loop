@@ -21,6 +21,7 @@
 // the picker shows (so accepting the default still saves it), and tapping
 // outside the card cancels.
 
+import * as haptics from '@/app/lib/haptics';
 import { EVENT_TIME_ZONE } from '@/shared/eventRecurrence';
 import DateTimePicker, { type DateTimePickerEvent } from '@react-native-community/datetimepicker';
 import React, { useState } from 'react';
@@ -96,6 +97,7 @@ function OpenPicker({
           <Pressable
             accessibilityRole="button"
             onPress={() => {
+              haptics.select();
               onChange(draft);
               onClose();
             }}

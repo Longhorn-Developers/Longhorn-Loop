@@ -1,3 +1,4 @@
+import * as haptics from '@/app/lib/haptics';
 import CreateStepHeader from '@/app/components/create-event/CreateStepHeader';
 import { FieldError, RequiredMark } from '@/app/components/create-event/RequiredField';
 import ChipCloseIcon from '@/assets/images/chip-close.svg';
@@ -95,7 +96,10 @@ export default function InterestTags() {
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={`Change discovery bucket, currently ${bucket.label}`}
-              onPress={() => goToStep(1)}
+              onPress={() => {
+                haptics.tap();
+                goToStep(1);
+              }}
               hitSlop={hitSlopFor(CHANGE_HEIGHT)}
               style={styles.changeButton}
             >
@@ -130,7 +134,10 @@ export default function InterestTags() {
                 accessibilityRole="button"
                 accessibilityState={{ selected: isSelected, disabled }}
                 key={tag}
-                onPress={() => toggleTag(tag)}
+                onPress={() => {
+                  haptics.select();
+                  toggleTag(tag);
+                }}
                 activeOpacity={disabled ? 1 : 0.85}
                 disabled={disabled}
                 style={[
@@ -152,7 +159,10 @@ export default function InterestTags() {
 
         <TouchableOpacity
           accessibilityRole="button"
-          onPress={onContinue}
+          onPress={() => {
+            haptics.tap();
+            onContinue();
+          }}
           activeOpacity={0.85}
           // NOT disabled: a disabled button cannot explain itself.
           accessibilityState={{ disabled: !canContinue }}

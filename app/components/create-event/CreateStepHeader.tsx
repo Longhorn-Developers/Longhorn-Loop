@@ -24,6 +24,7 @@
 // and matched to the existing wizard where that was ambiguous: the header
 // title stays the 19pt it always was, the eyebrow the 12pt it always was.
 
+import * as haptics from '@/app/lib/haptics';
 import { useCreateEvent, CREATE_EVENT_STEPS } from '@/app/context/CreateEventContext';
 import StepIndicator from '@/app/components/create-event/StepIndicator';
 import { useThemeColors } from '@/app/lib/themeColors';
@@ -58,7 +59,10 @@ function HeaderRow({ onBack }: { onBack: (() => void) | null }) {
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Go back"
-          onPress={onBack}
+          onPress={() => {
+            haptics.tap();
+            onBack();
+          }}
           hitSlop={hitSlopFor(ARROW_SIZE, ARROW_SIZE)}
           className="h-[15px] w-[15px] items-center justify-center"
         >

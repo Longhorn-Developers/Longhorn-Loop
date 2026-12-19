@@ -1,3 +1,4 @@
+import * as haptics from '@/app/lib/haptics';
 import CreateStepHeader from '@/app/components/create-event/CreateStepHeader';
 import { FieldError, RequiredMark } from '@/app/components/create-event/RequiredField';
 import { useCreateEvent } from '@/app/context/CreateEventContext';
@@ -104,7 +105,10 @@ export default function DiscoveryBucket() {
    */
   const continueButton = (
     <TouchableOpacity
-      onPress={onContinue}
+      onPress={() => {
+        haptics.tap();
+        onContinue();
+      }}
       activeOpacity={0.85}
       // NOT disabled: a disabled button cannot explain itself.
       accessibilityRole="button"
@@ -160,7 +164,10 @@ export default function DiscoveryBucket() {
                 accessibilityRole="radio"
                 accessibilityState={{ selected: isSelected }}
                 accessibilityLabel={`${bucket.title}. ${bucket.description}`}
-                onPress={() => onBucketPress(bucket.id)}
+                onPress={() => {
+                  haptics.select();
+                  onBucketPress(bucket.id);
+                }}
                 style={[styles.bucketCard, isSelected && styles.bucketCardSelected]}
               >
                 <View style={[styles.avatar, isSelected && styles.avatarSelected]}>

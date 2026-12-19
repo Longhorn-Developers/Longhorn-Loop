@@ -25,6 +25,7 @@
 // stay where the user left them, and the preview never becomes a second place
 // where an event can be published from.
 
+import * as haptics from '@/app/lib/haptics';
 import EventFlyerPlaceholder from '@/app/components/EventFlyerPlaceholder';
 import ExpandableText from '@/app/components/ExpandableText';
 import ArrowLeftIcon from '@/assets/images/arrow-left.svg';
@@ -108,7 +109,10 @@ export default function EventPreview() {
             >
               <TouchableOpacity
                 hitSlop={hitSlopFor(40, 40)}
-                onPress={close}
+                onPress={() => {
+                  haptics.tap();
+                  close();
+                }}
                 style={styles.backButton}
                 accessibilityRole="button"
                 accessibilityLabel="Back to editing"
@@ -204,7 +208,10 @@ export default function EventPreview() {
           {/* The one action. Deliberately not a second Post button — see the
               note at the top of this file. */}
           <TouchableOpacity
-            onPress={close}
+            onPress={() => {
+              haptics.tap();
+              close();
+            }}
             style={styles.doneButton}
             accessibilityRole="button"
             accessibilityLabel="Back to editing"

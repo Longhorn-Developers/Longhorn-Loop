@@ -15,6 +15,7 @@
 // costs nothing and the header arrow is otherwise the only way back more than
 // one step.
 
+import * as haptics from '@/app/lib/haptics';
 import {
   CREATE_EVENT_STEPS,
   CREATE_EVENT_STEP_LABELS,
@@ -156,7 +157,14 @@ export default function StepIndicator({ style }: StepIndicatorProps) {
           // Only completed steps are pressable. The current one has nowhere to
           // go, and an upcoming one would skip the validation that Continue
           // runs on the step you are standing on.
-          onPress={i < stepIndex ? () => goToStep(i) : undefined}
+          onPress={
+            i < stepIndex
+              ? () => {
+                  haptics.tap();
+                  goToStep(i);
+                }
+              : undefined
+          }
           colors={colors}
         />
       ))}

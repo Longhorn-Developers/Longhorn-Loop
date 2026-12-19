@@ -16,6 +16,7 @@
 // 218 (40pt rows 2 apart), summary 16 under the grid, button 16 under that,
 // 32 to the bottom edge. 20pt gutters.
 
+import * as haptics from '@/app/lib/haptics';
 import DragDismissSheet from '@/app/components/modals/DragDismissSheet';
 import {
   DayCell,
@@ -169,7 +170,10 @@ function PickDatesBody({
               key={m}
               accessibilityRole="radio"
               accessibilityState={{ selected: active }}
-              onPress={() => switchMode(m)}
+              onPress={() => {
+                haptics.select();
+                switchMode(m);
+              }}
               className={`flex-1 items-center justify-center rounded-[8px] ${
                 active ? 'bg-lhlSurface' : ''
               }`}
@@ -197,7 +201,10 @@ function PickDatesBody({
           accessibilityLabel="Previous month"
           accessibilityState={{ disabled: !canGoBack }}
           disabled={!canGoBack}
-          onPress={() => shiftMonth(-1)}
+          onPress={() => {
+            haptics.tap();
+            shiftMonth(-1);
+          }}
           hitSlop={hitSlopFor(20, 20)}
           className={canGoBack ? '' : 'opacity-30'}
           style={{ transform: [{ rotate: '180deg' }] }}
@@ -213,7 +220,10 @@ function PickDatesBody({
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Next month"
-          onPress={() => shiftMonth(1)}
+          onPress={() => {
+            haptics.tap();
+            shiftMonth(1);
+          }}
           hitSlop={hitSlopFor(20, 20)}
         >
           <ChevronRightIcon width={20} height={20} color={colors.ink} />
@@ -250,7 +260,10 @@ function PickDatesBody({
                   emphasis={key === today}
                   role={mode === 'one' ? 'radio' : 'checkbox'}
                   accessibilityLabel={formatDayDate(key)}
-                  onPress={() => toggle(key)}
+                  onPress={() => {
+                    haptics.select();
+                    toggle(key);
+                  }}
                 />
               ) : (
                 <View key={`blank-${i}`} className="h-[40px] w-[40px]" />

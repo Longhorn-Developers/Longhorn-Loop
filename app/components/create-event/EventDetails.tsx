@@ -18,6 +18,7 @@
 // Colours map onto the existing lhl* tokens; the Figma's own swatches are not
 // used directly so dark mode keeps working.
 
+import * as haptics from '@/app/lib/haptics';
 import Chip from '@/app/components/create-event/Chip';
 import CreateStepHeader from '@/app/components/create-event/CreateStepHeader';
 import { FieldError, RequiredMark } from '@/app/components/create-event/RequiredField';
@@ -125,7 +126,10 @@ function OptionRow({
         accessibilityRole="button"
         accessibilityState={{ expanded: open }}
         accessibilityLabel={`${title}. ${hint}`}
-        onPress={onToggle}
+        onPress={() => {
+          haptics.tap();
+          onToggle();
+        }}
         className="h-[60px] flex-row items-center px-[16px]"
         // 60 + the 1pt border top and bottom = the Figma's 62; 16 + 1 = its 17.
       >
@@ -358,7 +362,10 @@ export default function EventDetails() {
             <Pressable
               accessibilityRole="button"
               accessibilityState={{ expanded: moreOpen }}
-              onPress={() => setMoreOpen((open) => !open)}
+              onPress={() => {
+                haptics.tap();
+                setMoreOpen((open) => !open);
+              }}
               hitSlop={hitSlopFor(19, 362)}
               className="flex-row items-center justify-between"
             >
@@ -385,7 +392,10 @@ export default function EventDetails() {
                       there is something to remove. */}
                   <View>
                     <Pressable
-                      onPress={onUpload}
+                      onPress={() => {
+                        haptics.tap();
+                        onUpload();
+                      }}
                       accessibilityRole="button"
                       accessibilityLabel={
                         data.imageUrl ? 'Change flyer image' : 'Upload flyer image'
@@ -419,9 +429,10 @@ export default function EventDetails() {
                         accessibilityRole="button"
                         accessibilityLabel="Remove flyer image"
                         hitSlop={hitSlopFor(28, 28)}
-                        onPress={() =>
-                          update({ imageUrl: null, imageName: null, imageMimeType: null })
-                        }
+                        onPress={() => {
+                          haptics.tap();
+                          update({ imageUrl: null, imageName: null, imageMimeType: null });
+                        }}
                         className="absolute right-[8px] top-[8px] h-[28px] w-[28px] items-center justify-center rounded-full bg-lhlScrim/55 active:bg-lhlScrim/80"
                       >
                         <Text className="font-roboto-semibold text-[15px] leading-[17px] text-white">
@@ -503,7 +514,10 @@ export default function EventDetails() {
           <Pressable
             accessibilityRole="button"
             accessibilityState={{ disabled: !canContinue }}
-            onPress={onContinue}
+            onPress={() => {
+              haptics.tap();
+              onContinue();
+            }}
             className={`mt-[24px] h-[45px] items-center justify-center rounded-lg border active:opacity-80 ${
               canContinue
                 ? 'border-lhlBurntOrange bg-lhlBurntOrange'

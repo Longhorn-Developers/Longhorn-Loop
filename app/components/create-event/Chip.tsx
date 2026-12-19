@@ -5,6 +5,7 @@
 // exactly like step 4's Where / Event type / Perks chips. One component means
 // one selected state and one hit-slop rule across the whole wizard.
 
+import * as haptics from '@/app/lib/haptics';
 import React from 'react';
 import { Pressable, Text } from 'react-native';
 
@@ -42,7 +43,10 @@ export default function Chip({
       accessibilityRole={role}
       accessibilityState={role === 'radio' ? { selected } : { checked: selected }}
       accessibilityLabel={label}
-      onPress={onPress}
+      onPress={() => {
+        haptics.select();
+        onPress();
+      }}
       hitSlop={CHIP_HIT_SLOP}
       className={`h-[26px] justify-center rounded-full border px-[13px] ${
         selected ? 'border-lhlBurntOrange bg-lhlBurntOrange' : 'border-lhlMutedBorder bg-lhlSurface'
