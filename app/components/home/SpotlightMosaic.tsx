@@ -18,6 +18,7 @@ import EventFlyerPlaceholder from '@/app/components/EventFlyerPlaceholder';
 import CaptionScrim from '@/app/components/home/CaptionScrim';
 import { DIM, OVERLAY_TEXT, PILL_FILL } from '@/app/components/home/overlay';
 import { formatDay, formatTime } from '@/app/components/home/when';
+import { useElevation } from '@/app/lib/elevation';
 import { useThemeColors, type ThemeColors } from '@/app/lib/themeColors';
 import { useRouter } from 'expo-router';
 import { eventHref } from '@/app/lib/signals';
@@ -46,6 +47,7 @@ function tagFor(event: ApiEvent): string | null {
 function SpotlightCard({ event, large }: { event: ApiEvent; large: boolean }) {
   const colors = useThemeColors();
   const styles = useMemo(() => makeStyles(colors), [colors]);
+  const elevation = useElevation();
   const router = useRouter();
   const tag = tagFor(event);
   const when = formatWhen(event.start_datetime);
@@ -58,7 +60,9 @@ function SpotlightCard({ event, large }: { event: ApiEvent; large: boolean }) {
         haptics.tap();
         router.push(eventHref(event.id, 'home_spotlight'));
       }}
-      style={styles.card}
+      // elevation.card, the same lift as Home's flyers and compact rows. Not
+      // featured: three tiles at once would all claim to lead.
+      style={[styles.card, elevation.card]}
     >
       {event.image_url ? (
         <Image

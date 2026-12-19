@@ -120,7 +120,11 @@ function CarouselSection({
             data={section.events}
             horizontal
             showsHorizontalScrollIndicator={false}
-            contentContainerStyle={{ paddingHorizontal: 20, gap: 12 }}
+            // Bottom room for the cards' shadow (elevation.card reaches ~5pt
+            // below), which a horizontal list clips at its own edge; the
+            // negative margin gives the space back so the layout doesn't move.
+            contentContainerStyle={{ paddingHorizontal: 20, gap: 12, paddingBottom: 6 }}
+            style={{ marginBottom: -6 }}
             keyExtractor={(item) => `${item.source}-${item.source_event_id}`}
             // FlatList only redraws its cells when `data` or `extraData` changes.
             // Saved state isn't in `data`, so without this a bookmark tap saved
