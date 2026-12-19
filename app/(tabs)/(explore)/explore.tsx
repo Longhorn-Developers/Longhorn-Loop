@@ -41,6 +41,8 @@ import { useSavedEvents } from '@/app/lib/useSavedEvents';
 import { EventGridSkeleton } from '@/app/components/Skeleton';
 import { MOTION } from '@/app/lib/motion';
 import Animated, { FadeIn } from 'react-native-reanimated';
+import { GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
+import { useSwipeSwitch } from '@/app/lib/useSwipeSwitch';
 import LhlMapLocationIcon from '@/assets/icons/LhlMapLocationIcon';
 import LhlSearchIcon from '@/assets/icons/LhlSearchIcon';
 import { COLLEGES, collegeById, collegeForSource } from '@/shared/colleges';
@@ -58,7 +60,12 @@ import {
 import { ORG_SEARCH_MIN_QUERY, type OrgSortOption } from '@/shared/orgRegistration';
 import { TAXONOMY_BUCKETS } from '@/shared/taxonomy';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
-import { useLocalSearchParams, useRouter, type ErrorBoundaryProps } from 'expo-router';
+import {
+  useLocalSearchParams,
+  useNavigation,
+  useRouter,
+  type ErrorBoundaryProps,
+} from 'expo-router';
 import { BuildingsIcon, ListIcon } from 'phosphor-react-native';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { TextInputInstance } from 'react-native';
@@ -690,6 +697,71 @@ export default function ExploreScreen() {
     Keyboard.dismiss();
   }, []);
 
+  /**
+   * Tapping the Explore tab while already on Explore takes you back to the
+   * main page, like Home. Home gets that from the native tab bar for free (it
+   * pops to the root and scrolls its one scroll view to the top); Explore
+   * needs it by hand, because "the top" here also means no search, no filters,
+   * the list rather than the map, and the native scroll-to-top cannot tell
+   * which of Explore's stacked scroll views is the one showing.
+   *
+   * Two cases, both animated:
+   *  - Something is applied (search, pill, filter, sort): clear it all. That
+   *    changes gridKey, so the grid remounts at the top and plays its fade-in
+   *    (see listView), the same transition an interest tap uses.
+   *  - Already on the main list: scroll smoothly back to the top.
+   * Either way the map gives way to the list.
+   *
+   * Only while Explore's root is the focused screen. With an event pushed on
+   * top, the first tap is the native pop back to Explore, and the page is left
+   * as it was underneath; a second tap then resets it.
+   */
+  const listRef = useRef<FlatList<ApiEvent>>(null);
+  const resetToMain = () => {
+    dismissSearch();
+    setFiltersOpen(false);
+    setSelectedEventId(null);
+    setClusterEvents(null);
+    setPendingInterest(null);
+    setViewMode('list');
+    const onMainList =
+      selection.kind === 'all' &&
+      query === '' &&
+      !hasActiveFilters(filters) &&
+      activeOrgFilterCount(orgFilters) === 0 &&
+      eventSort === 'trending';
+    if (onMainList) {
+      listRef.current?.scrollToOffset({ offset: 0, animated: true });
+      return;
+    }
+    setSelection({ kind: 'all' });
+    setQuery('');
+    setFilters(EMPTY_FILTERS);
+    setOrgFilters(EMPTY_ORG_FILTERS);
+    setEventSort('trending');
+  };
+  // The latest version in a ref, so the listener below subscribes once and
+  // still sees current state when it fires.
+  const resetToMainRef = useRef(resetToMain);
+  useEffect(() => {
+    resetToMainRef.current = resetToMain;
+  });
+  const navigation = useNavigation();
+  useEffect(() => {
+    // The tab navigator is an ancestor, not the direct parent: Explore sits in
+    // its tab's own stack. Walk up to the first navigator whose state is a tab
+    // navigator's (NativeTabs on iOS / Android, Tabs on web).
+    let tabs = navigation.getParent();
+    while (tabs && tabs.getState()?.type !== 'tab') tabs = tabs.getParent();
+    if (!tabs) return;
+    // tabPress fires before the tab switches, so isFocused() still answers
+    // "was Explore already showing?". The generic parent does not type the
+    // event, hence the casts.
+    return (tabs as typeof navigation).addListener('tabPress' as never, () => {
+      if (navigation.isFocused()) resetToMainRef.current();
+    });
+  }, [navigation]);
+
   /** Stable identity: an inline arrow re-renders every Marker (see MapViewWrapper). */
   const handleMapPress = useCallback(() => {
     setSelectedEventId(null);
@@ -730,6 +802,37 @@ export default function ExploreScreen() {
   // They render orgs as the list's own rows (see body()); `orgSection` is only
   // the org block that rides above the events when searching from Trending.
   const showList = viewMode === 'list' || IS_WEB || orgMode;
+
+  /**
+   * Swipe between the list and the map (lib/useSwipeSwitch.ts). The map sits
+   * to the right of the list, as on the toggle: swipe left on the list for
+   * the map, swipe in from the left edge of the map for the list.
+   *
+   * Deliberately harder to trigger than the Orgs tab's swipe, because a
+   * sideways drag here is usually meant for something else -- the carousels
+   * on the list, panning on the map. The pan waits for 32pt of sideways
+   * travel before it starts, commits only past 40% of the width or on a
+   * hard fling, and on the map it can only start in a 28pt strip at the left
+   * edge, so panning the map never switches views. No swipe on web (no map
+   * there) or in the org views (nothing to map).
+   */
+  const swipe = useSwipeSwitch({
+    enabled: !IS_WEB && !orgMode,
+    canSwipe: (direction) => (direction === -1 ? viewMode === 'list' : viewMode === 'map'),
+    onSwitch: (direction) => {
+      dismissSearch();
+      if (direction === -1) {
+        setViewMode('map');
+      } else {
+        setViewMode('list');
+        setSelectedEventId(null);
+      }
+    },
+    activateAfter: 32,
+    commitFraction: 0.4,
+    commitVelocity: 1100,
+    edgeWidth: viewMode === 'map' ? 28 : undefined,
+  });
 
   // The map is built once and then kept (see body()). Built on first use, or
   // quietly a moment after the feed has loaded, so even the FIRST tap on the
@@ -1176,6 +1279,7 @@ export default function ExploreScreen() {
         entering={isSearching ? undefined : FadeIn.duration(MOTION.base)}
       >
         <FlatList
+          ref={listRef}
           data={showEventSection ? listEvents : []}
           extraData={savedIds}
           keyExtractor={keyExtractor}
@@ -1375,7 +1479,11 @@ export default function ExploreScreen() {
         resetKeys={[needle, activeSelectionKey, showList, filterKey, orgFilterKey]}
         message="Could not show these results. Try a different search."
       >
-        {body()}
+        <GestureHandlerRootView style={{ flex: 1 }}>
+          <GestureDetector gesture={swipe.gesture}>
+            <Animated.View style={[{ flex: 1 }, swipe.style]}>{body()}</Animated.View>
+          </GestureDetector>
+        </GestureHandlerRootView>
       </ResultsErrorBoundary>
 
       {/* OUTSIDE the boundary, for the same reason the header is: the sheet is

@@ -1,4 +1,7 @@
 import * as haptics from '@/app/lib/haptics';
+// Gesture-handler's ScrollView for the carousel, so swiping through the cards
+// scrolls them rather than starting Explore's list/map swipe (useSwipeSwitch).
+import { ScrollView as GHScrollView } from 'react-native-gesture-handler';
 import type { ApiEvent } from '@/app/components/EventCard';
 import EventFlyerPlaceholder from '@/app/components/EventFlyerPlaceholder';
 import { OVERLAY_TEXT } from '@/app/components/home/overlay';
@@ -13,7 +16,6 @@ import { useState } from 'react';
 import {
   Image,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
   View,
@@ -163,7 +165,7 @@ export default function ExploreTrendingHero({ events, now, onSeeAll }: Props) {
 
       <View onLayout={(e) => setTrackWidth(e.nativeEvent.layout.width)}>
         {trackWidth > 0 ? (
-          <ScrollView
+          <GHScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
             // Snap a card at a time. decelerationRate "fast" stops a flick on
@@ -190,7 +192,7 @@ export default function ExploreTrendingHero({ events, now, onSeeAll }: Props) {
                 position={`${i + 1} of ${cards.length}`}
               />
             ))}
-          </ScrollView>
+          </GHScrollView>
         ) : (
           <View style={{ height: HERO_HEIGHT + 6 }} />
         )}

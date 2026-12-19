@@ -50,17 +50,10 @@ import FollowCheckIcon from '@/assets/images/check-selected.svg';
 import VerifiedIcon from '@/assets/images/verified.svg';
 import { ORG_CATEGORIES, ORG_SEARCH_MIN_QUERY, type OrgCategory } from '@/shared/orgRegistration';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
+import { ScrollView as GHScrollView } from 'react-native-gesture-handler';
 import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
-import {
-  ActivityIndicator,
-  Image,
-  Keyboard,
-  Pressable,
-  ScrollView,
-  Text,
-  View,
-} from 'react-native';
+import { ActivityIndicator, Image, Keyboard, Pressable, Text, View } from 'react-native';
 import type { SvgProps } from 'react-native-svg';
 import { hitSlopFor } from '@/app/lib/tapTarget';
 import * as haptics from '@/app/lib/haptics';
@@ -359,7 +352,9 @@ export default function DiscoverPanel({ token }: { token: string | null }) {
             leftIcon={<LhlSearchIcon size={18} color={colors.inkSecondary} />}
           />
         </View>
-        <ScrollView
+        {/* Gesture-handler's ScrollView, so dragging the chips scrolls them
+            rather than starting the Orgs tab's page swipe (useSwipeSwitch). */}
+        <GHScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
           contentContainerStyle={{ gap: 8, paddingHorizontal: 20 }}
@@ -379,7 +374,7 @@ export default function DiscoverPanel({ token }: { token: string | null }) {
               onPress={() => setCategory(category === c ? null : c)}
             />
           ))}
-        </ScrollView>
+        </GHScrollView>
       </View>
 
       {browsing && hero ? (
