@@ -1,7 +1,8 @@
 // The POST /events/create form body, built from the create wizard's answers.
 //
-// Its own module (LOOP-365) because two screens now submit it: Post Event on
-// the Extras step, and Save as draft on the last two steps. A draft is the
+// Its own module (LOOP-365) because two things submit it: Post (via
+// usePostEvent, on Review & post since LOOP-399), and Save as draft on
+// Event details and Review. A draft is the
 // same form plus status=draft, so both go through this one builder rather
 // than a second copy that would drift from it.
 
@@ -9,6 +10,7 @@ import { parseCapacityInput } from '@/app/components/org/EditEventOverlay';
 import type { CreateEventData } from '@/app/context/CreateEventContext';
 import { appendImageFile } from '@/app/lib/imageForm';
 import { searchPlace } from '@/app/lib/localSearch';
+import { expandSchedule } from '@/shared/eventRecurrence';
 import { toExternalHttpUrl } from '@/shared/externalUrl';
 
 function appendOptional(form: FormData, key: string, value: string | null | undefined) {
@@ -62,9 +64,44 @@ export async function buildCreateEventForm(
     form.append('host_organization_id', String(data.poster.id));
   }
   appendOptional(form, 'description', data.description);
-  if (data.startDatetime) form.append('start_datetime', data.startDatetime);
-  if (data.dateMode === 'range' && data.endDatetime) {
-    form.append('end_datetime', data.endDatetime);
+  // The FIRST occurrence of the schedule, not the raw fields (LOOP-398). The
+  // two differ for an all-day event (the raw start still carries whatever
+  // time the pill last showed; the occurrence is Austin midnight) and for a
+  // series whose start date was removed from it. The end is always sent now:
+  // the step fills it in (start + 1 hr) rather than asking whether there is
+  // one, and expandSchedule never yields an end before its start.
+  //
+  const occurrences = data.startDatetime
+    ? expandSchedule({
+        startIso: data.startDatetime,
+        endIso: data.endDatetime,
+        allDay: data.allDay,
+        repeat: data.repeat,
+        pickedDates: data.pickedDates,
+        excludedDates: data.excludedDates,
+        addedDates: data.addedDates,
+      })
+    : [];
+  const first = occurrences[0];
+  if (first) {
+    form.append('start_datetime', first.startIso);
+    form.append('end_datetime', first.endIso);
+  }
+  // A series (LOOP-399): every date, so the Worker writes one event per row
+  // of the "Dates in this series" list in a single atomic request. The
+  // top-level start/end above still go too -- a Worker that predates the
+  // field ignores it and posts the first date, rather than failing.
+  //
+  // Never for a draft: the server refuses a series draft (the Drafts tab has
+  // no notion of one), so Save as draft keeps the first date, as it always
+  // has, and Review & post only offers it for a single event.
+  if (occurrences.length > 1 && !options.draft) {
+    form.append(
+      'occurrences',
+      JSON.stringify(
+        occurrences.map((o) => ({ start_datetime: o.startIso, end_datetime: o.endIso })),
+      ),
+    );
   }
   appendOptional(form, 'location', data.locationFull);
   // Not appendOptional: the column is NOT NULL and the server validates the

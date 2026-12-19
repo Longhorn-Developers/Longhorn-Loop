@@ -22,10 +22,16 @@ export type VenueType = (typeof VENUE_TYPES)[number];
  */
 export const DEFAULT_VENUE_TYPE: VenueType = 'in_person';
 
-/** What each option is called in the UI. The stored values are never shown. */
+/**
+ * What each option is called in the UI. The stored values are never shown.
+ *
+ * "In person" / "Online" since LOOP-397, the words on the refreshed create
+ * wizard's Where chips. "Online" also matches the stored value, so the label
+ * an officer picks and the one the preview echoes back are the same word.
+ */
 export const VENUE_TYPE_LABELS: Record<VenueType, string> = {
-  in_person: 'In Person',
-  online: 'Virtual',
+  in_person: 'In person',
+  online: 'Online',
 };
 
 /**

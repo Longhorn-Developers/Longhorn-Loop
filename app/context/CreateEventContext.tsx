@@ -1,6 +1,12 @@
+import {
+  expandSchedule,
+  type DateKey,
+  type Occurrence,
+  type RepeatRule,
+} from '@/shared/eventRecurrence';
 import type { EventTypeId } from '@/shared/eventTypes';
 import { DEFAULT_VENUE_TYPE, type VenueType } from '@/shared/venueType';
-import React, { createContext, useContext, useRef, useState } from 'react';
+import React, { createContext, useContext, useMemo, useRef, useState } from 'react';
 
 export type PosterKind = 'personal' | 'org';
 
@@ -39,8 +45,6 @@ export const MAX_INTEREST_TAGS = 5;
 // 400 at submit time.
 export type { EventTypeId };
 
-export type DateMode = 'single' | 'range';
-
 export interface CreateEventData {
   poster: CreateEventPoster | null;
   discoveryBucket: DiscoveryBucketId | null;
@@ -48,9 +52,29 @@ export interface CreateEventData {
   title: string;
   description: string;
   eventType: EventTypeId | null;
-  dateMode: DateMode;
+  /**
+   * The first (or only) occurrence. Always a start AND an end since LOOP-398:
+   * the refreshed step draws both rows and fills the end in an hour after the
+   * start, so the old Single Day / Date Range switch (`dateMode`) -- which
+   * existed only to decide whether an end was asked for -- is gone. A
+   * multi-day event is simply an Ends date after the Starts date.
+   */
   startDatetime: string | null;
   endDatetime: string | null;
+  /** Midnight to 23:59:59 Austin time; the time pills and Duration hide. */
+  allDay: boolean;
+  /**
+   * The series rule from the Repeat sheet, or null for "Does not repeat".
+   * Mutually exclusive with pickedDates: choosing one clears the other, so
+   * the expansion never has to decide which of two answers wins.
+   */
+  repeat: RepeatRule | null;
+  /** "Select multiple dates" (the Pick dates sheet). Empty when unused. */
+  pickedDates: DateKey[];
+  /** Rule dates removed from the series list with a row's X. */
+  excludedDates: DateKey[];
+  /** Dates added to a rule's series with "Add a date". */
+  addedDates: DateKey[];
   locationFull: string;
   /** In-person vs online. Required by the server since LOOP-260. */
   venueType: VenueType;
@@ -73,32 +97,35 @@ export interface CreateEventData {
   imageMimeType: string | null;
 }
 
-// The six steps of the flow, in order. The create tab renders the component
-// for the current step; advancing/going back moves through this list rather
-// than pushing routes, so the tab bar stays mounted the whole time.
+// The five steps of the flow, in order (LOOP-397). The create tab renders the
+// component for the current step; advancing/going back moves through this
+// list rather than pushing routes, so the tab bar stays mounted the whole time.
+//
+// There used to be six: Details, then When, then an "Optional Extras" step
+// holding venue, location, flyer, perks, RSVP link and capacity. The refreshed
+// Figma (section 7, "Create event -- refreshed") folds venue + location into
+// Details as "Where", tucks flyer / RSVP / perks under a collapsible "More
+// options" on the same step, and leaves timing as the last step on its own.
+//
+// `whenIsIt` is the timing step (LOOP-398: single event, repeat rule or picked
+// dates). Posting happens one screen later, on Review & post -- see
+// CREATE_EVENT_SCREENS.
 export const CREATE_EVENT_STEPS = [
   'whosPosting',
   'discoveryBucket',
   'interestTags',
   'eventDetails',
   'whenIsIt',
-  'optionalExtras',
 ] as const;
 
 export type CreateEventStep = (typeof CREATE_EVENT_STEPS)[number];
 
 /**
- * The one-word name of each step, shown under its segment in the indicator.
+ * The name of each step, read out by a screen reader on its progress segment.
  *
- * Deliberately short. Six of these share the screen width, so at 375pt each
- * column gets about 50pt -- "Category" is already close to that, and anything
- * longer either truncates or forces the labels to a size nobody can read.
- *
- * These describe THIS flow, not the one in the design exploration, which was
- * mocked up with Details / Date & Time / Tags / Location / Photo / Review. The
- * real wizard asks who is posting first and folds location and photo into a
- * single optional step at the end, so those labels would have been wrong on
- * four of six segments.
+ * No longer drawn: the refreshed design's progress bar is five bare segments
+ * (LOOP-397), with the step's full title right underneath it. The names stay
+ * so a VoiceOver user tapping a completed segment still hears where it goes.
  */
 export const CREATE_EVENT_STEP_LABELS: Record<CreateEventStep, string> = {
   whosPosting: 'Poster',
@@ -106,18 +133,62 @@ export const CREATE_EVENT_STEP_LABELS: Record<CreateEventStep, string> = {
   interestTags: 'Tags',
   eventDetails: 'Details',
   whenIsIt: 'Date',
-  optionalExtras: 'Extras',
 };
 
 export const CREATE_EVENT_STEP_COUNT = CREATE_EVENT_STEPS.length;
 
+/**
+ * Every screen the wizard walks through: the five numbered steps, then
+ * "Review & post" (LOOP-399). `stepIndex` indexes THIS list.
+ *
+ * Review is a screen and not a sixth step because the Figma draws it as one:
+ * no progress bar, "ALMOST DONE" where the "STEP N OF 5" eyebrow would be. So
+ * the numbered steps (and every "OF 5" counted from CREATE_EVENT_STEPS) stay
+ * five, while Continue, Back and the edge swipe treat Review as the next
+ * screen like any other -- which they could not if it were a modal flag the
+ * way `previewing` is.
+ */
+export const CREATE_EVENT_SCREENS = [...CREATE_EVENT_STEPS, 'review'] as const;
+
+export type CreateEventScreen = (typeof CREATE_EVENT_SCREENS)[number];
+
+/** Index of Review & post in CREATE_EVENT_SCREENS. */
+export const REVIEW_SCREEN_INDEX = CREATE_EVENT_SCREENS.indexOf('review');
+
+/**
+ * What the "Posted" screen shows (LOOP-399): a snapshot taken when the post
+ * succeeds, because reset() clears the draft in the same moment -- the
+ * screen describes what WAS posted, and must not read the empty wizard that
+ * is now underneath it.
+ */
+export interface PostedSummary {
+  title: string;
+  /** The created events' ids, in date order (one for a single event). */
+  eventIds: number[];
+  occurrences: Occurrence[];
+  allDay: boolean;
+  repeat: RepeatRule | null;
+}
+
 interface CreateEventContextType {
   data: CreateEventData;
+  /**
+   * Every event the draft will create, expanded from the timing fields in
+   * Austin time (shared/eventRecurrence.ts). Empty until a start is set; one
+   * entry for a single event.
+   *
+   * THE HAND-OFF TO LOOP-399, which posts a series: it reads this list rather
+   * than re-expanding the rule, so what gets created is exactly the "Dates in
+   * this series" list the officer was shown. Derived (memoised from `data`)
+   * rather than stored next to it, so it cannot go stale when the start time
+   * or the rule changes and some code path forgets to recompute it.
+   */
+  occurrences: Occurrence[];
   update: (partial: Partial<CreateEventData>) => void;
   reset: () => void;
   /** Index into CREATE_EVENT_STEPS of the step currently shown. */
   stepIndex: number;
-  step: CreateEventStep;
+  step: CreateEventScreen;
   goNext: () => void;
   goBack: () => void;
   /**
@@ -128,6 +199,15 @@ interface CreateEventContextType {
    * check that the current step is even answered.
    */
   goToStep: (index: number) => void;
+  /**
+   * An Edit link on Review & post (LOOP-399): goToStep, plus a promise that
+   * Continue on that step comes straight back to Review instead of walking
+   * through every step in between, all of which are already answered.
+   */
+  editFromReview: (index: number) => void;
+  /** The success screen's snapshot, or null while the wizard is showing. */
+  posted: PostedSummary | null;
+  setPosted: (posted: PostedSummary | null) => void;
   /**
    * Which way the last move went.
    *
@@ -141,10 +221,10 @@ interface CreateEventContextType {
   /**
    * Whether the draft preview is open over the wizard.
    *
-   * Deliberately NOT a seventh entry in CREATE_EVENT_STEPS: the preview is not
+   * Deliberately NOT a sixth entry in CREATE_EVENT_STEPS: the preview is not
    * a step you complete, it is a look at what you already have. Putting it in
-   * that list would make StepPills read "7 of 7", let Back walk into it from
-   * step 5, and make the linear index mean two different things.
+   * that list would make the header read "STEP 6 OF 6", let Back walk into it
+   * from the last step, and make the linear index mean two different things.
    */
   previewing: boolean;
   setPreviewing: (previewing: boolean) => void;
@@ -157,9 +237,13 @@ const DEFAULT_DATA: CreateEventData = {
   title: '',
   description: '',
   eventType: null,
-  dateMode: 'single',
   startDatetime: null,
   endDatetime: null,
+  allDay: false,
+  repeat: null,
+  pickedDates: [],
+  excludedDates: [],
+  addedDates: [],
   locationFull: '',
   venueType: DEFAULT_VENUE_TYPE,
   rsvpUrl: '',
@@ -173,6 +257,7 @@ const DEFAULT_DATA: CreateEventData = {
 
 const CreateEventContext = createContext<CreateEventContextType>({
   data: DEFAULT_DATA,
+  occurrences: [],
   update: () => {},
   reset: () => {},
   stepIndex: 0,
@@ -180,6 +265,9 @@ const CreateEventContext = createContext<CreateEventContextType>({
   goNext: () => {},
   goBack: () => {},
   goToStep: () => {},
+  editFromReview: () => {},
+  posted: null,
+  setPosted: () => {},
   stepDirection: 'none',
   previewing: false,
   setPreviewing: () => {},
@@ -192,6 +280,39 @@ export function CreateEventProvider({ children }: { children: React.ReactNode })
   // triggers, and it should never cause a render of its own.
   const stepDirection = useRef<'forward' | 'backward' | 'none'>('none');
   const [previewing, setPreviewing] = useState(false);
+  const [posted, setPosted] = useState<PostedSummary | null>(null);
+  /**
+   * The step an Edit link on Review jumped to, or null. Continue from that
+   * step -- or from any later one -- returns to Review. "Or later" because a
+   * step can hand off backwards (step 3's Change goes to step 2): Continue on
+   * step 2 then walks forward to step 3 as usual, since the bucket change
+   * cleared the tags and step 3 has to be answered again before Review.
+   */
+  const reviewReturn = useRef<number | null>(null);
+
+  const occurrences = useMemo(
+    () =>
+      data.startDatetime
+        ? expandSchedule({
+            startIso: data.startDatetime,
+            endIso: data.endDatetime,
+            allDay: data.allDay,
+            repeat: data.repeat,
+            pickedDates: data.pickedDates,
+            excludedDates: data.excludedDates,
+            addedDates: data.addedDates,
+          })
+        : [],
+    [
+      data.startDatetime,
+      data.endDatetime,
+      data.allDay,
+      data.repeat,
+      data.pickedDates,
+      data.excludedDates,
+      data.addedDates,
+    ],
+  );
 
   const update = (partial: Partial<CreateEventData>) => {
     setData((prev) => ({ ...prev, ...partial }));
@@ -202,6 +323,9 @@ export function CreateEventProvider({ children }: { children: React.ReactNode })
     setData(DEFAULT_DATA);
     setStepIndex(0);
     stepDirection.current = 'none';
+    reviewReturn.current = null;
+    // `posted` is deliberately NOT cleared: reset() runs as the post succeeds,
+    // which is exactly when the Posted screen goes up over the fresh wizard.
     // Otherwise posting from a preview-then-back flow leaves previewing true,
     // and the next event you create opens straight into a preview of nothing.
     setPreviewing(false);
@@ -209,7 +333,14 @@ export function CreateEventProvider({ children }: { children: React.ReactNode })
 
   const goNext = () => {
     stepDirection.current = 'forward';
-    setStepIndex((i) => Math.min(i + 1, CREATE_EVENT_STEPS.length - 1));
+    const target = reviewReturn.current;
+    setStepIndex((i) => {
+      if (target !== null && i >= target) {
+        reviewReturn.current = null;
+        return REVIEW_SCREEN_INDEX;
+      }
+      return Math.min(i + 1, CREATE_EVENT_SCREENS.length - 1);
+    });
   };
 
   const goBack = () => {
@@ -222,17 +353,26 @@ export function CreateEventProvider({ children }: { children: React.ReactNode })
     setStepIndex((i) => (index >= 0 && index < i ? index : i));
   };
 
+  const editFromReview = (index: number) => {
+    reviewReturn.current = index;
+    goToStep(index);
+  };
+
   return (
     <CreateEventContext.Provider
       value={{
         data,
+        occurrences,
         update,
         reset,
         stepIndex,
-        step: CREATE_EVENT_STEPS[stepIndex],
+        step: CREATE_EVENT_SCREENS[stepIndex],
         goNext,
         goBack,
         goToStep,
+        editFromReview,
+        posted,
+        setPosted,
         // Reading a ref in render, deliberately. The direction is only ever
         // written immediately before a setStepIndex in the same handler, so
         // the re-render that publishes a new stepIndex is the one that reads

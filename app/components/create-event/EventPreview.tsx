@@ -25,6 +25,7 @@
 // stay where the user left them, and the preview never becomes a second place
 // where an event can be published from.
 
+import * as haptics from '@/app/lib/haptics';
 import EventFlyerPlaceholder from '@/app/components/EventFlyerPlaceholder';
 import ExpandableText from '@/app/components/ExpandableText';
 import ArrowLeftIcon from '@/assets/images/arrow-left.svg';
@@ -48,7 +49,12 @@ const POSTER_ASPECT = 0.72;
 export default function EventPreview() {
   const colors = useThemeColors();
   const styles = useMemo(() => makeStyles(colors), [colors]);
-  const { data, setPreviewing } = useCreateEvent();
+  const { data, setPreviewing, occurrences } = useCreateEvent();
+  // The first event that will actually be posted, not the raw Starts value:
+  // the start's date can be one removed from the series, and an all-day
+  // event has no clock time to show (LOOP-398 review). Review & post and
+  // Posted read occurrences the same way.
+  const first = occurrences[0] ?? null;
   const tabBarOverlap = useTabBarOverlap();
 
   const close = () => setPreviewing(false);
@@ -103,7 +109,10 @@ export default function EventPreview() {
             >
               <TouchableOpacity
                 hitSlop={hitSlopFor(40, 40)}
-                onPress={close}
+                onPress={() => {
+                  haptics.tap();
+                  close();
+                }}
                 style={styles.backButton}
                 accessibilityRole="button"
                 accessibilityLabel="Back to editing"
@@ -147,10 +156,12 @@ export default function EventPreview() {
               </View>
               <View style={{ flex: 1 }}>
                 <Text style={styles.metaPrimary}>
-                  {data.startDatetime ? formatShortDate(data.startDatetime) : 'Date TBD'}
+                  {first ? formatShortDate(first.startIso) : 'Date TBD'}
                 </Text>
-                {data.startDatetime ? (
-                  <Text style={styles.metaSecondary}>{formatShortTime(data.startDatetime)}</Text>
+                {first ? (
+                  <Text style={styles.metaSecondary}>
+                    {data.allDay ? 'All day' : formatShortTime(first.startIso)}
+                  </Text>
                 ) : null}
               </View>
             </View>
@@ -197,7 +208,10 @@ export default function EventPreview() {
           {/* The one action. Deliberately not a second Post button — see the
               note at the top of this file. */}
           <TouchableOpacity
-            onPress={close}
+            onPress={() => {
+              haptics.tap();
+              close();
+            }}
             style={styles.doneButton}
             accessibilityRole="button"
             accessibilityLabel="Back to editing"
