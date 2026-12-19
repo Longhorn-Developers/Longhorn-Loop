@@ -7,6 +7,7 @@ import { type Elevation, useElevation } from '@/app/lib/elevation';
 import { INTEREST_CATEGORIES } from '@/app/lib/interestCategories';
 import type { ThemeColors } from '@/app/lib/themeColors';
 import { useThemeColors } from '@/app/lib/themeColors';
+import { useBucketColors } from '@/app/lib/bucketColors';
 import React, { useState, useMemo } from 'react';
 import { SafeAreaView, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 
@@ -63,6 +64,7 @@ export default function DiscoveryBucket() {
   const elevation = useElevation();
   const colors = useThemeColors();
   const styles = useMemo(() => makeStyles(colors, elevation), [colors, elevation]);
+  const bucketColors = useBucketColors();
   const { data, update, goNext } = useCreateEvent();
   const selectedId = data.discoveryBucket;
   const canContinue = selectedId !== null;
@@ -157,6 +159,10 @@ export default function DiscoveryBucket() {
           {BUCKETS.map((bucket) => {
             const isSelected = bucket.id === selectedId;
             const { Icon, iconSize } = bucket;
+            // The bucket's own tile, selected or not: it is the bucket's colour
+            // (and the one step 3 shows), not a selection marker. A pastel
+            // plate reads on the brand-filled selected row as well.
+            const tint = bucketColors(bucket.id);
             return (
               <TouchableOpacity
                 key={bucket.id}
@@ -170,12 +176,8 @@ export default function DiscoveryBucket() {
                 }}
                 style={[styles.bucketCard, isSelected && styles.bucketCardSelected]}
               >
-                <View style={[styles.avatar, isSelected && styles.avatarSelected]}>
-                  <Icon
-                    width={iconSize.width}
-                    height={iconSize.height}
-                    color={isSelected ? colors.brand : colors.ink}
-                  />
+                <View style={[styles.avatar, { backgroundColor: tint.tile }]}>
+                  <Icon width={iconSize.width} height={iconSize.height} color={tint.icon} />
                 </View>
                 <View style={styles.bucketText}>
                   <Text style={[styles.bucketTitle, isSelected && styles.bucketTextSelected]}>
@@ -292,11 +294,6 @@ const makeStyles = (c: ThemeColors, elevation: Elevation) =>
       backgroundColor: c.surfaceMuted,
       alignItems: 'center',
       justifyContent: 'center',
-    },
-    // The tile inverts with the card: a light plate holding a brand-coloured
-    // icon, so the icon stays legible now that the row behind it is brand.
-    avatarSelected: {
-      backgroundColor: '#FFFFFF',
     },
     bucketText: {
       flex: 1,

@@ -7,6 +7,7 @@ import { MAX_INTEREST_TAGS, useCreateEvent } from '@/app/context/CreateEventCont
 import { INTEREST_CATEGORIES } from '@/app/lib/interestCategories';
 import type { ThemeColors } from '@/app/lib/themeColors';
 import { useThemeColors } from '@/app/lib/themeColors';
+import { useBucketColors } from '@/app/lib/bucketColors';
 import { type Elevation, useElevation } from '@/app/lib/elevation';
 import { hitSlopFor } from '@/app/lib/tapTarget';
 import React, { useState, useMemo } from 'react';
@@ -26,6 +27,7 @@ const CHANGE_HEIGHT = 25;
 export default function InterestTags() {
   const elevation = useElevation();
   const colors = useThemeColors();
+  const bucketColors = useBucketColors();
   const styles = useMemo(() => makeStyles(colors, elevation), [colors, elevation]);
   const { data, update, goNext, goToStep } = useCreateEvent();
 
@@ -82,8 +84,10 @@ export default function InterestTags() {
             lives. */}
         {bucket ? (
           <View style={styles.bucketCard}>
-            <View style={styles.bucketAvatar}>
-              <bucket.icon width={22} height={22} color={colors.ink} />
+            {/* Same tile colour the bucket had on step 2, so the choice carries
+                over visually (app/lib/bucketColors.ts). */}
+            <View style={[styles.bucketAvatar, { backgroundColor: bucketColors(bucket.id).tile }]}>
+              <bucket.icon width={22} height={22} color={bucketColors(bucket.id).icon} />
             </View>
             <View style={styles.bucketText}>
               <Text style={styles.bucketTitle} numberOfLines={1}>
