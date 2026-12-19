@@ -12,7 +12,8 @@
 // MADE TO BE DELIBERATE. A sideways flick while scrolling should not throw you
 // onto the other view. So:
 //  - the pan only starts after `activateAfter` points sideways, and fails as
-//    soon as the finger moves 12pt vertically first (it is a scroll then);
+//    soon as the finger moves `failAfterY` points vertically first (it is a
+//    scroll then);
 //  - it commits only past `commitFraction` of the screen width or on a fast
 //    fling, otherwise it springs back;
 //  - a direction with nothing to go to resists instead of moving, which says
@@ -56,6 +57,7 @@ export function useSwipeSwitch({
   activateAfter = 20,
   commitFraction = 0.25,
   commitVelocity = 700,
+  failAfterY = 12,
   edgeWidth,
   enabled = true,
 }: {
@@ -66,6 +68,8 @@ export function useSwipeSwitch({
   activateAfter?: number;
   commitFraction?: number;
   commitVelocity?: number;
+  /** Vertical travel that turns the touch into a scroll instead. */
+  failAfterY?: number;
   /** If set, a swipe must start within this many points of the left edge. */
   edgeWidth?: number;
   enabled?: boolean;
@@ -110,7 +114,7 @@ export function useSwipeSwitch({
   let gesture = Gesture.Pan()
     .enabled(enabled)
     .activeOffsetX([-activateAfter, activateAfter])
-    .failOffsetY([-12, 12])
+    .failOffsetY([-failAfterY, failAfterY])
     .onUpdate((e) => {
       const allowed = e.translationX < 0 ? canLeft : canRight;
       // Follows the finger at a third of its travel: enough to feel attached,

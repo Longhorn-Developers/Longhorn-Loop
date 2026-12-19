@@ -50,6 +50,13 @@ export default function OrgsScreen() {
   const swipe = useSwipeSwitch({
     canSwipe: (direction) => (direction === -1 ? tab === 'mine' : tab === 'discover'),
     onSwitch: (direction) => select(direction === -1 ? 'discover' : 'mine'),
+    // Looser than the defaults (and much looser than Explore's list/map
+    // swipe): nothing on this page uses sideways drags except the chip row,
+    // so a short, slightly diagonal swipe is enough to switch.
+    activateAfter: 12,
+    commitFraction: 0.15,
+    commitVelocity: 400,
+    failAfterY: 24,
   });
   const onToggle = (next: OrgsTab) => {
     if (next === tab) return;
