@@ -16,7 +16,7 @@ import * as haptics from '@/app/lib/haptics';
 import type { ApiEvent } from '@/app/components/EventCard';
 import EventFlyerPlaceholder from '@/app/components/EventFlyerPlaceholder';
 import CaptionScrim from '@/app/components/home/CaptionScrim';
-import { DIM, OVERLAY_TEXT, PILL_FILL } from '@/app/components/home/overlay';
+import { DIM, OVERLAY_TEXT, OVERLAY_TEXT_SHADOW, PILL_FILL } from '@/app/components/home/overlay';
 import { formatDay, formatTime } from '@/app/components/home/when';
 import { useElevation } from '@/app/lib/elevation';
 import { useThemeColors, type ThemeColors } from '@/app/lib/themeColors';
@@ -76,7 +76,9 @@ function SpotlightCard({ event, large }: { event: ApiEvent; large: boolean }) {
         <EventFlyerPlaceholder seed={event.id} />
       )}
       <View style={[StyleSheet.absoluteFill, { backgroundColor: DIM }]} pointerEvents="none" />
-      <CaptionScrim />
+      {/* The compact tiles get the full-card scrim: their text fills nearly the
+          whole tile, so the standard bottom fade left the title on bare photo. */}
+      <CaptionScrim coverage={large ? 'bottom' : 'full'} />
 
       {tag ? (
         <View style={styles.tag}>
@@ -87,10 +89,13 @@ function SpotlightCard({ event, large }: { event: ApiEvent; large: boolean }) {
       ) : null}
 
       <View style={styles.caption}>
-        <Text style={[styles.title, large ? styles.titleLarge : null]} numberOfLines={2}>
+        <Text
+          style={[styles.title, large ? styles.titleLarge : styles.compactText]}
+          numberOfLines={2}
+        >
           {event.title}
         </Text>
-        {when ? <Text style={styles.when}>{when}</Text> : null}
+        {when ? <Text style={[styles.when, large ? null : styles.compactText]}>{when}</Text> : null}
       </View>
     </Pressable>
   );
@@ -162,6 +167,13 @@ const makeStyles = (c: ThemeColors) =>
       fontFamily: 'Roboto-Flex-SemiBold',
       fontSize: 14,
       lineHeight: 18,
+    },
+    // Compact tiles only: a soft shadow under the title and time, on top of
+    // the full scrim, for the brightest flyers.
+    compactText: {
+      textShadowColor: OVERLAY_TEXT_SHADOW,
+      textShadowOffset: { width: 0, height: 1 },
+      textShadowRadius: 2,
     },
     titleLarge: {
       fontSize: 17,
