@@ -4,6 +4,7 @@ import ExploreInterestGrid, {
 } from '@/app/components/explore/ExploreInterestsGrid';
 import { trendingEvents } from '@/app/components/explore/ExploreTrendingHero';
 import FlyerCard from '@/app/components/home/FlyerCard';
+import OrgsForYouList from '@/app/components/orgs/OrgsForYouList';
 import { useOnboarding } from '@/app/context/OnboardingContext';
 import { api } from '@/app/lib/api';
 import { INTEREST_CATEGORIES } from '@/app/lib/interestCategories';
@@ -80,6 +81,9 @@ export default function ViewAllScreen() {
   const upcoming = section === 'upcoming';
   const trending = section === 'trending';
   const interests = section === 'interests';
+  // Home's Orgs For You row. Orgs, not events, so it has its own list
+  // (OrgsForYouList) and none of the event queries below run for it.
+  const orgs = section === 'orgs';
   const { data } = useOnboarding();
   const token = data.token || null;
   const { savedIds, toggleSave: handleToggleSave } = useSavedEvents(token);
@@ -122,7 +126,7 @@ export default function ViewAllScreen() {
       bucketId
         ? api.get<EventsListResponse>(`/feed/bucket/${bucketId}?limit=50`, { token })
         : api.get<EventsListResponse>(`/events?${search}&limit=50`, { token }),
-    enabled: !upcoming && !trending && !interests,
+    enabled: !upcoming && !trending && !interests && !orgs,
     staleTime: 30_000,
   });
 
@@ -167,7 +171,27 @@ export default function ViewAllScreen() {
         </TouchableOpacity>
       </View>
 
-      {interests ? (
+      {orgs ? (
+        <OrgsForYouList
+          key={openKey}
+          token={token}
+          bottomInset={32 + tabBarOverlap}
+          header={
+            <Text
+              accessibilityRole="header"
+              style={{
+                fontFamily: 'Roboto-Flex-Bold',
+                fontSize: 28,
+                color: colors.ink,
+                marginTop: 8,
+                marginBottom: 4,
+              }}
+            >
+              {title || 'Orgs For You'}
+            </Text>
+          }
+        />
+      ) : interests ? (
         <ScrollView
           key={openKey}
           contentContainerStyle={{ paddingHorizontal: GUTTER, paddingBottom: 32 + tabBarOverlap }}
