@@ -160,8 +160,7 @@ export default function DiscoveryBucket() {
             const isSelected = bucket.id === selectedId;
             const { Icon, iconSize } = bucket;
             // The bucket's own tile, selected or not: it is the bucket's colour
-            // (and the one step 3 shows), not a selection marker. A pastel
-            // plate reads on the brand-filled selected row as well.
+            // (and the one step 3 shows), not a selection marker.
             const tint = bucketColors(bucket.id);
             return (
               <TouchableOpacity
@@ -180,12 +179,8 @@ export default function DiscoveryBucket() {
                   <Icon width={iconSize.width} height={iconSize.height} color={tint.icon} />
                 </View>
                 <View style={styles.bucketText}>
-                  <Text style={[styles.bucketTitle, isSelected && styles.bucketTextSelected]}>
-                    {bucket.title}
-                  </Text>
-                  <Text style={[styles.bucketDescription, isSelected && styles.bucketTextSelected]}>
-                    {bucket.description}
-                  </Text>
+                  <Text style={styles.bucketTitle}>{bucket.title}</Text>
+                  <Text style={styles.bucketDescription}>{bucket.description}</Text>
                 </View>
               </TouchableOpacity>
             );
@@ -275,17 +270,15 @@ const makeStyles = (c: ThemeColors, elevation: Elevation) =>
       backgroundColor: c.surface,
       ...elevation.card,
     },
-    // Filled, not tinted, and no checkmark. A tick beside a tinted row is the
-    // universal shape of a multi-select list, and people were reading these as
-    // checkboxes — you can only pick one bucket. A solid fill is the shape of a
-    // chosen segment, and it does not need a second marker to say so.
+    // Same selected look as step 1's poster rows (WhosPosting.tsx
+    // posterCardSelected): brand edge on the soft brand fill, text unchanged,
+    // so the two pick-one steps read as one control. Was a solid brand fill
+    // with white text, which looked like a different component from step 1.
+    // Still no checkmark: a tick beside each row read as multi-select, and you
+    // can only pick one bucket.
     bucketCardSelected: {
       borderColor: c.brand,
-      backgroundColor: c.brand,
-    },
-    // White on #BD5500 is 4.7:1 — the same pairing PrimaryButton already ships.
-    bucketTextSelected: {
-      color: '#FFFFFF',
+      backgroundColor: c.brandSoft,
     },
     avatar: {
       width: 38,

@@ -477,6 +477,10 @@ export default function EventDetails() {
                 placeholderTextColor={colors.inkMuted}
                 maxLength={TITLE_MAX}
                 returnKeyType="next"
+                // Next goes straight to the description, keeping the keyboard
+                // up; its onFocus then scrolls it into view like a tap does.
+                submitBehavior="submit"
+                onSubmitEditing={() => descriptionRef.current?.focus()}
                 className={`h-[44px] px-[12px] font-roboto text-[16px] text-lhlInk ${fieldClass({
                   invalid: attempted && missingTitle,
                 })}`}
