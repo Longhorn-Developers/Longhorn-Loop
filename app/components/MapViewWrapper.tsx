@@ -5,7 +5,6 @@ import { useAnimatedValue } from '@/app/lib/useAnimatedValue';
 import { useThemeColors } from '@/app/lib/themeColors';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Easing, Platform, Text, View } from 'react-native';
-import { useTabBarOverlap } from '@/app/lib/glassTabBar';
 import MapView, { Marker } from 'react-native-maps';
 import { useReduceMotion } from '@/app/lib/motion';
 
@@ -104,7 +103,6 @@ export default function MapViewWrapper({
 }: MapViewWrapperProps) {
   // The map draws under a floating glass tab bar (LOOP-328); its padding keeps
   // Apple's Legal link and the camera's centre above the bar.
-  const tabBarOverlap = useTabBarOverlap();
   // Hook must be called before any conditional return to satisfy the
   // rules of hooks.
   const pinJustPressed = useRef(false);
@@ -175,7 +173,12 @@ export default function MapViewWrapper({
     <View style={{ flex: 1 }}>
       <MapView
         style={{ flex: 1 }}
-        mapPadding={{ top: 0, right: 0, bottom: tabBarOverlap, left: 0 }}
+        // No bottom mapPadding for the tab bar any more. It was added with the
+        // glass bar (LOOP-328) to lift the Apple Maps logo and "Legal" link
+        // clear of it, but MKMapView already keeps those inside its own safe
+        // area, which on iOS includes the bar. The two stacked, and the legal
+        // line ended up a whole bar-height above the tab bar. Android's classic
+        // bar takes its own space, so it never needed the padding either.
         // The map is uncontrolled, so initialRegion is read once, at mount --
         // and any REMOUNT therefore snaps the camera back to it. body() in
         // explore.tsx swaps this whole subtree out for a spinner whenever the

@@ -18,6 +18,7 @@ import { useElevation } from '@/app/lib/elevation';
 import { eventHref } from '@/app/lib/signals';
 import { hitSlopFor } from '@/app/lib/tapTarget';
 import { useThemeColors } from '@/app/lib/themeColors';
+import SeeAllLink from '@/app/components/SeeAllLink';
 import { TYPE } from '@/app/lib/typography';
 import { ChevronRightIcon } from '@/assets/icons/LhlOrgsIcons';
 import CheckIcon from '@/assets/images/check-selected.svg';
@@ -144,21 +145,16 @@ export function SectionHeading({
       </View>
       {right}
       {onSeeAll ? (
-        <Pressable
-          accessibilityRole="button"
+        <SeeAllLink
           accessibilityLabel={`See all ${title.toLowerCase()}`}
-          onPress={() => {
-            haptics.tap();
-            onSeeAll();
-          }}
+          onPress={onSeeAll}
           hitSlop={hitSlopFor(18)}
-          className="flex-row items-center"
         >
           <Text style={TYPE.sectionLink} className="text-lhlAccent">
             See all
           </Text>
           <ChevronRightIcon size={14} color={colors.accent} />
-        </Pressable>
+        </SeeAllLink>
       ) : null}
     </View>
   );

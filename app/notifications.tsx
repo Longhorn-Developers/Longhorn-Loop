@@ -1,8 +1,8 @@
 import BellIcon from '@/assets/images/bell.svg';
+import Spinner from '@/app/components/Spinner';
 import { ArrowLeft } from 'phosphor-react-native';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  ActivityIndicator,
   Dimensions,
   Image,
   Pressable,
@@ -581,7 +581,7 @@ export default function NotificationsScreen() {
         {/* Content */}
         {isLoading ? (
           <View className="flex-1 items-center justify-center">
-            <ActivityIndicator size="large" color={colors.accent} />
+            <Spinner />
           </View>
         ) : isEmpty ? (
           <View className="flex-1 items-center justify-center px-10">

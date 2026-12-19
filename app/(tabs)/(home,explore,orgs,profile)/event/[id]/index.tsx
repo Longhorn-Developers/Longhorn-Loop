@@ -42,6 +42,8 @@ import { api, ApiError } from '@/app/lib/api';
 import { googleCalendarUrl } from '@/app/lib/addToCalendar';
 import { checkinOpenNow, type MemberCheckinWindow, useTickingNow } from '@/app/lib/checkinOpen';
 import { formatTimeRange, formatWeekdayDate } from '@/app/lib/eventDateTime';
+import { findCachedEventPreview } from '@/app/lib/eventPreview';
+import { Skeleton } from '@/app/components/Skeleton';
 import { success, tap } from '@/app/lib/haptics';
 import { openExternalUrl, toExternalHttpUrl, useExternalLinkHandoff } from '@/app/lib/externalLink';
 import { events as eventsKeys, saved as savedKeys } from '@/app/lib/queryKeys';
@@ -508,6 +510,12 @@ export default function EventDetailScreen() {
 
   // Map the query state to the existing loading / error / event UI.
   const loading = eventQuery.isPending;
+  // While the detail request is in flight, whatever the card you tapped
+  // already knew (title, flyer, time) — see app/lib/eventPreview.ts.
+  const preview = useMemo(
+    () => (loading ? findCachedEventPreview(queryClient, id) : null),
+    [loading, queryClient, id],
+  );
   const error = eventQuery.isError
     ? eventQuery.error instanceof ApiError && eventQuery.error.status === 404
       ? 'This event could not be found.'
@@ -650,12 +658,82 @@ export default function EventDetailScreen() {
   }, [flushExternalLink]);
 
   if (loading) {
+    // The page's own layout with shimmer blocks where the data goes, instead
+    // of a centred spinner: same hero, same poster box, same sheet, so the
+    // real page fills in rather than jumping in. The flyer, title and date
+    // show immediately when a cached list already had them.
+    const aspect = preview?.image_aspect_ratio ?? null;
     return (
-      <SafeAreaView className="flex-1 bg-lhlSurface">
-        <View className="flex-1 items-center justify-center">
-          <ActivityIndicator size="large" color={colors.accent} />
+      <View
+        style={{ flex: 1, backgroundColor: colors.surface }}
+        accessibilityLabel="Loading event"
+        accessibilityRole="progressbar"
+      >
+        <SafeAreaView edges={['top']} style={{ backgroundColor: colors.segmentTrack }}>
+          <View
+            style={{
+              paddingTop: HERO_BUTTON_ROW,
+              paddingBottom: 40,
+              paddingHorizontal: 24,
+              alignItems: 'center',
+            }}
+          >
+            <TouchableOpacity
+              hitSlop={hitSlopFor(40, 40)}
+              accessibilityRole="button"
+              accessibilityLabel="Go back"
+              onPress={() => router.back()}
+              style={styles.backButton}
+            >
+              <ArrowLeftIcon width={24} height={24} color={colors.ink} />
+            </TouchableOpacity>
+            <View
+              style={[
+                styles.poster,
+                { aspectRatio: posterAspectRatio(aspect), width: posterWidth(aspect) },
+              ]}
+            >
+              {preview?.image_url ? (
+                <Image
+                  source={{ uri: preview.image_url }}
+                  style={{ width: '100%', height: '100%' }}
+                  resizeMode="contain"
+                />
+              ) : (
+                <Skeleton width="100%" height="100%" radius={0} />
+              )}
+            </View>
+          </View>
+        </SafeAreaView>
+
+        <View style={[styles.sheet, { flex: 1, gap: 12 }]}>
+          <Skeleton width="35%" height={12} />
+          {preview ? (
+            <Text style={styles.title} numberOfLines={3}>
+              {preview.title}
+            </Text>
+          ) : (
+            <View style={{ gap: 8 }}>
+              <Skeleton width="90%" height={24} />
+              <Skeleton width="60%" height={24} />
+            </View>
+          )}
+          {preview?.start_datetime ? (
+            <Text style={{ color: colors.inkSecondary }}>
+              {formatWeekdayDate(preview.start_datetime)}
+            </Text>
+          ) : (
+            <Skeleton width="50%" height={14} />
+          )}
+          <View style={{ gap: 10, marginTop: 12 }}>
+            <Skeleton height={44} radius={12} />
+            <Skeleton height={44} radius={12} />
+            <Skeleton width="80%" height={14} />
+            <Skeleton width="95%" height={14} />
+            <Skeleton width="70%" height={14} />
+          </View>
         </View>
-      </SafeAreaView>
+      </View>
     );
   }
 

@@ -50,9 +50,10 @@ import FollowCheckIcon from '@/assets/images/check-selected.svg';
 import VerifiedIcon from '@/assets/images/verified.svg';
 import { ORG_CATEGORIES, ORG_SEARCH_MIN_QUERY, type OrgCategory } from '@/shared/orgRegistration';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
+import { ScrollView as GHScrollView } from 'react-native-gesture-handler';
 import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
-import { ActivityIndicator, Image, Pressable, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, Image, Keyboard, Pressable, Text, View } from 'react-native';
 import type { SvgProps } from 'react-native-svg';
 import { hitSlopFor } from '@/app/lib/tapTarget';
 import * as haptics from '@/app/lib/haptics';
@@ -339,12 +340,21 @@ export default function DiscoverPanel({ token }: { token: string | null }) {
             onFocus={haptics.tap}
             autoCapitalize="none"
             autoCorrect={false}
+            returnKeyType="search"
+            onSubmitEditing={() => Keyboard.dismiss()}
+            // Explore's search bar, field for field (explore.tsx): the 44pt
+            // height, 8 radius, and the 18pt icon in inkSecondary, so the two
+            // tabs' searches read as the same control. Height set here, not in
+            // TextInputField, which backs every form in the app.
             borderRadius={8}
+            height={44}
             clearable
-            leftIcon={<LhlSearchIcon size={16} color={colors.ink} />}
+            leftIcon={<LhlSearchIcon size={18} color={colors.inkSecondary} />}
           />
         </View>
-        <ScrollView
+        {/* Gesture-handler's ScrollView, so dragging the chips scrolls them
+            rather than starting the Orgs tab's page swipe (useSwipeSwitch). */}
+        <GHScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
           contentContainerStyle={{ gap: 8, paddingHorizontal: 20 }}
@@ -364,7 +374,7 @@ export default function DiscoverPanel({ token }: { token: string | null }) {
               onPress={() => setCategory(category === c ? null : c)}
             />
           ))}
-        </ScrollView>
+        </GHScrollView>
       </View>
 
       {browsing && hero ? (
