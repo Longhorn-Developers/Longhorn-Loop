@@ -38,6 +38,8 @@ import { TYPE } from '@/app/lib/typography';
 import { useDebounced } from '@/app/lib/useDebounced';
 import { useSavedEvents } from '@/app/lib/useSavedEvents';
 import { EventGridSkeleton } from '@/app/components/Skeleton';
+import { MOTION } from '@/app/lib/motion';
+import Animated, { FadeIn } from 'react-native-reanimated';
 import LhlMapLocationIcon from '@/assets/icons/LhlMapLocationIcon';
 import LhlSearchIcon from '@/assets/icons/LhlSearchIcon';
 import { COLLEGES, collegeById, collegeForSource } from '@/shared/colleges';
@@ -1140,87 +1142,98 @@ export default function ExploreScreen() {
       );
     }
 
+    // Keyed on gridKey, so the wrapper remounts with the list (see gridKey for
+    // why the list remounts at all) and its entering fade replays each time the
+    // results change wholesale: an interest tile, a pill, a filter, a sort. The
+    // jump from the browse page to "Creative Arts" results was a hard cut
+    // before. Not while searching: the key changes at every typing pause, and a
+    // fade per pause reads as flicker. Reanimated skips it under Reduce Motion.
     const listView = (
-      <FlatList
+      <Animated.View
         key={gridKey}
-        data={showEventSection ? listEvents : []}
-        extraData={savedIds}
-        keyExtractor={keyExtractor}
-        numColumns={2}
-        columnWrapperStyle={{ gap: COLUMN_GAP }}
-        contentContainerStyle={{
-          paddingHorizontal: GUTTER,
-          paddingBottom: 32 + tabBarOverlap,
-          gap: 14,
-        }} // persistTaps "handled": a tap on dead space in the list dismisses
-        showsVerticalScrollIndicator={false}
-        // the keyboard, but a tap on a card still opens the card instead of
-        // being eaten as a dismiss. dismissMode "on-drag": starting a scroll
-        // counts as leaving the field, which is what a scroll means.
-        keyboardShouldPersistTaps="handled"
-        keyboardDismissMode="on-drag"
-        // Android detaches clipped subviews by default. Combined with a data
-        // array that changes on every keystroke, that is the other reliable
-        // way to end up reading a detached cell. Cheap to disable here: the
-        // page is capped at ~100 events.
-        removeClippedSubviews={false}
-        ListHeaderComponent={
-          <>
-            {orgSection}
-            {showHero ? (
-              <ExploreTrendingHero events={heroEvents} now={now} onSeeAll={openTrending} />
-            ) : null}
-            {showInterests ? (
-              <ExploreInterestGrid
-                tiles={interestTiles.slice(0, 4)}
-                onSeeAll={() =>
-                  router.push({
-                    pathname: '/view-all' as any,
-                    params: {
-                      section: 'interests',
-                      title: 'Browse by Interest',
-                      interestCounts: JSON.stringify(
-                        interestTiles.map(({ id, count }) => [id, count]),
-                      ),
-                    },
-                  })
-                }
-                onSelect={(id) => setFilters((prev) => ({ ...prev, interests: [id] }))}
-              />
-            ) : null}
-            {showEventSection ? resultsHeader : null}
-          </>
-        }
-        ListEmptyComponent={
-          showEventSection ? (
-            <View style={{ marginTop: 40, alignItems: 'center', paddingHorizontal: 24 }}>
-              <Text style={[TYPE.body, { color: colors.inkSecondary, textAlign: 'center' }]}>
-                {isSearching
-                  ? `No events match “${debouncedQuery}”.`
-                  : hasActiveFilters(filters)
-                    ? 'No events match these filters.'
-                    : 'No events found.'}
-              </Text>
-              {/* An empty list caused by a filter gets the way out, right
+        style={{ flex: 1 }}
+        entering={isSearching ? undefined : FadeIn.duration(MOTION.base)}
+      >
+        <FlatList
+          data={showEventSection ? listEvents : []}
+          extraData={savedIds}
+          keyExtractor={keyExtractor}
+          numColumns={2}
+          columnWrapperStyle={{ gap: COLUMN_GAP }}
+          contentContainerStyle={{
+            paddingHorizontal: GUTTER,
+            paddingBottom: 32 + tabBarOverlap,
+            gap: 14,
+          }} // persistTaps "handled": a tap on dead space in the list dismisses
+          showsVerticalScrollIndicator={false}
+          // the keyboard, but a tap on a card still opens the card instead of
+          // being eaten as a dismiss. dismissMode "on-drag": starting a scroll
+          // counts as leaving the field, which is what a scroll means.
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
+          // Android detaches clipped subviews by default. Combined with a data
+          // array that changes on every keystroke, that is the other reliable
+          // way to end up reading a detached cell. Cheap to disable here: the
+          // page is capped at ~100 events.
+          removeClippedSubviews={false}
+          ListHeaderComponent={
+            <>
+              {orgSection}
+              {showHero ? (
+                <ExploreTrendingHero events={heroEvents} now={now} onSeeAll={openTrending} />
+              ) : null}
+              {showInterests ? (
+                <ExploreInterestGrid
+                  tiles={interestTiles.slice(0, 4)}
+                  onSeeAll={() =>
+                    router.push({
+                      pathname: '/view-all' as any,
+                      params: {
+                        section: 'interests',
+                        title: 'Browse by Interest',
+                        interestCounts: JSON.stringify(
+                          interestTiles.map(({ id, count }) => [id, count]),
+                        ),
+                      },
+                    })
+                  }
+                  onSelect={(id) => setFilters((prev) => ({ ...prev, interests: [id] }))}
+                />
+              ) : null}
+              {showEventSection ? resultsHeader : null}
+            </>
+          }
+          ListEmptyComponent={
+            showEventSection ? (
+              <View style={{ marginTop: 40, alignItems: 'center', paddingHorizontal: 24 }}>
+                <Text style={[TYPE.body, { color: colors.inkSecondary, textAlign: 'center' }]}>
+                  {isSearching
+                    ? `No events match “${debouncedQuery}”.`
+                    : hasActiveFilters(filters)
+                      ? 'No events match these filters.'
+                      : 'No events found.'}
+                </Text>
+                {/* An empty list caused by a filter gets the way out, right
                     here. You can only reach this state from a search or from
                     filters that were non-empty when they were applied and have
                     since gone stale, so the recovery has to be one tap. */}
-              {hasActiveFilters(filters) ? (
-                <TouchableOpacity
-                  onPress={() => setFilters(EMPTY_FILTERS)}
-                  accessibilityRole="button"
-                  accessibilityLabel="Clear all filters"
-                  style={{ marginTop: 12 }}
-                  hitSlop={10}
-                >
-                  <Text style={[TYPE.sectionLink, { color: colors.accent }]}>Clear filters</Text>
-                </TouchableOpacity>
-              ) : null}
-            </View>
-          ) : undefined
-        }
-        renderItem={renderItem}
-      />
+                {hasActiveFilters(filters) ? (
+                  <TouchableOpacity
+                    onPress={() => setFilters(EMPTY_FILTERS)}
+                    accessibilityRole="button"
+                    accessibilityLabel="Clear all filters"
+                    style={{ marginTop: 12 }}
+                    hitSlop={10}
+                  >
+                    <Text style={[TYPE.sectionLink, { color: colors.accent }]}>Clear filters</Text>
+                  </TouchableOpacity>
+                ) : null}
+              </View>
+            ) : undefined
+          }
+          renderItem={renderItem}
+        />
+      </Animated.View>
     );
 
     // Both views stay mounted once the map has been built, stacked, with the
