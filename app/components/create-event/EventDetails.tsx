@@ -51,9 +51,10 @@ import { checkExternalUrlInput } from '@/shared/externalUrl';
 import { LOCATION_PLACEHOLDER, VENUE_TYPE_LABELS, VENUE_TYPES } from '@/shared/venueType';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   Alert,
+  Keyboard,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -62,9 +63,14 @@ import {
   Text,
   TextInput,
   View,
+  type ScrollViewInstance,
+  type TextInputInstance,
   type TextStyle,
 } from 'react-native';
 import type { SvgProps } from 'react-native-svg';
+
+/** A host View's instance, for measureLayout. */
+type HostView = React.ComponentRef<typeof View>;
 
 const TITLE_MAX = 80;
 const DESCRIPTION_MAX = 500;
@@ -104,6 +110,15 @@ type SectionState = 'idle' | 'invalid';
 const ICON_SLOT_H = 19;
 const ICON_SLOT_W = 20;
 const ICON_SIZE = 17;
+
+/** ScrollView top padding; reveal() adds it back to measured positions. */
+const CONTENT_PAD_TOP = 8;
+/** Room kept above a revealed field for its label (19 line + 8 gap + air). */
+const REVEAL_ABOVE = 36;
+/** Room kept below it for a FieldError line. */
+const REVEAL_BELOW = 28;
+/** When no keyboardDidShow arrives (web, hardware keyboard). */
+const REVEAL_FALLBACK_MS = 350;
 
 function SectionCard({
   Icon,
@@ -268,6 +283,78 @@ export default function EventDetails() {
    * the answer is visible rather than summarised.
    */
   const [moreOpen, setMoreOpen] = useState(true);
+
+  /**
+   * Tapping a field scrolls it into view above the keyboard, so nobody has to
+   * scroll down to see what they are typing (most of all the description box
+   * and the RSVP link, which sit under where the keyboard lands).
+   *
+   * Waits for keyboardDidShow, because the KeyboardAvoidingView only shrinks
+   * the ScrollView once the keyboard is up -- measured earlier, the visible
+   * height is still the full screen and nothing seems to need scrolling. When
+   * the keyboard is already up (moving field to field) it runs at once. A
+   * timer covers the cases with no keyboard event (web, hardware keyboard).
+   *
+   * Scrolls only as far as needed: the field and its label (REVEAL_ABOVE)
+   * plus room for an error line under it (REVEAL_BELOW). If a tall field
+   * can't fit, its top wins, so the label and first lines stay on screen.
+   */
+  const scrollRef = useRef<ScrollViewInstance>(null);
+  const contentRef = useRef<HostView>(null);
+  const scrollY = useRef(0);
+  const viewportH = useRef(0);
+  const titleRef = useRef<TextInputInstance>(null);
+  const descriptionRef = useRef<TextInputInstance>(null);
+  const locationRef = useRef<HostView>(null);
+  const rsvpRef = useRef<TextInputInstance>(null);
+
+  // Takes a key, not the ref, and is only called from onFocus: refs are read
+  // in the handler, never during render (React Compiler's rule).
+  const reveal = (field: 'title' | 'description' | 'location' | 'rsvp') => {
+    const run = () =>
+      requestAnimationFrame(() => {
+        const node = {
+          title: titleRef,
+          description: descriptionRef,
+          location: locationRef,
+          rsvp: rsvpRef,
+        }[field].current;
+        const content = contentRef.current;
+        if (!node || !content) return;
+        node.measureLayout(
+          content,
+          (_x: number, y: number, _w: number, h: number) => {
+            // y is inside the content wrapper; the ScrollView's padding sits
+            // above it.
+            const top = CONTENT_PAD_TOP + y - REVEAL_ABOVE;
+            const bottom = CONTENT_PAD_TOP + y + h + REVEAL_BELOW;
+            const viewTop = scrollY.current;
+            const viewBottom = viewTop + viewportH.current;
+            let next: number | null = null;
+            if (bottom > viewBottom) next = bottom - viewportH.current;
+            if (top < (next ?? viewTop)) next = top;
+            if (next !== null && Math.abs(next - viewTop) > 1) {
+              scrollRef.current?.scrollTo({ y: Math.max(0, next), animated: true });
+            }
+          },
+          () => {},
+        );
+      });
+    if (Keyboard.isVisible()) {
+      run();
+      return;
+    }
+    let done = false;
+    const once = () => {
+      if (done) return;
+      done = true;
+      sub.remove();
+      clearTimeout(timer);
+      run();
+    };
+    const sub = Keyboard.addListener('keyboardDidShow', once);
+    const timer = setTimeout(once, REVEAL_FALLBACK_MS);
+  };
   const [flyerOpen, setFlyerOpen] = useState(data.imageUrl !== null);
   const [rsvpOpen, setRsvpOpen] = useState(data.rsvpUrl.trim().length > 0);
   const [perksOpen, setPerksOpen] = useState(data.benefits.length > 0);
@@ -347,73 +434,91 @@ export default function EventDetails() {
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
         <ScrollView
+          ref={scrollRef}
+          onScroll={(e) => {
+            scrollY.current = e.nativeEvent.contentOffset.y;
+          }}
+          scrollEventThrottle={16}
+          onLayout={(e) => {
+            viewportH.current = e.nativeEvent.layout.height;
+          }}
           // 20pt gutters (Content children at x=20 of a 402 frame). The bottom
           // 24 is the Figma's gap from the button to the nav spacer; the tab
           // bar's own clearance is added by the create tab (LOOP-328).
-          contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 8, paddingBottom: 24 }}
+          contentContainerStyle={{
+            paddingHorizontal: 20,
+            paddingTop: CONTENT_PAD_TOP,
+            paddingBottom: 24,
+          }}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
-          <CreateStepHeader
-            variant="refreshed"
-            title="Event details"
-            subtitle="Just the essentials. You can add more after posting."
-          />
-
-          <Field
-            Icon={TextTIcon}
-            label="Event title"
-            required
-            state={attempted && missingTitle ? 'invalid' : 'idle'}
-          >
-            <TextInput
-              accessibilityLabel="Event title"
-              value={data.title}
-              onChangeText={(text) => update({ title: text })}
-              placeholder="Weekly Build Night"
-              placeholderTextColor={colors.inkMuted}
-              maxLength={TITLE_MAX}
-              returnKeyType="next"
-              className={`h-[44px] px-[12px] font-roboto text-[16px] text-lhlInk ${fieldClass({
-                invalid: attempted && missingTitle,
-              })}`}
-              style={SINGLE_LINE}
+          {/* Measuring frame for reveal(): measureLayout needs a host view. */}
+          <View ref={contentRef}>
+            <CreateStepHeader
+              variant="refreshed"
+              title="Event details"
+              subtitle="Just the essentials. You can add more after posting."
             />
-            <FieldError show={attempted && missingTitle} message="Add a title for your event." />
-          </Field>
 
-          <Field
-            Icon={TextAlignLeftIcon}
-            label="Description"
-            required
-            state={attempted && missingDescription ? 'invalid' : 'idle'}
-          >
-            <TextInput
-              accessibilityLabel="Event description"
-              value={data.description}
-              onChangeText={(text) => update({ description: text })}
-              placeholder="What should people expect? Who is it for?"
-              placeholderTextColor={colors.inkMuted}
-              maxLength={DESCRIPTION_MAX}
-              multiline
-              textAlignVertical="top"
-              // Five lines tall to start (120 = 5 x 20 + 2 x 10 padding), so
-              // the box reads as the place for a paragraph, not one line; it
-              // still grows with the text. minHeight is also set as a plain
-              // style so the size doesn't depend on NativeWind's class mapping
-              // for a multiline TextInput.
-              style={{ minHeight: 120 }}
-              className={`min-h-[120px] px-[12px] py-[10px] font-roboto text-[16px] leading-[20px] text-lhlInk ${fieldClass(
-                { invalid: attempted && missingDescription },
-              )}`}
-            />
-            <FieldError
-              show={attempted && missingDescription}
-              message="Tell people what your event is about."
-            />
-          </Field>
+            <Field
+              Icon={TextTIcon}
+              label="Event title"
+              required
+              state={attempted && missingTitle ? 'invalid' : 'idle'}
+            >
+              <TextInput
+                ref={titleRef}
+                onFocus={() => reveal('title')}
+                accessibilityLabel="Event title"
+                value={data.title}
+                onChangeText={(text) => update({ title: text })}
+                placeholder="Weekly Build Night"
+                placeholderTextColor={colors.inkMuted}
+                maxLength={TITLE_MAX}
+                returnKeyType="next"
+                className={`h-[44px] px-[12px] font-roboto text-[16px] text-lhlInk ${fieldClass({
+                  invalid: attempted && missingTitle,
+                })}`}
+                style={SINGLE_LINE}
+              />
+              <FieldError show={attempted && missingTitle} message="Add a title for your event." />
+            </Field>
 
-          {/*
+            <Field
+              Icon={TextAlignLeftIcon}
+              label="Description"
+              required
+              state={attempted && missingDescription ? 'invalid' : 'idle'}
+            >
+              <TextInput
+                ref={descriptionRef}
+                onFocus={() => reveal('description')}
+                accessibilityLabel="Event description"
+                value={data.description}
+                onChangeText={(text) => update({ description: text })}
+                placeholder="What should people expect? Who is it for?"
+                placeholderTextColor={colors.inkMuted}
+                maxLength={DESCRIPTION_MAX}
+                multiline
+                textAlignVertical="top"
+                // Five lines tall to start (120 = 5 x 20 + 2 x 10 padding), so
+                // the box reads as the place for a paragraph, not one line; it
+                // still grows with the text. minHeight is also set as a plain
+                // style so the size doesn't depend on NativeWind's class mapping
+                // for a multiline TextInput.
+                style={{ minHeight: 120 }}
+                className={`min-h-[120px] px-[12px] py-[10px] font-roboto text-[16px] leading-[20px] text-lhlInk ${fieldClass(
+                  { invalid: attempted && missingDescription },
+                )}`}
+              />
+              <FieldError
+                show={attempted && missingDescription}
+                message="Tell people what your event is about."
+              />
+            </Field>
+
+            {/*
             Where. Venue type became a hard server requirement in LOOP-260 and
             used to live on the Extras step; the refreshed design puts it here,
             directly above the location, because it changes what the location
@@ -424,260 +529,269 @@ export default function EventDetails() {
             "neither" is not a state an event can be in. Pre-answered with the
             common case, which is why it carries no asterisk.
           */}
-          <Field Icon={isOnline ? LinkSimpleIcon : MapPinIcon} label="Where">
-            {/* Chips: 26 tall, 8 apart (Online at x=92 after an 84pt chip). */}
-            <View accessibilityRole="radiogroup" className="flex-row gap-[8px]">
-              {VENUE_TYPES.map((option) => (
-                <Chip
-                  key={option}
-                  role="radio"
-                  label={VENUE_TYPE_LABELS[option]}
-                  selected={data.venueType === option}
-                  onPress={() => update({ venueType: option })}
-                />
-              ))}
-            </View>
-            {/* The location box, 12 under the chips: a search glyph for a place,
+            <Field Icon={isOnline ? LinkSimpleIcon : MapPinIcon} label="Where">
+              {/* Chips: 26 tall, 8 apart (Online at x=92 after an 84pt chip). */}
+              <View accessibilityRole="radiogroup" className="flex-row gap-[8px]">
+                {VENUE_TYPES.map((option) => (
+                  <Chip
+                    key={option}
+                    role="radio"
+                    label={VENUE_TYPE_LABELS[option]}
+                    selected={data.venueType === option}
+                    onPress={() => update({ venueType: option })}
+                  />
+                ))}
+              </View>
+              {/* The location box, 12 under the chips: a search glyph for a place,
                 a link glyph for a meeting URL. */}
-            <View
-              className={`mt-[12px] h-[44px] flex-row items-center gap-[8px] px-[12px] ${fieldClass({})}`}
-            >
-              {isOnline ? (
-                <LinkSimpleIcon size={18} color={colors.inkSecondary} />
-              ) : (
-                <MagnifyingGlassIcon size={18} color={colors.inkSecondary} />
-              )}
-              <TextInput
-                accessibilityLabel={isOnline ? 'Meeting link' : 'Location'}
-                value={data.locationFull}
-                onChangeText={(text) => update({ locationFull: text })}
-                placeholder={LOCATION_PLACEHOLDER[data.venueType]}
-                placeholderTextColor={colors.inkMuted}
-                autoCapitalize="none"
-                autoCorrect={false}
-                keyboardType={isOnline ? 'url' : 'default'}
-                className="h-full flex-1 font-roboto text-[16px] text-lhlInk"
-                style={SINGLE_LINE}
-              />
-            </View>
-          </Field>
-
-          <Field
-            Icon={TagIcon}
-            label="Event type"
-            required
-            state={attempted && missingType ? 'invalid' : 'idle'}
-          >
-            {/* Chips wrap 8 apart both ways (rows at y=0, 34, 68). */}
-            <View accessibilityRole="radiogroup" className="flex-row flex-wrap gap-[8px]">
-              {EVENT_TYPES.map((type) => (
-                <Chip
-                  key={type.id}
-                  role="radio"
-                  label={type.label}
-                  selected={type.id === data.eventType}
-                  onPress={() => update({ eventType: type.id })}
+              <View
+                ref={locationRef}
+                className={`mt-[12px] h-[44px] flex-row items-center gap-[8px] px-[12px] ${fieldClass({})}`}
+              >
+                {isOnline ? (
+                  <LinkSimpleIcon size={18} color={colors.inkSecondary} />
+                ) : (
+                  <MagnifyingGlassIcon size={18} color={colors.inkSecondary} />
+                )}
+                <TextInput
+                  onFocus={() => reveal('location')}
+                  accessibilityLabel={isOnline ? 'Meeting link' : 'Location'}
+                  value={data.locationFull}
+                  onChangeText={(text) => update({ locationFull: text })}
+                  placeholder={LOCATION_PLACEHOLDER[data.venueType]}
+                  placeholderTextColor={colors.inkMuted}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  keyboardType={isOnline ? 'url' : 'default'}
+                  className="h-full flex-1 font-roboto text-[16px] text-lhlInk"
+                  style={SINGLE_LINE}
                 />
-              ))}
-            </View>
-            <FieldError show={attempted && missingType} message="Pick an event type." />
-          </Field>
+              </View>
+            </Field>
 
-          {/* More options: 24 under Event type (y=730 against 706); rows 12
+            <Field
+              Icon={TagIcon}
+              label="Event type"
+              required
+              state={attempted && missingType ? 'invalid' : 'idle'}
+            >
+              {/* Chips wrap 8 apart both ways (rows at y=0, 34, 68). */}
+              <View accessibilityRole="radiogroup" className="flex-row flex-wrap gap-[8px]">
+                {EVENT_TYPES.map((type) => (
+                  <Chip
+                    key={type.id}
+                    role="radio"
+                    label={type.label}
+                    selected={type.id === data.eventType}
+                    onPress={() => update({ eventType: type.id })}
+                  />
+                ))}
+              </View>
+              <FieldError show={attempted && missingType} message="Pick an event type." />
+            </Field>
+
+            {/* More options: 24 under Event type (y=730 against 706); rows 12
               under the label (y=31) and 12 apart (105 - 93). In the icon
               column like the fields above. */}
-          <SectionCard Icon={SlidersHorizontalIcon} centered={!moreOpen}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityState={{ expanded: moreOpen }}
-              onPress={() => {
-                haptics.tap();
-                setMoreOpen((open) => !open);
-              }}
-              hitSlop={hitSlopFor(19, 362)}
-              className="flex-row items-center justify-between"
-            >
-              <Text className="font-roboto-semibold text-[16px] leading-[19px] text-lhlInk">
-                More options
-              </Text>
-              <View style={{ transform: [{ rotate: moreOpen ? '-90deg' : '90deg' }] }}>
-                {/* Down while closed, up while open. */}
-                <ChevronRightIcon width={18} height={19} color={colors.inkMuted} />
-              </View>
-            </Pressable>
+            <SectionCard Icon={SlidersHorizontalIcon} centered={!moreOpen}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityState={{ expanded: moreOpen }}
+                onPress={() => {
+                  haptics.tap();
+                  setMoreOpen((open) => !open);
+                }}
+                hitSlop={hitSlopFor(19, 362)}
+                className="flex-row items-center justify-between"
+              >
+                <Text className="font-roboto-semibold text-[16px] leading-[19px] text-lhlInk">
+                  More options
+                </Text>
+                <View style={{ transform: [{ rotate: moreOpen ? '-90deg' : '90deg' }] }}>
+                  {/* Down while closed, up while open. */}
+                  <ChevronRightIcon width={18} height={19} color={colors.inkMuted} />
+                </View>
+              </Pressable>
 
-            {moreOpen ? (
-              <View className="mt-[14px]">
-                <OptionRow
-                  Icon={ImagePlusIcon}
-                  title="Flyer or cover image"
-                  hint={data.imageUrl ? 'Photo added' : 'Add a photo so your event stands out'}
-                  open={flyerOpen}
-                  onToggle={() => setFlyerOpen((open) => !open)}
-                >
-                  {/* The tile re-opens the picker, which swaps the flyer but
+              {moreOpen ? (
+                <View className="mt-[14px]">
+                  <OptionRow
+                    Icon={ImagePlusIcon}
+                    title="Flyer or cover image"
+                    hint={data.imageUrl ? 'Photo added' : 'Add a photo so your event stands out'}
+                    open={flyerOpen}
+                    onToggle={() => setFlyerOpen((open) => !open)}
+                  >
+                    {/* The tile re-opens the picker, which swaps the flyer but
                       can never get back to none. The X is the only way out, so
                       it sits over the image -- a control that only exists once
                       there is something to remove. */}
-                  <View>
-                    <Pressable
-                      onPress={() => {
-                        haptics.tap();
-                        onUpload();
-                      }}
-                      accessibilityRole="button"
-                      accessibilityLabel={
-                        data.imageUrl ? 'Change flyer image' : 'Upload flyer image'
-                      }
-                      accessibilityState={{ busy: flyerLoading }}
-                      // Filled like the text fields, its dashed edge kept:
-                      // that is what says "tap to add" before there's a photo.
-                      className={`h-[160px] items-center justify-center overflow-hidden rounded-[10px] ${
-                        data.imageUrl
-                          ? 'bg-lhlSurfaceGrey'
-                          : 'border border-dashed border-lhlBorderSoft bg-lhlSurfaceGrey'
-                      }`}
-                    >
-                      {data.imageUrl ? (
-                        <Image
-                          accessible={false}
-                          importantForAccessibility="no"
-                          source={{ uri: data.imageUrl }}
-                          style={{ width: '100%', height: '100%' }}
-                          contentFit="cover"
-                          onLoadEnd={() => setImageLoading(false)}
-                        />
-                      ) : flyerLoading ? null : (
-                        <View className="items-center gap-[8px]">
-                          <ImagePlusIcon width={22} height={22} color={colors.ink} />
-                          <Text className="font-roboto text-[14px] text-lhlInk">Tap to Upload</Text>
-                        </View>
-                      )}
-                      {flyerLoading ? (
-                        <View
-                          pointerEvents="none"
-                          className="absolute inset-0 items-center justify-center"
-                        >
-                          <Spinner size={32} strokeWidth={3} />
-                        </View>
-                      ) : null}
-                    </Pressable>
-                    {data.imageUrl ? (
-                      // Scrim disc, not a themed surface: it sits on whatever
-                      // photo was picked, and a light chip vanishes on a pale
-                      // flyer.
+                    <View>
                       <Pressable
-                        accessibilityRole="button"
-                        accessibilityLabel="Remove flyer image"
-                        hitSlop={hitSlopFor(28, 28)}
                         onPress={() => {
                           haptics.tap();
-                          setImageLoading(false);
-                          update({ imageUrl: null, imageName: null, imageMimeType: null });
+                          onUpload();
                         }}
-                        className="absolute right-[8px] top-[8px] h-[28px] w-[28px] items-center justify-center rounded-full bg-lhlScrim/55 active:bg-lhlScrim/80"
+                        accessibilityRole="button"
+                        accessibilityLabel={
+                          data.imageUrl ? 'Change flyer image' : 'Upload flyer image'
+                        }
+                        accessibilityState={{ busy: flyerLoading }}
+                        // Filled like the text fields, its dashed edge kept:
+                        // that is what says "tap to add" before there's a photo.
+                        className={`h-[160px] items-center justify-center overflow-hidden rounded-[10px] ${
+                          data.imageUrl
+                            ? 'bg-lhlSurfaceGrey'
+                            : 'border border-dashed border-lhlBorderSoft bg-lhlSurfaceGrey'
+                        }`}
                       >
-                        <Text className="font-roboto-semibold text-[15px] leading-[17px] text-white">
-                          ✕
-                        </Text>
+                        {data.imageUrl ? (
+                          <Image
+                            accessible={false}
+                            importantForAccessibility="no"
+                            source={{ uri: data.imageUrl }}
+                            style={{ width: '100%', height: '100%' }}
+                            contentFit="cover"
+                            onLoadEnd={() => setImageLoading(false)}
+                          />
+                        ) : flyerLoading ? null : (
+                          <View className="items-center gap-[8px]">
+                            <ImagePlusIcon width={22} height={22} color={colors.ink} />
+                            <Text className="font-roboto text-[14px] text-lhlInk">
+                              Tap to Upload
+                            </Text>
+                          </View>
+                        )}
+                        {flyerLoading ? (
+                          <View
+                            pointerEvents="none"
+                            className="absolute inset-0 items-center justify-center"
+                          >
+                            <Spinner size={32} strokeWidth={3} />
+                          </View>
+                        ) : null}
                       </Pressable>
-                    ) : null}
-                  </View>
-                </OptionRow>
+                      {data.imageUrl ? (
+                        // Scrim disc, not a themed surface: it sits on whatever
+                        // photo was picked, and a light chip vanishes on a pale
+                        // flyer.
+                        <Pressable
+                          accessibilityRole="button"
+                          accessibilityLabel="Remove flyer image"
+                          hitSlop={hitSlopFor(28, 28)}
+                          onPress={() => {
+                            haptics.tap();
+                            setImageLoading(false);
+                            update({ imageUrl: null, imageName: null, imageMimeType: null });
+                          }}
+                          className="absolute right-[8px] top-[8px] h-[28px] w-[28px] items-center justify-center rounded-full bg-lhlScrim/55 active:bg-lhlScrim/80"
+                        >
+                          <Text className="font-roboto-semibold text-[15px] leading-[17px] text-white">
+                            ✕
+                          </Text>
+                        </Pressable>
+                      ) : null}
+                    </View>
+                  </OptionRow>
 
-                <OptionRow
-                  Icon={LinkIcon}
-                  title="RSVP link"
-                  hint={data.rsvpUrl.trim() || 'Optional external link'}
-                  open={rsvpOpen}
-                  onToggle={() => setRsvpOpen((open) => !open)}
-                >
-                  <TextInput
-                    accessibilityLabel="RSVP link"
-                    value={data.rsvpUrl}
-                    onChangeText={(text) => update({ rsvpUrl: text })}
-                    placeholder="tickets.example.com/your-event"
-                    placeholderTextColor={colors.inkMuted}
-                    autoCapitalize="none"
-                    autoCorrect={false}
-                    keyboardType="url"
-                    className={`h-[44px] px-[12px] font-roboto text-[16px] text-lhlInk ${fieldClass(
-                      {
-                        invalid: attempted && rsvpInvalid,
-                      },
-                    )}`}
-                    style={SINGLE_LINE}
-                  />
-                  <UrlInputHint value={data.rsvpUrl} />
-                </OptionRow>
+                  <OptionRow
+                    Icon={LinkIcon}
+                    title="RSVP link"
+                    hint={data.rsvpUrl.trim() || 'Optional external link'}
+                    open={rsvpOpen}
+                    onToggle={() => setRsvpOpen((open) => !open)}
+                  >
+                    <TextInput
+                      ref={rsvpRef}
+                      onFocus={() => reveal('rsvp')}
+                      accessibilityLabel="RSVP link"
+                      value={data.rsvpUrl}
+                      onChangeText={(text) => update({ rsvpUrl: text })}
+                      placeholder="tickets.example.com/your-event"
+                      placeholderTextColor={colors.inkMuted}
+                      autoCapitalize="none"
+                      autoCorrect={false}
+                      keyboardType="url"
+                      className={`h-[44px] px-[12px] font-roboto text-[16px] text-lhlInk ${fieldClass(
+                        {
+                          invalid: attempted && rsvpInvalid,
+                        },
+                      )}`}
+                      style={SINGLE_LINE}
+                    />
+                    <UrlInputHint value={data.rsvpUrl} />
+                  </OptionRow>
 
-                {/* Perks. Multi-select, because an event can offer more than
+                  {/* Perks. Multi-select, because an event can offer more than
                     one and the filter is an OR over the set. Options come from
                     shared/eventBenefits.ts, which the HornsLink scrape also
                     writes, so a user event and a scraped one answer the same
                     `?benefit=` query (LOOP-259). */}
-                <OptionRow
-                  Icon={GiftIcon}
-                  title="Perks"
-                  hint={
-                    data.benefits.length > 0 ? data.benefits.join(', ') : 'Free food, swag, prizes'
-                  }
-                  open={perksOpen}
-                  onToggle={() => setPerksOpen((open) => !open)}
-                >
-                  <View className="flex-row flex-wrap gap-[8px]">
-                    {EVENT_BENEFIT_OPTIONS.map((perk) => {
-                      const selected = data.benefits.includes(perk);
-                      return (
-                        <Chip
-                          key={perk}
-                          role="checkbox"
-                          label={perk}
-                          selected={selected}
-                          onPress={() =>
-                            update({
-                              benefits: selected
-                                ? data.benefits.filter((b) => b !== perk)
-                                : [...data.benefits, perk],
-                            })
-                          }
-                        />
-                      );
-                    })}
-                  </View>
-                </OptionRow>
-              </View>
-            ) : null}
-          </SectionCard>
+                  <OptionRow
+                    Icon={GiftIcon}
+                    title="Perks"
+                    hint={
+                      data.benefits.length > 0
+                        ? data.benefits.join(', ')
+                        : 'Free food, swag, prizes'
+                    }
+                    open={perksOpen}
+                    onToggle={() => setPerksOpen((open) => !open)}
+                  >
+                    <View className="flex-row flex-wrap gap-[8px]">
+                      {EVENT_BENEFIT_OPTIONS.map((perk) => {
+                        const selected = data.benefits.includes(perk);
+                        return (
+                          <Chip
+                            key={perk}
+                            role="checkbox"
+                            label={perk}
+                            selected={selected}
+                            onPress={() =>
+                              update({
+                                benefits: selected
+                                  ? data.benefits.filter((b) => b !== perk)
+                                  : [...data.benefits, perk],
+                              })
+                            }
+                          />
+                        );
+                      })}
+                    </View>
+                  </OptionRow>
+                </View>
+              ) : null}
+            </SectionCard>
 
-          {/* Button: 24 under More options (y=995 against 971), 45 tall.
+            {/* Button: 24 under More options (y=995 against 971), 45 tall.
               NOT disabled -- a disabled button cannot say which of the three
               required fields it is waiting for. */}
-          <Pressable
-            accessibilityRole="button"
-            accessibilityState={{ disabled: !canContinue }}
-            onPress={() => {
-              haptics.tap();
-              onContinue();
-            }}
-            className={`mt-[24px] h-[45px] items-center justify-center rounded-xl border active:opacity-80 ${
-              canContinue
-                ? 'border-lhlBurntOrange bg-lhlBurntOrange'
-                : 'border-transparent bg-lhlSurfaceGrey'
-            }`}
-          >
-            <Text
-              className={`font-roboto-semibold text-[16px] ${
-                canContinue ? 'text-white' : 'text-lhlInk'
+            <Pressable
+              accessibilityRole="button"
+              accessibilityState={{ disabled: !canContinue }}
+              onPress={() => {
+                haptics.tap();
+                onContinue();
+              }}
+              className={`mt-[24px] h-[45px] items-center justify-center rounded-xl border active:opacity-80 ${
+                canContinue
+                  ? 'border-lhlBurntOrange bg-lhlBurntOrange'
+                  : 'border-transparent bg-lhlSurfaceGrey'
               }`}
             >
-              Continue
-            </Text>
-          </Pressable>
-          {/* Drafts need only a title (LOOP-360), and this is now the step an
+              <Text
+                className={`font-roboto-semibold text-[16px] ${
+                  canContinue ? 'text-white' : 'text-lhlInk'
+                }`}
+              >
+                Continue
+              </Text>
+            </Pressable>
+            {/* Drafts need only a title (LOOP-360), and this is now the step an
               officer most often stalls on -- a room not booked yet, a flyer
               not designed -- so the draft escape hatch moves up to here. */}
-          <SaveDraftButton />
+            <SaveDraftButton />
+          </View>
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
