@@ -369,7 +369,12 @@ export default function WhenIsIt() {
   const pickerBase = picker?.field === 'end' ? end : start;
 
   return (
-    <SafeAreaView className="flex-1 bg-lhlBackgroundColor">
+    // style, not className: this is React Native's SafeAreaView, which
+    // NativeWind does not map (it only maps react-native-safe-area-context's).
+    // As className="flex-1 ..." the flex was dropped, the screen collapsed to
+    // zero height, and the step showed as a blank background. Steps 1-3 pass a
+    // style for the same reason.
+    <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }}>
       <KeyboardAvoidingView
         style={{ flex: 1 }}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
