@@ -49,7 +49,9 @@ export default function Chip({
       }}
       hitSlop={CHIP_HIT_SLOP}
       className={`h-[26px] justify-center rounded-full border px-[13px] ${
-        selected ? 'border-lhlBurntOrange bg-lhlBurntOrange' : 'border-lhlMutedBorder bg-lhlSurface'
+        selected
+          ? 'border-lhlBurntOrange bg-lhlBurntOrange'
+          : 'border-transparent bg-lhlSurfaceGrey'
       }`}
     >
       <Text

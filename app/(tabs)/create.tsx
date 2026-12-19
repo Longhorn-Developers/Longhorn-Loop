@@ -77,7 +77,12 @@ export default function CreateEventTab() {
    * two step screens live at once for the entire flow, and EventDetails
    * alone carries an image picker and three collapsible editors.
    */
-  const [dragging, setDragging] = useState(false);
+  // The index of the step mounted behind, or null when nothing is. An index
+  // rather than a flag: it is fixed when the drag starts, so after a commit
+  // (stepIndex already moved back) the layer behind keeps showing the step
+  // you swiped to, not the one before THAT, for the frames until it is
+  // dropped (see commitBack).
+  const [behindIndex, setBehindIndex] = useState<number | null>(null);
 
   const canGoBack = stepIndex > 0 && !previewing && !posted;
 
@@ -91,25 +96,41 @@ export default function CreateEventTab() {
     swipeCommit.current = false;
   }, [step]);
 
-  const beginDrag = useCallback(() => setDragging(true), []);
-  const endDrag = useCallback(() => setDragging(false), []);
+  const beginDrag = useCallback(
+    () => setBehindIndex(stepIndex > 0 ? stepIndex - 1 : null),
+    [stepIndex],
+  );
+  const endDrag = useCallback(() => setBehindIndex(null), []);
 
   /**
    * Commit, and why there is no flash here.
    *
    * The previous screen is already rendered behind at rest. When this runs,
-   * goBack() makes the FRONT layer render that same component, and dragX
-   * returns to 0 in the same tick -- so even if the swap and the transform
-   * land a frame apart, both layers are showing identical content and the
-   * seam is invisible. Parallaxing the back layer would break exactly that.
+   * goBack() makes the FRONT layer render that same component, and the front
+   * returns to 0 only once it has (see the body) -- so it comes back over
+   * identical content and the seam is invisible. Parallaxing the back layer
+   * would break exactly that.
    */
   const commitBack = useCallback(() => {
     // Tell the render this back came from the swipe, so it does not also play
     // the "back" entrance — see the comment where `entering` is chosen.
     swipeCommit.current = true;
     goBack();
-    dragX.value = 0;
-    setDragging(false);
+    // NOT dragX = 0 here. That reset reaches the screen on the very next UI
+    // frame, but the front layer needs a few frames to BUILD the previous
+    // step -- so for those frames the step you just swiped away slid back over
+    // everything and then got replaced, which was the stutter on a swipe back
+    // (a tap on the step indicator has no drag, so it never showed there).
+    // The front stays parked off-screen while it renders, with the identical
+    // layer behind still showing; two animation frames later (React commits,
+    // then that commit is drawn) it comes back over identical content and the
+    // layer behind is dropped. Nothing visibly moves at any point.
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        dragX.set(0);
+        setBehindIndex(null);
+      }),
+    );
   }, [goBack, dragX]);
 
   const edgeSwipe = Gesture.Pan()
@@ -211,7 +232,8 @@ export default function CreateEventTab() {
   const skipEnter = swipeCommit.current;
 
   const StepScreen = STEP_SCREENS[step];
-  const PreviousScreen = stepIndex > 0 ? STEP_SCREENS[CREATE_EVENT_SCREENS[stepIndex - 1]] : null;
+  const PreviousScreen =
+    behindIndex !== null ? STEP_SCREENS[CREATE_EVENT_SCREENS[behindIndex]] : null;
 
   return (
     // The step screens end in fixed buttons, so they stop above a floating
@@ -221,7 +243,7 @@ export default function CreateEventTab() {
     >
       <GestureDetector gesture={edgeSwipe}>
         <View style={styles.fill}>
-          {dragging && PreviousScreen ? (
+          {PreviousScreen ? (
             // Painted rather than transparent: this mounts one frame before it
             // is first visible, and an unpainted frame reads as a white flash
             // in dark mode.

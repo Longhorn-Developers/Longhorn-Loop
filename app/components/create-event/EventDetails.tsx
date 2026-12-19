@@ -112,6 +112,35 @@ function IconRow({
   );
 }
 
+/**
+ * How a text field is drawn: filled, not outlined. A soft warm-grey fill on
+ * 12pt corners and no visible border at rest -- the outlined boxes read as a
+ * stack of form controls, where a fill sits quietly under the icon column.
+ * A border shows only when it means something: brand while the field has
+ * focus, red when it is invalid. The 1pt border is always there (transparent
+ * at rest) so focusing never shifts the layout by a point.
+ *
+ * `onCard`: inside a More options card, which has the grey fill itself, so
+ * the field takes the surface colour to stand out from it.
+ */
+function fieldClass({
+  focused,
+  invalid = false,
+  onCard = false,
+}: {
+  focused: boolean;
+  invalid?: boolean;
+  onCard?: boolean;
+}): string {
+  const fill = onCard ? 'bg-lhlSurface' : 'bg-lhlSurfaceGrey';
+  const edge = invalid
+    ? 'border-lhlDestructiveRed'
+    : focused
+      ? 'border-lhlBurntOrange'
+      : 'border-transparent';
+  return `rounded-xl border ${fill} ${edge}`;
+}
+
 /** A field: 16pt label on a 19pt line, its control 8 below (Input at y=27). */
 function Field({
   Icon,
@@ -164,7 +193,8 @@ function OptionRow({
 }) {
   const colors = useThemeColors();
   return (
-    <View className="overflow-hidden rounded-[10px] border border-lhlMutedBorder bg-lhlSurface">
+    // Filled card, no outline, matching the fields above (see fieldClass).
+    <View className="overflow-hidden rounded-xl bg-lhlSurfaceGrey">
       <Pressable
         accessibilityRole="button"
         accessibilityState={{ expanded: open }}
@@ -174,9 +204,9 @@ function OptionRow({
           onToggle();
         }}
         className="h-[60px] flex-row items-center px-[16px]"
-        // 60 + the 1pt border top and bottom = the Figma's 62; 16 + 1 = its 17.
+        // 60 tall; the Figma's 62 counted a 1pt outline the card no longer has.
       >
-        <View className="h-[36px] w-[36px] items-center justify-center rounded-[8px] bg-lhlSurfaceGrey">
+        <View className="h-[36px] w-[36px] items-center justify-center rounded-[10px] bg-lhlSurface">
           <Icon width={18} height={18} color={colors.ink} />
         </View>
         <View className="ml-[12px] flex-1">
@@ -230,6 +260,14 @@ export default function EventDetails() {
    * the answer is visible rather than summarised.
    */
   const [moreOpen, setMoreOpen] = useState(true);
+  // Which text field has focus, for its brand border (see fieldClass).
+  const [focused, setFocused] = useState<'title' | 'description' | 'location' | 'rsvp' | null>(
+    null,
+  );
+  const focusProps = (key: NonNullable<typeof focused>) => ({
+    onFocus: () => setFocused(key),
+    onBlur: () => setFocused((current) => (current === key ? null : current)),
+  });
   const [flyerOpen, setFlyerOpen] = useState(data.imageUrl !== null);
   const [rsvpOpen, setRsvpOpen] = useState(data.rsvpUrl.trim().length > 0);
   const [perksOpen, setPerksOpen] = useState(data.benefits.length > 0);
@@ -313,9 +351,11 @@ export default function EventDetails() {
               maxLength={TITLE_MAX}
               returnKeyType="next"
               // Input: 45 tall, text 13 in from the left.
-              className={`h-[45px] rounded-lg border bg-lhlSurface px-[13px] font-roboto text-[16px] text-lhlInk ${
-                attempted && missingTitle ? 'border-lhlDestructiveRed' : 'border-lhlMutedBorder'
-              }`}
+              {...focusProps('title')}
+              className={`h-[45px] px-[13px] font-roboto text-[16px] text-lhlInk ${fieldClass({
+                focused: focused === 'title',
+                invalid: attempted && missingTitle,
+              })}`}
               style={SINGLE_LINE}
             />
             <FieldError show={attempted && missingTitle} message="Add a title for your event." />
@@ -332,11 +372,10 @@ export default function EventDetails() {
               multiline
               textAlignVertical="top"
               // Input: 83 tall, the text 13 in on every side, 16pt on 19.
-              className={`min-h-[83px] rounded-lg border bg-lhlSurface p-[13px] font-roboto text-[16px] leading-[19px] text-lhlInk ${
-                attempted && missingDescription
-                  ? 'border-lhlDestructiveRed'
-                  : 'border-lhlMutedBorder'
-              }`}
+              {...focusProps('description')}
+              className={`min-h-[83px] p-[13px] font-roboto text-[16px] leading-[19px] text-lhlInk ${fieldClass(
+                { focused: focused === 'description', invalid: attempted && missingDescription },
+              )}`}
             />
             <FieldError
               show={attempted && missingDescription}
@@ -370,8 +409,13 @@ export default function EventDetails() {
             </View>
             {/* Input 8 under the chips. No pin inside the box any more: the
                 section's own icon (pin, or link when Online) now says it. */}
-            <View className="mt-[8px] h-[45px] flex-row items-center rounded-lg border border-lhlMutedBorder bg-lhlSurface pl-[13px]">
+            <View
+              className={`mt-[8px] h-[45px] flex-row items-center pl-[13px] ${fieldClass({
+                focused: focused === 'location',
+              })}`}
+            >
               <TextInput
+                {...focusProps('location')}
                 accessibilityLabel={isOnline ? 'Meeting link' : 'Location'}
                 value={data.locationFull}
                 onChangeText={(text) => update({ locationFull: text })}
@@ -447,10 +491,13 @@ export default function EventDetails() {
                       accessibilityLabel={
                         data.imageUrl ? 'Change flyer image' : 'Upload flyer image'
                       }
-                      className={`h-[160px] items-center justify-center overflow-hidden rounded-lg border ${
+                      // On the card's grey: a surface-coloured drop zone, its
+                      // dashed edge kept (it is what says "drop / tap to add")
+                      // but in the soft border colour, not the hard one.
+                      className={`h-[160px] items-center justify-center overflow-hidden rounded-xl ${
                         data.imageUrl
-                          ? 'border-lhlMutedBorder bg-lhlSurface'
-                          : 'border-dashed border-lhlMutedBorder bg-lhlSurfaceGrey'
+                          ? 'bg-lhlSurface'
+                          : 'border border-dashed border-lhlBorderSoft bg-lhlSurface'
                       }`}
                     >
                       {data.imageUrl ? (
@@ -506,11 +553,14 @@ export default function EventDetails() {
                     autoCapitalize="none"
                     autoCorrect={false}
                     keyboardType="url"
-                    className={`h-[45px] rounded-lg border bg-lhlSurface px-[13px] font-roboto text-[16px] text-lhlInk ${
-                      attempted && rsvpInvalid
-                        ? 'border-lhlDestructiveRed'
-                        : 'border-lhlMutedBorder'
-                    }`}
+                    {...focusProps('rsvp')}
+                    className={`h-[45px] px-[13px] font-roboto text-[16px] text-lhlInk ${fieldClass(
+                      {
+                        focused: focused === 'rsvp',
+                        invalid: attempted && rsvpInvalid,
+                        onCard: true,
+                      },
+                    )}`}
                     style={SINGLE_LINE}
                   />
                   <UrlInputHint value={data.rsvpUrl} />
@@ -565,10 +615,10 @@ export default function EventDetails() {
               haptics.tap();
               onContinue();
             }}
-            className={`mt-[24px] h-[45px] items-center justify-center rounded-lg border active:opacity-80 ${
+            className={`mt-[24px] h-[45px] items-center justify-center rounded-xl border active:opacity-80 ${
               canContinue
                 ? 'border-lhlBurntOrange bg-lhlBurntOrange'
-                : 'border-lhlMutedBorder bg-lhlSurface'
+                : 'border-transparent bg-lhlSurfaceGrey'
             }`}
           >
             <Text
