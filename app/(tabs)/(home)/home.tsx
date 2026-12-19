@@ -1,4 +1,5 @@
 import BellFilledIcon from '@/assets/images/bell-filled.svg';
+import Spinner from '@/app/components/Spinner';
 import BellIcon from '@/assets/images/bell.svg';
 import MoonIcon from '@/assets/images/moon.svg';
 import SunIcon from '@/assets/images/sun.svg';
@@ -19,14 +20,7 @@ import { useSavedEvents } from '@/app/lib/useSavedEvents';
 import { useQuery } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import React from 'react';
-import {
-  ActivityIndicator,
-  FlatList,
-  ScrollView,
-  Text,
-  TouchableOpacity,
-  View,
-} from 'react-native';
+import { FlatList, ScrollView, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useThemeColors } from '@/app/lib/themeColors';
 import { useTabBarOverlap } from '@/app/lib/glassTabBar';
@@ -358,7 +352,7 @@ export default function HomeScreen() {
         {/* Server-driven carousels: Upcoming + one per interest bucket. */}
         {feedQuery.isPending ? (
           <View style={{ paddingVertical: 40 }}>
-            <ActivityIndicator size="large" color={colors.accent} />
+            <Spinner style={{ alignSelf: 'center' }} />
           </View>
         ) : (
           sections.map((section) => (

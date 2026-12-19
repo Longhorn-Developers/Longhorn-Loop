@@ -1,4 +1,5 @@
 import * as haptics from '@/app/lib/haptics';
+import Spinner from '@/app/components/Spinner';
 import ResultsErrorBoundary from '@/app/components/ErrorBoundary';
 import { ApiEvent } from '@/app/components/EventCard';
 import EventMiniCard from '@/app/components/EventMiniCard';
@@ -220,6 +221,9 @@ const TOGGLE_ICON_SIZE = 24;
 
 const TOGGLE_HIT_SLOP = { top: 7, bottom: 7, left: 2, right: 2 };
 
+/** How long the spinner shows after an interest tile tap (see pendingInterest). */
+const INTEREST_SPINNER_MS = 450;
+
 /** The 44pt tap-target floor, met with height rather than hitSlop. */
 const SEARCH_BAR_HEIGHT = 44;
 
@@ -252,10 +256,27 @@ export default function ExploreScreen() {
   // Discover panel, so Explore no longer reads `view` — honouring it would
   // drop the user into an org view with no pill to leave it by.
   const { interest } = useLocalSearchParams<{ interest?: string }>();
+
   const [query, setQuery] = useState('');
 
   // --- Filters ("College Lens") -------------------------------------------
   const [filters, setFilters] = useState<ExploreFilters>(EMPTY_FILTERS);
+
+  // An interest tile tapped on the browse page, held for INTEREST_SPINNER_MS
+  // while the spinner shows, then applied as the filter, at which point the
+  // results grid mounts and fades in (see listView). The filter itself is
+  // instant (client-side, over the feed already loaded), so the pause is there
+  // on purpose: without it the page cut from browse to results with nothing
+  // to say a tap had landed. Same spinner as See all on Home.
+  const [pendingInterest, setPendingInterest] = useState<string | null>(null);
+  useEffect(() => {
+    if (!pendingInterest) return;
+    const timer = setTimeout(() => {
+      setFilters((prev) => ({ ...prev, interests: [pendingInterest] }));
+      setPendingInterest(null);
+    }, INTEREST_SPINNER_MS);
+    return () => clearTimeout(timer);
+  }, [pendingInterest]);
   const [filtersOpen, setFiltersOpen] = useState(false);
 
   useEffect(() => {
@@ -1197,7 +1218,7 @@ export default function ExploreScreen() {
                       },
                     })
                   }
-                  onSelect={(id) => setFilters((prev) => ({ ...prev, interests: [id] }))}
+                  onSelect={setPendingInterest}
                 />
               ) : null}
               {showEventSection ? resultsHeader : null}
@@ -1254,7 +1275,13 @@ export default function ExploreScreen() {
           pointerEvents={showList ? 'auto' : 'none'}
           {...(showList ? {} : a11yHidden)}
         >
-          {listView}
+          {pendingInterest ? (
+            <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
+              <Spinner />
+            </View>
+          ) : (
+            listView
+          )}
         </View>
         {mapMounted ? (
           <View

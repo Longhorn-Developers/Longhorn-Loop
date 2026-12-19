@@ -9,6 +9,7 @@
 // "category · followers" underneath, and a chevron. Tapping opens the org's
 // profile, where Follow lives.
 
+import Spinner from '@/app/components/Spinner';
 import { followerLabel } from '@/app/components/explore/OrgResultRow';
 import { RelationBadge } from '@/app/components/orgs/MyOrgsPanel';
 import { OrgLogo, RowCard } from '@/app/components/orgs/OrgsUi';
@@ -69,7 +70,7 @@ export default function OrgsForYouList({
   if (list.isPending) {
     return (
       <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
-        <ActivityIndicator size="large" color={colors.accent} />
+        <Spinner />
       </View>
     );
   }

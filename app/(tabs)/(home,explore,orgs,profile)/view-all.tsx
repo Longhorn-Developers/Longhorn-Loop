@@ -1,4 +1,5 @@
 import { ApiEvent } from '@/app/components/EventCard';
+import Spinner from '@/app/components/Spinner';
 import ExploreInterestGrid, {
   type InterestTile,
 } from '@/app/components/explore/ExploreInterestsGrid';
@@ -17,7 +18,6 @@ import ArrowLeftIcon from '@/assets/images/arrow-left.svg';
 import { useQuery } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import {
-  ActivityIndicator,
   FlatList,
   ScrollView,
   Text,
@@ -217,7 +217,7 @@ export default function ViewAllScreen() {
         </ScrollView>
       ) : eventsQuery.isPending ? (
         <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
-          <ActivityIndicator size="large" color={colors.accent} />
+          <Spinner />
         </View>
       ) : eventsQuery.isError ? (
         // A failed request is not "no events". This used to fall through to the
