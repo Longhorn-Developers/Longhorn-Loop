@@ -139,8 +139,16 @@ export default function CreateStepHeader({
         >
           {title}
         </Text>
+        {/* Short burnt-orange accent under the title, as under Home's section
+            headers (components/home/SectionHeader.tsx): 36 wide at 75%. 2pt, not
+            the 1pt hairline asked for -- 1pt all but vanished on a phone. */}
+        <View
+          accessible={false}
+          importantForAccessibility="no"
+          className="mt-[8px] h-[2px] w-[36px] rounded-full bg-lhlBurntOrange opacity-75"
+        />
         {subtitle ? (
-          <Text className="mt-[4px] font-roboto text-[14px] leading-[16px] text-lhlSecondaryTextGrey">
+          <Text className="mt-[8px] font-roboto text-[14px] leading-[16px] text-lhlSecondaryTextGrey">
             {subtitle}
           </Text>
         ) : null}

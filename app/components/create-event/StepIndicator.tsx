@@ -34,7 +34,9 @@ import Animated, {
 } from 'react-native-reanimated';
 
 /** Figma "Progress": every segment is 5pt tall... */
-const BAR_HEIGHT = 5;
+// 3, down from the Figma's 5: at 5 the bar was the heaviest thing on screen,
+// heavier than the title it sits above.
+const BAR_HEIGHT = 3;
 /** ...and 8pt from its neighbour (Seg 2 starts at x=74 after a 66pt Seg 1). */
 const SEGMENT_GAP = 8;
 /**

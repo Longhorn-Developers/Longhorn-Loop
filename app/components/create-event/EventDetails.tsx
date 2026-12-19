@@ -25,7 +25,6 @@ import { FieldError, RequiredMark } from '@/app/components/create-event/Required
 import SaveDraftButton from '@/app/components/create-event/SaveDraftButton';
 import UrlInputHint from '@/app/components/create-event/UrlInputHint';
 import { useCreateEvent } from '@/app/context/CreateEventContext';
-import { useElevation } from '@/app/lib/elevation';
 import { useThemeColors } from '@/app/lib/themeColors';
 import { hitSlopFor } from '@/app/lib/tapTarget';
 import ChevronRightIcon from '@/assets/images/chevron-right.svg';
@@ -84,14 +83,19 @@ const SINGLE_LINE: TextStyle = {
 /**
  * Each section is its own card: an orange glyph in a brand-tinted tile on the
  * left, the label and the control to its right. Google Calendar's editor gave
- * the icon column; the cards are what separate the sections, so the form
- * reads as five distinct answers rather than one long sheet.
+ * the icon column; the cards are what separate the sections.
  *
- * The card's edge carries the state, not the input inside it: soft at rest,
- * brand while one of its fields has focus, red when it is missing or invalid.
- * The 1pt edge is always there, so a state change never shifts the layout.
+ * Card: 16 padding on every side, 16 corners, a 1pt low-contrast edge on the
+ * surface colour (a step above the page in dark; in light both are white and
+ * the edge does the separating), 12 between cards. No shadow: a stack of
+ * shadowed cards read heavy. The tile is fixed at 36 (shrink-0) and the
+ * content column flexes, 12 apart, so long text can never push the icon
+ * against the card's edge.
+ *
+ * The edge turns red when the section is invalid. Focus shows on the input
+ * itself (see fieldClass), not on the card.
  */
-type SectionState = 'idle' | 'focused' | 'invalid';
+type SectionState = 'idle' | 'invalid';
 
 const TILE = 36;
 const ICON_SIZE = 20;
@@ -109,57 +113,39 @@ function SectionCard({
   children: React.ReactNode;
 }) {
   const colors = useThemeColors();
-  const elevation = useElevation();
-  const edge =
-    state === 'invalid'
-      ? 'border-lhlDestructiveRed'
-      : state === 'focused'
-        ? 'border-lhlBurntOrange'
-        : 'border-lhlBorderSoft';
   return (
     <View
-      className={`mt-[14px] flex-row gap-[14px] rounded-2xl border bg-lhlSurface p-[14px] ${edge} ${
-        centered ? 'items-center' : 'items-start'
-      }`}
-      style={elevation.card}
+      className={`mt-[12px] flex-row gap-[12px] rounded-[16px] border bg-lhlSurface p-[16px] ${
+        state === 'invalid' ? 'border-lhlDestructiveRed' : 'border-lhlBorderSoft'
+      } ${centered ? 'items-center' : 'items-start'}`}
     >
       <View
         accessible={false}
         importantForAccessibility="no-hide-descendants"
-        className="items-center justify-center rounded-[10px] bg-lhlBrandTint"
+        className="shrink-0 items-center justify-center rounded-[10px] bg-lhlBrandTint"
         style={{ width: TILE, height: TILE }}
       >
         <Icon size={ICON_SIZE} color={colors.accent} />
       </View>
-      <View className="flex-1">{children}</View>
+      <View className="min-w-0 flex-1">{children}</View>
     </View>
   );
 }
 
 /**
- * A boxed input inside a card (the location, the RSVP link). Outlined in the
- * soft border at rest, brand on focus, red when invalid. `onCard`: inside a
- * More options row, which is already grey-filled, so the box takes the
- * surface colour and drops the outline.
+ * A text input inside a card: a subtle fill (surface-muted, a step off the
+ * card in both themes) on 10pt corners, so a field reads as a place to type
+ * and entered text sits apart from the label. The 1pt edge is clear at rest,
+ * brand while focused, red when invalid -- always present, so a state change
+ * never shifts the layout.
  */
-function fieldClass({
-  focused,
-  invalid = false,
-  onCard = false,
-}: {
-  focused: boolean;
-  invalid?: boolean;
-  onCard?: boolean;
-}): string {
-  const fill = onCard ? 'bg-lhlSurface' : 'bg-transparent';
+function fieldClass({ focused, invalid = false }: { focused: boolean; invalid?: boolean }): string {
   const edge = invalid
     ? 'border-lhlDestructiveRed'
     : focused
       ? 'border-lhlBurntOrange'
-      : onCard
-        ? 'border-transparent'
-        : 'border-lhlBorderSoft';
-  return `rounded-xl border ${fill} ${edge}`;
+      : 'border-transparent';
+  return `rounded-[10px] border bg-lhlSurfaceGrey ${edge}`;
 }
 
 /** A field: 16pt label on a 19pt line, its control 8 below (Input at y=27). */
@@ -178,7 +164,7 @@ function Field({
 }) {
   return (
     <SectionCard Icon={Icon} state={state}>
-      <Text className="mb-[6px] font-roboto-semibold text-[16px] leading-[19px] text-lhlInk">
+      <Text className="mb-[8px] font-roboto-semibold text-[16px] leading-[19px] text-lhlInk">
         {label}
         {required ? <RequiredMark /> : null}
       </Text>
@@ -188,15 +174,15 @@ function Field({
 }
 
 /**
- * A "More options" row. Figma "Row": 62 tall; a 36pt icon tile 17 from the
- * left with an 18pt glyph centred in it; the copy 12 right of the tile
- * (x=65) as a 19pt title over a 14pt hint, 2 apart; the 18 x 19 chevron 17
- * from the right.
+ * A "More options" row, Google Calendar style: a compact line inside the More
+ * options card rather than a card of its own -- an icon, the title over a
+ * one-line hint, and a chevron, with a hairline divider above each row. The
+ * icon sits in a fixed 20pt slot and the copy 12 after it, so the three rows
+ * line up exactly.
  *
- * The chevron points right in the drawing, which on a phone reads as "opens a
- * screen". These open in place instead -- a whole screen for one URL field
- * would be the extra step this design just removed -- so the chevron turns
- * down while its editor is showing, which is the standard disclosure cue.
+ * The chevron points right while closed and turns down while its editor is
+ * showing: these open in place, not on a new screen (a whole screen for one
+ * URL field would be the extra step this design removed).
  */
 function OptionRow({
   Icon,
@@ -215,8 +201,7 @@ function OptionRow({
 }) {
   const colors = useThemeColors();
   return (
-    // Filled card, no outline, matching the fields above (see fieldClass).
-    <View className="overflow-hidden rounded-xl bg-lhlSurfaceGrey">
+    <View className="border-t border-lhlBorderSoft">
       <Pressable
         accessibilityRole="button"
         accessibilityState={{ expanded: open }}
@@ -225,31 +210,30 @@ function OptionRow({
           haptics.tap();
           onToggle();
         }}
-        className="h-[60px] flex-row items-center px-[16px]"
-        // 60 tall; the Figma's 62 counted a 1pt outline the card no longer has.
+        className="min-h-[56px] flex-row items-center gap-[12px] py-[10px]"
       >
-        <View className="h-[36px] w-[36px] items-center justify-center rounded-[10px] bg-lhlSurface">
-          <Icon width={18} height={18} color={colors.ink} />
+        <View className="w-[20px] items-center">
+          <Icon width={20} height={20} color={colors.inkSecondary} />
         </View>
-        <View className="ml-[12px] flex-1">
+        <View className="min-w-0 flex-1">
           <Text
             numberOfLines={1}
-            className="font-roboto-medium text-[16px] leading-[19px] text-lhlInk"
+            className="font-roboto-medium text-[15px] leading-[18px] text-lhlInk"
           >
             {title}
           </Text>
           <Text
             numberOfLines={1}
-            className="mt-[2px] font-roboto text-[12px] leading-[14px] text-lhlSecondaryTextGrey"
+            className="mt-[2px] font-roboto text-[13px] leading-[16px] text-lhlSecondaryTextGrey"
           >
             {hint}
           </Text>
         </View>
-        <View className="ml-[12px]" style={{ transform: [{ rotate: open ? '90deg' : '0deg' }] }}>
-          <ChevronRightIcon width={18} height={19} color={colors.inkMuted} />
+        <View style={{ transform: [{ rotate: open ? '90deg' : '0deg' }] }}>
+          <ChevronRightIcon width={16} height={17} color={colors.inkMuted} />
         </View>
       </Pressable>
-      {open ? <View className="px-[16px] pb-[16px]">{children}</View> : null}
+      {open ? <View className="pb-[14px]">{children}</View> : null}
     </View>
   );
 }
@@ -286,8 +270,6 @@ export default function EventDetails() {
   const [focused, setFocused] = useState<'title' | 'description' | 'location' | 'rsvp' | null>(
     null,
   );
-  const sectionState = (key: NonNullable<typeof focused>, invalid = false): SectionState =>
-    invalid ? 'invalid' : focused === key ? 'focused' : 'idle';
   const focusProps = (key: NonNullable<typeof focused>) => ({
     onFocus: () => setFocused(key),
     onBlur: () => setFocused((current) => (current === key ? null : current)),
@@ -369,7 +351,7 @@ export default function EventDetails() {
             Icon={TextTIcon}
             label="Event title"
             required
-            state={sectionState('title', attempted && missingTitle)}
+            state={attempted && missingTitle ? 'invalid' : 'idle'}
           >
             <TextInput
               accessibilityLabel="Event title"
@@ -379,9 +361,11 @@ export default function EventDetails() {
               placeholderTextColor={colors.inkMuted}
               maxLength={TITLE_MAX}
               returnKeyType="next"
-              // Bare, inside the card: the card's edge shows focus and errors.
               {...focusProps('title')}
-              className="h-[24px] p-0 font-roboto text-[16px] text-lhlInk"
+              className={`h-[44px] px-[12px] font-roboto text-[16px] text-lhlInk ${fieldClass({
+                focused: focused === 'title',
+                invalid: attempted && missingTitle,
+              })}`}
               style={SINGLE_LINE}
             />
             <FieldError show={attempted && missingTitle} message="Add a title for your event." />
@@ -391,7 +375,7 @@ export default function EventDetails() {
             Icon={TextAlignLeftIcon}
             label="Description"
             required
-            state={sectionState('description', attempted && missingDescription)}
+            state={attempted && missingDescription ? 'invalid' : 'idle'}
           >
             <TextInput
               accessibilityLabel="Event description"
@@ -402,9 +386,11 @@ export default function EventDetails() {
               maxLength={DESCRIPTION_MAX}
               multiline
               textAlignVertical="top"
-              // Bare, like the title; grows with the text from two lines.
+              // Four lines tall to start; grows with the text.
               {...focusProps('description')}
-              className="min-h-[44px] p-0 font-roboto text-[16px] leading-[20px] text-lhlInk"
+              className={`min-h-[96px] px-[12px] py-[10px] font-roboto text-[16px] leading-[20px] text-lhlInk ${fieldClass(
+                { focused: focused === 'description', invalid: attempted && missingDescription },
+              )}`}
             />
             <FieldError
               show={attempted && missingDescription}
@@ -423,11 +409,7 @@ export default function EventDetails() {
             "neither" is not a state an event can be in. Pre-answered with the
             common case, which is why it carries no asterisk.
           */}
-          <Field
-            Icon={isOnline ? LinkSimpleIcon : MapPinIcon}
-            label="Where"
-            state={sectionState('location')}
-          >
+          <Field Icon={isOnline ? LinkSimpleIcon : MapPinIcon} label="Where">
             {/* Chips: 26 tall, 8 apart (Online at x=92 after an 84pt chip). */}
             <View accessibilityRole="radiogroup" className="flex-row gap-[8px]">
               {VENUE_TYPES.map((option) => (
@@ -440,10 +422,10 @@ export default function EventDetails() {
                 />
               ))}
             </View>
-            {/* The location box, 10 under the chips: a search glyph for a place,
+            {/* The location box, 12 under the chips: a search glyph for a place,
                 a link glyph for a meeting URL. */}
             <View
-              className={`mt-[10px] h-[45px] flex-row items-center gap-[8px] pl-[12px] ${fieldClass(
+              className={`mt-[12px] h-[44px] flex-row items-center gap-[8px] px-[12px] ${fieldClass(
                 {
                   focused: focused === 'location',
                 },
@@ -464,7 +446,7 @@ export default function EventDetails() {
                 autoCapitalize="none"
                 autoCorrect={false}
                 keyboardType={isOnline ? 'url' : 'default'}
-                className="h-full flex-1 pr-[13px] font-roboto text-[16px] text-lhlInk"
+                className="h-full flex-1 font-roboto text-[16px] text-lhlInk"
                 style={SINGLE_LINE}
               />
             </View>
@@ -515,7 +497,7 @@ export default function EventDetails() {
             </Pressable>
 
             {moreOpen ? (
-              <View className="mt-[12px] gap-[12px]">
+              <View className="mt-[14px]">
                 <OptionRow
                   Icon={ImagePlusIcon}
                   title="Flyer or cover image"
@@ -537,13 +519,12 @@ export default function EventDetails() {
                       accessibilityLabel={
                         data.imageUrl ? 'Change flyer image' : 'Upload flyer image'
                       }
-                      // On the card's grey: a surface-coloured drop zone, its
-                      // dashed edge kept (it is what says "drop / tap to add")
-                      // but in the soft border colour, not the hard one.
-                      className={`h-[160px] items-center justify-center overflow-hidden rounded-xl ${
+                      // Filled like the text fields, its dashed edge kept:
+                      // that is what says "tap to add" before there's a photo.
+                      className={`h-[160px] items-center justify-center overflow-hidden rounded-[10px] ${
                         data.imageUrl
-                          ? 'bg-lhlSurface'
-                          : 'border border-dashed border-lhlBorderSoft bg-lhlSurface'
+                          ? 'bg-lhlSurfaceGrey'
+                          : 'border border-dashed border-lhlBorderSoft bg-lhlSurfaceGrey'
                       }`}
                     >
                       {data.imageUrl ? (
@@ -600,11 +581,10 @@ export default function EventDetails() {
                     autoCorrect={false}
                     keyboardType="url"
                     {...focusProps('rsvp')}
-                    className={`h-[45px] px-[13px] font-roboto text-[16px] text-lhlInk ${fieldClass(
+                    className={`h-[44px] px-[12px] font-roboto text-[16px] text-lhlInk ${fieldClass(
                       {
                         focused: focused === 'rsvp',
                         invalid: attempted && rsvpInvalid,
-                        onCard: true,
                       },
                     )}`}
                     style={SINGLE_LINE}

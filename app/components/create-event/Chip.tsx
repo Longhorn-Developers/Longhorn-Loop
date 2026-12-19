@@ -50,10 +50,12 @@ export default function Chip({
       hitSlop={CHIP_HIT_SLOP}
       // Selected: brand-tinted with a brand edge and accent label, rather than
       // solid brand -- it marks the choice without shouting over the section
-      // cards' own orange icons. Unselected: a soft outline. 32 tall, up
+      // cards' own orange icons. Unselected: a neutral fill with a faint edge. 32 tall, up
       // from 26, so the chips are comfortable thumb targets on their own.
       className={`h-[32px] justify-center rounded-full border px-[14px] ${
-        selected ? 'border-lhlBurntOrange bg-lhlBrandTint' : 'border-lhlBorderSoft bg-transparent'
+        selected
+          ? 'border-lhlBurntOrange bg-lhlBrandTint'
+          : 'border-lhlBorderSoft bg-lhlSurfaceGrey'
       }`}
     >
       <Text
