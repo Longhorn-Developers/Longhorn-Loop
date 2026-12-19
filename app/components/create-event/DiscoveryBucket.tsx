@@ -259,7 +259,7 @@ const makeStyles = (c: ThemeColors, elevation: Elevation) =>
       lineHeight: 16,
       minHeight: 32,
     },
-    // Rows at least 65 tall, 12 apart (Frame 420 at y=77).
+    // Rows at least 60 tall, 12 apart (Frame 420 at y=77).
     bucketList: {
       marginTop: 9,
       gap: 12,
@@ -267,12 +267,13 @@ const makeStyles = (c: ThemeColors, elevation: Elevation) =>
     bucketCard: {
       flexDirection: 'row',
       alignItems: 'center',
-      // 12 top and bottom so two-line descriptions get air instead of
+      // 10 top and bottom so two-line descriptions get air instead of
       // touching the edge (the row used to be exactly 65 with no vertical
-      // padding); minHeight keeps one-line rows at the Figma's 65.
+      // padding); minHeight 60 keeps one-line rows a touch under the Figma's
+      // 65 now that the copy has its own room.
       gap: 16,
-      minHeight: 65,
-      paddingVertical: 12,
+      minHeight: 60,
+      paddingVertical: 10,
       paddingLeft: 16,
       paddingRight: 12,
       borderRadius: 10,
