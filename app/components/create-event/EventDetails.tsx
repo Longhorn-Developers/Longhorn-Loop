@@ -27,6 +27,7 @@ import UrlInputHint from '@/app/components/create-event/UrlInputHint';
 import { useCreateEvent } from '@/app/context/CreateEventContext';
 import { useThemeColors } from '@/app/lib/themeColors';
 import { hitSlopFor } from '@/app/lib/tapTarget';
+import Spinner from '@/app/components/Spinner';
 import ChevronRightIcon from '@/assets/images/chevron-right.svg';
 import {
   LinkSimpleIcon,
@@ -292,33 +293,52 @@ export default function EventDetails() {
     goNext();
   };
 
+  /**
+   * The flyer tile shows the ring Spinner while a photo is on its way: from the
+   * tap until the picker returns (the permission prompt and the picker take a
+   * beat to appear, and after a crop iOS spends a moment writing the file),
+   * then until expo-image has decoded the pick (`imageLoading`, cleared by the
+   * Image's onLoadEnd). Without it the tile sat unchanged and looked like the
+   * tap had missed. `pickerBusy` also swallows a second tap mid-pick.
+   */
+  const [pickerBusy, setPickerBusy] = useState(false);
+  const [imageLoading, setImageLoading] = useState(false);
+
   const onUpload = async () => {
-    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!permission.granted) {
-      Alert.alert(
-        'Photo access needed',
-        'Enable photo library access in Settings to upload a flyer.',
-      );
-      return;
-    }
+    if (pickerBusy) return;
+    setPickerBusy(true);
+    try {
+      const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!permission.granted) {
+        Alert.alert(
+          'Photo access needed',
+          'Enable photo library access in Settings to upload a flyer.',
+        );
+        return;
+      }
 
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ImagePicker.MediaTypeOptions.Images,
-      allowsEditing: true,
-      aspect: [16, 9],
-      quality: 0.85,
-    });
-
-    if (result.canceled) return;
-    const asset = result.assets[0];
-    if (asset?.uri) {
-      update({
-        imageUrl: asset.uri,
-        imageName: asset.fileName ?? null,
-        imageMimeType: asset.mimeType ?? null,
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        allowsEditing: true,
+        aspect: [16, 9],
+        quality: 0.85,
       });
+
+      if (result.canceled) return;
+      const asset = result.assets[0];
+      if (asset?.uri && asset.uri !== data.imageUrl) {
+        setImageLoading(true);
+        update({
+          imageUrl: asset.uri,
+          imageName: asset.fileName ?? null,
+          imageMimeType: asset.mimeType ?? null,
+        });
+      }
+    } finally {
+      setPickerBusy(false);
     }
   };
+  const flyerLoading = pickerBusy || imageLoading;
 
   const isOnline = data.venueType === 'online';
 
@@ -386,9 +406,14 @@ export default function EventDetails() {
               maxLength={DESCRIPTION_MAX}
               multiline
               textAlignVertical="top"
-              // Four lines tall to start; grows with the text.
+              // Five lines tall to start (120 = 5 x 20 + 2 x 10 padding), so
+              // the box reads as the place for a paragraph, not one line; it
+              // still grows with the text. minHeight is also set as a plain
+              // style so the size doesn't depend on NativeWind's class mapping
+              // for a multiline TextInput.
               {...focusProps('description')}
-              className={`min-h-[96px] px-[12px] py-[10px] font-roboto text-[16px] leading-[20px] text-lhlInk ${fieldClass(
+              style={{ minHeight: 120 }}
+              className={`min-h-[120px] px-[12px] py-[10px] font-roboto text-[16px] leading-[20px] text-lhlInk ${fieldClass(
                 { focused: focused === 'description', invalid: attempted && missingDescription },
               )}`}
             />
@@ -519,6 +544,7 @@ export default function EventDetails() {
                       accessibilityLabel={
                         data.imageUrl ? 'Change flyer image' : 'Upload flyer image'
                       }
+                      accessibilityState={{ busy: flyerLoading }}
                       // Filled like the text fields, its dashed edge kept:
                       // that is what says "tap to add" before there's a photo.
                       className={`h-[160px] items-center justify-center overflow-hidden rounded-[10px] ${
@@ -534,13 +560,22 @@ export default function EventDetails() {
                           source={{ uri: data.imageUrl }}
                           style={{ width: '100%', height: '100%' }}
                           contentFit="cover"
+                          onLoadEnd={() => setImageLoading(false)}
                         />
-                      ) : (
+                      ) : flyerLoading ? null : (
                         <View className="items-center gap-[8px]">
                           <ImagePlusIcon width={22} height={22} color={colors.ink} />
                           <Text className="font-roboto text-[14px] text-lhlInk">Tap to Upload</Text>
                         </View>
                       )}
+                      {flyerLoading ? (
+                        <View
+                          pointerEvents="none"
+                          className="absolute inset-0 items-center justify-center"
+                        >
+                          <Spinner size={32} strokeWidth={3} />
+                        </View>
+                      ) : null}
                     </Pressable>
                     {data.imageUrl ? (
                       // Scrim disc, not a themed surface: it sits on whatever
@@ -552,6 +587,7 @@ export default function EventDetails() {
                         hitSlop={hitSlopFor(28, 28)}
                         onPress={() => {
                           haptics.tap();
+                          setImageLoading(false);
                           update({ imageUrl: null, imageName: null, imageMimeType: null });
                         }}
                         className="absolute right-[8px] top-[8px] h-[28px] w-[28px] items-center justify-center rounded-full bg-lhlScrim/55 active:bg-lhlScrim/80"
