@@ -8,6 +8,7 @@ import { INTEREST_CATEGORIES } from '@/app/lib/interestCategories';
 import type { ThemeColors } from '@/app/lib/themeColors';
 import { useThemeColors } from '@/app/lib/themeColors';
 import { useBucketColors } from '@/app/lib/bucketColors';
+import CheckIcon from '@/assets/images/check-selected.svg';
 import React, { useState, useMemo } from 'react';
 import { SafeAreaView, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 
@@ -182,6 +183,13 @@ export default function DiscoveryBucket() {
                   <Text style={styles.bucketTitle}>{bucket.title}</Text>
                   <Text style={styles.bucketDescription}>{bucket.description}</Text>
                 </View>
+                {/* Step 1's check, in a fixed 24pt slot that is there even
+                    when empty: the text column stops at the slot, so a long
+                    description wraps before the check instead of running under
+                    it, and selecting a row never reflows its text. */}
+                <View style={styles.checkSlot}>
+                  {isSelected && <CheckIcon width={19} height={14} color={colors.accent} />}
+                </View>
               </TouchableOpacity>
             );
           })}
@@ -251,8 +259,7 @@ const makeStyles = (c: ThemeColors, elevation: Elevation) =>
       lineHeight: 16,
       minHeight: 32,
     },
-    // Rows 65 tall, 12 apart (Frame 420 at y=77). Same row geometry as step 1:
-    // avatar 15 from the left edge, text 20 right of it.
+    // Rows at least 65 tall, 12 apart (Frame 420 at y=77).
     bucketList: {
       marginTop: 9,
       gap: 12,
@@ -260,10 +267,14 @@ const makeStyles = (c: ThemeColors, elevation: Elevation) =>
     bucketCard: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: 20,
+      // 12 top and bottom so two-line descriptions get air instead of
+      // touching the edge (the row used to be exactly 65 with no vertical
+      // padding); minHeight keeps one-line rows at the Figma's 65.
+      gap: 16,
       minHeight: 65,
-      paddingLeft: 15,
-      paddingRight: 10,
+      paddingVertical: 12,
+      paddingLeft: 16,
+      paddingRight: 12,
       borderRadius: 10,
       borderWidth: 1,
       borderColor: c.border,
@@ -274,8 +285,8 @@ const makeStyles = (c: ThemeColors, elevation: Elevation) =>
     // posterCardSelected): brand edge on the soft brand fill, text unchanged,
     // so the two pick-one steps read as one control. Was a solid brand fill
     // with white text, which looked like a different component from step 1.
-    // Still no checkmark: a tick beside each row read as multi-select, and you
-    // can only pick one bucket.
+    // With step 1's checkmark too. (Its role is still radio, and only one row
+    // can hold the check at a time.)
     bucketCardSelected: {
       borderColor: c.brand,
       backgroundColor: c.brandSoft,
@@ -288,8 +299,17 @@ const makeStyles = (c: ThemeColors, elevation: Elevation) =>
       alignItems: 'center',
       justifyContent: 'center',
     },
+    // flex 1 with minWidth 0 so long copy wraps inside the column rather
+    // than pushing the check slot off the row.
     bucketText: {
       flex: 1,
+      minWidth: 0,
+    },
+    checkSlot: {
+      width: 24,
+      height: 24,
+      alignItems: 'center',
+      justifyContent: 'center',
     },
     bucketTitle: {
       fontSize: 16,
@@ -297,10 +317,13 @@ const makeStyles = (c: ThemeColors, elevation: Elevation) =>
       fontWeight: '600',
       color: c.ink,
     },
+    // 13 on a 17 line, 3 under the title: was 12 on 19 with no gap, which
+    // read cramped against the title and spread loosely once it wrapped.
     bucketDescription: {
-      fontSize: 12,
-      lineHeight: 19,
-      color: c.ink,
+      marginTop: 3,
+      fontSize: 13,
+      lineHeight: 17,
+      color: c.inkSecondary,
     },
     // Figma "Continue Button States": 362 x 45.
     continueButton: {
