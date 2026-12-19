@@ -46,6 +46,7 @@
 // filter, which is its own ticket. Adding an inert "Any distance" row would be
 // a third control that does nothing.
 
+import * as haptics from '@/app/lib/haptics';
 import { useThemeColors } from '@/app/lib/themeColors';
 import { FONT, TYPE } from '@/app/lib/typography';
 import { COLLEGES } from '@/shared/colleges';
@@ -144,7 +145,10 @@ function Crest({
 
   return (
     <Pressable
-      onPress={onPress}
+      onPress={() => {
+        haptics.select();
+        onPress();
+      }}
       accessibilityRole="button"
       accessibilityState={{ selected }}
       accessibilityLabel={accessibilityLabel}
@@ -299,7 +303,10 @@ function Chip({
 
   return (
     <Pressable
-      onPress={onPress}
+      onPress={() => {
+        haptics.select();
+        onPress();
+      }}
       disabled={empty}
       accessibilityRole="button"
       accessibilityState={{ selected, disabled: empty }}

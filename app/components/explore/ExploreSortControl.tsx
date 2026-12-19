@@ -1,3 +1,4 @@
+import * as haptics from '@/app/lib/haptics';
 import { useElevation } from '@/app/lib/elevation';
 import { useThemeColors } from '@/app/lib/themeColors';
 import { FONT, TYPE } from '@/app/lib/typography';
@@ -56,7 +57,10 @@ export default function ExploreSortControl({ count, sort, categoryLabel, onChang
     <>
       <Pressable
         ref={triggerRef}
-        onPress={open}
+        onPress={() => {
+          haptics.tap();
+          open();
+        }}
         hitSlop={10}
         accessibilityRole="button"
         accessibilityLabel={`${count} events, sorted by ${current.label}. Change sort`}
@@ -106,6 +110,7 @@ export default function ExploreSortControl({ count, sort, categoryLabel, onChang
               <Pressable
                 key={option.id}
                 onPress={() => {
+                  haptics.select();
                   onChange(option.id);
                   close();
                 }}

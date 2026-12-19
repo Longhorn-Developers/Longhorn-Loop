@@ -29,6 +29,7 @@
 // and a pan over it has to arbitrate for every vertical gesture, with a list
 // that won't scroll as the failure mode.
 
+import * as haptics from '@/app/lib/haptics';
 import type { ApiEvent } from '@/app/components/EventCard';
 import { formatEventDate } from '@/app/components/EventCard';
 import EventFlyerPlaceholder from '@/app/components/EventFlyerPlaceholder';
@@ -250,7 +251,10 @@ export default function ExploreListPanel({
   const renderItem = useCallback(
     ({ item }: { item: ApiEvent }) => (
       <Pressable
-        onPress={() => onSelectEvent(item.id)}
+        onPress={() => {
+          haptics.tap();
+          onSelectEvent(item.id);
+        }}
         accessibilityRole="button"
         accessibilityLabel={`${item.title}, ${formatEventDate(item.start_datetime)}`}
         style={{

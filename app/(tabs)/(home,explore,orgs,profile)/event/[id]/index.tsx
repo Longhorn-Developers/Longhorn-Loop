@@ -548,6 +548,10 @@ export default function EventDetailScreen() {
   // and whether the event has a usable rsvp_url.
   const handleRsvpPress = () => {
     if (!event || rsvpPending) return;
+    // A light tick on the press itself, so the button feels alive whichever
+    // branch follows (confirm modal, external link, cancel). The success buzz
+    // in confirmRsvp is separate and still waits for the server's yes.
+    tap();
     if (isRsvped) {
       setShowCancelModal(true);
       return;

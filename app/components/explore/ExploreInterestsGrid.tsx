@@ -1,3 +1,4 @@
+import * as haptics from '@/app/lib/haptics';
 import type { InterestCategory } from '@/app/lib/interestCategories';
 import { useElevation } from '@/app/lib/elevation';
 import { useThemeColors } from '@/app/lib/themeColors';
@@ -50,7 +51,10 @@ export default function ExploreInterestGrid({ tiles, onSeeAll, onSelect }: Props
             BROWSE BY INTEREST
           </Text>
           <Pressable
-            onPress={onSeeAll}
+            onPress={() => {
+              haptics.tap();
+              onSeeAll?.();
+            }}
             hitSlop={10}
             accessibilityRole="button"
             accessibilityLabel="See all interests"
@@ -70,7 +74,10 @@ export default function ExploreInterestGrid({ tiles, onSeeAll, onSelect }: Props
               return (
                 <Pressable
                   key={tile.id}
-                  onPress={() => onSelect(tile.id)}
+                  onPress={() => {
+                    haptics.tap();
+                    onSelect(tile.id);
+                  }}
                   accessibilityRole="button"
                   accessibilityLabel={`${tile.label}, ${tile.count} active events`}
                   style={{

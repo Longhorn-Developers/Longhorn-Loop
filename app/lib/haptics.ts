@@ -25,7 +25,12 @@ function run(play: () => Promise<void>): void {
   play().catch(() => {});
 }
 
-/** A routine tap that changes something: save, follow, a switch. */
+/**
+ * A routine tap: save, follow, a switch — and, since the tap-haptics pass, the
+ * app's main navigation taps too (opening an event, a map pin, "See all", an
+ * org tile, focusing a search bar, the shared Primary/Outlined buttons). Kept
+ * at Light so a tick on every one of those still reads as texture, not noise.
+ */
 export function tap(): void {
   run(() => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light));
 }

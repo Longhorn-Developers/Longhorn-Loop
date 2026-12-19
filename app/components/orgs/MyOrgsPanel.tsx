@@ -58,6 +58,7 @@
 // too: "1 min walk from GDC" to a room in GDC is noise. The minutes are the
 // event page's estimate (walkMinutesFor, straight line at walking pace).
 
+import * as haptics from '@/app/lib/haptics';
 import type { ApiEvent } from '@/app/components/EventCard';
 import { checkinOpenNow, type MemberCheckinWindow, useTickingNow } from '@/app/lib/checkinOpen';
 import { SegmentedControl } from '@/app/components/org/console/ConsoleUi';
@@ -450,7 +451,10 @@ function UpNextCard({
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={`Checked in to ${event.title}. View event`}
-            onPress={() => router.push(`/event/${event.id}`)}
+            onPress={() => {
+              haptics.tap();
+              router.push(`/event/${event.id}`);
+            }}
             className="flex-1 flex-row items-center justify-center gap-[6px] rounded-[8px] bg-lhlSageFill"
           >
             <CheckmarkIcon width={12} height={12} color={colors.sageText} />
@@ -484,7 +488,10 @@ function UpNextCard({
         ) : (
           <Pressable
             accessibilityRole="button"
-            onPress={() => router.push(`/event/${event.id}`)}
+            onPress={() => {
+              haptics.tap();
+              router.push(`/event/${event.id}`);
+            }}
             className="flex-1 items-center justify-center rounded-[8px] bg-lhlBurntOrange"
           >
             <Text style={TYPE.button} className="text-white">

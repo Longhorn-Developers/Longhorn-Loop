@@ -402,7 +402,10 @@ export default function ProfileScreen() {
                 <CoverIconButton
                   accessibilityLabel="Settings"
                   accessibilityState={{ expanded: menuOpen }}
-                  onPress={() => setMenuOpen(true)}
+                  onPress={() => {
+                    haptics.tap();
+                    setMenuOpen(true);
+                  }}
                 >
                   <LhlGearIcon size={20} color={colors.ink} />
                 </CoverIconButton>
@@ -523,6 +526,7 @@ export default function ProfileScreen() {
                   value={searchInput}
                   onChangeText={setSearchInput}
                   placeholder="Search events..."
+                  onFocus={haptics.tap}
                   autoCapitalize="none"
                   autoCorrect={false}
                   borderRadius={8}
@@ -544,7 +548,10 @@ export default function ProfileScreen() {
                         key={key}
                         accessibilityRole="button"
                         accessibilityState={{ selected: isActive }}
-                        onPress={() => setFilter(key)}
+                        onPress={() => {
+                          haptics.select();
+                          setFilter(key);
+                        }}
                         hitSlop={hitSlopFor(CHIP_HEIGHT)}
                         className={`justify-center rounded-full px-[10px] ${
                           isActive
@@ -568,7 +575,10 @@ export default function ProfileScreen() {
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel={sortRecent ? 'Sort by date' : 'Sort by recently added'}
-                  onPress={() => setSortRecent((v) => !v)}
+                  onPress={() => {
+                    haptics.select();
+                    setSortRecent((v) => !v);
+                  }}
                   hitSlop={hitSlopFor(CHIP_HEIGHT)}
                   className="flex-row items-center gap-[4px] rounded-full bg-lhlSegmentTrack px-[9px]"
                   style={{ height: CHIP_HEIGHT }}
