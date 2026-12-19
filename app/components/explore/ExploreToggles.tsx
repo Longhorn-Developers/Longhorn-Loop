@@ -31,6 +31,12 @@ import { Pressable, ScrollView, Text, View } from 'react-native';
  *                                    Omitting ?q= asks for all of it
  *                                    (LOOP-264); a query filters it.
  *
+ * The Orgs pill has gone too: orgs have their own tab now (LOOP-330, with
+ * Discover as the full directory), and a second door into the same directory
+ * here split the app's idea of where orgs live. Home's "Orgs For You" ->
+ * "See all" opens that tab's Discover instead. The org selection kinds stay
+ * in ExploreSelection for now; nothing in this row produces them any more.
+ *
  * Interests now reach /feed/explore as a client-side filter over the page it
  * already returns, which is why GET /feed/bucket/:id no longer has a caller
  * here. The endpoint still exists and still works; if the corpus outgrows one
@@ -89,12 +95,6 @@ export default function ExploreToggles({
         onSelect({ kind: 'all' });
         onChangeInterests([]);
       },
-    },
-    {
-      key: 'orgs',
-      label: 'Orgs',
-      active: selection.kind === 'orgs',
-      onPress: () => onSelect({ kind: 'orgs' }),
     },
     {
       key: 'trending',

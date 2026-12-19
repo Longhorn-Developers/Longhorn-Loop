@@ -37,6 +37,7 @@ import { useTabBarOverlap } from '@/app/lib/glassTabBar';
 import { TYPE } from '@/app/lib/typography';
 import { useDebounced } from '@/app/lib/useDebounced';
 import { useSavedEvents } from '@/app/lib/useSavedEvents';
+import LhlMapLocationIcon from '@/assets/icons/LhlMapLocationIcon';
 import LhlSearchIcon from '@/assets/icons/LhlSearchIcon';
 import { COLLEGES, collegeById, collegeForSource } from '@/shared/colleges';
 import { EVENT_BENEFIT_OPTIONS } from '@/shared/eventBenefits';
@@ -54,7 +55,7 @@ import { ORG_SEARCH_MIN_QUERY, type OrgSortOption } from '@/shared/orgRegistrati
 import { TAXONOMY_BUCKETS } from '@/shared/taxonomy';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter, type ErrorBoundaryProps } from 'expo-router';
-import { BuildingsIcon, ListIcon, MapPin } from 'phosphor-react-native';
+import { BuildingsIcon, ListIcon } from 'phosphor-react-native';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { TextInputInstance } from 'react-native';
 import {
@@ -204,11 +205,14 @@ export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
   );
 }
 
-const TOGGLE_BUTTON_HEIGHT = 30;
-const TOGGLE_BUTTON_WIDTH = 34;
+// Bigger than the Figma frame (30 x 34, 19px icons) on purpose: at that size
+// the list/map choice was easy to miss, so the buttons and their icons were
+// raised and the map icon drawn heavier. The track grows with them.
+const TOGGLE_BUTTON_HEIGHT = 36;
+const TOGGLE_BUTTON_WIDTH = 44;
 const TOGGLE_INSET = 3;
 const TOGGLE_HEIGHT = TOGGLE_BUTTON_HEIGHT + TOGGLE_INSET * 2;
-const TOGGLE_ICON_SIZE = 19;
+const TOGGLE_ICON_SIZE = 24;
 
 const TOGGLE_HIT_SLOP = { top: 7, bottom: 7, left: 2, right: 2 };
 
@@ -232,26 +236,18 @@ export default function ExploreScreen() {
   // stays one column wide instead of stretching across the page.
   const cardWidth = Math.floor((screenWidth - GUTTER * 2 - COLUMN_GAP) / 2);
 
-  // Default to map on native (the primary feature); web is locked to list.
-  const [viewMode, setViewMode] = useState<ViewMode>(IS_WEB ? 'list' : 'map');
+  // Opens on the feed, not the map: the list is where people browse, and the
+  // map is one tap away on the toggle. Web is locked to list anyway (no map
+  // renderer there).
+  const [viewMode, setViewMode] = useState<ViewMode>('list');
   const [selectedEventId, setSelectedEventId] = useState<number | null>(null);
   const [selection, setSelection] = useState<ExploreSelection>({ kind: 'all' });
   const [eventSort, setEventSort] = useState<EventSort>('trending');
-  // Deep link from Home's "Orgs For You" → "See all": `?view=orgs` opens the org
-  // directory instead of the events feed. Explore is a tab and stays mounted, so
-  // the initial state above never sees the param on a second visit — it has to
-  // be applied here, then cleared so switching tabs doesn't re-apply it and pin
-  // the user to Orgs.
-  const { view, interest } = useLocalSearchParams<{
-    view?: string;
-    interest?: string;
-  }>();
-  useEffect(() => {
-    if (view === 'orgs') {
-      setSelection({ kind: 'orgs' });
-      router.setParams({ view: undefined });
-    }
-  }, [view, router]);
+  // `?view=orgs` used to open an org directory here, from Home's "Orgs For
+  // You" -> "See all". Orgs have their own tab now and that link goes to its
+  // Discover panel, so Explore no longer reads `view` — honouring it would
+  // drop the user into an org view with no pill to leave it by.
+  const { interest } = useLocalSearchParams<{ interest?: string }>();
   const [query, setQuery] = useState('');
 
   // --- Filters ("College Lens") -------------------------------------------
@@ -803,10 +799,10 @@ export default function ExploreScreen() {
                 backgroundColor: viewMode === 'map' ? colors.surface : 'transparent',
               }}
             >
-              <MapPin
+              <LhlMapLocationIcon
                 size={TOGGLE_ICON_SIZE}
                 color={viewMode === 'map' ? colors.accent : colors.inkMuted}
-                weight="bold"
+                strokeWidth={2.25}
               />
             </TouchableOpacity>
           </View>

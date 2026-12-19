@@ -195,11 +195,11 @@ export default function OrgsForYouRow({ token }: { token: string | null }) {
       <SectionHeader
         eyebrow="You Might Like"
         title="Orgs For You"
-        // Explore's Orgs view is the full directory; `view=orgs` opens it there
-        // rather than on the events feed.
-        // goToTab, not push: Explore's stack may have screens on it, and a
-        // push would add a second Explore on top (see useGoToTab).
-        onViewAll={() => goToTab('explore', { view: 'orgs' })}
+        // The Orgs tab's Discover panel is the full directory (Explore no
+        // longer has an Orgs view); `view=discover` opens it on that panel.
+        // goToTab, not push: the tab's stack may have screens on it, and a
+        // push would add a second copy on top (see useGoToTab).
+        onViewAll={() => goToTab('orgs', { view: 'discover' })}
         style={{ paddingHorizontal: 20, marginBottom: HEADER_GAP }}
       />
       <FlatList
