@@ -89,17 +89,21 @@ const SINGLE_LINE: TextStyle = {
  * Card: 16 padding on every side, 16 corners, a 1pt low-contrast edge on the
  * surface colour (a step above the page in dark; in light both are white and
  * the edge does the separating), 12 between cards. No shadow: a stack of
- * shadowed cards read heavy. The tile is fixed at 36 (shrink-0) and the
- * content column flexes, 12 apart, so long text can never push the icon
- * against the card's edge.
+ * shadowed cards read heavy. The icon is a bare 17pt orange glyph in a
+ * fixed 20 x 19 slot -- the height of the 16pt label's line -- so it sits
+ * level with the label like Google Calendar's editor, rather than a tinted
+ * tile that outweighed the text. The slot never shrinks and the content
+ * column flexes, 12 apart, so long text can't push the icon to the edge.
  *
  * The edge turns red when the section is invalid. Focus shows on the input
  * itself (see fieldClass), not on the card.
  */
 type SectionState = 'idle' | 'invalid';
 
-const TILE = 36;
-const ICON_SIZE = 20;
+/** The label's line height: the icon slot matches it so the two sit level. */
+const ICON_SLOT_H = 19;
+const ICON_SLOT_W = 20;
+const ICON_SIZE = 17;
 
 function SectionCard({
   Icon,
@@ -123,8 +127,8 @@ function SectionCard({
       <View
         accessible={false}
         importantForAccessibility="no-hide-descendants"
-        className="shrink-0 items-center justify-center rounded-[10px] bg-lhlBrandTint"
-        style={{ width: TILE, height: TILE }}
+        className="shrink-0 items-center justify-center"
+        style={{ width: ICON_SLOT_W, height: ICON_SLOT_H }}
       >
         <Icon size={ICON_SIZE} color={colors.accent} />
       </View>
@@ -136,16 +140,13 @@ function SectionCard({
 /**
  * A text input inside a card: a subtle fill (surface-muted, a step off the
  * card in both themes) on 10pt corners, so a field reads as a place to type
- * and entered text sits apart from the label. The 1pt edge is clear at rest,
- * brand while focused, red when invalid -- always present, so a state change
- * never shifts the layout.
+ * and entered text sits apart from the label. No outline on focus -- the
+ * caret and keyboard already say where you are typing, and an orange ring
+ * read as an error. The 1pt edge is clear except when invalid (red), and
+ * always present so the error state never shifts the layout.
  */
-function fieldClass({ focused, invalid = false }: { focused: boolean; invalid?: boolean }): string {
-  const edge = invalid
-    ? 'border-lhlDestructiveRed'
-    : focused
-      ? 'border-lhlBurntOrange'
-      : 'border-transparent';
+function fieldClass({ invalid = false }: { invalid?: boolean }): string {
+  const edge = invalid ? 'border-lhlDestructiveRed' : 'border-transparent';
   return `rounded-[10px] border bg-lhlSurfaceGrey ${edge}`;
 }
 
@@ -267,14 +268,6 @@ export default function EventDetails() {
    * the answer is visible rather than summarised.
    */
   const [moreOpen, setMoreOpen] = useState(true);
-  // Which text field has focus, for its brand border (see fieldClass).
-  const [focused, setFocused] = useState<'title' | 'description' | 'location' | 'rsvp' | null>(
-    null,
-  );
-  const focusProps = (key: NonNullable<typeof focused>) => ({
-    onFocus: () => setFocused(key),
-    onBlur: () => setFocused((current) => (current === key ? null : current)),
-  });
   const [flyerOpen, setFlyerOpen] = useState(data.imageUrl !== null);
   const [rsvpOpen, setRsvpOpen] = useState(data.rsvpUrl.trim().length > 0);
   const [perksOpen, setPerksOpen] = useState(data.benefits.length > 0);
@@ -381,9 +374,7 @@ export default function EventDetails() {
               placeholderTextColor={colors.inkMuted}
               maxLength={TITLE_MAX}
               returnKeyType="next"
-              {...focusProps('title')}
               className={`h-[44px] px-[12px] font-roboto text-[16px] text-lhlInk ${fieldClass({
-                focused: focused === 'title',
                 invalid: attempted && missingTitle,
               })}`}
               style={SINGLE_LINE}
@@ -411,10 +402,9 @@ export default function EventDetails() {
               // still grows with the text. minHeight is also set as a plain
               // style so the size doesn't depend on NativeWind's class mapping
               // for a multiline TextInput.
-              {...focusProps('description')}
               style={{ minHeight: 120 }}
               className={`min-h-[120px] px-[12px] py-[10px] font-roboto text-[16px] leading-[20px] text-lhlInk ${fieldClass(
-                { focused: focused === 'description', invalid: attempted && missingDescription },
+                { invalid: attempted && missingDescription },
               )}`}
             />
             <FieldError
@@ -450,11 +440,7 @@ export default function EventDetails() {
             {/* The location box, 12 under the chips: a search glyph for a place,
                 a link glyph for a meeting URL. */}
             <View
-              className={`mt-[12px] h-[44px] flex-row items-center gap-[8px] px-[12px] ${fieldClass(
-                {
-                  focused: focused === 'location',
-                },
-              )}`}
+              className={`mt-[12px] h-[44px] flex-row items-center gap-[8px] px-[12px] ${fieldClass({})}`}
             >
               {isOnline ? (
                 <LinkSimpleIcon size={18} color={colors.inkSecondary} />
@@ -462,7 +448,6 @@ export default function EventDetails() {
                 <MagnifyingGlassIcon size={18} color={colors.inkSecondary} />
               )}
               <TextInput
-                {...focusProps('location')}
                 accessibilityLabel={isOnline ? 'Meeting link' : 'Location'}
                 value={data.locationFull}
                 onChangeText={(text) => update({ locationFull: text })}
@@ -616,10 +601,8 @@ export default function EventDetails() {
                     autoCapitalize="none"
                     autoCorrect={false}
                     keyboardType="url"
-                    {...focusProps('rsvp')}
                     className={`h-[44px] px-[12px] font-roboto text-[16px] text-lhlInk ${fieldClass(
                       {
-                        focused: focused === 'rsvp',
                         invalid: attempted && rsvpInvalid,
                       },
                     )}`}
