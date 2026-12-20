@@ -1,3 +1,4 @@
+import * as haptics from '@/app/lib/haptics';
 import EventFlyerPlaceholder from '@/app/components/EventFlyerPlaceholder';
 import BookmarkGlyph from '@/app/components/icons/BookmarkGlyph';
 import LocationIcon from '@/assets/images/location.svg';
@@ -93,6 +94,7 @@ export default function EventCard({ item, isSaved, onToggleSave, style }: EventC
   const hasBenefits = item.benefits && item.benefits.length > 0;
 
   const handlePress = () => {
+    haptics.tap();
     router.push(`/event/${item.id}`);
   };
 

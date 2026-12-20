@@ -10,6 +10,7 @@
 // in babel.config), and a function-valued style is silently dropped by it. See
 // components/profile/ProfileEventCard for the same note and the bugs it cost.
 
+import * as haptics from '@/app/lib/haptics';
 import { hitSlopFor } from '@/app/lib/tapTarget';
 import { useThemeColors } from '@/app/lib/themeColors';
 import React, { useState } from 'react';
@@ -52,7 +53,10 @@ export default function OutlinedButton({
     <Pressable
       accessibilityRole={accessibilityRole}
       accessibilityLabel={accessibilityLabel}
-      onPress={onPress}
+      onPress={() => {
+        haptics.tap();
+        onPress();
+      }}
       hitSlop={hitSlopFor(OUTLINED_BUTTON_HEIGHT, width ?? OUTLINED_BUTTON_HEIGHT)}
       onPressIn={() => setPressed(true)}
       onPressOut={() => setPressed(false)}

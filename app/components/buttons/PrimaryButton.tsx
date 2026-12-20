@@ -1,3 +1,4 @@
+import * as haptics from '@/app/lib/haptics';
 import { useThemeColors } from '@/app/lib/themeColors';
 import { IconProps } from 'phosphor-react-native';
 import React from 'react';
@@ -20,6 +21,7 @@ export default function PrimaryButton({
   rightIcon,
   isLoading = false,
   disabled,
+  onPress,
   ...props
 }: PrimaryButtonProps) {
   const colors = useThemeColors();
@@ -44,6 +46,18 @@ export default function PrimaryButton({
       accessibilityState={{ disabled: !!disabled || !!isLoading, busy: !!isLoading }}
       className={`flex-row items-center justify-center gap-x-2 min-h-[55px] border rounded-lg px-2 relative ${borderColorClass} ${backgroundColorClass}`}
       disabled={disabled || isLoading}
+      // Every primary action gets the same light tick, so screens built on this
+      // button (the create wizard's Continue / Back / Post among them) don't each
+      // have to remember it. Pulled out of `...props` so the wrapper isn't
+      // overwritten by the spread.
+      onPress={
+        onPress
+          ? (e) => {
+              haptics.tap();
+              onPress(e);
+            }
+          : undefined
+      }
       {...props}
     >
       <View className="flex-row items-center justify-center gap-x-2">

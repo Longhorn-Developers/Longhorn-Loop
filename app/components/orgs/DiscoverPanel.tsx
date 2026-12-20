@@ -336,6 +336,7 @@ export default function DiscoverPanel({ token }: { token: string | null }) {
             value={query}
             onChangeText={setQuery}
             placeholder="Search orgs..."
+            onFocus={haptics.tap}
             autoCapitalize="none"
             autoCorrect={false}
             borderRadius={8}

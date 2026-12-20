@@ -1,3 +1,4 @@
+import * as haptics from '@/app/lib/haptics';
 import { useThemeColors } from '@/app/lib/themeColors';
 import { FONT } from '@/app/lib/typography';
 import React from 'react';
@@ -137,7 +138,10 @@ export default function ExploreToggles({
         {chips.map((chip) => (
           <Pressable
             key={chip.key}
-            onPress={chip.onPress}
+            onPress={() => {
+              haptics.select();
+              chip.onPress();
+            }}
             accessibilityRole="button"
             accessibilityState={{ selected: chip.active }}
             accessibilityLabel={chip.label}

@@ -12,6 +12,7 @@
 // Which three events, and in what order (slot 0 is the tall card), is the
 // caller's decision — the "weekly top" ranking is still open (LOOP-273).
 
+import * as haptics from '@/app/lib/haptics';
 import type { ApiEvent } from '@/app/components/EventCard';
 import EventFlyerPlaceholder from '@/app/components/EventFlyerPlaceholder';
 import CaptionScrim from '@/app/components/home/CaptionScrim';
@@ -53,7 +54,10 @@ function SpotlightCard({ event, large }: { event: ApiEvent; large: boolean }) {
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={when ? `${event.title}, ${when}` : event.title}
-      onPress={() => router.push(eventHref(event.id, 'home_spotlight'))}
+      onPress={() => {
+        haptics.tap();
+        router.push(eventHref(event.id, 'home_spotlight'));
+      }}
       style={styles.card}
     >
       {event.image_url ? (

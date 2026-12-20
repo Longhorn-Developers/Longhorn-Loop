@@ -1,3 +1,4 @@
+import * as haptics from '@/app/lib/haptics';
 import { useThemeColors } from '@/app/lib/themeColors';
 import { FONT } from '@/app/lib/typography';
 import { useState } from 'react';
@@ -52,7 +53,10 @@ export default function ExploreFilterButton({ activeCount, open, onPress }: Prop
 
   return (
     <Pressable
-      onPress={onPress}
+      onPress={() => {
+        haptics.tap();
+        onPress();
+      }}
       onPressIn={() => setPressed(true)}
       onPressOut={() => setPressed(false)}
       hitSlop={11}

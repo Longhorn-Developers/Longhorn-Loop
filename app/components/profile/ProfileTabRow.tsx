@@ -22,6 +22,7 @@
 // label, which is how the frame draws it and keeps the label from changing
 // width when the number does.
 
+import * as haptics from '@/app/lib/haptics';
 import { hitSlopFor } from '@/app/lib/tapTarget';
 import React from 'react';
 import { Pressable, Text, View } from 'react-native';
@@ -56,7 +57,10 @@ export default function ProfileTabRow<K extends string>({
             accessibilityRole="tab"
             accessibilityState={{ selected: isActive }}
             accessibilityLabel={tab.count !== undefined ? `${tab.label}, ${tab.count}` : tab.label}
-            onPress={() => onChange(tab.key)}
+            onPress={() => {
+              haptics.select();
+              onChange(tab.key);
+            }}
             hitSlop={hitSlopFor(TAB_HEIGHT)}
             // -1 bottom margin drops the 2pt underline onto the row's hairline
             // instead of stacking under it.
