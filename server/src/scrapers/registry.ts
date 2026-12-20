@@ -29,6 +29,7 @@ import { run as runLiberalArts, scrapeLiberalArts } from './liberalArts';
 import { run as runMccombs, scrapeMccombs } from './mccombs';
 import { run as runMoody, scrapeMoody } from './moody';
 import { run as runNursing, scrapeNursing } from './nursing';
+import { run as runSocialWork, scrapeSocialWork } from './socialWork';
 import { run as runTexasAthletics, scrapeTexasAthletics } from './texasAthletics';
 import { run as runTexasGlobal, scrapeTexasGlobal } from './texasGlobal';
 import { run as runTexasToday } from './texasToday';
@@ -60,6 +61,7 @@ export const SCRAPERS: ScraperEntry[] = [
   { name: 'ischool', run: runIschool, manual: scrapeIschool },
   { name: 'nursing', run: runNursing, manual: scrapeNursing },
   { name: 'geosciences', run: runGeosciences, manual: scrapeGeosciences },
+  { name: 'socialWork', run: runSocialWork, manual: scrapeSocialWork },
   { name: 'civicLeadership', run: runCivicLeadership, manual: scrapeCivicLeadership },
   { name: 'lbj', run: runLbj, manual: scrapeLbj },
   { name: 'soa', run: runArchitecture, manual: scrapeArchitecture },
