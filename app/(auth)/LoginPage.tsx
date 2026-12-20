@@ -183,6 +183,9 @@ export default function LoginPage() {
   // Web has no UT return URL, so signIn() would always answer
   // UT_SSO_UNAVAILABLE there (LOOP-400). Route the obvious path (button and
   // Return key) to the emailed code instead of a guaranteed error banner.
+  // `available` is also false on native while UT sign-in is paused for ISO
+  // approval (UT_SIGN_IN_ENABLED in app/lib/utSignIn.ts), so every platform
+  // gets this emailed-code layout until then.
   const primaryAction = utSignIn.available ? handleDuo : handleEmailCode;
 
   return (
@@ -299,7 +302,8 @@ export default function LoginPage() {
 
               On web there is no UT return URL (utSignIn.available is false),
               so Duo would always fail there; the code path becomes the
-              primary action instead of a dead-end orange button. */}
+              primary action instead of a dead-end orange button. Same on
+              native while UT sign-in is paused for ISO (LOOP-390). */}
           <DuoButton
             label={utSignIn.available ? 'Log in with Duo' : 'Email me a code'}
             muted={!isEmailValid}

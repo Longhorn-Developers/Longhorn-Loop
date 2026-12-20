@@ -97,12 +97,30 @@ export interface UtSignIn {
 }
 
 /**
+ * PAUSED until UT ISO approves the integration (LOOP-390). ISO said no real
+ * users before then, and TestFlight beta testers are real UT students signing
+ * in with real UT identities, so "private beta" doesn't exempt them.
+ *
+ * While false, `available` is false everywhere, so LoginPage behaves exactly
+ * as it does on web: "Email me a code" is the primary button, Return sends the
+ * code, and there is no Duo entry point (Duo Success / Duo Failed are only
+ * reachable from LoginPage's Duo path). The flow itself is kept intact for the
+ * day ISO signs off.
+ *
+ * This only covers builds made from here on. Builds already installed still
+ * show the Duo button; the server-side switch (SAML_SIGN_IN_ENABLED in
+ * server/wrangler.auth.toml) is what refuses them. Turn on BOTH after approval.
+ */
+// Typed boolean so TS doesn't narrow AVAILABLE to the literal `false`.
+const UT_SIGN_IN_ENABLED: boolean = false;
+
+/**
  * Native only. On web the return URL would have to be this page's own origin,
  * and SAML_RETURN_URLS lists none (an exact-match allowlist can't cover every
  * dev port or preview deploy), so /saml/login would 400. Expo Go on Android
  * also can't receive `longhornloop://`; it needs a dev or release build.
  */
-const AVAILABLE = Platform.OS !== 'web';
+const AVAILABLE = UT_SIGN_IN_ENABLED && Platform.OS !== 'web';
 
 /** expo-crypto's digest, shaped the way shared/pkce wants it. */
 async function sha256(data: Uint8Array): Promise<Uint8Array> {
