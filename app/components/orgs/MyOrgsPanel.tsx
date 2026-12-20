@@ -290,7 +290,7 @@ export function useMyOrgs(token: string | null) {
   return { rows, isLoading: mine.isLoading || joinedOrgs.isLoading };
 }
 
-function RelationBadge({ relation }: { relation: MyOrgRow['relation'] }) {
+export function RelationBadge({ relation }: { relation: MyOrgRow['relation'] }) {
   if (relation === 'admin' || relation === 'editor') {
     return (
       <View className="rounded-full border-[0.5px] border-lhlBurntOrange bg-lhlBrandTint px-[5px] py-[2px]">

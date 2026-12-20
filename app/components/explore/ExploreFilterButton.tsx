@@ -6,33 +6,37 @@ import { Pressable, Text, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 
 /**
- * The Explore filter button (LOOP-292): a 22px square at the right end of the
+ * The Explore filter button (LOOP-292): a square at the right end of the
  * search bar, with a count badge once filters are applied.
  *
- * 22 is the Figma size, well under the 44pt floor, so hitSlop supplies the
- * rest. The badge values (9.5px circle, 7px digit) are Figma's too.
+ * 28, up from Figma's 22, and brand-tinted at rest rather than grey, so it
+ * reads as a control and not as part of the field. hitSlop makes up the
+ * rest of the 44pt floor (28 + 2 x 8). Badge scaled up with it.
  *
- * The pressed state is React state, not a ({ pressed }) style function:
- * NativeWind's jsx runtime drops function-valued styles. Pressed OR sheet-open
- * lights the button so a tap visibly lands (#487).
+ * Pressed, hovered (web / iPad pointer) and sheet-open are React state, not a
+ * ({ pressed }) style function: NativeWind's jsx runtime drops function-valued
+ * styles. Pressed or open fills the button solid brand so a tap visibly lands
+ * (#487); hover deepens the tint one step, so it reads as "you can
+ * press this" without looking pressed.
  */
-const BUTTON_SIZE = 22;
-const BADGE_SIZE = 9.5;
-const BADGE_DIGIT_SIZE = 7;
+const BUTTON_SIZE = 28;
+const GLYPH_SIZE = 17;
+const BADGE_SIZE = 12;
+const BADGE_DIGIT_SIZE = 8;
 
 function SliderGlyph({ color }: { color: string }) {
   return (
-    <Svg width={14} height={14} viewBox="0 0 24 24" fill="none">
+    <Svg width={GLYPH_SIZE} height={GLYPH_SIZE} viewBox="0 0 24 24" fill="none">
       <Path
         d="M4 7h10M18 7h2M4 17h4M12 17h8"
         stroke={color}
-        strokeWidth={1.9}
+        strokeWidth={2.2}
         strokeLinecap="round"
       />
       <Path
         d="M16 4.8a2.2 2.2 0 1 1 0 4.4 2.2 2.2 0 0 1 0-4.4ZM10 14.8a2.2 2.2 0 1 1 0 4.4 2.2 2.2 0 0 1 0-4.4Z"
         stroke={color}
-        strokeWidth={1.9}
+        strokeWidth={2.2}
       />
     </Svg>
   );
@@ -49,6 +53,7 @@ type Props = {
 export default function ExploreFilterButton({ activeCount, open, onPress }: Props) {
   const colors = useThemeColors();
   const [pressed, setPressed] = useState(false);
+  const [hovered, setHovered] = useState(false);
   const engaged = pressed || open;
 
   return (
@@ -59,7 +64,9 @@ export default function ExploreFilterButton({ activeCount, open, onPress }: Prop
       }}
       onPressIn={() => setPressed(true)}
       onPressOut={() => setPressed(false)}
-      hitSlop={11}
+      onHoverIn={() => setHovered(true)}
+      onHoverOut={() => setHovered(false)}
+      hitSlop={8}
       accessibilityRole="button"
       accessibilityState={{ expanded: open }}
       accessibilityLabel={
@@ -72,30 +79,35 @@ export default function ExploreFilterButton({ activeCount, open, onPress }: Prop
         height: BUTTON_SIZE,
         alignItems: 'center',
         justifyContent: 'center',
-        borderRadius: 6,
+        borderRadius: 8,
         borderWidth: 1,
-        borderColor: engaged ? colors.brand : colors.segmentTrack,
-        backgroundColor: engaged ? colors.brandSoft : colors.segmentTrack,
+        borderColor: colors.brand,
+        backgroundColor: engaged ? colors.brand : hovered ? colors.brandTint : colors.brandSoft,
       }}
     >
-      <SliderGlyph color={engaged ? colors.accent : colors.inkSecondary} />
+      {/* theme-exempt: white glyph on the solid brand fill, as on every button. */}
+      <SliderGlyph color={engaged ? '#FFFFFF' : colors.accent} />
       {activeCount > 0 ? (
         <View
           style={{
             position: 'absolute',
-            top: -3,
-            right: -3,
+            top: -4,
+            right: -4,
             minWidth: BADGE_SIZE,
             height: BADGE_SIZE,
             paddingHorizontal: 2,
             borderRadius: 999,
             alignItems: 'center',
             justifyContent: 'center',
+            // Ringed in the page colour so it stays separate from the button
+            // now that the button itself can be solid brand.
+            borderWidth: 1.5,
+            borderColor: colors.surface,
             backgroundColor: colors.brand,
           }}
         >
           {/* FONT.bold, not fontWeight '700': a bare weight renders in the system
-              font. The digit stays at Figma's 7 to fit the 9.5px badge. */}
+              font. The digit is sized to fit the badge. */}
           <Text
             style={{ fontFamily: FONT.bold, fontSize: BADGE_DIGIT_SIZE, color: colors.surface }}
           >

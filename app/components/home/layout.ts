@@ -11,8 +11,13 @@
 // title to its first card is ~12pt. An earlier pass set 36 from the written
 // "add space" instruction alone and came out visibly looser than the design.
 
-/** Space below each section, i.e. between one section's content and the next one's header. */
-export const SECTION_GAP = 20;
+/**
+ * Space below each section, i.e. between one section's content and the next
+ * one's header. 28, up from the Figma's ~20: with the headers' accent line the
+ * sections are told apart by whitespace rather than boxes, and 20 crowded the
+ * next eyebrow against the cards above it.
+ */
+export const SECTION_GAP = 28;
 
 /** Space between a section's header and its content. */
 export const HEADER_GAP = 12;

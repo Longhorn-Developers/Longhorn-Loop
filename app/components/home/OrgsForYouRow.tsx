@@ -28,7 +28,6 @@ import { HEADER_GAP, SECTION_GAP } from '@/app/components/home/layout';
 import SectionHeader from '@/app/components/home/SectionHeader';
 import { api } from '@/app/lib/api';
 import { type Elevation, useElevation } from '@/app/lib/elevation';
-import { useGoToTab } from '@/app/lib/openInTabs';
 import { org as orgKeys } from '@/app/lib/queryKeys';
 import { useThemeColors, type ThemeColors } from '@/app/lib/themeColors';
 import { useOrgFollow } from '@/app/lib/useOrgFollow';
@@ -173,7 +172,7 @@ function OrgCard({ org, token }: { org: OrgForYou; token: string | null }) {
 }
 
 export default function OrgsForYouRow({ token }: { token: string | null }) {
-  const goToTab = useGoToTab();
+  const router = useRouter();
 
   const orgsQuery = useQuery({
     queryKey: orgKeys.forYou(),
@@ -195,11 +194,16 @@ export default function OrgsForYouRow({ token }: { token: string | null }) {
       <SectionHeader
         eyebrow="You Might Like"
         title="Orgs For You"
-        // Explore's Orgs view is the full directory; `view=orgs` opens it there
-        // rather than on the events feed.
-        // goToTab, not push: Explore's stack may have screens on it, and a
-        // push would add a second Explore on top (see useGoToTab).
-        onViewAll={() => goToTab('explore', { view: 'orgs' })}
+        // The whole list, in Home's own stack like the events See all
+        // (view-all.tsx, section=orgs), laid out as the Orgs tab's Your Orgs
+        // rows. It used to jump to the Orgs tab's Discover panel, which left
+        // Home and showed a different list from the row.
+        onViewAll={() =>
+          router.push({
+            pathname: '/view-all' as any,
+            params: { section: 'orgs', title: 'Orgs For You' },
+          })
+        }
         style={{ paddingHorizontal: 20, marginBottom: HEADER_GAP }}
       />
       <FlatList

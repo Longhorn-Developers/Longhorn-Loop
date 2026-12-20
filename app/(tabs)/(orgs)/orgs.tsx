@@ -6,9 +6,13 @@
 // Discover (the whole directory). The two panels live in components/orgs/;
 // this screen is the header, the toggle and the one scroll view they share.
 //
+// A sideways swipe anywhere on the page switches between the two, with the
+// same slide a tap on the toggle plays (lib/useSwipeSwitch.ts): swipe left
+// for Discover, right for My Orgs.
+//
 // Discover stays mounted once visited rather than unmounting on every toggle,
 // so a half-typed search or a "Show more"-expanded list survives a glance at
-// My Orgs. My Orgs is cheap to re-render from cache, so it isn't kept alive.
+// My Orgs. My Orgs is kept mounted too, so switching back is instant.
 
 import ProfileTabRow from '@/app/components/profile/ProfileTabRow';
 import { useTabBarOverlap } from '@/app/lib/glassTabBar';
@@ -16,8 +20,12 @@ import DiscoverPanel from '@/app/components/orgs/DiscoverPanel';
 import MyOrgsPanel, { useMyOrgs } from '@/app/components/orgs/MyOrgsPanel';
 import { useOnboarding } from '@/app/context/OnboardingContext';
 import { TYPE } from '@/app/lib/typography';
-import React, { useState } from 'react';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import React, { useEffect, useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
+import { GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
+import Animated from 'react-native-reanimated';
+import { useSwipeSwitch } from '@/app/lib/useSwipeSwitch';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 type OrgsTab = 'mine' | 'discover';
@@ -37,43 +45,86 @@ export default function OrgsScreen() {
     setTab(next);
   };
 
+  // Discover sits to the right of My Orgs, as on the toggle, so swiping left
+  // moves to it and swiping right comes back.
+  const swipe = useSwipeSwitch({
+    canSwipe: (direction) => (direction === -1 ? tab === 'mine' : tab === 'discover'),
+    onSwitch: (direction) => select(direction === -1 ? 'discover' : 'mine'),
+    // Looser than the defaults (and much looser than Explore's list/map
+    // swipe): nothing on this page uses sideways drags except the chip row,
+    // so a short, slightly diagonal swipe is enough to switch.
+    activateAfter: 12,
+    commitFraction: 0.15,
+    commitVelocity: 400,
+    failAfterY: 24,
+  });
+  const onToggle = (next: OrgsTab) => {
+    if (next === tab) return;
+    swipe.slideTo(next === 'discover' ? -1 : 1);
+  };
+
+  // Deep link from Home's "Orgs For You" -> "See all": `?view=discover` opens
+  // the directory. The tab stays mounted, so initial state never sees the param
+  // on a second visit; apply it here, then clear it so a later tab switch
+  // doesn't re-apply it and pin the user to Discover.
+  const router = useRouter();
+  const { view } = useLocalSearchParams<{ view?: string }>();
+  useEffect(() => {
+    if (view === 'discover') {
+      setDiscoverVisited(true);
+      setTab('discover');
+      router.setParams({ view: undefined });
+    }
+  }, [view, router]);
+
   return (
     <SafeAreaView className="flex-1 bg-lhlBackgroundColor" edges={['top']}>
-      <ScrollView
-        className="flex-1"
-        contentContainerStyle={{ paddingBottom: 32 + tabBarOverlap }}
-        keyboardShouldPersistTaps="handled"
-      >
-        <View className="px-[20px]">
-          <View className="gap-[4px] pb-[8px] pt-[12px]">
-            {/* Home's page header (app/lib/typography.ts): brand, not accent, for
+      <GestureHandlerRootView style={{ flex: 1 }}>
+        <GestureDetector gesture={swipe.gesture}>
+          <ScrollView
+            className="flex-1"
+            contentContainerStyle={{ paddingBottom: 32 + tabBarOverlap }}
+            keyboardShouldPersistTaps="handled"
+          >
+            <View className="px-[20px]">
+              <View className="gap-[4px] pb-[8px] pt-[12px]">
+                {/* Home's page header (app/lib/typography.ts): brand, not accent, for
                 the eyebrow, and the 32pt Bold title, so every tab opens the same. */}
-            <Text style={TYPE.pageEyebrow} className="text-lhlAccent">
-              FIND YOUR PLACE
-            </Text>
-            <Text accessibilityRole="header" style={TYPE.pageTitle} className="text-lhlInk">
-              Organizations
-            </Text>
-          </View>
-          <ProfileTabRow<OrgsTab>
-            tabs={[
-              { key: 'mine', label: 'My Orgs', count: token ? rows.length : undefined },
-              { key: 'discover', label: 'Discover' },
-            ]}
-            value={tab}
-            onChange={select}
-          />
-        </View>
+                <Text style={TYPE.pageEyebrow} className="text-lhlAccent">
+                  FIND YOUR PLACE
+                </Text>
+                <Text accessibilityRole="header" style={TYPE.pageTitle} className="text-lhlInk">
+                  Organizations
+                </Text>
+              </View>
+              <ProfileTabRow<OrgsTab>
+                tabs={[
+                  { key: 'mine', label: 'My Orgs', count: token ? rows.length : undefined },
+                  { key: 'discover', label: 'Discover' },
+                ]}
+                value={tab}
+                onChange={onToggle}
+              />
+            </View>
 
-        {tab === 'mine' ? (
-          <MyOrgsPanel token={token} onDiscover={() => select('discover')} />
-        ) : null}
-        {discoverVisited ? (
-          <View style={{ display: tab === 'discover' ? 'flex' : 'none' }}>
-            <DiscoverPanel token={token} />
-          </View>
-        ) : null}
-      </ScrollView>
+            {/* Only the panels slide; the header and toggle stay put. */}
+            <Animated.View style={swipe.style}>
+              {/* Both panels stay mounted once shown and are hidden, not
+                  removed, so a swipe back is a re-show rather than a rebuild;
+                  rebuilding My Orgs on every return was part of the hitch as
+                  it slid in. */}
+              <View style={{ display: tab === 'mine' ? 'flex' : 'none' }}>
+                <MyOrgsPanel token={token} onDiscover={() => onToggle('discover')} />
+              </View>
+              {discoverVisited ? (
+                <View style={{ display: tab === 'discover' ? 'flex' : 'none' }}>
+                  <DiscoverPanel token={token} />
+                </View>
+              ) : null}
+            </Animated.View>
+          </ScrollView>
+        </GestureDetector>
+      </GestureHandlerRootView>
     </SafeAreaView>
   );
 }
