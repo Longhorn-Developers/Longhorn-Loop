@@ -38,7 +38,14 @@ import { SQL_NOW_ISO } from '../lib/eventDatetime';
 export const eventRoutes = new Hono<{ Bindings: Env }>();
 
 // Once an event has this many reports it's filtered from feeds globally.
-const REPORT_HIDE_THRESHOLD = 5;
+//
+// Exported so the caller's own collections -- Saved (routes/saved.worker.ts)
+// and the profile's Going / Saved tabs (routes/users.worker.ts) -- hide at the
+// same count as the event page below. Those lists used to skip the report
+// filter entirely, so an event hidden from every feed and 404ing on its own
+// page still sat in your Saved list as a card that opened onto "not found".
+// (feed.worker.ts keeps its own copy of the 5; keep the two in step.)
+export const REPORT_HIDE_THRESHOLD = 5;
 
 const REPORT_REASONS = new Set(['violent_harmful', 'misinformation', 'troll_spam', 'other']);
 const USER_CREATED_SOURCE = 'user_created';
@@ -1986,8 +1993,11 @@ async function notifyUsers(
 //
 // The modal promises "anyone who saved or RSVP'd will no longer see it, and
 // users will be notified" — the status change does the first half, the fan-out
-// below does the second. The event stays visible to its creator, and RSVP
-// history stays intact.
+// below does the second. GET /events/:id answers 404 for a cancelled event to
+// everyone who could not have deleted it, and the Saved list (GET /saved) and
+// the profile's Going / Saved tabs (GET /users/me/events) drop it too. The
+// event stays visible to its creator and the host org's admins/editors (same
+// canEditEvent grant as below), and RSVP history stays intact.
 eventRoutes.delete('/:id', async (c) => {
   const auth = await getAuthUser(c.req.header('Authorization'), c.env.JWT_SECRET);
   if (!auth) return c.json({ error: 'UNAUTHORIZED' }, 401);
@@ -2295,7 +2305,19 @@ eventRoutes.get('/:id', async (c) => {
   // deep link, a guessed id -- gets the same 404 as a missing event, so the
   // response doesn't even confirm the draft exists. The team gets it so the
   // console's preview and edit overlay can load it by id.
-  if (event.status === 'draft' && !canEdit) {
+  //
+  // A cancelled event (DELETE below, LOOP-277) gets the same treatment, for
+  // the same people. Its audience was already told it is off, and the delete
+  // modal promises "anyone who saved or RSVP'd will no longer see it" -- but
+  // this route used to answer 200 to everyone, so the event_cancelled
+  // notification (deliberately still linked to the id), an old share link or
+  // a stale Saved card all opened the full event page with an RSVP button on
+  // it. The creator and the org's admins/editors still get it: the row was
+  // kept rather than hard-deleted so the host's record of it survives (DELETE
+  // spells out why), and a 404 on their own event would read as "the app lost
+  // it". PATCH still refuses to set a cancelled event back to active
+  // (EVENT_CANCELLED) -- seeing it is not reviving it.
+  if ((event.status === 'draft' || event.status === 'cancelled') && !canEdit) {
     return c.json({ error: 'EVENT_NOT_FOUND' }, 404);
   }
 

@@ -32,6 +32,42 @@ const PIN_UNTIL_FROM_NOW = `strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '+${ORG_POST_P
 /** Pinned right now. Over org_posts alias `p`. */
 export const ACTIVE_PIN = `(p.pinned_at IS NOT NULL AND (p.pinned_until IS NULL OR p.pinned_until > ${NOW}))`;
 
+/**
+ * Which linked events a post may still show as its event card. Over alias `e`,
+ * as extra ON terms of the LEFT JOIN below.
+ *
+ * Archived (soft-deleted by the cleanup job) and cancelled (deleted by its
+ * host, LOOP-277) events drop out of the JOIN, so e.title comes back NULL and
+ * toPost() renders `event: null` -- the post itself still shows. Before this, a
+ * post linking an event its host had deleted kept a tappable card that opened
+ * onto the event page's 404, the same "deleted events still show" bug the
+ * Saved list had.
+ *
+ * In the ON clause, not the WHERE: a WHERE would drop the whole post.
+ * p.event_id is untouched, so 'going' audience checks (visibility() below) and
+ * notifyPublished still use the original link.
+ *
+ * Published posts: the same for every viewer, the org team included. Splitting
+ * by viewer would mean a second SELECT for a card whose only job is to open the
+ * event page, and the team manages a cancelled event from the console's Events
+ * tab, not from a post.
+ *
+ * Scheduled posts (published_at IS NULL) keep the card regardless. Only the
+ * team ever sees them (visiblePost / listScheduledPosts), and the composer's
+ * edit form rebuilds `event_id` from `post.event?.id` and sends every field on
+ * save -- so a null card there would silently UNLINK the event on the next
+ * edit, and the composer then quietly widens a 'going' audience to 'all'
+ * because it has no event left to scope it to. Keeping the card lets the team
+ * see what the post points at and decide for themselves.
+ *
+ * Drafts need no term: postAttachmentErrors (orgs.worker.ts) refuses to link
+ * one, and an event cannot go back to draft once published.
+ *
+ * COALESCE because both columns are nullable in schema.sql.
+ */
+const LINKABLE_EVENT = `AND (p.published_at IS NULL
+         OR (COALESCE(e.is_archived, 0) = 0 AND COALESCE(e.status, 'active') <> 'cancelled'))`;
+
 const SELECT = `
   SELECT p.id, p.org_id, p.body, p.created_at, p.updated_at, p.type, p.title, p.image_key,
          p.audience, p.push, p.pinned_until, p.publish_at, p.published_at, p.pinned_at,
@@ -41,7 +77,7 @@ const SELECT = `
          e.image_url AS event_image_url,
          p.file_id, f.name AS file_name, f.mime AS file_mime, f.kind AS file_kind
     FROM org_posts p
-    LEFT JOIN events e ON e.id = p.event_id
+    LEFT JOIN events e ON e.id = p.event_id ${LINKABLE_EVENT}
     LEFT JOIN org_files f ON f.id = p.file_id AND f.org_id = p.org_id`;
 
 type Row = Record<string, unknown>;

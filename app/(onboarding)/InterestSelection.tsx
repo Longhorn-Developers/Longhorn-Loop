@@ -13,6 +13,10 @@ import FlowLayout from '../components/layouts/FlowLayout';
 
 // Categories/tags live in app/lib/interestCategories.ts
 
+// Shared by the alert a premature Next press raises and the button's
+// screen-reader hint, so the two always say the same thing.
+const NO_TAGS_MESSAGE = 'Please select at least one tag.';
+
 export default function CategorySelectorScreen() {
   const colors = useThemeColors();
   const router = useRouter();
@@ -35,7 +39,7 @@ export default function CategorySelectorScreen() {
 
   const handleSubmit = () => {
     if (selectedTags.length === 0) {
-      setInlineError('Please select at least one tag.');
+      setInlineError(NO_TAGS_MESSAGE);
       return;
     }
 
@@ -60,7 +64,15 @@ export default function CategorySelectorScreen() {
       totalSteps={4}
       footer={
         <View className="mt-[16px] mb-[42px]">
-          <PrimaryButton label="Next" isFilled={allFilled} onPress={handleSubmit} />
+          {/* Live even with nothing picked, on purpose — same as CreateAccount:
+              the press is what surfaces the alert. The hint says up front
+              what's missing for screen-reader users. */}
+          <PrimaryButton
+            label="Next"
+            isFilled={allFilled}
+            onPress={handleSubmit}
+            accessibilityHint={allFilled ? undefined : NO_TAGS_MESSAGE}
+          />
         </View>
       }
     >

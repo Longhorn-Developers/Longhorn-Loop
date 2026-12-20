@@ -604,7 +604,9 @@ export default function OrgRegisterScreen() {
                   if (error) setError(null);
                 }}
                 placeholder="president@utexas.edu"
-                placeholderTextColor={colors.placeholder}
+                // inkMuted, not colors.placeholder: that token is the #D9D9D9
+                // avatar fill (~1.4:1 on white), unreadable as placeholder text.
+                placeholderTextColor={colors.inkMuted}
                 autoCapitalize="none"
                 autoCorrect={false}
                 keyboardType="email-address"

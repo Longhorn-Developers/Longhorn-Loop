@@ -18,6 +18,7 @@ import {
   type SocialPlatformId,
 } from '@/app/lib/socialPlatforms';
 import { useThemeColors } from '@/app/lib/themeColors';
+import ModalDialogFrame from '@/app/components/modals/ModalDialogFrame';
 
 export interface ChooseApplicationModalProps {
   visible: boolean;
@@ -74,67 +75,68 @@ export default function ChooseApplicationModal({
       statusBarTranslucent
       onRequestClose={onClose}
     >
-      <Pressable
-        accessible={false}
-        style={{ backgroundColor: colors.scrim }}
-        className="flex-1 items-center justify-center px-6"
-        onPress={onClose}
+      {/* Scrim as a sibling of the card, not a wrapper around it (see
+          ModalDialogFrame). The old wrapping Pressable was already marked
+          accessible={false}, so VoiceOver could reach the content, but on web
+          both it and the card were unlabelled tab stops and the focus trap
+          parked focus on the empty scrim. */}
+      <ModalDialogFrame
+        label={title}
+        onBackdropPress={onClose}
+        onAccessibilityEscape={onClose}
+        backdropStyle={{ backgroundColor: colors.scrim }}
+        containerClassName="items-center justify-center px-6"
+        cardClassName="w-full max-w-[320px] rounded-[10px] bg-lhlBackgroundColor px-[20px] py-[18px]"
       >
-        <Pressable
-          accessible={false}
-          onPress={() => {}}
-          className="w-full max-w-[320px] rounded-[10px] bg-lhlBackgroundColor px-[20px] py-[18px]"
-        >
-          <View className="flex-row items-center">
-            <Text className="font-['Roboto-Flex'] flex-1 text-center text-[15px] font-semibold text-lhlInk">
-              {title}
+        <View className="flex-row items-center">
+          <Text className="font-['Roboto-Flex'] flex-1 text-center text-[15px] font-semibold text-lhlInk">
+            {title}
+          </Text>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Close"
+            hitSlop={10}
+            onPress={onClose}
+            className="absolute right-0"
+          >
+            <Text className="font-['Roboto-Flex'] text-[16px] text-lhlSecondaryTextGrey">✕</Text>
+          </Pressable>
+        </View>
+
+        {error ? (
+          <View className="mt-[12px] rounded-[6px] border border-lhlDestructiveRed bg-lhlDestructiveSoft px-[10px] py-[7px]">
+            <Text className="font-['Roboto-Flex'] text-center text-[12px] text-lhlDestructiveRed">
+              {error}
             </Text>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Close"
-              hitSlop={10}
-              onPress={onClose}
-              className="absolute right-0"
-            >
-              <Text className="font-['Roboto-Flex'] text-[16px] text-lhlSecondaryTextGrey">✕</Text>
-            </Pressable>
           </View>
+        ) : null}
 
-          {error ? (
-            <View className="mt-[12px] rounded-[6px] border border-lhlDestructiveRed bg-lhlDestructiveSoft px-[10px] py-[7px]">
-              <Text className="font-['Roboto-Flex'] text-center text-[12px] text-lhlDestructiveRed">
-                {error}
-              </Text>
-            </View>
-          ) : null}
+        <View className="mt-[16px] flex-row flex-wrap justify-center gap-[16px]">
+          {SOCIAL_PLATFORMS_UI.map((platform) => {
+            const isConnected = connectedSet.has(platform.id);
+            const Icon = platform.icon;
 
-          <View className="mt-[16px] flex-row flex-wrap justify-center gap-[16px]">
-            {SOCIAL_PLATFORMS_UI.map((platform) => {
-              const isConnected = connectedSet.has(platform.id);
-              const Icon = platform.icon;
-
-              return (
-                <Pressable
-                  key={platform.id}
-                  accessibilityRole="button"
-                  accessibilityLabel={
-                    isConnected ? `${platform.label}, already linked` : `Connect ${platform.label}`
-                  }
-                  accessibilityState={{ disabled: isConnected }}
-                  onPress={() => handlePress(platform.id, platform.label)}
-                  // Filled orange tiles per the frame; connected ones drop to
-                  // grey so "unavailable" reads without needing the error.
-                  className={`h-[54px] w-[54px] items-center justify-center rounded-[12px] ${
-                    isConnected ? 'bg-lhlPlaceholderGrey' : 'bg-lhlBurntOrange'
-                  }`}
-                >
-                  <Icon size={27} color={isConnected ? colors.inkMuted : '#FFFFFF'} />
-                </Pressable>
-              );
-            })}
-          </View>
-        </Pressable>
-      </Pressable>
+            return (
+              <Pressable
+                key={platform.id}
+                accessibilityRole="button"
+                accessibilityLabel={
+                  isConnected ? `${platform.label}, already linked` : `Connect ${platform.label}`
+                }
+                accessibilityState={{ disabled: isConnected }}
+                onPress={() => handlePress(platform.id, platform.label)}
+                // Filled orange tiles per the frame; connected ones drop to
+                // grey so "unavailable" reads without needing the error.
+                className={`h-[54px] w-[54px] items-center justify-center rounded-[12px] ${
+                  isConnected ? 'bg-lhlPlaceholderGrey' : 'bg-lhlBurntOrange'
+                }`}
+              >
+                <Icon size={27} color={isConnected ? colors.inkMuted : '#FFFFFF'} />
+              </Pressable>
+            );
+          })}
+        </View>
+      </ModalDialogFrame>
     </Modal>
   );
 }

@@ -23,6 +23,7 @@
 //    1.901-bordered, 15.211-radius tile — it was scaled in Figma); they are
 //    rounded to 220 / 23 / 2 / 15 here.
 
+import ModalDialogFrame from '@/app/components/modals/ModalDialogFrame';
 import { ConsoleButton } from '@/app/components/org/console/ConsoleUi';
 import {
   type CheckinQrResponse,
@@ -33,7 +34,7 @@ import { events as eventKeys } from '@/app/lib/queryKeys';
 import { useThemeColors } from '@/app/lib/themeColors';
 import { useQuery } from '@tanstack/react-query';
 import React from 'react';
-import { ActivityIndicator, Modal, Pressable, Text, View } from 'react-native';
+import { ActivityIndicator, Modal, Text, View } from 'react-native';
 import QRCode from 'react-native-qrcode-svg';
 
 const QR_SIZE = 220;
@@ -76,71 +77,69 @@ export default function CheckinQrOverlay({
       statusBarTranslucent
       onRequestClose={onClose}
     >
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="Close QR code"
-        onPress={onClose}
-        className="flex-1 items-center justify-center bg-lhlScrim/75 px-[30px]"
+      {/* The scrim used to WRAP the card as a Pressable labelled "Close QR
+          code". On iOS that made the whole overlay a single VoiceOver button:
+          the event title, the check-in status line and Done were unreachable,
+          and all VoiceOver could do was close it. The scrim is now a sibling
+          hidden from assistive tech, and Done is the accessible way out — see
+          ModalDialogFrame. Tap-outside-to-close is unchanged. */}
+      <ModalDialogFrame
+        label={`Self check-in QR code, ${title}`}
+        onBackdropPress={onClose}
+        onAccessibilityEscape={onClose}
+        backdropClassName="bg-lhlScrim/75"
+        containerClassName="items-center justify-center px-[30px]"
+        cardClassName="w-full items-center gap-[16px] rounded-[16px] border border-lhlBorderSoft bg-lhlSurface p-[24px]"
       >
-        {/* Absorbs taps so pressing the card never closes the overlay. */}
-        <Pressable
-          accessible={false}
-          onPress={() => {}}
-          className="w-full items-center gap-[16px] rounded-[16px] border border-lhlBorderSoft bg-lhlSurface p-[24px]"
+        <Text className="font-roboto-semibold text-center text-[12px] text-lhlAccent">
+          SELF CHECK-IN
+        </Text>
+        <Text
+          accessibilityRole="header"
+          className="font-roboto-bold text-center text-[20px] text-lhlInk"
         >
-          <Text className="font-roboto-semibold text-center text-[12px] text-lhlAccent">
-            SELF CHECK-IN
-          </Text>
-          <Text
-            accessibilityRole="header"
-            className="font-roboto-bold text-center text-[20px] text-lhlInk"
-          >
-            {title}
-          </Text>
+          {title}
+        </Text>
 
-          {/* Note 2: theme-exempt white tile so the code always scans. */}
-          <View
-            className="items-center justify-center rounded-[15px] border-2 border-lhlBorderSoft p-[23px]"
-            style={{ backgroundColor: '#FFFFFF' }}
-          >
-            <View
-              style={{ width: QR_SIZE, height: QR_SIZE }}
-              className="items-center justify-center"
-            >
-              {qr.data ? (
-                <QRCode
-                  value={qr.data.deep_link}
-                  size={QR_SIZE}
-                  // theme-exempt: see note 2.
-                  color="#000000"
-                  backgroundColor="#FFFFFF"
-                  ecl="M"
-                />
-              ) : qr.isError ? (
-                <Text className="font-roboto text-center text-[14px] text-lhlDestructiveRed">
-                  Couldn’t load the code. Close and try again.
-                </Text>
-              ) : (
-                <ActivityIndicator color={colors.brand} />
-              )}
-            </View>
+        {/* Note 2: theme-exempt white tile so the code always scans. */}
+        <View
+          className="items-center justify-center rounded-[15px] border-2 border-lhlBorderSoft p-[23px]"
+          style={{ backgroundColor: '#FFFFFF' }}
+        >
+          <View style={{ width: QR_SIZE, height: QR_SIZE }} className="items-center justify-center">
+            {qr.data ? (
+              <QRCode
+                value={qr.data.deep_link}
+                size={QR_SIZE}
+                // theme-exempt: see note 2.
+                color="#000000"
+                backgroundColor="#FFFFFF"
+                ecl="M"
+              />
+            ) : qr.isError ? (
+              <Text className="font-roboto text-center text-[14px] text-lhlDestructiveRed">
+                Couldn’t load the code. Close and try again.
+              </Text>
+            ) : (
+              <ActivityIndicator color={colors.brand} />
+            )}
           </View>
+        </View>
 
-          <Text className="font-roboto text-center text-[14px] text-lhlSecondaryTextGrey">
-            {qr.data && qr.data.window.paused
-              ? 'Check-in is paused — scans will be refused until you resume'
-              : qr.data && !qr.data.window.is_open
-                ? 'Check-in isn’t open right now — scans will be refused'
-                : 'Members scan this at the door'}
-          </Text>
-          <Text className="font-roboto text-center text-[14px] text-lhlSecondaryTextGrey">
-            {windowLine(qr.data?.window)}
-          </Text>
-          <View className="w-full flex-row">
-            <ConsoleButton label="Done" variant="primary" size="large" onPress={onClose} />
-          </View>
-        </Pressable>
-      </Pressable>
+        <Text className="font-roboto text-center text-[14px] text-lhlSecondaryTextGrey">
+          {qr.data && qr.data.window.paused
+            ? 'Check-in is paused — scans will be refused until you resume'
+            : qr.data && !qr.data.window.is_open
+              ? 'Check-in isn’t open right now — scans will be refused'
+              : 'Members scan this at the door'}
+        </Text>
+        <Text className="font-roboto text-center text-[14px] text-lhlSecondaryTextGrey">
+          {windowLine(qr.data?.window)}
+        </Text>
+        <View className="w-full flex-row">
+          <ConsoleButton label="Done" variant="primary" size="large" onPress={onClose} />
+        </View>
+      </ModalDialogFrame>
     </Modal>
   );
 }

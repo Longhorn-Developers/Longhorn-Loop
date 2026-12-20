@@ -16,6 +16,11 @@ interface PrimaryButtonProps extends PressableProps {
    * outline every existing screen uses. 'muted' is Login v2's disabled look
    * (LOOP-400): the soft lhlDivider edge and a muted label, so a button that
    * can't be pressed yet doesn't read as a live secondary action.
+   *
+   * Passing `disabled` also gets the muted look, whatever this says: the
+   * visual has to agree with what a screen reader announces ("dimmed" /
+   * "disabled"), or sighted and screen-reader users get opposite answers to
+   * "can I press this?".
    */
   unfilledTone?: 'ink' | 'muted';
 }
@@ -36,7 +41,14 @@ export default function PrimaryButton({
 
   // Unfilled is still a primary action, so it takes the heavier lhlInk outline
   // rather than the lighter control border.
-  const muted = !isFilled && unfilledTone === 'muted';
+  //
+  // Two unfilled looks, and they mean different things:
+  //   - ink: LIVE. Pressable, just not the highlighted action — Skip / Cancel,
+  //     or an onboarding Next whose press surfaces the validation error for
+  //     what's still missing.
+  //   - muted: NOT pressable. Also forced by `disabled`, so a disabled button
+  //     can never wear the live look.
+  const muted = !isFilled && (unfilledTone === 'muted' || !!disabled);
   const borderColorClass = isFilled
     ? 'border-lhlBurntOrange'
     : muted
@@ -45,15 +57,17 @@ export default function PrimaryButton({
 
   const backgroundColorClass = isFilled ? 'bg-lhlBurntOrange' : 'bg-lhlSurface';
 
-  const textColorClass = isFilled
-    ? 'text-white'
-    : muted
-      ? 'text-lhlMutedText'
-      : 'text-lhlSecondaryTextGrey';
+  // The live unfilled label is lhlInk, not lhlSecondaryTextGrey. The grey
+  // label on a white button read as "disabled" (a11y audit): onboarding's Next
+  // looked untappable until the form was complete, yet pressing it is exactly
+  // how the screen tells you what's missing — and screen readers, correctly,
+  // called it a normal button. Grey is now reserved for the muted look, which
+  // really is disabled.
+  const textColorClass = isFilled ? 'text-white' : muted ? 'text-lhlMutedText' : 'text-lhlInk';
 
   // White on a filled brand button in both themes; otherwise the same token
   // the label uses, so the icon and the text can never disagree.
-  const iconColorClass = isFilled ? '#FFFFFF' : muted ? colors.inkMuted : colors.inkSecondary;
+  const iconColorClass = isFilled ? '#FFFFFF' : muted ? colors.inkMuted : colors.ink;
 
   const displayedText = isLoading ? loadingLabel || label : label;
 

@@ -8,6 +8,7 @@ import OrgsTabIcon from '@/app/components/OrgsTabIcon';
 import ProfileTabIcon from '@/app/components/ProfileTabIcon';
 import { useThemeColors } from '@/app/lib/themeColors';
 import { Tabs } from 'expo-router';
+import { Platform } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useReduceMotion } from '@/app/lib/motion';
 
@@ -48,8 +49,48 @@ import { useReduceMotion } from '@/app/lib/motion';
  */
 const TAB_BAR_CONTENT_HEIGHT = 64;
 
-/** Floor for devices with no inset, so the bar is still taller than it was. */
+/**
+ * Floor for devices with no inset, so the bar is still taller than it was.
+ * These two are now the Android / web values; iOS uses the IOS_* pair below.
+ */
 const MIN_BOTTOM_PADDING = 10;
+
+/**
+ * iOS-only content height and inset floor — i.e. the classic bar as people on
+ * iOS < 26 see it (and anyone on 26+ with the glass switch off or Reduce
+ * Transparency on: on iOS this component only mounts when the system glass bar
+ * doesn't, see app/(tabs)/_layout.tsx, and the home indicator is the same
+ * 34pt strip either way, so they get the same fix).
+ *
+ * WHY THE ICONS SAT HIGH. The JS tab item is laid out `justifyContent:
+ * 'flex-start'` (expo-router's bottom-tabs `tabVerticalUiKit`), so the 42pt
+ * icon box hangs from the TOP of the content area instead of centring in it.
+ * With a 64pt content height and paddingTop 6 that left 64 - 6 - 42 = 16pt of
+ * dead space under the icons before the inset even started: on a Face ID
+ * iPhone (insets.bottom = 34) the icon box ended 34 + 16 = 50pt above the
+ * screen edge, in a 98pt bar. A stock pre-glass UITabBar is 49 + 34 = 83pt
+ * with its glyphs and labels ending just above the inset — hence "a little
+ * high" next to every other app.
+ *
+ * 56 trims that dead space from 16pt to 8pt, so the icons drop 8pt (box now
+ * ends 34 + 8 = 42pt up; bar 90pt) and still sit WHOLLY above the inset. The
+ * inset itself is untouched as paddingBottom: the home indicator is a 5pt bar
+ * ~8pt off the edge, so keeping the full 34pt under the icons leaves ~21pt of
+ * clearance and the swipe-up gesture never lands on a tab.
+ *
+ * Android and web keep 64/10. Their item layout has the same flex-start gap,
+ * but the complaint (and the measuring) was iOS, and Android's gesture /
+ * 3-button nav insets differ enough to want their own look.
+ */
+const IOS_TAB_BAR_CONTENT_HEIGHT = 56;
+
+/**
+ * Home-button iPhones (SE, 8) report insets.bottom = 0, so this floor is the
+ * whole gap between the bar's bottom edge and the screen's. 6pt plus the 8pt
+ * left under the icon box keeps the glyphs and their baked-in labels ~14pt off
+ * the edge — down from 10 + 16 = 26pt, but nowhere near touching it.
+ */
+const IOS_MIN_BOTTOM_PADDING = 6;
 
 // The icons are SVGs that paint with `currentColor` and take the tint from
 // here, which is why a single `color` prop is enough to flip them for dark
@@ -68,7 +109,12 @@ export default function ClassicTabBarLayout() {
   const active = colors.accent;
   const inactive = colors.inkMuted;
 
-  const bottomPadding = Math.max(insets.bottom, MIN_BOTTOM_PADDING);
+  const isIOS = Platform.OS === 'ios';
+  const contentHeight = isIOS ? IOS_TAB_BAR_CONTENT_HEIGHT : TAB_BAR_CONTENT_HEIGHT;
+  const bottomPadding = Math.max(
+    insets.bottom,
+    isIOS ? IOS_MIN_BOTTOM_PADDING : MIN_BOTTOM_PADDING,
+  );
 
   return (
     <Tabs
@@ -90,7 +136,7 @@ export default function ClassicTabBarLayout() {
           // an edge beyond the hairline.
           backgroundColor: colors.surface,
           borderTopColor: colors.divider,
-          height: TAB_BAR_CONTENT_HEIGHT + bottomPadding,
+          height: contentHeight + bottomPadding,
           paddingTop: 6,
           // The inset, as padding rather than height, is what lifts the icons
           // out of the gesture strip instead of just making the bar bigger.

@@ -1,3 +1,4 @@
+import { openPrivacyPolicy, PRIVACY_POLICY_URL, webAnchorProps } from '@/app/config/links';
 import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
@@ -72,7 +73,17 @@ export default function TermsAndConditions() {
       totalSteps={4}
       footer={
         <View className="mt-[16px] mb-[42px]">
-          <PrimaryButton label="Next" isFilled={allChecked} onPress={handleSubmit} />
+          {/* Truly disabled until every box is ticked: handleSubmit is a no-op before
+              then, so unlike the other onboarding steps (which stay pressable to surface
+              validation errors) this Next must say "disabled" to screen readers and take
+              PrimaryButton's muted look, or it reads as live while a tap does nothing. */}
+          <PrimaryButton
+            label="Next"
+            isFilled={allChecked}
+            disabled={!allChecked}
+            accessibilityHint={allChecked ? undefined : 'Check every box to continue.'}
+            onPress={handleSubmit}
+          />
         </View>
       }
     >
@@ -117,6 +128,41 @@ export default function TermsAndConditions() {
             </Pressable>
           );
         })}
+
+        {/* Privacy policy, BEFORE the user agrees: App Store Review wants the
+            policy reachable in-app, and this is the screen where consent is
+            given. Purely informational — opening it ticks nothing and does not
+            gate Next.
+
+            The whole line is one Pressable rather than a nested <Text onPress>
+            on the words "Privacy Policy". A pressable span inside a Text is not
+            a separate accessibility element on Android, so TalkBack users could
+            not reach it; one element with role "link" works on VoiceOver,
+            TalkBack, and — with webAnchorProps making it a real <a href> —
+            as a keyboard-activatable link on web. ROW_MIN_HEIGHT keeps it at
+            the same tap-target floor as the checkbox rows.
+
+            "Privacy Policy" is lhlAccent, not lhlBurntOrange: brand is the fill
+            colour and is only ~3.8:1 as text on the dark page, under the 4.5:1
+            AA floor; accent is the orange-text token (identical to brand in light).
+            The underline and medium weight are what mark it as the link. */}
+        <Pressable
+          onPress={() => {
+            void openPrivacyPolicy();
+          }}
+          accessibilityRole="link"
+          accessibilityLabel="Read our Privacy Policy"
+          accessibilityHint="Opens in your web browser"
+          hitSlop={8}
+          className="mt-2 flex-row items-center"
+          style={{ minHeight: ROW_MIN_HEIGHT }}
+          {...webAnchorProps(PRIVACY_POLICY_URL)}
+        >
+          <Text className="font-roboto text-[15px] leading-[21px] text-lhlAccent">
+            Read our{' '}
+            <Text className="font-roboto-medium text-lhlAccent underline">Privacy Policy</Text>
+          </Text>
+        </Pressable>
       </View>
     </FlowLayout>
   );

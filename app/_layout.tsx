@@ -114,6 +114,8 @@ function ThemedStack() {
         <Stack.Screen name="settings/delete-account" />
         {/* Followed-org notification toggles (LOOP-180, Frame 471). */}
         <Stack.Screen name="settings/followed-orgs" />
+        {/* Blocked accounts list with Unblock (Guideline 1.2: blocking must be reversible). */}
+        <Stack.Screen name="settings/blocked" />
       </Stack>
     </>
   );

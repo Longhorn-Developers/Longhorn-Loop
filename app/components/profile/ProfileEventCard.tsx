@@ -12,6 +12,7 @@ import BookmarkGlyph from '@/app/components/icons/BookmarkGlyph';
 import PencilIcon from '@/assets/images/pencil.svg';
 import LocationIcon from '@/assets/images/location.svg';
 import { formatEventDate, type ApiEvent } from '@/app/components/EventCard';
+import { cardLabel, NESTED_CONTROL_A11Y } from '@/app/lib/cardA11y';
 import { useElevation } from '@/app/lib/elevation';
 import { useThemeColors, type ThemeColors } from '@/app/lib/themeColors';
 import { useRouter } from 'expo-router';
@@ -77,9 +78,15 @@ function CornerButton({
 
   return (
     <Pressable
+      // Both uses sit inside the card's Pressable, which re-exposes them as
+      // its 'manage' / 'save' accessibility actions, so the button itself is
+      // hidden from VoiceOver/TalkBack (unreachable on iOS anyway — see
+      // lib/cardA11y.ts). The label still matters on web, where it stays a
+      // focusable control.
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
       accessibilityState={accessibilityState}
+      {...NESTED_CONTROL_A11Y}
       // 26 + 9 + 9 = 44, the LOOP-312 tap-target floor. Was 8, which left it at 42.
       hitSlop={9}
       onPressIn={() => setPressed(true)}
@@ -121,10 +128,40 @@ export default function ProfileEventCard({
   const colors = useThemeColors();
   const isSaved = !!event.is_saved;
 
+  // Same handlers the corner buttons call, shared with the card's
+  // accessibility actions below.
+  const manage = onManage ? () => onManage(event.id) : undefined;
+  // Mirrors the corner's precedence: the pencil replaces the bookmark, so Save
+  // is only offered when there's no Manage.
+  const toggleSave = !onManage && onToggleSave ? () => onToggleSave(event.id) : undefined;
+  const a11yActions = [
+    ...(manage ? [{ name: 'manage', label: 'Manage event' }] : []),
+    ...(toggleSave ? [{ name: 'save', label: isSaved ? 'Remove from saved' : 'Save event' }] : []),
+  ];
+
   return (
     <Pressable
+      // One screen-reader stop per tile, labelled with what the tile shows,
+      // and the corner button (pencil or bookmark) as a custom action:
+      // VoiceOver can't reach a button nested inside an accessible Pressable
+      // (see lib/cardA11y.ts). "Saved" only where the bookmark is shown — on
+      // a public profile (no onToggleSave) there's no save state to report.
       accessibilityRole="button"
-      accessibilityLabel={event.title}
+      accessibilityLabel={cardLabel(
+        event.title,
+        event.host_organization_name && `Posted by ${event.host_organization_name}`,
+        event.host_organization_name && event.org_verified && 'Verified organization',
+        formatEventDate(event.start_datetime).replace(' • ', ', '),
+        event.location_short,
+        event.benefits?.[0],
+        toggleSave && isSaved && 'Saved',
+      )}
+      accessibilityHint="Opens event details"
+      accessibilityActions={a11yActions.length ? a11yActions : undefined}
+      onAccessibilityAction={(e) => {
+        if (e.nativeEvent.actionName === 'manage') manage?.();
+        else if (e.nativeEvent.actionName === 'save') toggleSave?.();
+      }}
       onPress={() => {
         haptics.tap();
         router.push(`/event/${event.id}`);
@@ -226,7 +263,7 @@ export default function ProfileEventCard({
             onPress={(e) => {
               // Otherwise the tap also opens the event detail underneath.
               e.stopPropagation();
-              onManage(event.id);
+              manage?.();
             }}
           >
             {/* theme-exempt: white on the filled brand circle, as on every
@@ -240,7 +277,7 @@ export default function ProfileEventCard({
             onPress={(e) => {
               // Otherwise the tap also opens the event detail underneath.
               e.stopPropagation();
-              onToggleSave(event.id);
+              toggleSave?.();
             }}
           >
             <BookmarkGlyph saved={isSaved} width={13} height={13} />

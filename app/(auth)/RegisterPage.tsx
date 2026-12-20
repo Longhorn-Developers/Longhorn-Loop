@@ -46,6 +46,10 @@ export default function RegisterPage() {
     return '';
   };
 
+  // Computed every render (cheap) so the Sign Up button's look and its
+  // screen-reader hint track the same check a press runs.
+  const formError = validateForm();
+
   const handleSubmit = async () => {
     const error = validateForm();
     if (error) {
@@ -186,10 +190,16 @@ export default function RegisterPage() {
       </View>
 
       <View className="mt-[42px]">
+        {/* Live while incomplete, like the onboarding Next buttons: a press
+            runs validateForm and shows its message in the alert above.
+            isFilled follows the WHOLE form, not just the email — keyed on the
+            email alone it went orange ("ready") with both names still blank.
+            The hint names the first missing field for screen-reader users. */}
         <PrimaryButton
           label={loading ? 'Sending...' : 'Sign Up'}
-          isFilled={isEmailValid && !loading}
+          isFilled={!formError && !loading}
           onPress={loading ? undefined : handleSubmit}
+          accessibilityHint={formError || undefined}
         />
       </View>
     </FlowLayout>

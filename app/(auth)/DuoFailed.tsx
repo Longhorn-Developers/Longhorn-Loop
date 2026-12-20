@@ -1,4 +1,5 @@
 import { DuoButton, DuoStatusBadge, DuoStatusMessage } from '@/app/components/auth/DuoStatusParts';
+import { useAnnounceAlert } from '@/app/lib/a11y';
 import * as haptics from '@/app/lib/haptics';
 import { useThemeColors } from '@/app/lib/themeColors';
 import { useUtSignIn, utSignInErrorMessage } from '@/app/lib/utSignIn';
@@ -32,6 +33,9 @@ export default function DuoFailed() {
   // refusing). A second Duo failure keeps this screen as it is: it already
   // says exactly that, and stacking another copy would make Back confusing.
   const [error, setError] = useState<string | null>(null);
+  // The error Text has role="alert" + a live region, which VoiceOver ignores
+  // and TalkBack doesn't speak on first mount; this covers both (a11y.ts).
+  useAnnounceAlert(error);
 
   // Pushed from LoginPage, so back is the login form. The fallback covers a
   // stack that lost it (a fast-refresh in dev, a future entry point).
