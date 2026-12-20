@@ -46,7 +46,8 @@ import { findCachedEventPreview } from '@/app/lib/eventPreview';
 import { Skeleton } from '@/app/components/Skeleton';
 import { success, tap } from '@/app/lib/haptics';
 import { openExternalUrl, toExternalHttpUrl, useExternalLinkHandoff } from '@/app/lib/externalLink';
-import { events as eventsKeys, saved as savedKeys } from '@/app/lib/queryKeys';
+import { pruneEventFromLists } from '@/app/lib/invalidateEvent';
+import { events as eventsKeys, user as userKeys } from '@/app/lib/queryKeys';
 import { addRsvp, removeRsvp } from '@/app/lib/rsvpStore';
 import { type Elevation, useElevation } from '@/app/lib/elevation';
 import { shareEvent } from '@/app/lib/shareEvent';
@@ -55,9 +56,10 @@ import type { ThemeColors } from '@/app/lib/themeColors';
 import { useThemeColors } from '@/app/lib/themeColors';
 import { useEventLocation, type EventLocation } from '@/app/lib/useEventLocation';
 import { useOrgFollow } from '@/app/lib/useOrgFollow';
+import { useSavedEvents } from '@/app/lib/useSavedEvents';
 import { USER_VIEW_ENABLED, USER_VIEW_UNAVAILABLE_MESSAGE } from '@/app/lib/userView';
 import type { AvatarConfig } from '@/shared/avatar';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
@@ -352,14 +354,14 @@ function AttendeesRow({
   );
 }
 
-type SavedListResponse = { events: ApiEvent[] };
-
 /** GET /events/:id: the list shape plus the detail-only fields this screen reads. */
 type EventDetail = ApiEvent & {
   rsvp_status?: 'going' | 'maybe' | null;
   /** Door window; null for events with no host org (no door). See file header. */
   checkin?: MemberCheckinWindow | null;
   viewer_checked_in?: boolean;
+  /** events.status: 'active' | 'draft' | 'cancelled'. DELETE sets 'cancelled' (LOOP-277). */
+  status?: string;
 };
 
 export default function EventDetailScreen() {
@@ -401,14 +403,20 @@ export default function EventDetailScreen() {
     queryKey: eventsKeys.detail(id!),
     queryFn: () => api.get<EventDetail>(`/events/${id}`, { token }),
     enabled: !!id,
+    // A 404 is an answer, not a blip: the event doesn't exist, is someone
+    // else's draft, was reported by this user, crossed the report threshold or
+    // its host blocked/was blocked by the viewer. The app-wide retry: 1 made
+    // the user sit through a second request (and its backoff) on the skeleton
+    // before seeing that. Anything else keeps the default single retry.
+    retry: (failureCount, err) =>
+      !(err instanceof ApiError && err.status === 404) && failureCount < 1,
   });
 
-  // Fetch saved IDs so we can show the correct bookmark state.
-  const savedQuery = useQuery({
-    queryKey: savedKeys.list(),
-    queryFn: () => api.get<SavedListResponse>('/saved', { token }),
-    enabled: !!token,
-  });
+  // Bookmark state and the toggle, from the hook every other bookmark uses.
+  // This screen used to carry its own copy of the mutation, which only
+  // invalidated the saved id set -- so saving here never reached Profile >
+  // Saved (user.myEventsAll) until a cold reload. See useSavedEvents.ts.
+  const { isSaved: isEventSaved, toggleSave } = useSavedEvents(token);
 
   const event = eventQuery.data ?? null;
   // Check-in strip (file header).
@@ -419,10 +427,7 @@ export default function EventDetailScreen() {
     (isRsvped || event.rsvp_status === 'maybe') &&
     !event.viewer_checked_in &&
     checkinOpenNow(event.checkin, nowMs);
-  const isSaved = React.useMemo(() => {
-    const list = savedQuery.data?.events ?? [];
-    return list.some((e) => String(e.id) === String(id));
-  }, [savedQuery.data, id]);
+  const isSaved = isEventSaved(Number(id));
 
   // Follow the host org from the header row. Called up here with the other
   // hooks, before the loading / error early returns, so the id is read off the
@@ -444,45 +449,10 @@ export default function EventDetailScreen() {
   // permission, so opening an event never raises the OS prompt.
   const location = useEventLocation(event, token, { autoLocate: true });
 
-  // Optimistic toggle save.
-  const toggleSave = useMutation({
-    mutationFn: async (wasSaved: boolean) => {
-      if (!event) return;
-      if (wasSaved) {
-        await api.delete(`/saved/${event.id}`, { token });
-      } else {
-        await api.post(`/saved/${event.id}`, { token });
-      }
-    },
-    onMutate: async (wasSaved) => {
-      if (!event) return;
-      await queryClient.cancelQueries({ queryKey: savedKeys.list() });
-      const previous = queryClient.getQueryData<SavedListResponse>(savedKeys.list());
-      queryClient.setQueryData<SavedListResponse>(savedKeys.list(), (old) => {
-        const list = old?.events ?? [];
-        if (wasSaved) {
-          return { events: list.filter((e) => e.id !== event.id) };
-        }
-        return { events: [...list, { id: event.id } as ApiEvent] };
-      });
-      return { previous };
-    },
-    onError: (_err, _vars, context) => {
-      if (context?.previous) {
-        queryClient.setQueryData(savedKeys.list(), context.previous);
-      }
-    },
-    onSettled: () => {
-      queryClient.invalidateQueries({ queryKey: savedKeys.list() });
-    },
-  });
-
   const handleToggleSave = () => {
     if (!token || !event) return;
-    // This screen carries its own save mutation rather than useSavedEvents, so
-    // it fires the same haptic itself. See the note there on why on the press.
-    tap();
-    toggleSave.mutate(isSaved);
+    // toggleSave fires the press haptic itself.
+    toggleSave(event.id, isSaved);
   };
 
   // Sharing is deliberately not auth-gated: a signed-out viewer can still pass
@@ -516,11 +486,31 @@ export default function EventDetailScreen() {
     () => (loading ? findCachedEventPreview(queryClient, id) : null),
     [loading, queryClient, id],
   );
-  const error = eventQuery.isError
-    ? eventQuery.error instanceof ApiError && eventQuery.error.status === 404
-      ? 'This event could not be found.'
-      : 'Something went wrong loading this event.'
-    : null;
+  // "Gone" is a 404 OR a cancelled event seen by someone who can't edit it.
+  // The second half is needed because GET /events/:id does NOT filter on
+  // status -- despite the DELETE handler's comment saying the detail read path
+  // does -- so a deleted event opened from a stale card, a share link or the
+  // event_cancelled notification (deliberately still linked) came back 200 and
+  // rendered as a live event with a working RSVP button. The host and the
+  // org's editors (can_edit) still see the page: the delete handler promises
+  // the event stays visible to its creator, and PATCH can restore it.
+  const is404 = eventQuery.error instanceof ApiError && eventQuery.error.status === 404;
+  const isGone = is404 || (event?.status === 'cancelled' && !event.can_edit);
+  const error = isGone
+    ? 'This event is no longer available.'
+    : eventQuery.isError
+      ? 'Something went wrong loading this event.'
+      : null;
+
+  // Gone here usually means the card that was tapped is stale -- the host
+  // cancelled the event, or it was hidden by reports, after the list was
+  // fetched. Take it out of every cached list so the user doesn't land back on
+  // the same ghost card, and tap it again, after going back. The detail entry
+  // itself stays: this screen is subscribed to it and removing it would only
+  // trigger a refetch of the same 404.
+  useEffect(() => {
+    if (isGone && id) pruneEventFromLists(queryClient, id);
+  }, [isGone, id, queryClient]);
 
   // The RSVP link as something we can actually hand a browser, or null.
   //
@@ -611,6 +601,11 @@ export default function EventDetailScreen() {
       patchCachedRsvpState(true);
       // The caller has just joined the list they're looking at.
       queryClient.invalidateQueries({ queryKey: eventsKeys.attendees(String(id)) });
+      // ...and Profile's Going tab, plus the "Going" ticks on list rows, which
+      // read the same cache entry (useGoingEventIds.ts). Its header already
+      // claimed this invalidate happened; it didn't, so a fresh RSVP was
+      // missing from Profile > Going until the 30s staleTime ran out.
+      queryClient.invalidateQueries({ queryKey: userKeys.myEventsAll() });
     } catch {
       setShareNotice('Couldn’t save your RSVP. Try again.');
     } finally {
@@ -629,6 +624,7 @@ export default function EventDetailScreen() {
       setIsRsvped(false);
       patchCachedRsvpState(false);
       queryClient.invalidateQueries({ queryKey: eventsKeys.attendees(String(id)) });
+      queryClient.invalidateQueries({ queryKey: userKeys.myEventsAll() });
     } catch {
       setShareNotice('Couldn’t cancel your RSVP. Try again.');
     } finally {
@@ -750,9 +746,30 @@ export default function EventDetailScreen() {
           </TouchableOpacity>
         </View>
         <View className="flex-1 items-center justify-center px-8">
-          <Text style={{ fontSize: 16, color: colors.ink, textAlign: 'center' }}>
+          <Text
+            accessibilityRole="header"
+            style={{ fontSize: 16, color: colors.ink, textAlign: 'center' }}
+          >
             {error || 'Event not found.'}
           </Text>
+          {/* The server's 404 covers missing, reported-by-you and
+              report-hidden events alike and deliberately doesn't say which
+              (a draft or hidden event must not confirm it exists), so the
+              copy stays general -- and the same copy serves a cancelled
+              event, so the two cases read identically. */}
+          {isGone ? (
+            <Text
+              className="font-roboto"
+              style={{
+                marginTop: 8,
+                fontSize: 14,
+                color: colors.inkSecondary,
+                textAlign: 'center',
+              }}
+            >
+              It may have been cancelled or removed by the host.
+            </Text>
+          ) : null}
         </View>
       </SafeAreaView>
     );

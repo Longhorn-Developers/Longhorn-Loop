@@ -80,7 +80,8 @@ export const LIGHT_COLORS: ThemeColors = {
   surfaceRaised: '#FFFFFF',
   ink: '#09090B',
   inkSecondary: '#485656',
-  inkMuted: '#9A9A9A',
+  // #696969, not the old #9A9A9A (2.81:1): globals.css has the contrast table.
+  inkMuted: '#696969',
   border: '#C7C7C7',
   divider: '#D2DEE0',
   placeholder: '#D9D9D9',

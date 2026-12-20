@@ -37,6 +37,17 @@ export function useOrgFollow(
       // own header reads the same underlying table, so drop both.
       queryClient.invalidateQueries({ queryKey: orgKeys.publicProfile(orgId) });
       queryClient.invalidateQueries({ queryKey: orgKeys.detail(orgId) });
+      // The Orgs tab's Your Orgs list is built from GET /orgs/following, and
+      // nothing dropped it, so an org followed from an event page or Discover
+      // didn't appear there (and an unfollowed one didn't leave) until the 30s
+      // staleTime ran out. The org's follower sheet lists the caller too.
+      //
+      // Deliberately NOT the whole org tree, and not org.forYou(): Home's Orgs
+      // For You row flips its own cached card optimistically (OrgsForYouRow),
+      // and a refetch there would reshuffle -- or drop -- the card the user
+      // just tapped Follow on.
+      queryClient.invalidateQueries({ queryKey: orgKeys.following() });
+      queryClient.invalidateQueries({ queryKey: orgKeys.followersAll(orgId) });
       onSuccess?.(result);
     },
     onError: () => onError?.(),

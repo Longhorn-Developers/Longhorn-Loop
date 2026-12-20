@@ -304,9 +304,17 @@ export default function AccountVerification() {
       )}
 
       <View className="mt-[42px]">
+        {/* Actually disabled until all six digits are in. Unlike the
+            onboarding Next buttons, a press here never explained anything —
+            handleVerify just returned — so it looked inert but was announced
+            as a normal button and swallowed the tap. `disabled` gives it the
+            muted look and the "dimmed" announcement together; the hint says
+            what unlocks it. */}
         <PrimaryButton
           label="Verify Email"
           isFilled={allFilled && !sendingInitialCode}
+          disabled={!allFilled}
+          accessibilityHint={allFilled ? undefined : 'Enter the 6-digit code first.'}
           onPress={handleVerify}
           isLoading={loading}
           loadingLabel="Verifying..."

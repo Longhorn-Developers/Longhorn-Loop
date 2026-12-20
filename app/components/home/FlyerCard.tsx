@@ -14,6 +14,7 @@ import CaptionScrim from '@/app/components/home/CaptionScrim';
 import { DIM, OVERLAY_TEXT, PILL_FILL } from '@/app/components/home/overlay';
 import { formatDay, formatMonthDay, formatTimeCompact } from '@/app/components/home/when';
 import BookmarkGlyph from '@/app/components/icons/BookmarkGlyph';
+import { cardLabel, NESTED_CONTROL_A11Y } from '@/app/lib/cardA11y';
 import { useElevation } from '@/app/lib/elevation';
 import { useThemeColors } from '@/app/lib/themeColors';
 import LocationIcon from '@/assets/images/location.svg';
@@ -77,10 +78,33 @@ export default function FlyerCard({
     ? `${day} ${formatMonthDay(item.start_datetime)} · ${formatTimeCompact(item.start_datetime)}`
     : '';
 
+  const toggleSave = () => onToggleSave(item.id);
+
   return (
     <Pressable
+      // The card is the one screen-reader stop, so its label carries
+      // everything printed on it, and Save rides along as a custom action:
+      // VoiceOver can't reach a button nested inside an accessible Pressable
+      // (see lib/cardA11y.ts). "Saved" is in the label because the filled
+      // bookmark is the only other place that state shows. Same for the
+      // verified tick: the label replaces the children, so the badge's meaning
+      // has to be spelled out here (as ProfileEventCard does) or it's lost.
       accessibilityRole="button"
-      accessibilityLabel={when ? `${item.title}, ${when}` : item.title}
+      accessibilityLabel={cardLabel(
+        item.title,
+        item.host_organization_name,
+        item.host_organization_name && item.org_verified && 'Verified organization',
+        day
+          ? `${day} ${formatMonthDay(item.start_datetime)}, ${formatTimeCompact(item.start_datetime)}`
+          : '',
+        item.location_short || 'Location TBD',
+        isSaved && 'Saved',
+      )}
+      accessibilityHint="Opens event details"
+      accessibilityActions={[{ name: 'save', label: isSaved ? 'Remove from saved' : 'Save event' }]}
+      onAccessibilityAction={(e) => {
+        if (e.nativeEvent.actionName === 'save') toggleSave();
+      }}
       onPress={() => {
         haptics.tap();
         router.push(eventHref(item.id, viewSource));
@@ -136,12 +160,15 @@ export default function FlyerCard({
       ) : null}
 
       <TouchableOpacity
+        // Still labelled for web, where it stays a focusable control; hidden
+        // from VoiceOver/TalkBack, which get it as the card's 'save' action.
         accessibilityRole="button"
         accessibilityLabel={isSaved ? 'Remove from saved' : 'Save event'}
+        {...NESTED_CONTROL_A11Y}
         onPress={(e) => {
           // Stop the tap so it doesn't also open the event.
           e.stopPropagation();
-          onToggleSave(item.id);
+          toggleSave();
         }}
         style={{
           position: 'absolute',

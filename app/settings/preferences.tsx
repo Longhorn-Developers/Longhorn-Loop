@@ -18,6 +18,7 @@
 // this screen only opens the confirm dialog and requests an emailed code. The
 // code entry and the delete itself are app/settings/delete-account.tsx.
 
+import { openPrivacyPolicy, PRIVACY_POLICY_URL, webAnchorProps } from '@/app/config/links';
 import ProfileModal, { ModalAction } from '@/app/components/modals/ProfileModal';
 import DeleteAccountModal from '@/app/components/modals/DeleteAccountModal';
 import TextInputField from '@/app/components/inputs/TextInputField';
@@ -91,8 +92,20 @@ type Row =
    * otherwise.
    */
   | { kind: 'info'; label: string }
-  | { kind: 'link'; label: string; onPressKey: string }
+  /**
+   * `href` marks a row that leaves the app for a web page. It changes what
+   * assistive tech announces — role "link" plus a hint that a browser will
+   * open — because VoiceOver/TalkBack users otherwise get "button" and are
+   * surprised to land in Safari/Chrome. On web it also makes the row a real
+   * `<a href>` (see webAnchorProps), without which a role-link row can't be
+   * activated from the keyboard. Rows that navigate in-app or open a dialog
+   * have no href and stay buttons.
+   */
+  | { kind: 'link'; label: string; onPressKey: string; href?: string }
   | { kind: 'danger'; label: string; onPressKey: string };
+
+/** Spoken after an external row's label; see the `href` note on Row. */
+const EXTERNAL_LINK_HINT = 'Opens in your web browser';
 
 /**
  * System first, because it is the default and the one most people should stay
@@ -152,7 +165,19 @@ const SECTIONS: { title: string; rows: Row[] }[] = [
       { kind: 'link', label: 'Report a Bug', onPressKey: 'bug' },
       { kind: 'link', label: 'Contact Support', onPressKey: 'support' },
       { kind: 'link', label: "What's New", onPressKey: 'whats-new' },
-      { kind: 'link', label: 'Terms & Privacy', onPressKey: 'terms' },
+      /**
+       * Was "Terms & Privacy" and went nowhere. App Store Review requires a
+       * working privacy policy link inside the app, so this now opens the
+       * hosted policy.
+       *
+       * Terms are deliberately not a row yet. The only terms text is the
+       * onboarding step app/(onboarding)/TermsAndConditions.tsx, which is a
+       * checklist wired to the onboarding flow (progress bar, Next pushes
+       * /OnboardingComplete) rather than a document, and there is no hosted
+       * terms page. Reusing it read-only would mean forking that screen's
+       * behaviour; a "Terms of Use" row belongs here once a real page exists.
+       */
+      { kind: 'link', label: 'Privacy Policy', onPressKey: 'privacy', href: PRIVACY_POLICY_URL },
     ],
   },
   {
@@ -168,6 +193,10 @@ const SECTIONS: { title: string; rows: Row[] }[] = [
        * ask you to type back, so seeing it here first is not a coincidence.
        */
       { kind: 'info', label: 'Email' },
+      // Blocking has to be reversible (App Store Guideline 1.2): before this row
+      // a block was permanent because nothing in the app ever called the unblock
+      // route. Sits above Log Out so the account-safety rows stay together.
+      { kind: 'link', label: 'Blocked accounts', onPressKey: 'blocked' },
       { kind: 'link', label: 'Log Out', onPressKey: 'logout' },
       { kind: 'danger', label: 'Delete Account', onPressKey: 'delete' },
     ],
@@ -278,14 +307,27 @@ export default function SettingsPreferencesScreen() {
       case 'support':
         router.push('/settings/feedback?kind=support');
         break;
+      case 'blocked':
+        router.push('/settings/blocked');
+        break;
       case 'logout':
         setConfirmLogout(true);
         break;
       case 'delete':
         setConfirmDelete(true);
         break;
+      case 'privacy':
+        // No modal is open on this screen when the row is tapped, so the
+        // UIKit presentation race that useExternalLinkHandoff guards against
+        // can't happen here and a direct open is safe. On web this resolves
+        // true without opening anything: the row is an <a href> and the
+        // browser is already following it.
+        void openPrivacyPolicy().then((opened) => {
+          if (!opened) setError('Couldn’t open the privacy policy. Try again.');
+        });
+        break;
       default:
-        // Help Center, What's New and Terms & Privacy need real destinations
+        // Help Center and What's New need real destinations
         // (a hosted docs URL or in-app content) that don't exist yet. Showing
         // a note beats a dead tap that looks broken.
         setError('That page isn’t available yet.');
@@ -582,10 +624,13 @@ export default function SettingsPreferencesScreen() {
                         );
                       }
 
+                      const href = row.kind === 'link' ? row.href : undefined;
                       return (
                         <Pressable
                           key={row.label}
-                          accessibilityRole="button"
+                          accessibilityRole={href ? 'link' : 'button'}
+                          accessibilityHint={href ? EXTERNAL_LINK_HINT : undefined}
+                          {...(href ? webAnchorProps(href) : null)}
                           onPress={() => handleLink(row.onPressKey)}
                           className={`flex-row items-center justify-between px-[14px] py-[13px] ${
                             index > 0 ? 'border-t border-lhlSurfaceGrey' : ''

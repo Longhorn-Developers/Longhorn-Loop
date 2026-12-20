@@ -20,6 +20,7 @@ import React from 'react';
 import { Modal, Pressable, Text, View } from 'react-native';
 import { hitSlopFor } from '@/app/lib/tapTarget';
 import * as haptics from '@/app/lib/haptics';
+import ModalDialogFrame from '@/app/components/modals/ModalDialogFrame';
 
 export type ModalActionVariant = 'outline' | 'ink' | 'brand' | 'destructive';
 
@@ -193,51 +194,55 @@ export default function ProfileModal({
       statusBarTranslucent
       onRequestClose={onDismiss}
     >
-      <Pressable
+      {/* The scrim is a sibling of the card, not its parent. When it wrapped the
+          card as a Pressable, VoiceOver treated the whole dialog as one element
+          and none of the buttons (including "Yes, Delete") could be reached.
+          See ModalDialogFrame for the full account. */}
+      <ModalDialogFrame
+        label={title}
+        onBackdropPress={dismissOnBackdropPress ? onDismiss : undefined}
+        // Escape mirrors onRequestClose (Android back), not
+        // dismissOnBackdropPress: that flag guards against an ACCIDENTAL tap on
+        // the scrim, and the two-finger scrub is as deliberate as the back
+        // button, which has always called onDismiss here.
+        onAccessibilityEscape={onDismiss}
         // 50% #09090B scrim. Written as rgba because NativeWind can't apply an
         // opacity modifier to the hsla() token in tailwind.config.js.
-        style={{ backgroundColor: 'rgba(9, 9, 11, 0.5)' }}
-        className="flex-1 items-center justify-center px-6"
-        onPress={dismissOnBackdropPress ? onDismiss : undefined}
+        backdropStyle={{ backgroundColor: 'rgba(9, 9, 11, 0.5)' }}
+        containerClassName="items-center justify-center px-6"
+        cardClassName={`${
+          wide ? 'w-[320px] max-w-full' : 'w-[266px]'
+        } items-center rounded-[10px] bg-lhlSurface px-[20px] py-[30px]`}
       >
-        {/* Absorbs taps so pressing the card itself never closes the modal. */}
-        <Pressable
-          accessible={false}
-          onPress={() => {}}
-          className={`${
-            wide ? 'w-[320px] max-w-full' : 'w-[266px]'
-          } items-center rounded-[10px] bg-lhlSurface px-[20px] py-[30px]`}
+        {icon || showIconPlaceholder ? (
+          <View className="mb-[14px]">
+            {icon ?? <View className="h-[60px] w-[60px] rounded-full bg-lhlPlaceholderGrey" />}
+          </View>
+        ) : null}
+
+        <Text
+          accessibilityRole="header"
+          className={`font-['Roboto-Flex'] text-center font-semibold text-lhlInk ${
+            titleSize === 24 ? 'text-[24px]' : 'text-[20px]'
+          }`}
         >
-          {icon || showIconPlaceholder ? (
-            <View className="mb-[14px]">
-              {icon ?? <View className="h-[60px] w-[60px] rounded-full bg-lhlPlaceholderGrey" />}
-            </View>
-          ) : null}
+          {title}
+        </Text>
 
-          <Text
-            accessibilityRole="header"
-            className={`font-['Roboto-Flex'] text-center font-semibold text-lhlInk ${
-              titleSize === 24 ? 'text-[24px]' : 'text-[20px]'
-            }`}
-          >
-            {title}
+        {body ? (
+          <Text className="font-['Roboto-Flex'] mt-[9px] text-center text-[12px] font-medium text-lhlInk">
+            {body}
           </Text>
+        ) : null}
 
-          {body ? (
-            <Text className="font-['Roboto-Flex'] mt-[9px] text-center text-[12px] font-medium text-lhlInk">
-              {body}
-            </Text>
-          ) : null}
+        {children ? <View className="mt-[12px] w-full">{children}</View> : null}
 
-          {children ? <View className="mt-[12px] w-full">{children}</View> : null}
-
-          {actions ? (
-            <View className="mt-[16px] w-full flex-row items-center justify-center gap-[6px]">
-              {actions}
-            </View>
-          ) : null}
-        </Pressable>
-      </Pressable>
+        {actions ? (
+          <View className="mt-[16px] w-full flex-row items-center justify-center gap-[6px]">
+            {actions}
+          </View>
+        ) : null}
+      </ModalDialogFrame>
     </Modal>
   );
 }

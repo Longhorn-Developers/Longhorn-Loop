@@ -5,6 +5,7 @@ import EmailDomainChips, {
 import TextInputField from '@/app/components/inputs/TextInputField';
 import { API_BASE_URL } from '@/app/config/api';
 import { useOnboarding } from '@/app/context/OnboardingContext';
+import { announce, useAnnounceAlert } from '@/app/lib/a11y';
 import * as haptics from '@/app/lib/haptics';
 import { EMAIL_INPUT } from '@/app/lib/inputPresets';
 import { useThemeColors } from '@/app/lib/themeColors';
@@ -64,6 +65,11 @@ export default function LoginPage() {
   const isEmailValid = isAllowedUTEmail(fieldEmail);
   const showInvalid = attempted && !isEmailValid;
   const busy = loading || utSignIn.isLoading;
+
+  // The banner below already has role="alert" + a live region, but VoiceOver
+  // ignores live regions and TalkBack doesn't speak one that has only just
+  // been mounted — so a failed sign-in was silent on both. See app/lib/a11y.ts.
+  useAnnounceAlert(error);
 
   /**
    * Request the code here rather than letting the verification screen do it.
@@ -130,16 +136,34 @@ export default function LoginPage() {
     }
   };
 
+  /**
+   * Speaks the field helper on a submit attempt (Return key, or the email-code
+   * link) with a bad address. Only here, not whenever the helper appears: it
+   * also toggles live while someone edits the field after a first attempt,
+   * and announcing on every keystroke would talk over the screen reader's own
+   * typing echo. The helper has no live region of its own, hence the plain
+   * `announce`, which covers web as well.
+   */
+  const announceInvalidEmail = () => announce(INVALID_EMAIL_HELPER);
+
   /** Validates first so an invalid address shows the field's error state, not a silent no-op. */
   const handleEmailCode = () => {
     setAttempted(true);
-    if (!isEmailValid || busy) return;
+    if (!isEmailValid) {
+      announceInvalidEmail();
+      return;
+    }
+    if (busy) return;
     void sendLoginCode();
   };
 
   const handleDuo = async () => {
     setAttempted(true);
-    if (!isEmailValid || busy) return;
+    if (!isEmailValid) {
+      announceInvalidEmail();
+      return;
+    }
+    if (busy) return;
     setError(null);
     // The address isn't sent anywhere: /saml/login takes no login hint, so
     // UT's page asks for the EID itself (see app/lib/utSignIn.ts). Requiring

@@ -224,14 +224,23 @@ describe('theme meets WCAG AA', () => {
   }
 });
 
-// Tertiary text is held to a lower bar than body text on purpose. It was
-// already at 2.8:1 in the light theme before any of this existed, so pinning
-// it to 4.5 would mean restyling the light app under cover of adding dark
-// mode. What the dark theme must not do is come out WORSE than light — that
-// would be the regression the screenshots were about.
+// Tertiary text (timestamps, counts, helper lines) now has to clear WCAG AA's
+// 4.5:1 in BOTH themes. It used to be held to a lower bar: light sat at 2.8:1
+// before dark mode existed, and pinning it to 4.5 then would have meant
+// restyling the light app under cover of adding dark mode, so the only rule was
+// that dark must not come out worse. The release accessibility pass raised
+// light --lhl-ink-muted (app/globals.css, mirrored in themeColors.ts) to clear
+// 4.5:1 on purpose, so the floor is now pinned here -- anyone nudging it back
+// toward a lighter grey should see this fail rather than ship unreadable text.
+// The "dark at least as legible as light" check stays as the original guard.
 describe('tertiary text', () => {
   const light = tsColors('LIGHT');
   const dark = tsColors('DARK');
+
+  it('light clears 4.5:1 on page and card', () => {
+    expect(contrast(light.inkMuted, light.background)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(light.inkMuted, light.surface)).toBeGreaterThanOrEqual(4.5);
+  });
 
   it('dark is at least as legible as light on the page', () => {
     expect(contrast(dark.inkMuted, dark.background)).toBeGreaterThanOrEqual(
