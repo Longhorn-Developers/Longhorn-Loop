@@ -84,6 +84,14 @@ fxvFVQWNUHFpVY+EyA+TFti4
 # the app has its screen. Remove it at launch: that turns the page off.
 SAML_RETURN_URLS = "longhornloop://auth/ut,https://auth.longhorndevelopers.org/saml/test"
 
+# Kill switch: UT sign-in is PAUSED until UT ISO approves (LOOP-390) — ISO said
+# no real users before then. Anything but "true" makes /saml/login, /saml/acs
+# and /saml/token refuse, which also stops the Duo button in builds already
+# installed. /saml/metadata stays up for UT's review. Flip to "true" and
+# redeploy loop-auth only once ISO signs off (and flip UT_SIGN_IN_ENABLED in
+# app/lib/utSignIn.ts for new builds).
+SAML_SIGN_IN_ENABLED = "false"
+
 # Set to an AuthnContextClassRef (e.g. "https://refeds.org/profile/mfa") only
 # if UT says Duo must be requested and asserted explicitly for this app.
 # SAML_REQUIRED_AUTHN_CONTEXT = ""
