@@ -11,6 +11,13 @@ interface PrimaryButtonProps extends PressableProps {
   leftIcon?: React.ReactElement<IconProps>;
   rightIcon?: React.ReactElement<IconProps>;
   isLoading?: boolean;
+  /**
+   * How the UNFILLED button looks. 'ink' (default) is the long-standing heavy
+   * outline every existing screen uses. 'muted' is Login v2's disabled look
+   * (LOOP-400): the soft lhlDivider edge and a muted label, so a button that
+   * can't be pressed yet doesn't read as a live secondary action.
+   */
+  unfilledTone?: 'ink' | 'muted';
 }
 
 export default function PrimaryButton({
@@ -20,6 +27,7 @@ export default function PrimaryButton({
   leftIcon,
   rightIcon,
   isLoading = false,
+  unfilledTone = 'ink',
   disabled,
   onPress,
   ...props
@@ -28,15 +36,24 @@ export default function PrimaryButton({
 
   // Unfilled is still a primary action, so it takes the heavier lhlInk outline
   // rather than the lighter control border.
-  const borderColorClass = isFilled ? 'border-lhlBurntOrange' : 'border-lhlInk';
+  const muted = !isFilled && unfilledTone === 'muted';
+  const borderColorClass = isFilled
+    ? 'border-lhlBurntOrange'
+    : muted
+      ? 'border-lhlDivider'
+      : 'border-lhlInk';
 
   const backgroundColorClass = isFilled ? 'bg-lhlBurntOrange' : 'bg-lhlSurface';
 
-  const textColorClass = isFilled ? 'text-white' : 'text-lhlSecondaryTextGrey';
+  const textColorClass = isFilled
+    ? 'text-white'
+    : muted
+      ? 'text-lhlMutedText'
+      : 'text-lhlSecondaryTextGrey';
 
   // White on a filled brand button in both themes; otherwise the same token
   // the label uses, so the icon and the text can never disagree.
-  const iconColorClass = isFilled ? '#FFFFFF' : colors.inkSecondary;
+  const iconColorClass = isFilled ? '#FFFFFF' : muted ? colors.inkMuted : colors.inkSecondary;
 
   const displayedText = isLoading ? loadingLabel || label : label;
 
