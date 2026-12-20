@@ -40,7 +40,9 @@ export default function PrimaryButton({
 
   return (
     <Pressable
-      className={`flex-row items-center justify-center gap-x-2 h-[55px] border rounded-lg px-2 relative ${borderColorClass} ${backgroundColorClass}`}
+      accessibilityRole="button"
+      accessibilityState={{ disabled: !!disabled || !!isLoading, busy: !!isLoading }}
+      className={`flex-row items-center justify-center gap-x-2 min-h-[55px] border rounded-lg px-2 relative ${borderColorClass} ${backgroundColorClass}`}
       disabled={disabled || isLoading}
       {...props}
     >

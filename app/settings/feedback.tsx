@@ -106,7 +106,10 @@ export default function FeedbackScreen() {
           >
             <ArrowLeftIcon width={22} height={22} color={colors.ink} />
           </Pressable>
-          <Text className="font-['Roboto-Flex'] ml-[12px] text-[20px] font-semibold text-lhlInk">
+          <Text
+            accessibilityRole="header"
+            className="font-['Roboto-Flex'] ml-[12px] text-[20px] font-semibold text-lhlInk"
+          >
             {copy.title}
           </Text>
         </View>
@@ -121,6 +124,7 @@ export default function FeedbackScreen() {
           </Text>
 
           <TextInput
+            accessibilityLabel={copy.prompt}
             value={message}
             onChangeText={(text) => {
               setMessage(text);
@@ -152,7 +156,7 @@ export default function FeedbackScreen() {
             accessibilityState={{ disabled: !canSend }}
             disabled={!canSend}
             onPress={() => submit.mutate()}
-            className={`mt-[20px] h-[50px] items-center justify-center rounded-[10px] border ${
+            className={`mt-[20px] min-h-[50px] items-center justify-center rounded-[10px] border ${
               canSend
                 ? 'border-lhlBurntOrange bg-lhlBurntOrange'
                 : 'border-lhlMutedBorder bg-lhlSurface opacity-60'

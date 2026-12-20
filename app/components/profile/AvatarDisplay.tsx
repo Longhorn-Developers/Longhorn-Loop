@@ -44,6 +44,8 @@ export function AvatarDisplay({ user, size }: { user: AvatarFields; size: number
   if (user.profile_photo_url) {
     return (
       <Image
+        accessible={false}
+        importantForAccessibility="no"
         source={{ uri: user.profile_photo_url }}
         style={{ width: '100%', height: '100%' }}
         resizeMode="cover"
@@ -72,7 +74,13 @@ export function AvatarDisplay({ user, size }: { user: AvatarFields; size: number
   const legacySource = getAvatarSource(user.avatar);
   if (legacySource) {
     return (
-      <Image source={legacySource} style={{ width: '100%', height: '100%' }} resizeMode="cover" />
+      <Image
+        accessible={false}
+        importantForAccessibility="no"
+        source={legacySource}
+        style={{ width: '100%', height: '100%' }}
+        resizeMode="cover"
+      />
     );
   }
 

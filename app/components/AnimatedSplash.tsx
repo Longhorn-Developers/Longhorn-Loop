@@ -7,6 +7,7 @@ import { useEventListener } from 'expo';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import React, { useCallback, useEffect, useRef } from 'react';
 import { Animated, Easing, StyleSheet, View } from 'react-native';
+import { useReduceMotion } from '@/app/lib/motion';
 
 type AnimatedSplashProps = {
   onFinish: () => void;
@@ -27,6 +28,7 @@ const SAFETY_TIMEOUT_MS = 6000;
 
 export default function AnimatedSplash({ onFinish }: AnimatedSplashProps) {
   const colors = useThemeColors();
+  const reduceMotion = useReduceMotion();
 
   const splashOpacity = useAnimatedValue(1);
   const washOpacity = useAnimatedValue(0);
@@ -88,6 +90,15 @@ export default function AnimatedSplash({ onFinish }: AnimatedSplashProps) {
     const timer = setTimeout(runOutro, SAFETY_TIMEOUT_MS);
     return () => clearTimeout(timer);
   }, [runOutro]);
+
+  // Reduce Motion: the splash is a full-screen animation, so it is skipped
+  // outright rather than played shorter. `hasStartedOutro` guards the normal
+  // path, so this and the video's own finish can't both call onFinish.
+  useEffect(() => {
+    if (!reduceMotion || hasStartedOutro.current) return;
+    hasStartedOutro.current = true;
+    onFinish();
+  }, [reduceMotion, onFinish]);
 
   return (
     <Animated.View pointerEvents="none" style={[styles.container, { opacity: splashOpacity }]}>

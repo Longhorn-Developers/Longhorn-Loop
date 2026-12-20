@@ -38,6 +38,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import * as haptics from '@/app/lib/haptics';
 
 type CreateEventResponse = { event: unknown };
 
@@ -83,6 +84,7 @@ export default function OptionalExtras() {
       });
     },
     onSuccess: async () => {
+      haptics.success();
       const postedAsOrgId = data.poster?.kind === 'org' ? data.poster.id : null;
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: eventsKeys.lists() }),
@@ -190,16 +192,25 @@ export default function OptionalExtras() {
           showsVerticalScrollIndicator={false}
         >
           <View style={styles.header}>
-            <TouchableOpacity onPress={goBack} hitSlop={12}>
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel="Go back"
+              onPress={goBack}
+              hitSlop={12}
+            >
               <Text style={styles.backArrow}>←</Text>
             </TouchableOpacity>
-            <Text style={styles.headerTitle}>Create an Event</Text>
+            <Text accessibilityRole="header" style={styles.headerTitle}>
+              Create an Event
+            </Text>
             <View style={styles.headerSpacer} />
           </View>
 
           <View style={styles.stepBlock}>
             <Text style={styles.stepLabel}>STEP 6 OF 6</Text>
-            <Text style={styles.stepTitle}>Optional Extras</Text>
+            <Text accessibilityRole="header" style={styles.stepTitle}>
+              Optional Extras
+            </Text>
           </View>
 
           <StepIndicator style={{ marginBottom: 20 }} />
@@ -225,6 +236,8 @@ export default function OptionalExtras() {
               >
                 {data.imageUrl ? (
                   <Image
+                    accessible={false}
+                    importantForAccessibility="no"
                     source={{ uri: data.imageUrl }}
                     style={styles.uploadImage}
                     contentFit="cover"
@@ -301,6 +314,7 @@ export default function OptionalExtras() {
               {data.venueType === 'online' ? 'Meeting Link' : 'Location'}
             </Text>
             <TextInput
+              accessibilityLabel={data.venueType === 'online' ? 'Meeting link' : 'Location'}
               value={data.locationFull}
               onChangeText={(text) => update({ locationFull: text })}
               placeholder={LOCATION_PLACEHOLDER[data.venueType]}
@@ -348,6 +362,7 @@ export default function OptionalExtras() {
           <View style={styles.field}>
             <Text style={styles.fieldLabel}>RSVP Link</Text>
             <TextInput
+              accessibilityLabel="RSVP link"
               value={data.rsvpUrl}
               onChangeText={(text) => update({ rsvpUrl: text })}
               placeholder="tickets.example.com/your-event"
@@ -394,6 +409,7 @@ export default function OptionalExtras() {
 
           <View style={styles.buttonRow}>
             <TouchableOpacity
+              accessibilityRole="button"
               onPress={onPreview}
               activeOpacity={createEvent.isPending ? 1 : 0.85}
               disabled={createEvent.isPending}
@@ -402,6 +418,7 @@ export default function OptionalExtras() {
               <Text style={styles.previewText}>Preview Event</Text>
             </TouchableOpacity>
             <TouchableOpacity
+              accessibilityRole="button"
               onPress={onPost}
               activeOpacity={createEvent.isPending ? 1 : 0.85}
               disabled={createEvent.isPending}

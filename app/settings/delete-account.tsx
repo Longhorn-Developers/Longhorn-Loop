@@ -41,6 +41,7 @@ import {
 import type { TextInputInstance } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useThemeColors } from '@/app/lib/themeColors';
+import * as haptics from '@/app/lib/haptics';
 
 // Six, matching the account 2FA code in AccountVerification — this is an
 // account-level credential, so it should not be weaker than the one that
@@ -95,6 +96,8 @@ export default function DeleteAccountScreen() {
 
   const confirmDelete = async () => {
     if (!isCodeValid || isSubmitting) return;
+    // The confirm press for the most destructive action in the app.
+    haptics.warning();
     setIsSubmitting(true);
     setError(null);
     setNotice(null);
@@ -118,6 +121,7 @@ export default function DeleteAccountScreen() {
       // The important guarantee: a wrong code changes nothing. The server
       // burns an attempt and the account is untouched, so the screen stays
       // put with the code cleared for another try.
+      haptics.error();
       setError(describeError(err, 'That code isn’t right. Check it and try again.'));
       setCode(Array(CODE_LENGTH).fill(''));
       setIsSubmitting(false);
@@ -149,7 +153,10 @@ export default function DeleteAccountScreen() {
           >
             <ArrowLeftIcon width={22} height={22} color={colors.ink} />
           </Pressable>
-          <Text className="font-['Roboto-Flex'] ml-[12px] text-[18px] font-semibold text-lhlInk">
+          <Text
+            accessibilityRole="header"
+            className="font-['Roboto-Flex'] ml-[12px] text-[18px] font-semibold text-lhlInk"
+          >
             Delete Account
           </Text>
         </View>
@@ -194,7 +201,7 @@ export default function DeleteAccountScreen() {
             accessibilityState={{ disabled: !isCodeValid || isSubmitting }}
             disabled={!isCodeValid || isSubmitting}
             onPress={confirmDelete}
-            className={`mt-[26px] h-[50px] items-center justify-center rounded-[10px] border ${
+            className={`mt-[26px] min-h-[50px] items-center justify-center rounded-[10px] border ${
               isCodeValid
                 ? 'border-lhlDestructiveRed bg-lhlDestructiveSoft'
                 : 'border-lhlMutedBorder bg-lhlSurface opacity-60'

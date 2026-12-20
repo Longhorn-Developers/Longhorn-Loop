@@ -79,6 +79,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import * as haptics from '@/app/lib/haptics';
 
 interface PublicProfileResponse {
   user: {
@@ -302,6 +303,7 @@ export default function PublicUserProfileScreen() {
         {/* --- Identity block (297 tall in the frame; width 289) --- */}
         <View className="w-[289px] max-w-full items-center self-center">
           <Text
+            accessibilityRole="header"
             numberOfLines={1}
             className="font-roboto-bold mt-[8px] text-[20px] leading-[23px] text-lhlInk"
           >
@@ -334,6 +336,7 @@ export default function PublicUserProfileScreen() {
               displayName={profile?.first_name}
               onToggleFollow={() => {
                 setActionError(null);
+                haptics.tap();
                 follow.mutate(!(profileQuery.data?.is_following ?? false));
               }}
             />

@@ -37,7 +37,12 @@ export default function FlowLayout({
         keyboardShouldPersistTaps="handled"
       >
         <View className="min-h-screen pt-[70px] px-[20px]">
-          <Pressable onPress={onBackPress} className="mb-[8px]">
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Go back"
+            onPress={onBackPress}
+            className="mb-[8px]"
+          >
             <ArrowLeftIcon size={24} color={colors.ink} />
           </Pressable>
 
@@ -49,7 +54,12 @@ export default function FlowLayout({
               RN can't pick a weight off a variable font, so that pair renders
               at 400 on device. Same everywhere weights are set. */}
           {title && (
-            <Text className="mt-[42px] font-roboto-semibold text-[32px] text-lhlInk">{title}</Text>
+            <Text
+              accessibilityRole="header"
+              className="mt-[42px] font-roboto-semibold text-[32px] text-lhlInk"
+            >
+              {title}
+            </Text>
           )}
 
           {subTitle && (

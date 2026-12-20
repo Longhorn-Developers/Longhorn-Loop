@@ -180,6 +180,8 @@ function OrgAvatar({
   if (uri) {
     return (
       <Image
+        accessible={false}
+        importantForAccessibility="no"
         source={{ uri }}
         style={{ width: size, height: size, borderRadius: size / 2 }}
         resizeMode="cover"
@@ -536,6 +538,7 @@ export default function OrgConsoleScreen() {
             </View>
             <View className="flex-1 flex-row items-center gap-[6px]">
               <Text
+                accessibilityRole="header"
                 numberOfLines={1}
                 className="font-roboto-semibold shrink text-[19px] leading-[28.5px] tracking-[-0.209px] text-lhlInk"
               >

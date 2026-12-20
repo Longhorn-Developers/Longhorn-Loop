@@ -127,6 +127,8 @@ export default function OrgResultRow({ org }: Props) {
           radius keeps the text column aligned card to card. */}
       {org.profile_picture ? (
         <Image
+          accessible={false}
+          importantForAccessibility="no"
           source={{ uri: org.profile_picture }}
           resizeMode="cover"
           style={{

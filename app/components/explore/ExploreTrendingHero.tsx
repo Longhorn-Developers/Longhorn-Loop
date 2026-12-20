@@ -269,6 +269,8 @@ function TrendingCard({
       >
         {flyerUri && flyerUri !== failedFlyerUri ? (
           <Image
+            accessible={false}
+            importantForAccessibility="no"
             source={{ uri: flyerUri }}
             style={StyleSheet.absoluteFill}
             resizeMode="cover"

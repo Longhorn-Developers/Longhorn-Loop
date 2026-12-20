@@ -161,6 +161,8 @@ export default function FrontPage() {
         }}
       >
         <Image
+          accessible={false}
+          importantForAccessibility="no"
           source={item.hero}
           style={{
             width: '100%',
@@ -184,7 +186,9 @@ export default function FrontPage() {
       >
         <LonghornLoopLogo size={35} />
 
-        <Text className="font-roboto-bold text-[22px] text-lhlInk">Longhorn Loop</Text>
+        <Text accessibilityRole="header" className="font-roboto-bold text-[22px] text-lhlInk">
+          Longhorn Loop
+        </Text>
       </View>
 
       {/* The artwork and the copy share one box, and the carousel is stretched
@@ -309,6 +313,7 @@ export default function FrontPage() {
 
           {isLastSlide && (
             <Pressable
+              accessibilityRole="button"
               style={{ height: BUTTON_HEIGHT }}
               className="flex-row items-center justify-center rounded-lg border border-lhlBorderColor bg-lhlSurface"
               onPress={() => router.push('/LoginPage')}

@@ -36,7 +36,7 @@ export default function ReportSuccessScreen() {
 
         <Text style={styles.body}>We appreciate your report and will review this event soon!</Text>
 
-        <Pressable onPress={goHome} style={styles.button}>
+        <Pressable accessibilityRole="button" onPress={goHome} style={styles.button}>
           <Text style={styles.buttonText}>RETURN HOME</Text>
         </Pressable>
       </View>

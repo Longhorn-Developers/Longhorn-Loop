@@ -18,6 +18,8 @@
 
 import React from 'react';
 import { Modal, Pressable, Text, View } from 'react-native';
+import { hitSlopFor } from '@/app/lib/tapTarget';
+import * as haptics from '@/app/lib/haptics';
 
 export type ModalActionVariant = 'outline' | 'ink' | 'brand' | 'destructive';
 
@@ -96,11 +98,17 @@ export function ModalAction({
 
   return (
     <Pressable
+      hitSlop={hitSlopFor(36)}
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityState={{ disabled }}
       disabled={disabled}
-      onPress={onPress}
+      onPress={() => {
+        // A destructive action ("Yes, Delete") gets the warning pattern as it
+        // is confirmed; the other variants are ordinary taps and stay silent.
+        if (variant === 'destructive') haptics.warning();
+        onPress();
+      }}
       onPressIn={() => setPressed(true)}
       onPressOut={() => setPressed(false)}
       className={[
@@ -109,7 +117,7 @@ export function ModalAction({
         // into the label. At 24 the two buttons in a 266pt card got 110pt each
         // and left 62pt of text room, which truncated "Yes, Delete" to an
         // ellipsis while the shorter "Cancel" beside it looked fine.
-        'h-[36px] items-center justify-center rounded-full px-[12px]',
+        'min-h-[36px] items-center justify-center rounded-full px-[12px]',
         fullWidth ? 'w-full' : 'flex-1',
         pressed && !disabled ? PRESSED_BY_VARIANT[variant] : CONTAINER_BY_VARIANT[variant],
         disabled ? 'opacity-40' : '',
@@ -194,6 +202,7 @@ export default function ProfileModal({
       >
         {/* Absorbs taps so pressing the card itself never closes the modal. */}
         <Pressable
+          accessible={false}
           onPress={() => {}}
           className={`${
             wide ? 'w-[320px] max-w-full' : 'w-[266px]'
@@ -206,6 +215,7 @@ export default function ProfileModal({
           ) : null}
 
           <Text
+            accessibilityRole="header"
             className={`font-['Roboto-Flex'] text-center font-semibold text-lhlInk ${
               titleSize === 24 ? 'text-[24px]' : 'text-[20px]'
             }`}

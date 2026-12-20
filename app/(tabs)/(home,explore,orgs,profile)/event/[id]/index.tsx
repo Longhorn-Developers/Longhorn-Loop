@@ -42,6 +42,7 @@ import { api, ApiError } from '@/app/lib/api';
 import { googleCalendarUrl } from '@/app/lib/addToCalendar';
 import { checkinOpenNow, type MemberCheckinWindow, useTickingNow } from '@/app/lib/checkinOpen';
 import { formatTimeRange, formatWeekdayDate } from '@/app/lib/eventDateTime';
+import { success, tap } from '@/app/lib/haptics';
 import { openExternalUrl, toExternalHttpUrl, useExternalLinkHandoff } from '@/app/lib/externalLink';
 import { events as eventsKeys, saved as savedKeys } from '@/app/lib/queryKeys';
 import { addRsvp, removeRsvp } from '@/app/lib/rsvpStore';
@@ -65,8 +66,19 @@ import {
   Text,
   TouchableOpacity,
   View,
+  type StyleProp,
+  type ViewStyle,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { hitSlopFor } from '@/app/lib/tapTarget';
+import { MOTION } from '@/app/lib/motion';
+import Animated, {
+  FadeIn,
+  interpolateColor,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated';
 
 // Container aspect ratio for the poster. Defaults to portrait since most
 // flyers are vertical.
@@ -95,6 +107,35 @@ function posterAspectRatio(kind: string | null): number {
     default:
       return 0.72;
   }
+}
+
+// The RSVP button's body. Its fill eases between "RSVP" (brand) and "I'm Going"
+// (info blue) instead of snapping, and the label cross-fades with it. Under the
+// OS Reduce Motion setting reanimated skips straight to the end values, so it
+// reverts to the old instant swap on its own.
+const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
+
+function RsvpPressable({
+  isRsvped,
+  fromColor,
+  toColor,
+  style,
+  ...props
+}: Omit<React.ComponentProps<typeof Pressable>, 'style'> & {
+  isRsvped: boolean;
+  fromColor: string;
+  toColor: string;
+  style?: StyleProp<ViewStyle>;
+}) {
+  const progress = useSharedValue(isRsvped ? 1 : 0);
+  useEffect(() => {
+    progress.value = withTiming(isRsvped ? 1 : 0, { duration: MOTION.base });
+  }, [isRsvped, progress]);
+  const fill = useAnimatedStyle(
+    () => ({ backgroundColor: interpolateColor(progress.value, [0, 1], [fromColor, toColor]) }),
+    [fromColor, toColor],
+  );
+  return <AnimatedPressable {...props} style={[style, fill]} />;
 }
 
 function InfoCard({
@@ -436,6 +477,9 @@ export default function EventDetailScreen() {
 
   const handleToggleSave = () => {
     if (!token || !event) return;
+    // This screen carries its own save mutation rather than useSavedEvents, so
+    // it fires the same haptic itself. See the note there on why on the press.
+    tap();
     toggleSave.mutate(isSaved);
   };
 
@@ -541,6 +585,9 @@ export default function EventDetailScreen() {
     setRsvpPending(true);
     try {
       await addRsvp(event.id, token);
+      // On the server's yes, not the press: RSVP can go through an external
+      // link first, and a buzz for an RSVP that then failed would be a lie.
+      success();
       setIsRsvped(true);
       setShowToast(true);
       // isRsvped is local state seeded from the event query, and leaving the screen
@@ -565,6 +612,8 @@ export default function EventDetailScreen() {
     setShowCancelModal(false);
     try {
       await removeRsvp(event.id, token);
+      // A plain tap, not success: cancelling is a neutral outcome.
+      tap();
       setIsRsvped(false);
       patchCachedRsvpState(false);
       queryClient.invalidateQueries({ queryKey: eventsKeys.attendees(String(id)) });
@@ -610,7 +659,11 @@ export default function EventDetailScreen() {
     return (
       <SafeAreaView className="flex-1 bg-lhlSurface">
         <View className="px-5 pt-4">
-          <TouchableOpacity onPress={() => router.back()}>
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel="Go back"
+            onPress={() => router.back()}
+          >
             <Text style={{ fontSize: 16, color: colors.accent }}>‹ Back</Text>
           </TouchableOpacity>
         </View>
@@ -693,6 +746,7 @@ export default function EventDetailScreen() {
             }}
           >
             <TouchableOpacity
+              hitSlop={hitSlopFor(40, 40)}
               accessibilityRole="button"
               accessibilityLabel="Go back"
               onPress={() => router.back()}
@@ -705,6 +759,7 @@ export default function EventDetailScreen() {
                 nothing more to show at full size. */}
             {event.image_url ? (
               <TouchableOpacity
+                hitSlop={hitSlopFor(40, 40)}
                 accessibilityRole="button"
                 accessibilityLabel="View flyer fullscreen"
                 onPress={() => setFlyerOpen(true)}
@@ -722,6 +777,7 @@ export default function EventDetailScreen() {
                 show, so neither moves depending on whether there's a flyer. */}
             {event.can_edit ? (
               <TouchableOpacity
+                hitSlop={hitSlopFor(40, 40)}
                 accessibilityRole="button"
                 accessibilityLabel="Edit event"
                 onPress={() => setEditing(true)}
@@ -742,6 +798,9 @@ export default function EventDetailScreen() {
             >
               {event.image_url ? (
                 <Image
+                  accessible
+                  accessibilityRole="image"
+                  accessibilityLabel={`Flyer for ${event.title}`}
                   source={{ uri: event.image_url }}
                   style={{ width: '100%', height: '100%' }}
                   resizeMode="contain"
@@ -762,7 +821,9 @@ export default function EventDetailScreen() {
             </Text>
           ) : null}
 
-          <Text style={styles.title}>{event.title}</Text>
+          <Text accessibilityRole="header" style={styles.title}>
+            {event.title}
+          </Text>
 
           {/* Host row: avatar + name (+ verified check) open the org's PUBLIC
               profile (LOOP-180), never the management console — most people
@@ -796,7 +857,10 @@ export default function EventDetailScreen() {
                     }
                     active={isFollowingHost}
                     pending={follow.isPending}
-                    onPress={() => follow.mutate(!isFollowingHost)}
+                    onPress={() => {
+                      tap();
+                      follow.mutate(!isFollowingHost);
+                    }}
                   />
                 ) : undefined
               }
@@ -841,6 +905,7 @@ export default function EventDetailScreen() {
           />
 
           <TouchableOpacity
+            accessibilityRole="button"
             onPress={() => router.push(`/event/${id}/report`)}
             style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}
           >
@@ -884,22 +949,33 @@ export default function EventDetailScreen() {
           </View>
         ) : null}
         <View style={styles.actionBar}>
-          <TouchableOpacity onPress={handleToggleSave} style={styles.bookmarkButton}>
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel={isSaved ? 'Remove from saved' : 'Save event'}
+            onPress={handleToggleSave}
+            style={styles.bookmarkButton}
+          >
             <BookmarkGlyph saved={isSaved} width={14} height={18} idleColor={colors.ink} />
           </TouchableOpacity>
 
-          <Pressable
+          <RsvpPressable
+            isRsvped={isRsvped}
+            fromColor={colors.brand}
+            toColor={colors.info}
             onPress={handleRsvpPress}
             disabled={rsvpPending}
             accessibilityRole="button"
             accessibilityState={{ busy: rsvpPending, disabled: rsvpPending }}
-            style={[
-              styles.rsvpButton,
-              { backgroundColor: isRsvped ? colors.info : colors.brand },
-              rsvpPending ? { opacity: 0.75 } : null,
-            ]}
+            style={[styles.rsvpButton, rsvpPending ? { opacity: 0.75 } : null]}
           >
-            <Text style={styles.rsvpButtonText}>{isRsvped ? "I'm Going" : 'RSVP'}</Text>
+            <Animated.Text
+              // Re-keyed on the state so the new label mounts and fades in.
+              key={isRsvped ? 'going' : 'rsvp'}
+              entering={FadeIn.duration(MOTION.fast)}
+              style={styles.rsvpButtonText}
+            >
+              {isRsvped ? "I'm Going" : 'RSVP'}
+            </Animated.Text>
             {/*
               A spinner while the write is in flight. Without it the button held
               its resting state through the whole round trip, so a slow network
@@ -919,7 +995,7 @@ export default function EventDetailScreen() {
                 <ExternalLinkIcon width={16} height={16} />
               </View>
             ) : null}
-          </Pressable>
+          </RsvpPressable>
         </View>
       </View>
 

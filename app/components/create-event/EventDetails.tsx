@@ -62,16 +62,25 @@ export default function EventDetails() {
           showsVerticalScrollIndicator={false}
         >
           <View style={styles.header}>
-            <TouchableOpacity onPress={goBack} hitSlop={12}>
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel="Go back"
+              onPress={goBack}
+              hitSlop={12}
+            >
               <Text style={styles.backArrow}>←</Text>
             </TouchableOpacity>
-            <Text style={styles.headerTitle}>Create an Event</Text>
+            <Text accessibilityRole="header" style={styles.headerTitle}>
+              Create an Event
+            </Text>
             <View style={styles.headerSpacer} />
           </View>
 
           <View style={styles.stepBlock}>
             <Text style={styles.stepLabel}>STEP 4 OF 6</Text>
-            <Text style={styles.stepTitle}>Event Details</Text>
+            <Text accessibilityRole="header" style={styles.stepTitle}>
+              Event Details
+            </Text>
           </View>
 
           <StepIndicator style={{ marginBottom: 20 }} />
@@ -84,6 +93,7 @@ export default function EventDetails() {
               <RequiredMark />
             </Text>
             <TextInput
+              accessibilityLabel="Event title"
               value={data.title}
               onChangeText={(text) => update({ title: text })}
               placeholder="Enter Event Title"
@@ -105,6 +115,7 @@ export default function EventDetails() {
               <RequiredMark />
             </Text>
             <TextInput
+              accessibilityLabel="Event description"
               value={data.description}
               onChangeText={(text) => update({ description: text })}
               placeholder="Tell people what your event is about..."
@@ -134,6 +145,8 @@ export default function EventDetails() {
                 const isSelected = type.id === data.eventType;
                 return (
                   <TouchableOpacity
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: isSelected }}
                     key={type.id}
                     onPress={() => update({ eventType: type.id })}
                     activeOpacity={0.85}
@@ -150,6 +163,7 @@ export default function EventDetails() {
           </View>
 
           <TouchableOpacity
+            accessibilityRole="button"
             onPress={onContinue}
             activeOpacity={0.85}
             // NOT disabled. A disabled button cannot tell you why it is

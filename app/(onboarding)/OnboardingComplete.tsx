@@ -16,6 +16,8 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import * as haptics from '@/app/lib/haptics';
+import { useReduceMotion } from '@/app/lib/motion';
 
 export default function OnboardingComplete() {
   const colors = useThemeColors();
@@ -58,7 +60,19 @@ export default function OnboardingComplete() {
   const buttonOpacity = useAnimatedValue(0);
   const buttonTranslate = useAnimatedValue(24);
 
+  const reduceMotion = useReduceMotion();
+
   useEffect(() => {
+    // Reduce Motion: show the finished screen, no pop / slide / staggered fade.
+    if (reduceMotion) {
+      checkScale.setValue(1);
+      checkOpacity.setValue(1);
+      textOpacity.setValue(1);
+      textTranslate.setValue(0);
+      buttonOpacity.setValue(1);
+      buttonTranslate.setValue(0);
+      return;
+    }
     Animated.sequence([
       Animated.parallel([
         Animated.spring(checkScale, {
@@ -78,7 +92,10 @@ export default function OnboardingComplete() {
         Animated.timing(buttonTranslate, { toValue: 0, duration: 350, useNativeDriver: true }),
       ]),
     ]).start();
-  }, []);
+    // Run once on mount (and again only if the OS setting flips); the values
+    // are stable Animated.Values.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [reduceMotion]);
 
   // Save the collected onboarding data to the backend, then navigate home.
   // Two calls: profile first (creates the user row), agreements second
@@ -211,7 +228,10 @@ export default function OnboardingComplete() {
           </View>
           <Switch
             value={notificationsEnabled}
-            onValueChange={setNotificationsEnabled}
+            onValueChange={(next) => {
+              haptics.select();
+              setNotificationsEnabled(next);
+            }}
             disabled={submitting}
             trackColor={{ true: colors.accent }}
             accessibilityLabel="Event reminders"
@@ -219,6 +239,7 @@ export default function OnboardingComplete() {
         </View>
 
         <TouchableOpacity
+          accessibilityRole="button"
           style={[styles.button, submitting && styles.buttonDisabled]}
           onPress={submitOnboarding}
           disabled={submitting}

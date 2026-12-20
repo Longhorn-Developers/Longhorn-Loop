@@ -273,6 +273,8 @@ export default function ExploreListPanel({
         >
           {item.image_url ? (
             <Image
+              accessible={false}
+              importantForAccessibility="no"
               source={{ uri: item.image_url }}
               style={{ width: '100%', height: '100%' }}
               resizeMode="cover"

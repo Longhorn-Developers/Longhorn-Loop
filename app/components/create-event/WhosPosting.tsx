@@ -123,13 +123,17 @@ export default function WhosPosting() {
       >
         <View style={styles.header}>
           <View style={styles.headerSpacer} />
-          <Text style={styles.headerTitle}>Create an Event</Text>
+          <Text accessibilityRole="header" style={styles.headerTitle}>
+            Create an Event
+          </Text>
           <View style={styles.headerSpacer} />
         </View>
 
         <View style={styles.stepBlock}>
           <Text style={styles.stepLabel}>STEP 1 OF 6</Text>
-          <Text style={styles.stepTitle}>Who&apos;s Posting?</Text>
+          <Text accessibilityRole="header" style={styles.stepTitle}>
+            Who&apos;s Posting?
+          </Text>
         </View>
 
         <StepIndicator style={{ marginBottom: 20 }} />
@@ -159,6 +163,8 @@ export default function WhosPosting() {
             };
             return (
               <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityState={{ selected: isSelected }}
                 key={poster.id}
                 activeOpacity={0.85}
                 onPress={() => update({ poster: posterForContext })}
@@ -190,6 +196,7 @@ export default function WhosPosting() {
         </View>
 
         <TouchableOpacity
+          accessibilityRole="button"
           onPress={onContinue}
           activeOpacity={0.85}
           // NOT disabled: a disabled button cannot explain itself.

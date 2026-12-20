@@ -6,6 +6,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Animated, Easing, Platform, Text, View } from 'react-native';
 import { useTabBarOverlap } from '@/app/lib/glassTabBar';
 import MapView, { Marker } from 'react-native-maps';
+import { useReduceMotion } from '@/app/lib/motion';
 
 const BURNT_ORANGE = '#BF5700'; // theme-exempt: map marker pin, drawn over Google's tiles
 const SELECTED_ORANGE = '#FF8C00'; // theme-exempt: map marker pin, drawn over Google's tiles
@@ -306,7 +307,14 @@ function ClusterBubble({
   // component every time the filters change under a pressed bubble.
   useEffect(() => () => pulse.stopAnimation(), [pulse]);
 
+  const reduceMotion = useReduceMotion();
+
   const handlePress = useCallback(() => {
+    // Reduce Motion: no press pulse. The tap still does its job.
+    if (reduceMotion) {
+      onPress();
+      return;
+    }
     setAnimating(true);
     pulse.setValue(0);
     Animated.sequence([
@@ -325,7 +333,7 @@ function ClusterBubble({
     ]).start(() => setAnimating(false));
 
     onPress();
-  }, [onPress, pulse]);
+  }, [onPress, pulse, reduceMotion]);
 
   // Down and back, not up: a bubble that grows under the thumb is hidden by it
   // at exactly the moment the feedback is wanted.

@@ -178,7 +178,7 @@ export default function OrgEventsTab({
         <Pressable
           accessibilityRole="button"
           onPress={() => router.push('/(tabs)/create')}
-          className="h-[45px] items-center justify-center rounded-[8px] bg-lhlBurntOrange"
+          className="min-h-[45px] items-center justify-center rounded-[8px] bg-lhlBurntOrange"
         >
           <Text className="font-roboto-semibold text-[16px] text-white">+ Create event</Text>
         </Pressable>

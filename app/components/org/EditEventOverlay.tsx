@@ -331,7 +331,8 @@ export default function EditEventOverlay({
   return (
     <Modal
       visible={visible && !!form}
-      animationType="slide"
+      // Fade, like every other dialog and sheet in the app.
+      animationType="fade"
       transparent={false}
       statusBarTranslucent
       onRequestClose={requestClose}
@@ -398,6 +399,7 @@ export default function EditEventOverlay({
 
             <FieldLabel>Event Title</FieldLabel>
             <TextInput
+              accessibilityLabel="Event title"
               value={form?.title ?? ''}
               onChangeText={(text) => update({ title: text })}
               placeholder="Enter Event Title"
@@ -408,6 +410,7 @@ export default function EditEventOverlay({
 
             <FieldLabel className="mt-[20px]">Description</FieldLabel>
             <TextInput
+              accessibilityLabel="Description"
               value={form?.description ?? ''}
               onChangeText={(text) => update({ description: text })}
               placeholder="Tell people what your event is about..."
@@ -435,6 +438,7 @@ export default function EditEventOverlay({
 
             <FieldLabel>Location</FieldLabel>
             <TextInput
+              accessibilityLabel="Location"
               value={form?.location ?? ''}
               onChangeText={(text) => update({ location: text })}
               placeholder="Where is it?"
@@ -447,6 +451,7 @@ export default function EditEventOverlay({
                 publishing, and the one the overlay didn't have. */}
             <FieldLabel className="mt-[20px]">RSVP Link</FieldLabel>
             <TextInput
+              accessibilityLabel="RSVP link"
               value={form?.rsvpUrl ?? ''}
               onChangeText={(text) => update({ rsvpUrl: text })}
               placeholder="tickets.example.com/your-event"
@@ -579,7 +584,7 @@ export default function EditEventOverlay({
                     setError(null);
                     save.mutate({ publish: true });
                   }}
-                  className={`h-[45px] items-center justify-center rounded-[8px] bg-lhlBurntOrange ${
+                  className={`min-h-[45px] items-center justify-center rounded-[8px] bg-lhlBurntOrange ${
                     canPublish ? '' : 'opacity-50'
                   }`}
                 >

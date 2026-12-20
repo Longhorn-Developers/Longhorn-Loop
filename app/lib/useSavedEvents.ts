@@ -13,6 +13,7 @@
 
 import type { ApiEvent } from '@/app/components/EventCard';
 import { api } from '@/app/lib/api';
+import { tap } from '@/app/lib/haptics';
 import { events as eventsKeys, saved as savedKeys, user as userKeys } from '@/app/lib/queryKeys';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { QueryClient } from '@tanstack/react-query';
@@ -110,6 +111,10 @@ export function useSavedEvents(token: string | null) {
   const toggleSave = React.useCallback(
     (eventId: number, wasSaved?: boolean) => {
       if (!token) return;
+      // On the press, not on the server's answer: the bookmark flips
+      // optimistically, so the buzz lands with it. Past the sign-in guard so a
+      // signed-out tap that does nothing doesn't vibrate as if it had.
+      tap();
       mutate({ eventId, wasSaved: wasSaved ?? savedIds.has(eventId) });
     },
     [mutate, savedIds, token],
