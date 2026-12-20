@@ -1,10 +1,14 @@
 import * as haptics from '@/app/lib/haptics';
+// Gesture-handler's ScrollView for the carousel, so swiping through the cards
+// scrolls them rather than starting Explore's list/map swipe (useSwipeSwitch).
+import { ScrollView as GHScrollView } from 'react-native-gesture-handler';
 import type { ApiEvent } from '@/app/components/EventCard';
 import EventFlyerPlaceholder from '@/app/components/EventFlyerPlaceholder';
 import { OVERLAY_TEXT } from '@/app/components/home/overlay';
 import { formatDay, formatMonthDay, formatTime } from '@/app/components/home/when';
 import { useElevation } from '@/app/lib/elevation';
 import { useThemeColors } from '@/app/lib/themeColors';
+import SeeAllLink from '@/app/components/SeeAllLink';
 import { FONT, TYPE } from '@/app/lib/typography';
 import { useRouter } from 'expo-router';
 import { eventHref } from '@/app/lib/signals';
@@ -13,7 +17,6 @@ import { useState } from 'react';
 import {
   Image,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
   View,
@@ -66,7 +69,7 @@ export function trendingThisWeek(events: ApiEvent[], now: Date): ApiEvent[] {
 /**
  * Everything "Trending this week" lists, in order. The carousel shows the first
  * TRENDING_CAROUSEL_SIZE; "See all" (view-all.tsx) shows all of it. Both read
- * this one function, so the carousel is always the head of the See all list.
+ * this one function; the carousel shows the first imaged ones (see the component).
  *
  * It is GET /feed/explore's `weeklyTop` and nothing else (LOOP-273). That list
  * holds big campus-wide events (featured, athletics, career fairs and so on)
@@ -106,7 +109,14 @@ type Props = {
 
 export default function ExploreTrendingHero({ events, now, onSeeAll }: Props) {
   const colors = useThemeColors();
-  const cards = events.slice(0, TRENDING_CAROUSEL_SIZE);
+  // Only events with a real flyer. The hero is a photo card, and an event with
+  // no image_url fell back to the generated placeholder under the title, which
+  // read as a broken card at the top of Explore. They still appear in See all
+  // (view-all.tsx), so the carousel is now the head of the IMAGED part of that
+  // list rather than of the whole list.
+  const cards = events
+    .filter((event) => !!event.image_url?.trim())
+    .slice(0, TRENDING_CAROUSEL_SIZE);
 
   // Card width follows the space the list gives us rather than the window, so
   // it stays right on web, tablets and split screen. 0 until the first layout,
@@ -139,24 +149,15 @@ export default function ExploreTrendingHero({ events, now, onSeeAll }: Props) {
         <Text accessibilityRole="header" style={[TYPE.sectionTitle, { color: colors.ink }]}>
           TRENDING THIS WEEK
         </Text>
-        <Pressable
-          onPress={() => {
-            haptics.tap();
-            onSeeAll();
-          }}
-          hitSlop={10}
-          accessibilityRole="button"
-          accessibilityLabel="See all trending events"
-          style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}
-        >
+        <SeeAllLink onPress={onSeeAll} hitSlop={10} accessibilityLabel="See all trending events">
           <Text style={[TYPE.sectionLink, { color: colors.accent }]}>See all</Text>
           <CaretRightIcon size={14} color={colors.accent} weight="bold" />
-        </Pressable>
+        </SeeAllLink>
       </View>
 
       <View onLayout={(e) => setTrackWidth(e.nativeEvent.layout.width)}>
         {trackWidth > 0 ? (
-          <ScrollView
+          <GHScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
             // Snap a card at a time. decelerationRate "fast" stops a flick on
@@ -183,7 +184,7 @@ export default function ExploreTrendingHero({ events, now, onSeeAll }: Props) {
                 position={`${i + 1} of ${cards.length}`}
               />
             ))}
-          </ScrollView>
+          </GHScrollView>
         ) : (
           <View style={{ height: HERO_HEIGHT + 6 }} />
         )}

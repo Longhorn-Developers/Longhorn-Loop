@@ -14,6 +14,7 @@ import CaptionScrim from '@/app/components/home/CaptionScrim';
 import { DIM, OVERLAY_TEXT, PILL_FILL } from '@/app/components/home/overlay';
 import { formatDay, formatMonthDay, formatTimeCompact } from '@/app/components/home/when';
 import BookmarkGlyph from '@/app/components/icons/BookmarkGlyph';
+import { useElevation } from '@/app/lib/elevation';
 import { useThemeColors } from '@/app/lib/themeColors';
 import LocationIcon from '@/assets/images/location.svg';
 import VerifiedIcon from '@/assets/images/verified.svg';
@@ -63,6 +64,7 @@ export default function FlyerCard({
   viewSource,
 }: FlyerCardProps) {
   const colors = useThemeColors();
+  const elevation = useElevation();
   const router = useRouter();
 
   const flyerUri = item.image_url?.trim();
@@ -89,6 +91,11 @@ export default function FlyerCard({
         borderRadius: 16,
         overflow: 'hidden',
         backgroundColor: colors.placeholder,
+        // The standard card level, like CompactEventRow and Explore's tiles, so
+        // a flyer sits on the white page with the same slight lift instead of
+        // reading as a flat cut-out. boxShadow survives overflow: 'hidden' (see
+        // lib/elevation.ts), so it can live on the clipping view itself.
+        ...elevation.card,
       }}
     >
       {flyerUri && flyerUri !== failedFlyerUri ? (

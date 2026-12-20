@@ -16,14 +16,36 @@
 // Tuning: the opacities are SCRIM_MID / SCRIM_DARK in ./overlay; the coverage is
 // SCRIM_HEIGHT below.
 
-import { SCRIM_CLEAR, SCRIM_DARK, SCRIM_MID } from '@/app/components/home/overlay';
+import {
+  SCRIM_CLEAR,
+  SCRIM_DARK,
+  SCRIM_FULL_BOTTOM,
+  SCRIM_FULL_MID,
+  SCRIM_FULL_TOP,
+  SCRIM_MID,
+} from '@/app/components/home/overlay';
 import { LinearGradient } from 'expo-linear-gradient';
 import React from 'react';
 
 /** How much of the card, from the bottom, the fade covers. */
 const SCRIM_HEIGHT = '60%';
 
-export default function CaptionScrim() {
+/**
+ * `coverage="full"` is only for the two compact Spotlight tiles, whose text
+ * fills nearly the whole card (see SCRIM_FULL_* in ./overlay). Every other
+ * card keeps the bottom-60% fade.
+ */
+export default function CaptionScrim({ coverage = 'bottom' }: { coverage?: 'bottom' | 'full' }) {
+  if (coverage === 'full') {
+    return (
+      <LinearGradient
+        colors={[SCRIM_FULL_TOP, SCRIM_FULL_MID, SCRIM_FULL_BOTTOM]}
+        locations={[0, 0.5, 1]}
+        style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0 }}
+        pointerEvents="none"
+      />
+    );
+  }
   return (
     <LinearGradient
       colors={[SCRIM_CLEAR, SCRIM_MID, SCRIM_DARK]}

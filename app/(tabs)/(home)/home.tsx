@@ -1,4 +1,5 @@
 import BellFilledIcon from '@/assets/images/bell-filled.svg';
+import Spinner from '@/app/components/Spinner';
 import BellIcon from '@/assets/images/bell.svg';
 import MoonIcon from '@/assets/images/moon.svg';
 import SunIcon from '@/assets/images/sun.svg';
@@ -19,14 +20,7 @@ import { useSavedEvents } from '@/app/lib/useSavedEvents';
 import { useQuery } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import React from 'react';
-import {
-  ActivityIndicator,
-  FlatList,
-  ScrollView,
-  Text,
-  TouchableOpacity,
-  View,
-} from 'react-native';
+import { FlatList, ScrollView, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useThemeColors } from '@/app/lib/themeColors';
 import { useTabBarOverlap } from '@/app/lib/glassTabBar';
@@ -120,7 +114,11 @@ function CarouselSection({
             data={section.events}
             horizontal
             showsHorizontalScrollIndicator={false}
-            contentContainerStyle={{ paddingHorizontal: 20, gap: 12 }}
+            // Bottom room for the cards' shadow (elevation.card reaches ~5pt
+            // below), which a horizontal list clips at its own edge; the
+            // negative margin gives the space back so the layout doesn't move.
+            contentContainerStyle={{ paddingHorizontal: 20, gap: 12, paddingBottom: 6 }}
+            style={{ marginBottom: -6 }}
             keyExtractor={(item) => `${item.source}-${item.source_event_id}`}
             // FlatList only redraws its cells when `data` or `extraData` changes.
             // Saved state isn't in `data`, so without this a bookmark tap saved
@@ -354,7 +352,7 @@ export default function HomeScreen() {
         {/* Server-driven carousels: Upcoming + one per interest bucket. */}
         {feedQuery.isPending ? (
           <View style={{ paddingVertical: 40 }}>
-            <ActivityIndicator size="large" color={colors.accent} />
+            <Spinner style={{ alignSelf: 'center' }} />
           </View>
         ) : (
           sections.map((section) => (

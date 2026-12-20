@@ -147,6 +147,9 @@ export const org = {
   // Home's "Orgs For You" row. Under org.all so anything that invalidates the
   // org tree (a follow from a profile, say) refreshes it too.
   forYou: () => [...org.all, 'for-you'] as const,
+  // Home's Orgs For You "See all" list, paged. Under forYou() so anything that
+  // drops the Home row drops this with it.
+  forYouAll: () => [...org.forYou(), 'all'] as const,
   publicEventsAll: (id: number | string) => [...org.all, 'public-events', String(id)] as const,
   publicEvents: (id: number | string, tab: string) => [...org.publicEventsAll(id), tab] as const,
   // Who follows an org (LOOP-307). followersAll() is the prefix to drop after a
