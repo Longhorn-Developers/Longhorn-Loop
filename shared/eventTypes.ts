@@ -23,9 +23,14 @@ export type EventTypeId =
   | 'sports'
   | 'other';
 
-/** Picker order and labels. Labels are exactly what the wizard showed before LOOP-274. */
+/**
+ * Picker order and labels. Sentence case since LOOP-397, matching the
+ * refreshed create wizard's chips ("General meeting"); the wizard is the only
+ * place these labels are drawn. The ids -- what the Worker stores -- are
+ * unchanged.
+ */
 export const EVENT_TYPES: { id: EventTypeId; label: string }[] = [
-  { id: 'general_meeting', label: 'General Meeting' },
+  { id: 'general_meeting', label: 'General meeting' },
   { id: 'social', label: 'Social' },
   { id: 'career', label: 'Career' },
   { id: 'workshop', label: 'Workshop' },

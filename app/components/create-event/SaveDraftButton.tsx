@@ -1,17 +1,27 @@
 // "Save as draft" for the create wizard (LOOP-365).
 //
-// Shown on the last two steps (When is it? and Extras) — the point an officer
-// is most likely to stall on a room booking or a flyer — and posts the
+// Shown on Event details and on Review & post (LOOP-399; it followed the Post
+// button off "When is it?") — the points an officer is most likely to stall
+// on a room booking or a flyer — and posts the
 // wizard's answers so far as a draft (POST /events/create with status=draft,
 // LOOP-360). Drafts are org-only: the server refuses a personal one because
 // the console's Drafts segment is the only place a draft is ever listed, and
 // a personal draft would vanish. So the button is not drawn for a personal
 // poster rather than drawn and refused.
 //
+// Not drawn for a series either (more than one occurrence). A draft keeps
+// only the first date -- buildCreateEventForm skips the occurrences for a
+// draft, since the server refuses a series draft -- and the reset() that
+// follows a save would throw the rest of the series away. Review & post hid
+// it for that reason, but Event details (reachable from Review by Back or
+// Edit) still drew it, so a 12-date series could be saved as 1 (LOOP-398
+// review). The check lives here so every caller gets it.
+//
 // Only the title is required, matching the server. On success it lands on the
 // console's Drafts segment, so the officer sees the draft they just made
 // instead of being dropped on Home with no sign it saved.
 
+import * as haptics from '@/app/lib/haptics';
 import { buildCreateEventForm } from '@/app/components/create-event/createEventForm';
 import { useCreateEvent } from '@/app/context/CreateEventContext';
 import { useOnboarding } from '@/app/context/OnboardingContext';
@@ -25,7 +35,7 @@ import { Alert, Pressable, Text } from 'react-native';
 export default function SaveDraftButton({ disabled = false }: { disabled?: boolean }) {
   const router = useRouter();
   const queryClient = useQueryClient();
-  const { data, reset } = useCreateEvent();
+  const { data, reset, occurrences } = useCreateEvent();
   const { data: onboarding } = useOnboarding();
   const token = onboarding.token || null;
   const orgId = data.poster?.kind === 'org' ? data.poster.id : null;
@@ -67,7 +77,7 @@ export default function SaveDraftButton({ disabled = false }: { disabled?: boole
     },
   });
 
-  if (!orgId || !token) return null;
+  if (!orgId || !token || occurrences.length > 1) return null;
 
   const blocked = disabled || save.isPending || !data.title.trim();
 
@@ -76,7 +86,10 @@ export default function SaveDraftButton({ disabled = false }: { disabled?: boole
       accessibilityRole="button"
       accessibilityState={{ disabled: blocked }}
       disabled={blocked}
-      onPress={() => save.mutate()}
+      onPress={() => {
+        haptics.tap();
+        save.mutate();
+      }}
       hitSlop={8}
       className="mt-[16px] items-center py-[8px]"
     >

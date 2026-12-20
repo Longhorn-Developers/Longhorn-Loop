@@ -163,7 +163,7 @@ export default function HomeScreen() {
   const { savedIds, toggleSave: handleToggleSave } = useSavedEvents(token);
 
   // Success modal after posting an event. Router sets ?justPostedEvent=1
-  // on redirect from OptionalExtras. We mirror it to local state so the
+  // on redirect from usePostEvent. We mirror it to local state so the
   // modal survives the immediate query-param clear.
   const params = useLocalSearchParams<{ justPostedEvent?: string }>();
   const [showEventPosted, setShowEventPosted] = React.useState(false);

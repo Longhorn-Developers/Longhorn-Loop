@@ -218,6 +218,9 @@ CREATE TABLE IF NOT EXISTS events (
   -- moved back). Drives My Orgs' "Room changed" chip.
   previous_location TEXT,
   location_changed_at TEXT,
+  -- Event series (LOOP-399, migration 0047): one opaque id shared by every
+  -- row a single multi-date create wrote. NULL = a standalone event.
+  series_id TEXT,
   UNIQUE(source, source_event_id)
 );
 
@@ -231,6 +234,8 @@ CREATE INDEX IF NOT EXISTS idx_events_event_type ON events(event_type);
 CREATE INDEX IF NOT EXISTS idx_events_host_status ON events(host_organization_id, status);
 -- Clearing a deleted points category off its events (LOOP-369)
 CREATE INDEX IF NOT EXISTS idx_events_point_category ON events(point_category_id);
+-- Finding a series' sibling dates (LOOP-399)
+CREATE INDEX IF NOT EXISTS idx_events_series_id ON events(series_id);
 
 -- User settings -- preferences, notification toggles, delivery channels
 -- (LOOP-184). Created lazily; absent row means "all defaults".

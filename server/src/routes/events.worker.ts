@@ -19,6 +19,7 @@ import { checkExternalUrlInput } from '../../../shared/externalUrl';
 import { isDifferentLocation } from '../../../shared/eventLocationChange';
 import { BUCKET_ID_SET, TAXONOMY_BUCKETS } from '../../../shared/taxonomy';
 import { isViewSource } from '../../../shared/orgInsights';
+import { MAX_SERIES_OCCURRENCES } from '../../../shared/eventRecurrence';
 import { classifyAspectRatio, parseImageDimensions } from '../events/normalize';
 import type { ImageAspectRatio } from '../events/types';
 import { blockedAuthorFilter, blockedUserFilter, isBlockedBetween } from '../lib/blocks';
@@ -306,6 +307,89 @@ function parseIsoDatetime(
 function computeExpiresAt(endDatetime: string, startDatetime: string): string {
   const base = endDatetime || startDatetime;
   return new Date(new Date(base).getTime() + EXPIRES_AFTER_MS).toISOString();
+}
+
+/** One date of a series, normalized to the stored ISO format. */
+type Occurrence = { start: string; end: string };
+
+/**
+ * The `occurrences` field of POST /events/create (LOOP-399): every date of a
+ * series, as [{ start_datetime, end_datetime }]. null when the field is
+ * absent, which is the single-event request every client before LOOP-399
+ * sends and which stays exactly as it was.
+ *
+ * Strict rather than forgiving, because each entry becomes a public event
+ * page and a notification-worthy post:
+ *   - 1 to MAX_SERIES_OCCURRENCES entries. The cap is the SAME constant the
+ *     wizard's expansion stops at (shared/eventRecurrence.ts), so the client
+ *     can never list a date the server refuses -- and a hand-rolled request
+ *     cannot use the endpoint to write hundreds of rows in one call.
+ *   - every entry needs both ends, each a zoned ISO datetime (the same rule as
+ *     the top-level fields), end on or after start.
+ *   - no two entries may start at the same instant. That is never what an
+ *     officer meant -- it is a client bug or a double-tap -- and silently
+ *     dropping one would make the response's id count disagree with what the
+ *     client asked for.
+ * Returned sorted by start, so the first row written (and the one the
+ * follower notification names) is the earliest date whatever order arrived.
+ */
+function parseOccurrences(body: CreateEventBody, errors: ValidationErrors): Occurrence[] | null {
+  const raw = body.occurrences;
+  if (raw === undefined || raw === null) return null;
+  if (!Array.isArray(raw)) {
+    errors.occurrences = 'Must be an array';
+    return null;
+  }
+  if (raw.length === 0) {
+    errors.occurrences = 'Must include at least one date';
+    return null;
+  }
+  if (raw.length > MAX_SERIES_OCCURRENCES) {
+    errors.occurrences = `Must include ${MAX_SERIES_OCCURRENCES} dates or fewer`;
+    return null;
+  }
+
+  const out: Occurrence[] = [];
+  for (const item of raw) {
+    if (!isRecord(item)) {
+      errors.occurrences = 'Each date must be an object with start_datetime and end_datetime';
+      return null;
+    }
+    // A scratch error bag: parseIsoDatetime writes under the field name it is
+    // given, and one message for the whole array reads better than fifty-two.
+    const itemErrors: ValidationErrors = {};
+    const start = parseIsoDatetime(
+      readStringField(item, ['start_datetime', 'startDatetime']),
+      'start',
+      true,
+      itemErrors,
+    );
+    const end = parseIsoDatetime(
+      readStringField(item, ['end_datetime', 'endDatetime']),
+      'end',
+      true,
+      itemErrors,
+    );
+    if (!start || !end) {
+      errors.occurrences = 'Each date needs an ISO 8601 start_datetime and end_datetime';
+      return null;
+    }
+    if (Date.parse(end) < Date.parse(start)) {
+      errors.occurrences = 'Each end_datetime must be on or after its start_datetime';
+      return null;
+    }
+    out.push({ start, end });
+  }
+
+  // Stored format is fixed-width UTC, so string order is time order.
+  out.sort((a, b) => (a.start < b.start ? -1 : a.start > b.start ? 1 : 0));
+  for (let i = 1; i < out.length; i += 1) {
+    if (out[i].start === out[i - 1].start) {
+      errors.occurrences = 'Two dates start at the same time';
+      return null;
+    }
+  }
+  return out;
 }
 
 function truncateLocation(location: string | null): string | null {
@@ -616,6 +700,10 @@ const ARRAY_FORM_KEYS = new Set([
   'interest_tags',
   'benefits',
   'perks',
+  // A series' dates (LOOP-399): a JSON array of { start_datetime,
+  // end_datetime }. Never a comma list -- the fallback below would split an
+  // object into nonsense, which parseOccurrences then rejects as malformed.
+  'occurrences',
 ]);
 
 function assignFormField(body: CreateEventBody, key: string, value: string): void {
@@ -915,6 +1003,202 @@ function buildVisibilityFilter(userId: number | null): {
   return { sql, params };
 }
 
+/** Everything about a created event except its dates, shared by every row of a series. */
+type EventInsertRow = {
+  userId: number;
+  title: string;
+  description: string | null;
+  venueType: string;
+  locationShort: string | null;
+  locationFull: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  hostOrgId: number | null;
+  hostName: string;
+  eventUrl: string | null;
+  rsvpUrl: string | null;
+  image: ImageFields;
+  theme: string | null;
+  eventType: string | null;
+  status: string;
+  capacity: number | null;
+  pointCategoryId: number | null;
+};
+
+/**
+ * The events INSERT for one row. 30 bound parameters -- well inside D1's 100
+ * per statement -- which is why a series is N of these in a batch rather than
+ * one multi-row VALUES list (52 rows x 30 would be 1,560).
+ *
+ * Every row gets its own source_event_id: UNIQUE(source, source_event_id) is
+ * the scrapers' upsert key and must stay one-per-row.
+ */
+function eventInsertStatement(
+  db: D1Database,
+  row: EventInsertRow,
+  startDatetime: string | null,
+  endDatetime: string | null,
+  seriesId: string | null,
+): D1PreparedStatement {
+  // An undated draft has nothing to expire from; the cleanup job's
+  // EXPIRED_CONDITION reads NULL as "not expired", so it is left alone until
+  // it is published with a date.
+  const expiresAt = startDatetime
+    ? computeExpiresAt(endDatetime ?? startDatetime, startDatetime)
+    : null;
+  return db
+    .prepare(
+      `INSERT INTO events (
+         source, source_event_id, title, description,
+         start_datetime, end_datetime, venue_type, location_short, location_full,
+         latitude, longitude, host_organization_id, host_organization_name,
+         event_url, rsvp_url,
+         image_url, image_width, image_height,
+         image_aspect_ratio, image_mime_type, image_alt_text,
+         theme, visibility, rsvp_total, expires_at,
+         created_by_user_id, event_type, status, capacity, point_category_id,
+         series_id
+       ) VALUES (
+         ?, ?, ?, ?,
+         ?, ?, ?, ?, ?,
+         ?, ?, ?, ?,
+         ?, ?,
+         ?, ?, ?,
+         ?, ?, ?,
+         ?, 'Public', 0, ?,
+         ?, ?, ?, ?, ?,
+         ?
+       )`,
+    )
+    .bind(
+      USER_CREATED_SOURCE,
+      `user-${row.userId}-${crypto.randomUUID()}`,
+      row.title,
+      row.description,
+      // '' for an undated draft: start_datetime is NOT NULL (migration 0028).
+      startDatetime ?? '',
+      endDatetime,
+      row.venueType,
+      row.locationShort,
+      row.locationFull,
+      row.latitude,
+      row.longitude,
+      row.hostOrgId,
+      row.hostName,
+      row.eventUrl,
+      row.rsvpUrl,
+      row.image.imageUrl,
+      row.image.imageWidth,
+      row.image.imageHeight,
+      row.image.imageAspectRatio,
+      row.image.imageMimeType,
+      row.image.imageAltText,
+      row.theme,
+      expiresAt,
+      row.userId,
+      row.eventType,
+      row.status,
+      row.capacity,
+      row.pointCategoryId,
+      seriesId,
+    );
+}
+
+/**
+ * Feed ranking reads event_tags, not event_categories. Scraped events get
+ * tagged by the classifier at ingest; user-created events are hand-tagged
+ * here so they flow into the same ranking. The picked tags all belong to the
+ * chosen discovery bucket (the create UI scopes them to it), so each is a
+ * { bucket, tag } pair with source 'user' -- at full confidence: a creator
+ * hand-picking a tag is the strongest signal we have, stronger than a
+ * semantic guess.
+ */
+function userTagMatches(
+  discoveryBucket: string | null,
+  categories: NormalizedCategory[],
+): { bucketId: string; tag: string; source: 'user'; score: number }[] {
+  if (!discoveryBucket || !BUCKET_ID_SET.has(discoveryBucket)) return [];
+  const bucketTags = new Set(TAXONOMY_BUCKETS.find((b) => b.id === discoveryBucket)?.tags ?? []);
+  return categories
+    .filter((cat) => cat.name && bucketTags.has(cat.name))
+    .map((cat) => ({
+      bucketId: discoveryBucket,
+      tag: cat.name as string,
+      source: 'user' as const,
+      score: 1,
+    }));
+}
+
+/**
+ * Write every date of a series (LOOP-399) in ONE db.batch, so it is atomic:
+ * a failure part-way leaves no half-series behind for the officer to find and
+ * clean up, and a retry cannot double the dates that did get written.
+ *
+ * Statement count is N + 3 at most (52 + 3), not N x (1 + tags + perks +
+ * categories): the child rows are written once for the whole series by
+ * joining on the new series_id, with the list passed as ONE JSON parameter
+ * and unpacked by json_each. That keeps each child statement at two or three
+ * bound parameters however many tags there are -- D1 caps a statement at 100
+ * -- and keeps the batch far under the per-invocation query limit.
+ *
+ * The ids are read back by series_id rather than collected from each result's
+ * last_row_id, so they come out in date order from the rows actually stored.
+ */
+async function insertEventSeries(
+  db: D1Database,
+  row: EventInsertRow,
+  occurrences: Occurrence[],
+  categories: NormalizedCategory[],
+  benefits: string[],
+  tagMatches: { bucketId: string; tag: string }[],
+): Promise<{ seriesId: string; eventIds: number[] }> {
+  const seriesId = crypto.randomUUID();
+  const statements: D1PreparedStatement[] = occurrences.map((o) =>
+    eventInsertStatement(db, row, o.start, o.end, seriesId),
+  );
+  if (categories.length > 0) {
+    statements.push(
+      db
+        .prepare(
+          `INSERT OR IGNORE INTO event_categories (event_id, category_id, category_name)
+           SELECT e.id, json_extract(j.value, '$.id'), json_extract(j.value, '$.name')
+             FROM events e, json_each(?) j
+            WHERE e.series_id = ?`,
+        )
+        .bind(JSON.stringify(categories), seriesId),
+    );
+  }
+  if (benefits.length > 0) {
+    statements.push(
+      db
+        .prepare(
+          `INSERT OR IGNORE INTO event_benefits (event_id, benefit_name)
+           SELECT e.id, j.value FROM events e, json_each(?) j WHERE e.series_id = ?`,
+        )
+        .bind(JSON.stringify(benefits), seriesId),
+    );
+  }
+  if (tagMatches.length > 0) {
+    // One bucket per post (the wizard scopes tags to it), so it binds once.
+    statements.push(
+      db
+        .prepare(
+          `INSERT OR IGNORE INTO event_tags (event_id, bucket_id, tag, source, score)
+           SELECT e.id, ?, j.value, 'user', 1 FROM events e, json_each(?) j
+            WHERE e.series_id = ?`,
+        )
+        .bind(tagMatches[0].bucketId, JSON.stringify(tagMatches.map((m) => m.tag)), seriesId),
+    );
+  }
+  await db.batch(statements);
+
+  const { results } = await db
+    .prepare('SELECT id FROM events WHERE series_id = ? ORDER BY start_datetime, id')
+    .bind(seriesId)
+    .all<{ id: number }>();
+  return { seriesId, eventIds: (results ?? []).map((r) => Number(r.id)) };
+}
+
 // POST /events/create -- authenticated users create their own events.
 eventRoutes.post('/create', async (c) => {
   const auth = await getAuthUser(c.req.header('Authorization'), c.env.JWT_SECRET);
@@ -934,6 +1218,15 @@ eventRoutes.post('/create', async (c) => {
   // shape -- only on absence.
   const status = parseCreateStatus(body, errors);
   const isDraft = status === 'draft';
+  // A series (LOOP-399). When present it IS the schedule, so the top-level
+  // start/end stop being required (the wizard still sends them, set to the
+  // first date, so a Worker that predates this field posts that one event
+  // rather than failing). A draft is always one row: the Drafts tab has no
+  // notion of a series, and publishing one would have to fan out from PATCH.
+  const occurrences = parseOccurrences(body, errors);
+  if (isDraft && occurrences && occurrences.length > 1) {
+    errors.occurrences = 'A draft cannot be a series';
+  }
   const title = parseRequiredString(body, ['title'], 'title', MAX_TITLE_LENGTH, errors);
   const description = parseOptionalString(
     body,
@@ -942,10 +1235,10 @@ eventRoutes.post('/create', async (c) => {
     MAX_DESCRIPTION_LENGTH,
     errors,
   );
-  const startDatetime = parseIsoDatetime(
+  const topLevelStart = parseIsoDatetime(
     readStringField(body, ['start_datetime', 'startDatetime', 'datetime']),
     'start_datetime',
-    !isDraft,
+    !isDraft && !occurrences,
     errors,
   );
   const rawEndDatetime = parseIsoDatetime(
@@ -954,15 +1247,21 @@ eventRoutes.post('/create', async (c) => {
     false,
     errors,
   );
-  const endDatetime = rawEndDatetime ?? startDatetime;
+  const topLevelEnd = rawEndDatetime ?? topLevelStart;
 
   if (
-    startDatetime &&
-    endDatetime &&
-    new Date(endDatetime).getTime() < new Date(startDatetime).getTime()
+    topLevelStart &&
+    topLevelEnd &&
+    new Date(topLevelEnd).getTime() < new Date(topLevelStart).getTime()
   ) {
     errors.end_datetime = 'Must be on or after start_datetime';
   }
+  // The row(s) to write. A series of one is just an event: it is written by
+  // the single path below with no series_id, exactly as if the dates had been
+  // sent at the top level.
+  const startDatetime = occurrences ? occurrences[0].start : topLevelStart;
+  const endDatetime = occurrences ? occurrences[0].end : topLevelEnd;
+  const isSeriesPost = occurrences !== null && occurrences.length > 1;
 
   // venue_type arrived with LOOP-260 as a hard requirement, but the create
   // wizard has no in-person/online control and sends no such field — so every
@@ -1060,70 +1359,64 @@ eventRoutes.post('/create', async (c) => {
     return c.json({ error: 'VALIDATION_ERROR', fields: errors }, 400);
   }
 
-  const sourceEventId = `user-${user.id}-${crypto.randomUUID()}`;
   // Posting as an org names the org, not the person at the keyboard -- the
   // event belongs to the org on every surface that shows a host.
   const hostName = hostOrg?.name || getHostName(body, user);
-  // An undated draft has nothing to expire from; the cleanup job's
-  // EXPIRED_CONDITION reads NULL as "not expired", so it is left alone until
-  // it is published with a date.
-  const expiresAt = startDatetime
-    ? computeExpiresAt(endDatetime ?? startDatetime, startDatetime)
-    : null;
+  const row: EventInsertRow = {
+    userId: user.id,
+    title,
+    description,
+    venueType,
+    locationShort,
+    locationFull,
+    latitude,
+    longitude,
+    hostOrgId: hostOrg?.id ?? null,
+    hostName,
+    eventUrl,
+    rsvpUrl,
+    image: imageFields,
+    theme,
+    eventType,
+    status,
+    capacity,
+    pointCategoryId,
+  };
+  const discoveryBucket = readStringField(body, ['discovery_bucket', 'discoveryBucket']);
+  const tagMatches = userTagMatches(discoveryBucket, categories);
 
-  const result = await c.env.DB.prepare(
-    `INSERT INTO events (
-       source, source_event_id, title, description,
-       start_datetime, end_datetime, venue_type, location_short, location_full,
-       latitude, longitude, host_organization_id, host_organization_name,
-       event_url, rsvp_url,
-       image_url, image_width, image_height,
-       image_aspect_ratio, image_mime_type, image_alt_text,
-       theme, visibility, rsvp_total, expires_at,
-       created_by_user_id, event_type, status, capacity, point_category_id
-     ) VALUES (
-       ?, ?, ?, ?,
-       ?, ?, ?, ?, ?,
-       ?, ?, ?, ?,
-       ?, ?,
-       ?, ?, ?,
-       ?, ?, ?,
-       ?, 'Public', 0, ?,
-       ?, ?, ?, ?, ?
-     )`,
-  )
-    .bind(
-      USER_CREATED_SOURCE,
-      sourceEventId,
-      title,
-      description,
-      // '' for an undated draft: start_datetime is NOT NULL (migration 0028).
-      startDatetime ?? '',
-      endDatetime,
-      venueType,
-      locationShort,
-      locationFull,
-      latitude,
-      longitude,
-      hostOrg?.id ?? null,
-      hostName,
-      eventUrl,
-      rsvpUrl,
-      imageFields.imageUrl,
-      imageFields.imageWidth,
-      imageFields.imageHeight,
-      imageFields.imageAspectRatio,
-      imageFields.imageMimeType,
-      imageFields.imageAltText,
-      theme,
-      expiresAt,
-      user.id,
-      eventType,
-      status,
-      capacity,
-      pointCategoryId,
-    )
-    .run();
+  if (isSeriesPost) {
+    const { seriesId, eventIds } = await insertEventSeries(
+      c.env.DB,
+      row,
+      occurrences,
+      categories,
+      benefits,
+      tagMatches,
+    );
+
+    // ONE notification for the whole series (LOOP-344's fan-out, LOOP-399's
+    // rule). Twelve dates are one decision by the org, and a follower whose
+    // activity list fills with twelve identical "Weekly Build Night" rows
+    // mutes the org -- which costs every future post, not just this one. The
+    // first date is the one named, because it is the one that is soonest.
+    // Same failure handling as the single path: never fails the request.
+    // (A series is never a draft -- parseOccurrences' caller refuses that.)
+    if (hostOrg && eventIds.length > 0) {
+      try {
+        await notifyFollowersOfNewEvent(c.env.DB, eventIds[0]);
+      } catch (err) {
+        console.error(`[events] follower notifications failed for series ${seriesId}:`, err);
+      }
+    }
+
+    // The first event in full (the shape single-event clients already read),
+    // plus every id in date order so the client can link each one.
+    const event = eventIds.length > 0 ? await getCreatedEvent(c.env.DB, eventIds[0]) : null;
+    return c.json({ event, event_ids: eventIds, series_id: seriesId }, 201);
+  }
+
+  const result = await eventInsertStatement(c.env.DB, row, startDatetime, endDatetime, null).run();
 
   const eventId = Number((result.meta as { last_row_id?: number }).last_row_id);
   for (const category of categories) {
@@ -1141,28 +1434,9 @@ eventRoutes.post('/create', async (c) => {
   // for scraped ones (LOOP-259).
   await insertBenefits(c.env.DB, eventId, benefits);
 
-  // Feed ranking reads event_tags, not event_categories. Scraped events get
-  // tagged by the classifier at ingest; user-created events are hand-tagged
-  // here so they flow into the same ranking. The picked tags all belong to the
-  // chosen discovery bucket (the create UI scopes them to it), so we write each
-  // as a { bucket, tag } pair with source 'user'.
-  const discoveryBucket = readStringField(body, ['discovery_bucket', 'discoveryBucket']);
-  if (discoveryBucket && BUCKET_ID_SET.has(discoveryBucket)) {
-    const bucketTags = new Set(TAXONOMY_BUCKETS.find((b) => b.id === discoveryBucket)?.tags ?? []);
-    const matches = categories
-      .filter((cat) => cat.name && bucketTags.has(cat.name))
-      .map((cat) => ({
-        bucketId: discoveryBucket,
-        tag: cat.name as string,
-        source: 'user' as const,
-        // Full confidence: a creator hand-picking a tag is the strongest signal
-        // we have, stronger than a semantic guess. Ranks these at full weight.
-        score: 1,
-      }));
-    if (matches.length > 0) {
-      const { writeEventTags } = await import('../lib/classifier');
-      await writeEventTags(c.env.DB, eventId, matches);
-    }
+  if (tagMatches.length > 0) {
+    const { writeEventTags } = await import('../lib/classifier');
+    await writeEventTags(c.env.DB, eventId, tagMatches);
   }
 
   // Tell the org's followers (LOOP-344). Only when posting as an org -- a

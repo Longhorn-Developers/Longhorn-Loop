@@ -1,4 +1,5 @@
-import StepIndicator from '@/app/components/create-event/StepIndicator';
+import * as haptics from '@/app/lib/haptics';
+import CreateStepHeader from '@/app/components/create-event/CreateStepHeader';
 import { FieldError, RequiredMark } from '@/app/components/create-event/RequiredField';
 import { useCreateEvent } from '@/app/context/CreateEventContext';
 import type { DiscoveryBucketId } from '@/app/context/CreateEventContext';
@@ -6,6 +7,8 @@ import { type Elevation, useElevation } from '@/app/lib/elevation';
 import { INTEREST_CATEGORIES } from '@/app/lib/interestCategories';
 import type { ThemeColors } from '@/app/lib/themeColors';
 import { useThemeColors } from '@/app/lib/themeColors';
+import { useBucketColors } from '@/app/lib/bucketColors';
+import CheckIcon from '@/assets/images/check-selected.svg';
 import React, { useState, useMemo } from 'react';
 import { SafeAreaView, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 
@@ -62,7 +65,8 @@ export default function DiscoveryBucket() {
   const elevation = useElevation();
   const colors = useThemeColors();
   const styles = useMemo(() => makeStyles(colors, elevation), [colors, elevation]);
-  const { data, update, goNext, goBack } = useCreateEvent();
+  const bucketColors = useBucketColors();
+  const { data, update, goNext } = useCreateEvent();
   const selectedId = data.discoveryBucket;
   const canContinue = selectedId !== null;
 
@@ -104,7 +108,10 @@ export default function DiscoveryBucket() {
    */
   const continueButton = (
     <TouchableOpacity
-      onPress={onContinue}
+      onPress={() => {
+        haptics.tap();
+        onContinue();
+      }}
       activeOpacity={0.85}
       // NOT disabled: a disabled button cannot explain itself.
       accessibilityRole="button"
@@ -128,38 +135,16 @@ export default function DiscoveryBucket() {
         // Step 2 alone pins its header. It is the only step with a list long
         // enough to scroll — twelve buckets, roughly 940pt against a ~600pt
         // window — so it is the only one where the pills and the back arrow
-        // leave the screen at all. The other five fit, and pinning there would
+        // leave the screen at all. The other steps fit, and pinning there would
         // spend height to solve nothing.
         //
         // The whole block sticks, not just the pills: a progress bar floating
-        // free of the "STEP 2 OF 6" that explains it reads as decoration, and
+        // free of the "STEP 2 OF 5" that explains it reads as decoration, and
         // losing the back arrow mid-scroll is worse than losing the pills.
         stickyHeaderIndices={[0]}
       >
         <View style={styles.stickyHeader}>
-          <View style={styles.header}>
-            <TouchableOpacity
-              accessibilityRole="button"
-              accessibilityLabel="Go back"
-              onPress={goBack}
-              hitSlop={12}
-            >
-              <Text style={styles.backArrow}>←</Text>
-            </TouchableOpacity>
-            <Text accessibilityRole="header" style={styles.headerTitle}>
-              Create an Event
-            </Text>
-            <View style={styles.headerSpacer} />
-          </View>
-
-          <View style={styles.stepBlock}>
-            <Text style={styles.stepLabel}>STEP 2 OF 6</Text>
-            <Text accessibilityRole="header" style={styles.stepTitle}>
-              Choose a Discovery Bucket
-            </Text>
-          </View>
-
-          <StepIndicator />
+          <CreateStepHeader title="Choose a Discovery Bucket" />
         </View>
 
         <Text style={[styles.instruction, styles.gutter]}>
@@ -175,6 +160,9 @@ export default function DiscoveryBucket() {
           {BUCKETS.map((bucket) => {
             const isSelected = bucket.id === selectedId;
             const { Icon, iconSize } = bucket;
+            // The bucket's own tile, selected or not: it is the bucket's colour
+            // (and the one step 3 shows), not a selection marker.
+            const tint = bucketColors(bucket.id);
             return (
               <TouchableOpacity
                 key={bucket.id}
@@ -182,23 +170,25 @@ export default function DiscoveryBucket() {
                 accessibilityRole="radio"
                 accessibilityState={{ selected: isSelected }}
                 accessibilityLabel={`${bucket.title}. ${bucket.description}`}
-                onPress={() => onBucketPress(bucket.id)}
+                onPress={() => {
+                  haptics.select();
+                  onBucketPress(bucket.id);
+                }}
                 style={[styles.bucketCard, isSelected && styles.bucketCardSelected]}
               >
-                <View style={[styles.avatar, isSelected && styles.avatarSelected]}>
-                  <Icon
-                    width={iconSize.width}
-                    height={iconSize.height}
-                    color={isSelected ? colors.brand : colors.ink}
-                  />
+                <View style={[styles.avatar, { backgroundColor: tint.tile }]}>
+                  <Icon width={iconSize.width} height={iconSize.height} color={tint.icon} />
                 </View>
                 <View style={styles.bucketText}>
-                  <Text style={[styles.bucketTitle, isSelected && styles.bucketTextSelected]}>
-                    {bucket.title}
-                  </Text>
-                  <Text style={[styles.bucketDescription, isSelected && styles.bucketTextSelected]}>
-                    {bucket.description}
-                  </Text>
+                  <Text style={styles.bucketTitle}>{bucket.title}</Text>
+                  <Text style={styles.bucketDescription}>{bucket.description}</Text>
+                </View>
+                {/* Step 1's check, in a fixed 24pt slot that is there even
+                    when empty: the text column stops at the slot, so a long
+                    description wraps before the check instead of running under
+                    it, and selecting a row never reflows its text. */}
+                <View style={styles.checkSlot}>
+                  {isSelected && <CheckIcon width={19} height={14} color={colors.accent} />}
                 </View>
               </TouchableOpacity>
             );
@@ -227,10 +217,14 @@ const makeStyles = (c: ThemeColors, elevation: Elevation) =>
     // the horizontal padding has to live here rather than on the scroll
     // container — inset by 20pt, cards would show through the gutters as they
     // pass underneath.
+    //
+    // paddingBottom 24 is the Figma's title-to-subtitle gap (Frame 419 at y=93
+    // under a 69pt title block), so the subtitle starts where the design puts
+    // it while the header is at rest.
     stickyHeader: {
       backgroundColor: c.background,
       paddingHorizontal: 20,
-      paddingBottom: 20,
+      paddingBottom: 24,
     },
     // Button height + its padding, so the list can still be scrolled clear of
     // the pinned bar.
@@ -240,8 +234,9 @@ const makeStyles = (c: ThemeColors, elevation: Elevation) =>
     gutter: {
       paddingHorizontal: 20,
     },
+    // Continue 11 under the last bucket (y=802 against a list ending at 791).
     inlineFooter: {
-      marginTop: 4,
+      marginTop: 11,
     },
     pinnedFooter: {
       position: 'absolute',
@@ -255,105 +250,89 @@ const makeStyles = (c: ThemeColors, elevation: Elevation) =>
       borderTopWidth: 1,
       borderTopColor: c.divider,
     },
-    header: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      marginBottom: 24,
-    },
-    backArrow: {
-      fontSize: 22,
-      color: c.ink,
-    },
-    headerTitle: {
-      fontSize: 19,
-      fontWeight: '600',
-      color: c.ink,
-      letterSpacing: -0.5,
-    },
-    headerSpacer: {
-      width: 22,
-    },
-    stepBlock: {
-      marginBottom: 18,
-    },
-    stepLabel: {
-      fontSize: 12,
-      fontWeight: '600',
-      color: c.inkSecondary,
-      letterSpacing: 1,
-      marginBottom: 6,
-    },
-    stepTitle: {
-      fontSize: 24,
-      fontWeight: '500',
-      color: c.ink,
-    },
+    // LOOP-397, Figma "Create · 2 Discovery bucket". The subtitle's frame is
+    // 32 tall around a single 16pt line, and the list starts 9 below that
+    // frame (y=264 against 125 + 130 - 0 + 9).
     instruction: {
       fontSize: 14,
       color: c.ink,
-      lineHeight: 20,
-      marginBottom: 24,
+      lineHeight: 16,
+      minHeight: 32,
     },
+    // Rows at least 60 tall, 12 apart (Frame 420 at y=77).
     bucketList: {
+      marginTop: 9,
       gap: 12,
-      marginBottom: 24,
     },
     bucketCard: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: 14,
-      padding: 12,
+      // 10 top and bottom so two-line descriptions get air instead of
+      // touching the edge (the row used to be exactly 65 with no vertical
+      // padding); minHeight 60 keeps one-line rows a touch under the Figma's
+      // 65 now that the copy has its own room.
+      gap: 16,
+      minHeight: 60,
+      paddingVertical: 10,
+      paddingLeft: 16,
+      paddingRight: 12,
       borderRadius: 10,
       borderWidth: 1,
       borderColor: c.border,
       backgroundColor: c.surface,
       ...elevation.card,
     },
-    // Filled, not tinted, and no checkmark. A tick beside a tinted row is the
-    // universal shape of a multi-select list, and people were reading these as
-    // checkboxes — you can only pick one bucket. A solid fill is the shape of a
-    // chosen segment, and it does not need a second marker to say so.
+    // Same selected look as step 1's poster rows (WhosPosting.tsx
+    // posterCardSelected): brand edge on the soft brand fill, text unchanged,
+    // so the two pick-one steps read as one control. Was a solid brand fill
+    // with white text, which looked like a different component from step 1.
+    // With step 1's checkmark too. (Its role is still radio, and only one row
+    // can hold the check at a time.)
     bucketCardSelected: {
       borderColor: c.brand,
-      backgroundColor: c.brand,
-    },
-    // White on #BD5500 is 4.7:1 — the same pairing PrimaryButton already ships.
-    bucketTextSelected: {
-      color: '#FFFFFF',
+      backgroundColor: c.brandSoft,
     },
     avatar: {
-      width: 44,
-      height: 44,
+      width: 38,
+      height: 36,
       borderRadius: 10,
       backgroundColor: c.surfaceMuted,
       alignItems: 'center',
       justifyContent: 'center',
     },
-    // The tile inverts with the card: a light plate holding a brand-coloured
-    // icon, so the icon stays legible now that the row behind it is brand.
-    avatarSelected: {
-      backgroundColor: '#FFFFFF',
-    },
+    // flex 1 with minWidth 0 so long copy wraps inside the column rather
+    // than pushing the check slot off the row.
     bucketText: {
       flex: 1,
-      gap: 2,
+      minWidth: 0,
+    },
+    checkSlot: {
+      width: 24,
+      height: 24,
+      alignItems: 'center',
+      justifyContent: 'center',
     },
     bucketTitle: {
       fontSize: 16,
+      lineHeight: 19,
       fontWeight: '600',
       color: c.ink,
     },
+    // 13 on a 17 line, 3 under the title: was 12 on 19 with no gap, which
+    // read cramped against the title and spread loosely once it wrapped.
     bucketDescription: {
-      fontSize: 12,
-      color: c.ink,
+      marginTop: 3,
+      fontSize: 13,
+      lineHeight: 17,
+      color: c.inkSecondary,
     },
+    // Figma "Continue Button States": 362 x 45.
     continueButton: {
+      height: 45,
       borderRadius: 8,
       borderWidth: 1,
       borderColor: c.border,
       backgroundColor: c.surface,
-      paddingVertical: 14,
       alignItems: 'center',
       justifyContent: 'center',
     },
