@@ -1,0 +1,104 @@
+name: Deploy loop-auth
+
+# Deploys the `loop-auth` Worker (UT SAML sign-in, server/wrangler.auth.toml)
+# to auth.longhorndevelopers.org whenever main changes anything it is built
+# from. Before this, deploying it was a manual `wrangler deploy` that was easy
+# to forget — and the UT sign-in kill switch (SAML_SIGN_IN_ENABLED, LOOP-390)
+# only takes effect once it is deployed, because builds already installed on
+# phones still call this Worker.
+#
+# Only loop-auth. loop-db (wrangler.toml) is NOT deployed here on purpose: its
+# code expects D1 migrations to be applied first, and shipping it ahead of
+# them took prod down with 500s on 2026-12-20. That one stays manual until a
+# workflow applies migrations before deploying.
+#
+# Needs one repo secret, CLOUDFLARE_API_TOKEN: a Cloudflare API token scoped to
+# the Longhorn Developers account with "Workers Scripts: Edit" (account) and
+# "Workers Routes: Edit" + "DNS: Edit" on the longhorndevelopers.org zone (for
+# the custom domain). The account id is pinned in wrangler.auth.toml.
+
+on:
+  push:
+    branches: [main]
+    # Broad on purpose: loop-auth bundles server/src and shared/, and a
+    # hand-kept list of its imports would silently skip a deploy the day
+    # someone adds one. Redeploying unchanged code is harmless.
+    paths:
+      - 'server/src/**'
+      - 'shared/**'
+      - 'server/wrangler.auth.toml'
+      - 'server/package.json'
+      - 'server/package-lock.json'
+      - '.github/workflows/deploy-auth.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Never two deploys at once; a newer push waits for the running one rather
+# than cancelling it halfway through.
+concurrency:
+  group: deploy-loop-auth
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Test and deploy loop-auth
+    # Forks have no Cloudflare token; don't fail their runs. main only, even
+    # for a manual run: "Run workflow" lets anyone pick any branch, and a branch
+    # with SAML_SIGN_IN_ENABLED = "true" would switch UT sign-in back on for
+    # installed builds before ISO approves (LOOP-390).
+    if: github.repository == 'Longhorn-Developers/Longhorn-Loop' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+
+      - run: npm ci
+
+      # The SAML suites cover everything loop-auth serves, the kill switch
+      # included. A failure here stops the deploy.
+      - name: SAML tests
+        run: npx vitest run test/test_saml_sso.ts test/test_saml_metadata.ts
+
+      - name: Deploy
+        run: npx wrangler deploy -c wrangler.auth.toml
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+
+      # Prove the live Worker matches the toml, not just that the upload
+      # succeeded. Metadata must always be up (UT's IdP fetches it). /saml/login
+      # with no PKCE challenge answers 503 when sign-in is paused and 400 when
+      # it is enabled (the request is invalid, but it got past the switch).
+      - name: Check live endpoints
+        run: |
+          set -euo pipefail
+          base=https://auth.longhorndevelopers.org
+          if grep -Eq "^[[:space:]]*SAML_SIGN_IN_ENABLED[[:space:]]*=[[:space:]]*[\"']true[\"']" wrangler.auth.toml; then
+            want_login=400
+          else
+            want_login=503
+          fi
+          # Give the new version a moment to reach the edge. `|| true`: under
+          # set -e a DNS/TLS/connect error from curl would end the step on the
+          # first attempt instead of retrying; it reads as 000 and loops.
+          for attempt in 1 2 3 4 5 6; do
+            meta=$(curl -s --max-time 15 -o /dev/null -w '%{http_code}' "$base/saml/metadata" || true)
+            login=$(curl -s --max-time 15 -o /dev/null -w '%{http_code}' "$base/saml/login" || true)
+            echo "attempt $attempt: /saml/metadata=$meta /saml/login=$login (want 200 / $want_login)"
+            if [ "$meta" = 200 ] && [ "$login" = "$want_login" ]; then
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "::error::loop-auth is live but does not match wrangler.auth.toml"
+          exit 1
