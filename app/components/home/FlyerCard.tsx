@@ -132,7 +132,12 @@ export default function FlyerCard({
           onError={() => setFailedFlyerUri(flyerUri)}
         />
       ) : (
-        <EventFlyerPlaceholder seed={item.id} variant={placeholderVariant} />
+        <EventFlyerPlaceholder
+          seed={item.id}
+          variant={placeholderVariant}
+          tags={item.tags}
+          bucket={item.discovery_bucket}
+        />
       )}
       <View style={[StyleSheet.absoluteFill, { backgroundColor: DIM }]} pointerEvents="none" />
       <CaptionScrim />

@@ -284,7 +284,7 @@ export default function ExploreListPanel({
               resizeMode="cover"
             />
           ) : (
-            <EventFlyerPlaceholder seed={item.id} />
+            <EventFlyerPlaceholder seed={item.id} tags={item.tags} bucket={item.discovery_bucket} />
           )}
         </View>
 

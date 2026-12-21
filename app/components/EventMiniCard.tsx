@@ -126,7 +126,11 @@ export default function EventMiniCard({
             resizeMode="cover"
           />
         ) : (
-          <EventFlyerPlaceholder seed={event.id} />
+          <EventFlyerPlaceholder
+            seed={event.id}
+            tags={event.tags}
+            bucket={event.discovery_bucket}
+          />
         )}
       </View>
 

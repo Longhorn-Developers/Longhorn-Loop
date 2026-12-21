@@ -136,9 +136,10 @@ export default function EventPreview() {
                   />
                 ) : (
                   // No id yet, so no stable seed — the colourway is whatever
-                  // the placeholder picks for null. The posted event gets its
-                  // own once the row exists.
-                  <EventFlyerPlaceholder />
+                  // the placeholder picks for null. The chosen interest tags do
+                  // pick the stock photo, so the preview shows the same
+                  // placeholder the posted event will.
+                  <EventFlyerPlaceholder tags={data.interestTags} />
                 )}
               </View>
             </View>
