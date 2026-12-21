@@ -1,0 +1,73 @@
+{
+  "@odata.count": 1152,
+  "value": [
+    {
+      "@search.score": 1,
+      "Id": "408667",
+      "InstitutionId": 157,
+      "ParentOrganizationId": 85548,
+      "BranchId": 85548,
+      "Name": "0fficial Pulse Club",
+      "ShortName": "OPC",
+      "WebsiteKey": "officialpulseclub",
+      "ProfilePicture": "0661e8b3-6d4b-4b34-adf4-46e1c477d5950147437a-baf5-40cf-a457-a2eeb50ecae1.PNG",
+      "Description": "<p><span style=\"font-weight: 400;\">0fficial Pulse Club (OPC) is UT Austin's first student-run fragrance organization.</span></p>\r\n<p><span style=\"font-weight: 400;\">&nbsp;</span></p>\r\n<ol>\r\n<li><span style=\"font-weight: 400;\">We make perfumes.</span></li>\r\n<li><span style=\"font-weight: 400;\">We host scent exhibitions every semester.</span></li>\r\n<li><span style=\"font-weight: 400;\">We host a monthly GM. (make candles, perfumes, aroma oils, etc.)</span></li>\r\n</ol>\r\n<p><span style=\"font-weight: 400;\">&nbsp;</span></p>\r\n<p>We welcome anyone seeking creativity, connection, and belonging. Come join us.</p>",
+      "Summary": "0fficial Pulse Club (OPC) is UT Austin's first student-run perfume club. Anyone is welcome.",
+      "CategoryIds": ["4881"],
+      "CategoryNames": ["Recreational"],
+      "Status": "Active",
+      "Visibility": "Public"
+    },
+    {
+      "@search.score": 1,
+      "Id": "115476",
+      "InstitutionId": 157,
+      "ParentOrganizationId": 85548,
+      "BranchId": 85548,
+      "Name": "Academic Counselors Association",
+      "ShortName": "ACA",
+      "WebsiteKey": "academiccounselorsassociation",
+      "ProfilePicture": "59ce2368-f914-4dce-b9c4-33dfeae37780486c46f6-fdfa-4f3e-9fb7-317fb697a265.jpg",
+      "Description": null,
+      "Summary": "Staff organization. Our goal is to build recognition of the importance of effective academic advising and enhance the professional development of advisors.",
+      "CategoryIds": [],
+      "CategoryNames": [],
+      "Status": "Active",
+      "Visibility": "Public"
+    },
+    {
+      "@search.score": 1,
+      "Id": "87694",
+      "InstitutionId": 157,
+      "ParentOrganizationId": 85548,
+      "BranchId": 85548,
+      "Name": "Access Christian Fellowship",
+      "ShortName": null,
+      "WebsiteKey": "accesschristianfellowship",
+      "ProfilePicture": "c9cfa238-521b-4dcf-8537-26f377a2d4ea27183fd0-856d-4c0e-80a4-13a3ed3a73a0.jpg",
+      "Description": "<div>\r\n<div class=\"x_x_x_x__1t_p x_x_x_x_clearfix\">\r\n<div class=\"x_x_x_x__41ud\">\r\n<div class=\"x_x_x_x_clearfix x_x_x_x__o46 x_x_x_x__3erg x_x_x_x__29_7 x_x_x_x__8lma x_x_x_x_direction_ltr x_x_x_x_text_align_ltr\">\r\n<div id=\"x_x_x_x_js_ek\" class=\"x_x_x_x__3058 x_x_x_x__ui9 x_x_x_x__3xsz x_x_x_x__hh7 x_x_x_x__6ybn x_x_x_x__s1- x_x_x_x__52mr x_x_x_x__3oh-\">\r\n<div class=\"x_x_x_x__aok x_x_x_x__7i2m\" tabindex=\"0\"><span class=\"x_x_x_x__3oh- x_x_x_x__58nk\">Access Christian Fellowship is the college ministry for Harvest Mission Community Church of Austin (austin.hmcc.net). Our vision is to see people&rsquo;s lives transformed, redirected to God&rsquo;s purposes, and sent out to transform the world for the glory of God. We believe college is a pivotal time for people to discover their God-given destiny, and no matter your cultural background, field of study, profession, or stage of life, we believe that the transforming power of God can be experienced through our community here</span></div>\r\n</div>\r\n</div>\r\n</div>\r\n</div>\r\n</div>",
+      "Summary": "For UT students to develop personal and life-transforming relationships with Jesus Christ, who will then go and spread the Gospel so others may experience the love of Christ.",
+      "CategoryIds": ["4874"],
+      "CategoryNames": ["Religious/Spiritual"],
+      "Status": "Active",
+      "Visibility": "Public"
+    },
+    {
+      "@search.score": 1,
+      "Id": "87696",
+      "InstitutionId": 157,
+      "ParentOrganizationId": 85548,
+      "BranchId": 85548,
+      "Name": "Acts College Fellowship ",
+      "ShortName": "ACF",
+      "WebsiteKey": "actscollegefellowship",
+      "ProfilePicture": "8d4a45e1-72cb-4dcf-9f07-3c2fa15db5139fe17d59-d5b7-4ad0-81b6-301211e5c429.jpg",
+      "Description": "<p>We are one of many Christian ministries (organization) on campus, but&nbsp;one of very few&nbsp;<span class=\"x_text_exposed_show\">\"church based\" college ministries on UT campus.</span> ACF is part of a church in Austin called \"ACTS\" in which we strive to follow the 3 Greats: the Great Commandment, the Great Community, and the Great Commission. As a Christian ministry at UT, we exist to proclaim the Gospel of Jesus Christ, to raise up genuine followers of Christ, and to make Christ known on our campus and beyond. We are a group that genuinely loves God and desires to make progress in becoming more like Jesus.</p>",
+      "Summary": "Christians that gather together to worship and have fellowship in Jesus Christ.",
+      "CategoryIds": ["4874"],
+      "CategoryNames": ["Religious/Spiritual"],
+      "Status": "Active",
+      "Visibility": "Public"
+    }
+  ]
+}

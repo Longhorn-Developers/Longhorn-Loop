@@ -36,6 +36,7 @@ import { upsertOrganizations } from '../events/ingest';
 import { buildAbsoluteUrl } from '../events/normalize';
 import { fetchWithRetry, sleep } from '../events/polite-fetch';
 import type { Env } from '../worker';
+import { htmlToText } from './helpers';
 
 // Constants
 
@@ -53,6 +54,15 @@ export const ORG_DETAIL_BASE = `${ENGAGE_BASE}/organization`;
 
 const IMAGE_BASE_URL = 'https://se-images.campuslabs.com/clink/images/';
 
+/**
+ * Longest organizations.description we store (LOOP-347). In a 60-org sample
+ * of the live directory (2026-12-21) the longest Description was 1441
+ * characters of text and the 90th percentile under 1000, so 2000 cuts no real
+ * org. It exists so one pasted constitution can't bloat every org row and
+ * every tagging prompt built from it.
+ */
+export const MAX_ORG_DESCRIPTION_LENGTH = 2000;
+
 // Types
 
 export interface HornsLinkOrgSummary {
@@ -62,6 +72,12 @@ export interface HornsLinkOrgSummary {
   /** URL slug for the public org page; null if the payload omitted it. */
   websiteKey: string | null;
   profilePicture: string | null;
+  /**
+   * Plain-text "about" for organizations.description (LOOP-347): the HTML
+   * Description, else the plain Summary, capped at MAX_ORG_DESCRIPTION_LENGTH.
+   * Null when HornsLink has neither. Never written to organizations.bio.
+   */
+  description: string | null;
 }
 
 export interface OrgScrapeResult {
@@ -107,6 +123,43 @@ function asOrgId(value: unknown): number | null {
 }
 
 /**
+ * Clip text to `max` characters, cutting at the last space so a word isn't
+ * split, and mark the cut with an ellipsis (which counts toward `max`).
+ */
+function truncateText(text: string, max: number): string {
+  if (text.length <= max) return text;
+  const head = text.slice(0, max - 1);
+  const lastSpace = head.lastIndexOf(' ');
+  // No space in the back half means one giant token (a URL); cut it mid-token
+  // rather than throwing away most of the text.
+  const cut = lastSpace > max / 2 ? head.slice(0, lastSpace) : head;
+  return `${cut.trimEnd()}…`;
+}
+
+/**
+ * Build the stored description from the directory entry's two text fields.
+ *
+ * The live payload (checked 2026-12-21) carries both:
+ *   Description  rich-text HTML, <p><span style="font-weight: 400;">...;
+ *                on most orgs, about 500 characters of text at the median.
+ *   Summary      plain text, HornsLink-capped near 255, often with stray
+ *                \r\n and leading spaces. Present on every org sampled.
+ * Description says more, and that is what tagging (LOOP-348) needs, so it
+ * wins. Summary is the fallback for orgs that never filled Description in,
+ * so every org with any text at all gets some.
+ *
+ * Summary is plain text, so it only gets whitespace collapsed; running it
+ * through htmlToText would eat a literal "<" in someone's blurb.
+ */
+function parseDescription(raw: Record<string, unknown>): string | null {
+  const html = asString(pick(raw, 'Description', 'description'));
+  const summary = asString(pick(raw, 'Summary', 'summary'));
+
+  const text = (html ? htmlToText(html) : '') || (summary ? summary.replace(/\s+/g, ' ') : '');
+  return text ? truncateText(text, MAX_ORG_DESCRIPTION_LENGTH) : null;
+}
+
+/**
  * Normalize one page of the directory response into org summaries.
  *
  * Rows without a usable numeric id are skipped, not defaulted: organizations.id
@@ -138,6 +191,7 @@ export function parseDirectoryPage(payload: unknown): HornsLinkOrgSummary[] {
       name,
       websiteKey,
       profilePicture: rawPicture ? buildAbsoluteUrl(IMAGE_BASE_URL, rawPicture) : null,
+      description: parseDescription(raw),
     });
   }
 

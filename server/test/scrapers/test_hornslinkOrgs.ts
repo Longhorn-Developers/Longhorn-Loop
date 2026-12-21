@@ -12,6 +12,11 @@
  * and those are the parts that encode real decisions. They do NOT prove the
  * parser handles the actual HornsLink markup, because nobody has seen it here.
  *
+ * UPDATE (LOOP-347): __fixtures__/hornslinkOrgs/directory-page.json now holds
+ * four real directory entries, and the description tests below load it. The
+ * live keys are PascalCase (Id as a string, Name, WebsiteKey, ProfilePicture,
+ * Description, Summary). The org/roster page is still unfixtured.
+ *
  * When someone captures a real directory page and a real org page, drop them
  * in __fixtures__/hornslinkOrgs/ and add cases that load them. At that point
  * the multi-spelling tolerance in parseDirectoryPage can probably be deleted
@@ -19,8 +24,11 @@
  * with better ones.
  */
 
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
+  MAX_ORG_DESCRIPTION_LENGTH,
   extractContactEmail,
   orgDetailUrl,
   parseDirectoryCount,
@@ -46,6 +54,7 @@ describe('parseDirectoryPage', () => {
       name: 'Texas Rowing',
       websiteKey: 'texasrowing',
       profilePicture: 'https://se-images.campuslabs.com/clink/images/abc-123.jpg',
+      description: null,
     });
   });
 
@@ -94,6 +103,90 @@ describe('parseDirectoryPage', () => {
     const orgs = parseDirectoryPage({ value: [{ id: 5, name: 'Bare Org' }] });
     expect(orgs[0].websiteKey).toBeNull();
     expect(orgs[0].profilePicture).toBeNull();
+    expect(orgs[0].description).toBeNull();
+  });
+});
+
+// LOOP-347. Four real entries captured from the live directory on 2026-12-21,
+// picked for their shapes: list markup with &nbsp; spacer paragraphs (408667),
+// no Description at all (115476), Facebook-pasted div soup with &rsquo;
+// (87694), and a Name with a trailing space (87696). Ids arrive as strings.
+describe('parseDirectoryPage: descriptions from a real directory page', () => {
+  const orgs = parseDirectoryPage(
+    JSON.parse(
+      readFileSync(
+        join(__dirname, '../../src/scrapers/__fixtures__/hornslinkOrgs/directory-page.json'),
+        'utf8',
+      ),
+    ),
+  );
+  const byId = (id: number) => orgs.find((o) => o.id === id)!;
+
+  it('keeps every row and coerces the string ids', () => {
+    expect(orgs.map((o) => o.id)).toEqual([408667, 115476, 87694, 87696]);
+  });
+
+  it('turns HTML Description into plain text, list items and &nbsp; spacers included', () => {
+    expect(byId(408667).description).toBe(
+      "0fficial Pulse Club (OPC) is UT Austin's first student-run fragrance organization. " +
+        'We make perfumes. We host scent exhibitions every semester. ' +
+        'We host a monthly GM. (make candles, perfumes, aroma oils, etc.) ' +
+        'We welcome anyone seeking creativity, connection, and belonging. Come join us.',
+    );
+  });
+
+  it('falls back to Summary when Description is empty', () => {
+    expect(byId(115476).description).toBe(
+      'Staff organization. Our goal is to build recognition of the importance of effective ' +
+        'academic advising and enhance the professional development of advisors.',
+    );
+  });
+
+  it('digs the text out of nested pasted markup and decodes entities', () => {
+    const text = byId(87694).description!;
+    expect(text).toMatch(/^Access Christian Fellowship is the college ministry/);
+    expect(text).toContain('people’s lives transformed');
+    expect(text).not.toMatch(/[<>]|&\w+;/);
+  });
+
+  it('trims the name', () => {
+    expect(byId(87696).name).toBe('Acts College Fellowship');
+  });
+});
+
+describe('parseDirectoryPage: description edge cases', () => {
+  const one = (entry: Record<string, unknown>) =>
+    parseDirectoryPage({ value: [{ Id: '1', Name: 'Org', ...entry }] })[0].description;
+
+  it('falls back to Summary when Description is markup with no text in it', () => {
+    expect(one({ Description: '<p>&nbsp;</p>\r\n<p></p>', Summary: 'Plain summary.' })).toBe(
+      'Plain summary.',
+    );
+  });
+
+  it('collapses Summary whitespace but does not treat it as HTML', () => {
+    // Summary is plain text: a literal "<3" or "a < b" must survive.
+    expect(one({ Summary: '\r\n  We <3 chess\r\n\r\nand a < b ' })).toBe('We <3 chess and a < b');
+  });
+
+  it('is null when neither field has text', () => {
+    expect(one({ Description: '   ', Summary: '' })).toBeNull();
+  });
+
+  it(`caps at MAX_ORG_DESCRIPTION_LENGTH on a word boundary with an ellipsis`, () => {
+    const text = one({ Description: `<p>${'word '.repeat(1000)}</p>` })!;
+    expect(text.length).toBeLessThanOrEqual(MAX_ORG_DESCRIPTION_LENGTH);
+    expect(text).toMatch(/ word…$/);
+  });
+
+  it('cuts mid-token when there is no space to cut at', () => {
+    const text = one({ Description: 'x'.repeat(5000) })!;
+    expect(text).toBe(`${'x'.repeat(MAX_ORG_DESCRIPTION_LENGTH - 1)}…`);
+  });
+
+  it('leaves text at exactly the cap alone', () => {
+    const exact = 'y'.repeat(MAX_ORG_DESCRIPTION_LENGTH);
+    expect(one({ Description: exact })).toBe(exact);
   });
 });
 
