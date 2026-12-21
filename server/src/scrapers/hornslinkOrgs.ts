@@ -534,6 +534,7 @@ export async function scrapeHornsLinkOrgs(
             name: org.name,
             slug: org.websiteKey,
             profilePicture: org.profilePicture,
+            description: org.description,
             contactEmail: null,
             source: 'hornslink',
           })),
