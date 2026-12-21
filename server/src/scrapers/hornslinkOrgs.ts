@@ -55,11 +55,12 @@ export const ORG_DETAIL_BASE = `${ENGAGE_BASE}/organization`;
 const IMAGE_BASE_URL = 'https://se-images.campuslabs.com/clink/images/';
 
 /**
- * Longest organizations.description we store (LOOP-347). In a 60-org sample
- * of the live directory (2026-12-21) the longest Description was 1441
- * characters of text and the 90th percentile under 1000, so 2000 cuts no real
- * org. It exists so one pasted constitution can't bloat every org row and
- * every tagging prompt built from it.
+ * Longest organizations.description we store (LOOP-347). Scraping the first
+ * 100 live orgs (2026-12-21) into a local DB averaged ~640 characters and cut
+ * 3 at this cap -- long mission statements, ending mid-paragraph with "…".
+ * That loses nothing tagging needs: what an org is about is in its first few
+ * sentences. The cap exists so one pasted constitution can't bloat every org
+ * row and every tagging prompt built from it.
  */
 export const MAX_ORG_DESCRIPTION_LENGTH = 2000;
 

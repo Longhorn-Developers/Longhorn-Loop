@@ -24,6 +24,7 @@ const HTML_ENTITIES: Record<string, string> = {
   gt: '>',
   hellip: '…',
   iacute: 'í',
+  iexcl: '¡', // HornsLink org descriptions, "&iexcl;Hacerlo con ganas!" (LOOP-347)
   ldquo: '“',
   lsquo: '‘',
   lt: '<',
