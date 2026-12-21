@@ -16,6 +16,7 @@ import { OrgLogo, RowCard } from '@/app/components/orgs/OrgsUi';
 import { api } from '@/app/lib/api';
 import { org as orgKeys } from '@/app/lib/queryKeys';
 import { useThemeColors } from '@/app/lib/themeColors';
+import { CONTROL_LABEL, MIN_TAP_TARGET } from '@/app/lib/sizing';
 import { TYPE } from '@/app/lib/typography';
 import { ChevronRightIcon } from '@/assets/icons/LhlOrgsIcons';
 import { useInfiniteQuery } from '@tanstack/react-query';
@@ -84,9 +85,17 @@ export default function OrgsForYouList({
         <TouchableOpacity
           accessibilityRole="button"
           onPress={() => list.refetch()}
-          style={{ marginTop: 12, padding: 8 }}
+          // 44 tall and a 14 label: the floor for a text button (app/lib/sizing.ts).
+          style={{
+            marginTop: 12,
+            minHeight: MIN_TAP_TARGET,
+            justifyContent: 'center',
+            paddingHorizontal: 8,
+          }}
         >
-          <Text style={[TYPE.body, { color: colors.accent }]}>Try again</Text>
+          <Text style={[TYPE.body, { fontSize: CONTROL_LABEL.control, color: colors.accent }]}>
+            Try again
+          </Text>
         </TouchableOpacity>
       </View>
     );

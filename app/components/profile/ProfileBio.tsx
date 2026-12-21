@@ -38,8 +38,10 @@ export default function ProfileBio({ bio, editable = false }: ProfileBioProps) {
           accessibilityRole="button"
           accessibilityLabel="Add a bio"
           onPress={() => router.push('/profile/edit')}
-          // 6 left these short of 44; 14 clears it for the 16pt text line (LOOP-312).
-          hitSlop={14}
+          // The Pressable is the 44 target (app/lib/sizing.ts) rather than an
+          // 18pt line padded with slop; the negative margin keeps the header's
+          // rhythm where the frame put it.
+          className="-my-[13px] min-h-tap justify-center"
         >
           <Text className="font-roboto text-center text-[14px] leading-[18px] text-lhlSecondaryTextGrey">
             + Add a bio
@@ -66,11 +68,12 @@ export default function ProfileBio({ bio, editable = false }: ProfileBioProps) {
           accessibilityRole="button"
           accessibilityState={{ expanded }}
           onPress={() => setExpanded((v) => !v)}
-          // 6 left these short of 44; 14 clears it for the 16pt text line (LOOP-312).
-          hitSlop={14}
-          className="mt-[3px]"
+          // A 44 box and the 14pt label floor (app/lib/sizing.ts) instead of a
+          // 12pt word padded with slop. The margins are the old 3pt gap less
+          // the box's extra height, so the bio below doesn't move.
+          className="-mb-[13px] -mt-[10px] min-h-tap min-w-tap items-center justify-center"
         >
-          <Text className="font-roboto-medium text-center text-[12px] text-lhlSecondaryTextGrey">
+          <Text className="font-roboto-medium text-center text-control text-lhlSecondaryTextGrey">
             {expanded ? 'less' : 'more'}
           </Text>
         </Pressable>

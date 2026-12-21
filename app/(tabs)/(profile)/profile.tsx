@@ -54,7 +54,7 @@ import PostAnnouncementModal from '@/app/components/modals/PostAnnouncementModal
 import ConfirmModal from '@/app/components/rsvp/ConfirmModal';
 import LhlSearchIcon from '@/assets/icons/LhlSearchIcon';
 import type { FollowListKind } from '@/app/lib/followList';
-import { hitSlopFor } from '@/app/lib/tapTarget';
+import { CONTROL_HEIGHT, hitSlopFor } from '@/app/lib/sizing';
 import {
   PROFILE_EVENT_FILTERS,
   PROFILE_EVENT_FILTER_LABELS,
@@ -116,8 +116,13 @@ function withoutHiddenEvents(res: MyEventsResponse): MyEventsResponse {
   return events.length === res.events.length ? res : { ...res, events };
 }
 
-/** Filter chips and the sort pill, drawn at the frame's 28; hitSlop takes them to 44. */
-const CHIP_HEIGHT = 28;
+/**
+ * Filter chips and the sort pill: the compact chip height (app/lib/sizing.ts),
+ * up from the frame's 28; hitSlop takes them to 44. Their labels stay 12px,
+ * under the 14 floor, on purpose: four chips plus the sort pill share one
+ * unscrolled row, and at 14px they overflow a 375pt screen.
+ */
+const CHIP_HEIGHT = CONTROL_HEIGHT.compact;
 
 // Per-tab empty copy (LOOP-312 step 7): each tab says what would fill IT, so
 // an empty Going tab next to a full Saved one reads as "nothing yet here"
@@ -374,9 +379,10 @@ export default function ProfileScreen() {
         <Pressable
           accessibilityRole="button"
           onPress={() => profileQuery.refetch()}
-          className="mt-[18px] rounded-full bg-lhlBurntOrange px-[22px] py-[9px]"
+          // Standalone button height and label floor (app/lib/sizing.ts).
+          className="mt-[18px] min-h-control justify-center rounded-full bg-lhlBurntOrange px-[22px]"
         >
-          <Text className="font-['Roboto-Flex'] text-[13px] font-semibold text-white">
+          <Text className="font-['Roboto-Flex'] text-control font-semibold text-white">
             Try again
           </Text>
         </Pressable>
@@ -560,7 +566,7 @@ export default function ProfileScreen() {
                 />
               </View>
 
-              {/* Category chips + date sort, all 28pt drawn / 44pt touched */}
+              {/* Category chips + date sort, all 36pt drawn / 44pt touched */}
               <View className="mt-[12px] flex-row items-center justify-between">
                 <View className="flex-row gap-[8px]">
                   {PROFILE_EVENT_FILTERS.map((key) => {

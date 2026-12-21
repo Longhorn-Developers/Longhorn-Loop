@@ -10,6 +10,7 @@ import { useOnboarding } from '@/app/context/OnboardingContext';
 import { api } from '@/app/lib/api';
 import { INTEREST_CATEGORIES } from '@/app/lib/interestCategories';
 import { events as eventsKeys, feed as feedKeys } from '@/app/lib/queryKeys';
+import { MIN_TAP_TARGET } from '@/app/lib/sizing';
 import { useThemeColors } from '@/app/lib/themeColors';
 import { useTabBarOverlap } from '@/app/lib/glassTabBar';
 import { useGoToTab } from '@/app/lib/openInTabs';
@@ -229,7 +230,14 @@ export default function ViewAllScreen() {
           <TouchableOpacity
             accessibilityRole="button"
             onPress={() => eventsQuery.refetch()}
-            style={{ marginTop: 12, padding: 8 }}
+            // Drawn at the 44pt floor (app/lib/sizing.ts); padding 8 around a
+            // 16pt line came to ~35. marginTop 12 -> 8 keeps the label in place.
+            style={{
+              marginTop: 8,
+              paddingHorizontal: 8,
+              minHeight: MIN_TAP_TARGET,
+              justifyContent: 'center',
+            }}
           >
             <Text style={{ fontSize: 16, color: colors.accent }}>Try again</Text>
           </TouchableOpacity>

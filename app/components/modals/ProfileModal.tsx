@@ -18,7 +18,7 @@
 
 import React from 'react';
 import { Modal, Pressable, Text, View } from 'react-native';
-import { hitSlopFor } from '@/app/lib/tapTarget';
+import { CONTROL_HEIGHT, hitSlopFor } from '@/app/lib/sizing';
 import * as haptics from '@/app/lib/haptics';
 import ModalDialogFrame from '@/app/components/modals/ModalDialogFrame';
 
@@ -93,13 +93,14 @@ export function ModalAction({
   // runtime drops a function-valued style prop, silently.
   const [pressed, setPressed] = React.useState(false);
 
-  // Figma draws these at 29–36pt tall. We settle on 36 so every action clears a
-  // comfortable touch target without visibly departing from the design.
-  const textClass = size === 'large' ? 'text-[20px] font-bold' : 'text-[13px] font-medium';
+  // Figma draws these at 29–36pt tall. We settle on the compact control height
+  // (36, hitSlop to 44; app/lib/sizing.ts). The default label is the 14pt
+  // control floor -- it was 13, which read as fine print on "Yes, Delete".
+  const textClass = size === 'large' ? 'text-[20px] font-bold' : 'text-control font-medium';
 
   return (
     <Pressable
-      hitSlop={hitSlopFor(36)}
+      hitSlop={hitSlopFor(CONTROL_HEIGHT.compact)}
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityState={{ disabled }}
@@ -118,7 +119,7 @@ export function ModalAction({
         // into the label. At 24 the two buttons in a 266pt card got 110pt each
         // and left 62pt of text room, which truncated "Yes, Delete" to an
         // ellipsis while the shorter "Cancel" beside it looked fine.
-        'min-h-[36px] items-center justify-center rounded-full px-[12px]',
+        'min-h-control-sm items-center justify-center rounded-full px-[12px]',
         fullWidth ? 'w-full' : 'flex-1',
         pressed && !disabled ? PRESSED_BY_VARIANT[variant] : CONTAINER_BY_VARIANT[variant],
         disabled ? 'opacity-40' : '',

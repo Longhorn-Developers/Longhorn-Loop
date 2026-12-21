@@ -32,7 +32,7 @@ import {
 } from '@/app/lib/followList';
 import { useGoToTab } from '@/app/lib/openInTabs';
 import { org as orgKeys, user as userKeys } from '@/app/lib/queryKeys';
-import { hitSlopFor } from '@/app/lib/tapTarget';
+import { CONTROL_HEIGHT, hitSlopFor } from '@/app/lib/sizing';
 import { useThemeColors } from '@/app/lib/themeColors';
 import { USER_VIEW_ENABLED, USER_VIEW_UNAVAILABLE_MESSAGE } from '@/app/lib/userView';
 import LhlSearchIcon from '@/assets/icons/LhlSearchIcon';
@@ -55,7 +55,8 @@ import * as haptics from '@/app/lib/haptics';
 /** Figma panel height. Capped to the window on short phones. */
 const SHEET_HEIGHT = 657;
 const AVATAR = 44;
-const ROW_BUTTON_HEIGHT = 30;
+/** The compact in-row button (app/lib/sizing.ts), slop to 44. The frame drew 30. */
+const ROW_BUTTON_HEIGHT = CONTROL_HEIGHT.compact;
 const ROW_BUTTON_WIDTH = 94;
 const SEARCH_DEBOUNCE_MS = 300;
 
@@ -218,7 +219,12 @@ export default function FollowListSheet({
   const empty = list.isLoading ? (
     <ActivityIndicator className="mt-[24px]" color={colors.brand} />
   ) : list.isError ? (
-    <Pressable accessibilityRole="button" onPress={() => list.refetch()} className="mt-[24px]">
+    <Pressable
+      accessibilityRole="button"
+      onPress={() => list.refetch()}
+      // A 44-tall target (app/lib/sizing.ts), not just the 18pt line.
+      className="mt-[24px] min-h-tap justify-center"
+    >
       <Text className="font-roboto text-center text-[14px] leading-[18px] text-lhlSecondaryTextGrey">
         Couldn’t load this list. Tap to try again.
       </Text>
@@ -389,7 +395,7 @@ function FollowRow({
         >
           {isFollowing ? <SegmentCheckIcon width={14} height={14} color={colors.accent} /> : null}
           <Text
-            className={`font-roboto-semibold text-[12px] ${
+            className={`font-roboto-semibold text-control ${
               isFollowing ? 'text-lhlAccent' : 'text-white'
             }`}
           >

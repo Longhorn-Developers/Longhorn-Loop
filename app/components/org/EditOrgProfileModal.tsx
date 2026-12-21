@@ -91,7 +91,13 @@ export default function EditOrgProfileModal({
       <View className="flex-1 justify-end" style={{ backgroundColor: colors.scrim }}>
         <View className="max-h-[80%] rounded-t-[16px] bg-lhlBackgroundColor px-[20px] pb-[28px] pt-[18px]">
           <View className="flex-row items-center justify-between">
-            <Pressable onPress={onClose} hitSlop={12} accessibilityRole="button">
+            {/* 44x44 header text buttons (app/lib/sizing.ts) instead of a bare
+                label + slop; -my-[12px] keeps the header row its old height. */}
+            <Pressable
+              onPress={onClose}
+              accessibilityRole="button"
+              className="-my-[12px] min-h-tap min-w-tap items-start justify-center"
+            >
               <Text className="font-['Roboto-Flex'] text-[14px] text-lhlSecondaryTextGrey">
                 Cancel
               </Text>
@@ -104,8 +110,8 @@ export default function EditOrgProfileModal({
             <Pressable
               onPress={() => save.mutate()}
               disabled={!isDirty || save.isPending}
-              hitSlop={12}
               accessibilityRole="button"
+              className="-my-[12px] min-h-tap min-w-tap items-end justify-center"
               accessibilityState={{ disabled: !isDirty || save.isPending }}
             >
               {save.isPending ? (

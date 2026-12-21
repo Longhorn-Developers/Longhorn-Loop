@@ -55,7 +55,7 @@ import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
 import { ActivityIndicator, Image, Keyboard, Pressable, Text, View } from 'react-native';
 import type { SvgProps } from 'react-native-svg';
-import { hitSlopFor } from '@/app/lib/tapTarget';
+import { CONTROL_HEIGHT, hitSlopFor } from '@/app/lib/sizing';
 import * as haptics from '@/app/lib/haptics';
 
 const PAGE_SIZE = 20;
@@ -151,7 +151,7 @@ function TrendingCard({ org, token }: { org: DiscoverOrg; token: string | null }
         </View>
       </Pressable>
       <Pressable
-        hitSlop={hitSlopFor(24)}
+        hitSlop={hitSlopFor(CONTROL_HEIGHT.compact)}
         accessibilityRole="button"
         accessibilityLabel={following ? `Unfollow ${org.name}` : `Follow ${org.name}`}
         accessibilityState={{ selected: following, busy: follow.isPending }}
@@ -161,8 +161,10 @@ function TrendingCard({ org, token }: { org: DiscoverOrg; token: string | null }
           follow.mutate(!following);
         }}
         // Same two states as every Follow button: brand fill, then the
-        // "Following" chip (tint, brand border, accent label, check).
-        className={`absolute right-[10px] top-[74px] min-h-[24px] flex-row items-center justify-center gap-[4px] rounded-[6px] px-[12px] ${
+        // "Following" chip (tint, brand border, accent label, check). Compact
+        // (36) per app/lib/sizing.ts, up from the frame's 24; top moved 74 -> 68
+        // so its centre stays level with the logo's lower half.
+        className={`absolute right-[10px] top-[68px] min-h-control-sm flex-row items-center justify-center gap-[4px] rounded-[6px] px-[12px] ${
           following ? 'border border-lhlBurntOrange bg-lhlBrandTint' : 'bg-lhlBurntOrange'
         }`}
       >
@@ -415,8 +417,12 @@ export default function DiscoverPanel({ token }: { token: string | null }) {
         {list.isLoading ? (
           <ActivityIndicator className="mt-[12px]" color={colors.brand} />
         ) : list.isError ? (
-          <Pressable accessibilityRole="button" onPress={() => list.refetch()}>
-            <Text style={TYPE.body} className="text-lhlSecondaryTextGrey">
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => list.refetch()}
+            className="min-h-tap justify-center self-start"
+          >
+            <Text className="font-roboto text-control text-lhlSecondaryTextGrey">
               Couldn’t load organizations. Tap to try again.
             </Text>
           </Pressable>
@@ -431,11 +437,11 @@ export default function DiscoverPanel({ token }: { token: string | null }) {
             ))}
             {list.hasNextPage ? (
               <Pressable
-                hitSlop={hitSlopFor(36)}
+                hitSlop={hitSlopFor(CONTROL_HEIGHT.compact)}
                 accessibilityRole="button"
                 disabled={list.isFetchingNextPage}
                 onPress={() => list.fetchNextPage()}
-                className="min-h-[36px] items-center justify-center rounded-[8px] border border-lhlDivider bg-lhlSurface"
+                className="min-h-control-sm items-center justify-center rounded-[8px] border border-lhlDivider bg-lhlSurface"
               >
                 {list.isFetchingNextPage ? (
                   <ActivityIndicator color={colors.brand} />

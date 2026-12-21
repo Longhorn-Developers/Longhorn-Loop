@@ -36,9 +36,8 @@
 //    officer was scanning it. Unmounting on blur releases the camera; it
 //    remounts when the member comes back.
 
-import { ConsoleButton } from '@/app/components/org/console/ConsoleUi';
+import { ConsoleButton, ConsoleScreenHeader } from '@/app/components/org/console/ConsoleUi';
 import { useThemeColors } from '@/app/lib/themeColors';
-import ArrowLeftIcon from '@/assets/images/arrow-left.svg';
 import { MEMBER_PASS_PREFIX, parseCheckinDeepLink } from '@/shared/checkin';
 import { type BarcodeScanningResult, CameraView, useCameraPermissions } from 'expo-camera';
 import { useIsFocused, useRouter } from 'expo-router';
@@ -79,22 +78,11 @@ export default function CheckinScanScreen() {
 
   return (
     <SafeAreaView className="flex-1 bg-lhlBackgroundColor" edges={['top', 'bottom']}>
-      <View className="flex-row items-center gap-[14px] px-[20px] py-[12px]">
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Back"
-          hitSlop={12}
-          onPress={() => router.back()}
-          className="flex-row items-center gap-[14px]"
-        >
-          <ArrowLeftIcon width={15} height={15} color={colors.ink} />
-          <Text
-            accessibilityRole="header"
-            className="font-roboto-semibold text-[19px] leading-[28.5px] text-lhlInk"
-          >
-            Check in
-          </Text>
-        </Pressable>
+      {/* The console's back + title header, which this row was a copy of: it
+          draws the button at the 44pt floor (app/lib/sizing.ts) rather than a
+          28.5pt line + slop. py-[4px], was 12, keeps the title where it sat. */}
+      <View className="px-[20px] py-[4px]">
+        <ConsoleScreenHeader title="Check in" />
       </View>
 
       {!permission ? (

@@ -6,6 +6,8 @@ import React, { useMemo } from 'react';
 import { ActivityIndicator, Modal, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import EventLocationMap from './EventLocationMap';
 import ModalDialogFrame from './ModalDialogFrame';
+import IconButton from '@/app/components/buttons/IconButton';
+import { CONTROL_HEIGHT, CONTROL_LABEL } from '@/app/lib/sizing';
 
 interface EventLocationMapModalProps {
   visible: boolean;
@@ -58,15 +60,15 @@ export default function EventLocationMapModal({
         containerStyle={styles.center}
         cardStyle={styles.card}
       >
-        <TouchableOpacity
-          accessibilityRole="button"
+        {/* 44 box (app/lib/sizing.ts) centred where the bare glyph sat
+            (12 down, 14 in), not a 16pt glyph padded with slop. */}
+        <IconButton
           accessibilityLabel="Close"
-          style={styles.close}
           onPress={onClose}
-          hitSlop={12}
+          className="absolute right-0 top-0 z-[2]"
         >
           <Text style={styles.closeText}>✕</Text>
-        </TouchableOpacity>
+        </IconButton>
 
         {!hasLocation ? (
           <View style={styles.emptyState}>
@@ -158,12 +160,6 @@ const makeStyles = (c: ThemeColors) =>
       padding: 16,
       gap: 20,
     },
-    close: {
-      position: 'absolute',
-      top: 12,
-      right: 14,
-      zIndex: 2,
-    },
     closeText: {
       fontSize: 16,
       color: c.ink,
@@ -196,6 +192,8 @@ const makeStyles = (c: ThemeColors) =>
       justifyContent: 'center',
       paddingHorizontal: 24,
     },
+    // A standalone button over the map: the 44 control height and 14pt label
+    // floor (app/lib/sizing.ts). Was 12pt padding around a 12pt label (~38).
     distancePill: {
       position: 'absolute',
       bottom: 12,
@@ -203,13 +201,14 @@ const makeStyles = (c: ThemeColors) =>
       backgroundColor: c.inkSecondary,
       borderRadius: 8,
       paddingHorizontal: 14,
-      paddingVertical: 12,
+      minHeight: CONTROL_HEIGHT.default,
+      justifyContent: 'center',
       minWidth: 170,
       alignItems: 'center',
     },
     distancePillText: {
       color: '#FFFFFF',
-      fontSize: 12,
+      fontSize: CONTROL_LABEL.control,
     },
     openButton: {
       height: 55,

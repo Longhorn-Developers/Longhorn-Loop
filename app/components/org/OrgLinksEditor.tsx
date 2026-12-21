@@ -21,6 +21,7 @@
 // public page uses, so a save here (which invalidates it) is what visitors see
 // next. The console's own header (GET /orgs/:id) carries neither field.
 
+import IconButton from '@/app/components/buttons/IconButton';
 import TextInputField from '@/app/components/inputs/TextInputField';
 import AddSocialUrlModal from '@/app/components/modals/AddSocialUrlModal';
 import ChooseApplicationModal from '@/app/components/modals/ChooseApplicationModal';
@@ -32,7 +33,7 @@ import {
   type LinkedSocial,
   type SocialPlatformId,
 } from '@/app/lib/socialPlatforms';
-import { hitSlopFor } from '@/app/lib/tapTarget';
+import { CONTROL_HEIGHT, hitSlopFor } from '@/app/lib/sizing';
 import { useThemeColors } from '@/app/lib/themeColors';
 import LhlPillCross from '@/assets/icons/LhlPillCross';
 import { MAX_ORG_SOCIALS, validateContactEmail } from '@/shared/orgContact';
@@ -181,15 +182,18 @@ export default function OrgLinksEditor({ orgId, token }: { orgId: number; token:
             );
           })}
           {socials.length < MAX_ORG_SOCIALS ? (
-            <Pressable
-              hitSlop={hitSlopFor(30, 30)}
-              accessibilityRole="button"
+            // A 44 box (IconButton, app/lib/sizing.ts) around the 30pt square, so it
+            // matches the linked squares beside it; -my keeps the row 34 tall.
+            <IconButton
               accessibilityLabel="Add a social link"
               onPress={() => setShowPicker(true)}
-              className="min-h-[30px] w-[30px] items-center justify-center rounded-[8px] bg-lhlBurntOrange"
+              align="start"
+              className="-my-[5px]"
             >
-              <Text className="font-roboto text-[16px] leading-[18px] text-white">+</Text>
-            </Pressable>
+              <View className="h-[30px] w-[30px] items-center justify-center rounded-[8px] bg-lhlBurntOrange">
+                <Text className="font-roboto text-[16px] leading-[18px] text-white">+</Text>
+              </View>
+            </IconButton>
           ) : null}
         </View>
         {removeError ? (
@@ -230,9 +234,10 @@ export default function OrgLinksEditor({ orgId, token }: { orgId: number; token:
             accessibilityRole="button"
             disabled={saveEmail.isPending}
             onPress={submitEmail}
-            className="mt-[8px] self-start rounded-full bg-lhlBurntOrange px-[14px] py-[6px]"
+            hitSlop={hitSlopFor(CONTROL_HEIGHT.compact)}
+            className="mt-[8px] min-h-control-sm justify-center self-start rounded-full bg-lhlBurntOrange px-[14px]"
           >
-            <Text className="font-roboto-semibold text-[12px] text-white">
+            <Text className="font-roboto-semibold text-control text-white">
               {saveEmail.isPending ? 'Saving…' : 'Save email'}
             </Text>
           </Pressable>

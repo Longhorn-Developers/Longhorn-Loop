@@ -19,6 +19,7 @@ import {
 } from '@/app/lib/socialPlatforms';
 import { useThemeColors } from '@/app/lib/themeColors';
 import ModalDialogFrame from '@/app/components/modals/ModalDialogFrame';
+import IconButton from '@/app/components/buttons/IconButton';
 
 export interface ChooseApplicationModalProps {
   visible: boolean;
@@ -92,15 +93,16 @@ export default function ChooseApplicationModal({
           <Text className="font-['Roboto-Flex'] flex-1 text-center text-[15px] font-semibold text-lhlInk">
             {title}
           </Text>
-          <Pressable
-            accessibilityRole="button"
+          {/* 44 box (app/lib/sizing.ts), glyph on the right edge as before;
+              -top-[12px] centres the box on the title line. */}
+          <IconButton
             accessibilityLabel="Close"
-            hitSlop={10}
             onPress={onClose}
-            className="absolute right-0"
+            align="end"
+            className="absolute -top-[12px] right-0"
           >
             <Text className="font-['Roboto-Flex'] text-[16px] text-lhlSecondaryTextGrey">✕</Text>
-          </Pressable>
+          </IconButton>
         </View>
 
         {error ? (

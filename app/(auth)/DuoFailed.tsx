@@ -1,4 +1,5 @@
 import { DuoButton, DuoStatusBadge, DuoStatusMessage } from '@/app/components/auth/DuoStatusParts';
+import IconButton from '@/app/components/buttons/IconButton';
 import { useAnnounceAlert } from '@/app/lib/a11y';
 import * as haptics from '@/app/lib/haptics';
 import { useThemeColors } from '@/app/lib/themeColors';
@@ -64,14 +65,15 @@ export default function DuoFailed() {
       <View className="flex-1 gap-[28px] px-[20px] pb-[12px] pt-[12px]">
         {/* Header row: 24pt tall, gap 14, the arrow 24x24 — same as LoginPage. */}
         <View className="h-[24px] flex-row items-center gap-[14px]">
-          <Pressable
-            accessibilityRole="button"
+          {/* 44 box (app/lib/sizing.ts), pulled back into the 24pt row. */}
+          <IconButton
             accessibilityLabel="Back to log in"
-            hitSlop={10}
             onPress={backToLogin}
+            align="start"
+            className="-my-[10px]"
           >
             <ArrowLeftIcon size={24} color={colors.ink} />
-          </Pressable>
+          </IconButton>
         </View>
 
         <View className="flex-1 items-center justify-center gap-[20px]">
@@ -128,7 +130,12 @@ export default function DuoFailed() {
             disabled={utSignIn.isLoading}
             onPress={backToLogin}
           />
-          <Pressable accessibilityRole="link" hitSlop={8} onPress={openItsHelp}>
+          {/* A 44-tall target (app/lib/sizing.ts) instead of a 16pt line + slop. */}
+          <Pressable
+            accessibilityRole="link"
+            onPress={openItsHelp}
+            className="min-h-tap justify-center self-center"
+          >
             {/* LHL Mid P: 400 14/16, slate. */}
             <Text className="text-center font-roboto text-[14px] leading-[16px] text-lhlSecondaryTextGrey">
               Need help? Contact UT ITS

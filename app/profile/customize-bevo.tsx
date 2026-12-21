@@ -19,6 +19,8 @@
 import BevoAvatar from '@/app/components/avatar/BevoAvatar';
 import { HAT_ART, PATTERN_TILES } from '@/app/components/avatar/bevoAccessories';
 import { useOnboarding } from '@/app/context/OnboardingContext';
+import IconButton from '@/app/components/buttons/IconButton';
+import { CONTROL_HEIGHT } from '@/app/lib/sizing';
 import {
   BEVO_PALETTES,
   BEVO_PATTERNS,
@@ -335,6 +337,10 @@ function TabButton({
         paddingHorizontal: 12,
         paddingTop: active ? 10 : 8,
         paddingBottom: active ? 12 : 8,
+        // The tab-row floor (app/lib/sizing.ts): the inactive tab's padding
+        // only came to ~40. The active one is already a little taller, which
+        // keeps it standing proud of the others.
+        minHeight: CONTROL_HEIGHT.default,
         borderTopLeftRadius: 12,
         borderTopRightRadius: 12,
         borderWidth: active ? 2 : 1.5,
@@ -422,19 +428,28 @@ export default function CustomizeBevo() {
           paddingVertical: 12,
         }}
       >
-        <Pressable
-          accessibilityRole="button"
+        {/* 44 boxes (app/lib/sizing.ts) for the bare 22 / 20pt glyphs, pulled
+            back vertically so the header keeps its height. Both sides grow
+            alike, so the title stays centred. */}
+        <IconButton
           accessibilityLabel="Back"
           onPress={() => router.back()}
+          align="start"
+          className="-my-[11px]"
         >
           <ArrowLeftIcon size={22} color={TILE_LABEL_TEXT} />
-        </Pressable>
+        </IconButton>
         <Text style={{ fontFamily: 'Baloo2-Regular', fontSize: 17, color: TILE_LABEL_TEXT }}>
           Customize Bevo
         </Text>
-        <Pressable accessibilityRole="button" accessibilityLabel="Reset" onPress={handleReset}>
+        <IconButton
+          accessibilityLabel="Reset"
+          onPress={handleReset}
+          align="end"
+          className="-my-[11px]"
+        >
           <ArrowClockwiseIcon size={20} color={TILE_LABEL_TEXT} />
-        </Pressable>
+        </IconButton>
       </View>
 
       <View

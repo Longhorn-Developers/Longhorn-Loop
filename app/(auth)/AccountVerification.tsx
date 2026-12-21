@@ -325,7 +325,9 @@ export default function AccountVerification() {
           Before this, the only feedback for the cooldown was "Please wait
           before requesting a new code" with no indication of how long. */}
       <Pressable
-        className="mt-4"
+        // A 44-tall target (app/lib/sizing.ts); the smaller top margin takes
+        // up the box's extra height so the line sits where it did.
+        className="mt-[6px] min-h-tap justify-center"
         disabled={sendingInitialCode || resending || cooldownSec > 0}
         onPress={handleResend}
         accessibilityRole="button"
@@ -360,7 +362,8 @@ export default function AccountVerification() {
           say it is how you fix a typo, which is why people were tapping it
           and then not knowing what had happened. */}
       <Pressable
-        className="mt-3"
+        // 44 tall (app/lib/sizing.ts) and hugging its label, not full width.
+        className="min-h-tap justify-center self-center"
         onPress={() => router.back()}
         accessibilityRole="button"
         accessibilityLabel="Change email address"

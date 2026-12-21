@@ -1,4 +1,5 @@
 import * as haptics from '@/app/lib/haptics';
+import { CONTROL_HEIGHT, CONTROL_LABEL, hitSlopFor } from '@/app/lib/sizing';
 import { useThemeColors } from '@/app/lib/themeColors';
 import { FONT } from '@/app/lib/typography';
 import React, { startTransition, useState } from 'react';
@@ -146,7 +147,9 @@ export default function ExploreToggles({
         contentContainerStyle={{
           paddingHorizontal: 20,
           gap: 8,
-          paddingVertical: 2,
+          // 4 = the chips' vertical hitSlop, so the slop lands inside the
+          // ScrollView (Android drops the part that falls outside it).
+          paddingVertical: 4,
           alignItems: 'center',
         }}
         keyboardShouldPersistTaps="handled"
@@ -162,9 +165,13 @@ export default function ExploreToggles({
             accessibilityRole="button"
             accessibilityState={{ selected: isActive(chip) }}
             accessibilityLabel={chip.label}
+            // Compact chip (app/lib/sizing.ts): 36 drawn + slop to 44. Was ~32
+            // with a 13pt label and no slop.
+            hitSlop={hitSlopFor(CONTROL_HEIGHT.compact)}
             style={{
+              minHeight: CONTROL_HEIGHT.compact,
+              justifyContent: 'center',
               paddingHorizontal: 14,
-              paddingVertical: 7,
               borderRadius: 999,
               borderWidth: 1,
               borderColor: isActive(chip) ? colors.brand : colors.border,
@@ -176,7 +183,7 @@ export default function ExploreToggles({
                 // A family toggle, not a fontWeight toggle: a bare weight renders in
                 // the system font, so the chip would switch typefaces on select.
                 fontFamily: isActive(chip) ? FONT.bold : FONT.medium,
-                fontSize: 13,
+                fontSize: CONTROL_LABEL.control,
                 color: isActive(chip) ? colors.surface : colors.inkSecondary,
               }}
               numberOfLines={1}

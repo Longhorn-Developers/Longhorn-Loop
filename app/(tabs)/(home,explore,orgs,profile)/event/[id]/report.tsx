@@ -15,6 +15,7 @@ import { useOnboarding } from '@/app/context/OnboardingContext';
 import { api } from '@/app/lib/api';
 import { useTabBarOverlap } from '@/app/lib/glassTabBar';
 import { hideEventForSession, removeEventEverywhere } from '@/app/lib/invalidateEvent';
+import { ROW_MIN_HEIGHT } from '@/app/lib/sizing';
 import type { ThemeColors } from '@/app/lib/themeColors';
 import { useThemeColors } from '@/app/lib/themeColors';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
@@ -139,8 +140,11 @@ export default function ReportEventScreen() {
             </View>
           )}
 
-          {/* Reason checkboxes */}
-          <View style={{ marginTop: 16, gap: 16 }}>
+          {/* Reason checkboxes. Each row is a 48pt list row (ROW_MIN_HEIGHT,
+              app/lib/sizing.ts) with no gap between: the rows were only as tall
+              as their label (~19) with 16 of dead space between them. marginTop
+              16 -> 2 keeps the first label where it was. */}
+          <View style={{ marginTop: 2 }}>
             {REASONS.map((r) => {
               const checked = selectedReasons.has(r.code);
               return (
@@ -240,6 +244,7 @@ const makeStyles = (c: ThemeColors) => ({
     flexDirection: 'row' as const,
     alignItems: 'center' as const,
     gap: 16,
+    minHeight: ROW_MIN_HEIGHT,
   },
   checkbox: {
     width: 18,

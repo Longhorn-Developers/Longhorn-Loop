@@ -17,6 +17,12 @@ import { useThemeColors } from '@/app/lib/themeColors';
 
 const PAD_X = 6;
 const PAD_Y = 2;
+/**
+ * Default slop. The link draws ~22pt tall (an 18pt line + PAD_Y), so 12 above
+ * and below is what reaches the 44pt floor (app/lib/sizing.ts). Callers used
+ * to pick their own, and Explore's 10 left its two "See all"s at 42.
+ */
+const DEFAULT_HIT_SLOP = 12;
 
 export default function SeeAllLink({
   onPress,
@@ -48,7 +54,7 @@ export default function SeeAllLink({
       onHoverOut={() => setHovered(false)}
       onPressIn={() => setPressed(true)}
       onPressOut={() => setPressed(false)}
-      hitSlop={hitSlop}
+      hitSlop={hitSlop ?? DEFAULT_HIT_SLOP}
       style={[
         {
           flexDirection: 'row',

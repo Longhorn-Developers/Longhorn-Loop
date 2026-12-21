@@ -23,6 +23,7 @@ import {
 } from '@/app/lib/socialPlatforms';
 import { useThemeColors } from '@/app/lib/themeColors';
 import ModalDialogFrame from '@/app/components/modals/ModalDialogFrame';
+import IconButton from '@/app/components/buttons/IconButton';
 
 export interface AddSocialUrlModalProps {
   visible: boolean;
@@ -114,9 +115,10 @@ export default function AddSocialUrlModal({
               accessibilityRole="button"
               accessibilityLabel="Try again"
               onPress={() => setError(null)}
-              className="mt-[16px] rounded-[6px] bg-lhlPlaceholderGrey px-[22px] py-[8px]"
+              // Standalone button height and the 14pt label floor (app/lib/sizing.ts).
+              className="mt-[16px] min-h-control justify-center rounded-[6px] bg-lhlPlaceholderGrey px-[22px]"
             >
-              <Text className="font-['Roboto-Flex'] text-[13px] font-medium text-lhlInk">
+              <Text className="font-['Roboto-Flex'] text-control font-medium text-lhlInk">
                 Try again
               </Text>
             </Pressable>
@@ -124,15 +126,18 @@ export default function AddSocialUrlModal({
         ) : (
           <>
             <View className="flex-row items-center gap-[10px]">
-              <Pressable
-                accessibilityRole="button"
+              {/* 44 box (app/lib/sizing.ts); the negative margins hand back
+                  roughly the arrow's own footprint so the 30pt row and the
+                  title's x stay where they were. */}
+              <IconButton
                 accessibilityLabel="Back"
-                hitSlop={10}
                 disabled={isSaving}
                 onPress={onBack ?? onClose}
+                align="start"
+                className="-my-[7px] -mr-[24px]"
               >
                 <Text className="font-['Roboto-Flex'] text-[17px] text-lhlInk">←</Text>
-              </Pressable>
+              </IconButton>
 
               {Icon ? (
                 <View className="h-[30px] w-[30px] items-center justify-center rounded-[8px] bg-lhlBurntOrange">
@@ -167,7 +172,7 @@ export default function AddSocialUrlModal({
               disabled={!isValid || isSaving}
               onPress={handleAdd}
               // Outline until the URL parses, then burnt orange.
-              className={`mt-[14px] items-center justify-center rounded-[8px] border py-[12px] ${
+              className={`mt-[14px] min-h-control items-center justify-center rounded-[8px] border ${
                 isValid
                   ? 'border-lhlBurntOrange bg-lhlBurntOrange'
                   : 'border-lhlMutedBorder bg-lhlSurface'

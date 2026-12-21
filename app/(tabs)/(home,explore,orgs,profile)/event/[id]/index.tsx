@@ -74,7 +74,7 @@ import {
   type ViewStyle,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { hitSlopFor } from '@/app/lib/tapTarget';
+import { MIN_TAP_TARGET, hitSlopFor } from '@/app/lib/sizing';
 import { MOTION } from '@/app/lib/motion';
 import Animated, {
   FadeIn,
@@ -736,11 +736,14 @@ export default function EventDetailScreen() {
   if (error || !event) {
     return (
       <SafeAreaView className="flex-1 bg-lhlSurface">
-        <View className="px-5 pt-4">
+        {/* pt-1, was pt-4: the Back button's 44pt band (app/lib/sizing.ts)
+            adds ~12 above the label, so the label stays where it was. */}
+        <View className="px-5 pt-1">
           <TouchableOpacity
             accessibilityRole="button"
             accessibilityLabel="Go back"
             onPress={() => router.back()}
+            className="min-h-tap justify-center self-start"
           >
             <Text style={{ fontSize: 16, color: colors.accent }}>‹ Back</Text>
           </TouchableOpacity>
@@ -821,9 +824,11 @@ export default function EventDetailScreen() {
         // floating tab bar (see app/lib/glassTabBar.tsx), so a flat 120 left
         // the Report link behind the buttons. 108 + the bar's 12pt floor is
         // the old 120 on a device without a home indicator.
-        // +52 clears the check-in strip when it's showing (file header).
+        // +68 clears the check-in strip when it's showing (file header): its
+        // 12pt top pad + 44pt buttons, plus 12 of breathing room (was 52 when
+        // the buttons were 28).
         contentContainerStyle={{
-          paddingBottom: 108 + (showCheckinStrip ? 52 : 0) + Math.max(insets.bottom, 12),
+          paddingBottom: 108 + (showCheckinStrip ? 68 : 0) + Math.max(insets.bottom, 12),
         }}
       >
         {/* Flat hero, as in the redesign (was a two-layer gradient). segmentTrack is
@@ -1006,7 +1011,15 @@ export default function EventDetailScreen() {
           <TouchableOpacity
             accessibilityRole="button"
             onPress={() => router.push(`/event/${id}/report`)}
-            style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}
+            // A text link drawn at the 44pt floor (app/lib/sizing.ts); it was
+            // only as tall as its 14pt label.
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: 6,
+              minHeight: MIN_TAP_TARGET,
+              alignSelf: 'flex-start',
+            }}
           >
             <FlagIcon width={12} height={14} />
             <Text style={{ color: colors.destructive, fontSize: 14, fontWeight: '600' }}>
@@ -1026,12 +1039,14 @@ export default function EventDetailScreen() {
       */}
       <View style={[styles.actionBarWrapper, { paddingBottom: Math.max(insets.bottom, 12) }]}>
         {showCheckinStrip ? (
-          <View className="h-[40px] flex-row gap-[12px] px-[20px] pt-[12px]">
+          // Buttons at CONTROL_HEIGHT.default (app/lib/sizing.ts). The strip
+          // was a fixed 40 with a 12 top pad, which drew them 28 tall.
+          <View className="flex-row gap-[12px] px-[20px] pt-[12px]">
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={`Check in to ${event.title}`}
               onPress={() => router.push('/checkin/scan')}
-              className="flex-1 items-center justify-center rounded-[8px] bg-lhlBurntOrange"
+              className="min-h-control flex-1 items-center justify-center rounded-[8px] bg-lhlBurntOrange"
             >
               <Text className="font-roboto-semibold text-[14px] text-white">Check in</Text>
             </Pressable>
@@ -1039,7 +1054,7 @@ export default function EventDetailScreen() {
               accessibilityRole="button"
               accessibilityLabel="Show my check-in pass for an officer to scan"
               onPress={() => router.push('/checkin/pass')}
-              className="flex-1 items-center justify-center rounded-[8px] bg-lhlBrandTint"
+              className="min-h-control flex-1 items-center justify-center rounded-[8px] bg-lhlBrandTint"
             >
               <Text className="font-roboto-semibold text-[14px] text-lhlAccent">
                 Show my check-in pass

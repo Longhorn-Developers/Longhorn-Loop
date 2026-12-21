@@ -34,6 +34,7 @@ import { ConsoleBar, Pill, SegmentedControl } from '@/app/components/org/console
 import { api } from '@/app/lib/api';
 import { useElevation } from '@/app/lib/elevation';
 import { org as orgKeys } from '@/app/lib/queryKeys';
+import { CONTROL_HEIGHT, hitSlopFor } from '@/app/lib/sizing';
 import { useThemeColors } from '@/app/lib/themeColors';
 import ChipCloseIcon from '@/assets/images/chip-close.svg';
 import { type InsightRange, VIEW_SOURCE_LABELS, type ViewSource } from '@/shared/orgInsights';
@@ -175,13 +176,14 @@ export default function OrgInsightsTab({
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={`Showing ${scopedEvent?.title ?? 'one event'}. Show all events`}
-            hitSlop={6}
+            hitSlop={hitSlopFor(CONTROL_HEIGHT.compact)}
             onPress={() => onEventFilterChange('all')}
-            className="flex-row items-center gap-[6px] self-start rounded-full bg-lhlBrandTint px-[12px] py-[6px]"
+            // Compact chip (36 + slop to 44, app/lib/sizing.ts), up from 28 / 13.
+            className="min-h-control-sm flex-row items-center gap-[6px] self-start rounded-full bg-lhlBrandTint px-[14px]"
           >
             <Text
               numberOfLines={1}
-              className="font-roboto-medium shrink text-[13px] text-lhlAccent"
+              className="font-roboto-medium shrink text-control text-lhlAccent"
             >
               {scopedEvent?.title ?? 'One event'}
             </Text>

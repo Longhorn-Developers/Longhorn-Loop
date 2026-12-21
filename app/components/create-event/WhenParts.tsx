@@ -7,13 +7,14 @@
 // Dimensions are the frames'; each comment names the node it came from.
 
 import * as haptics from '@/app/lib/haptics';
+import { CONTROL_HEIGHT, hitSlopFor } from '@/app/lib/sizing';
 import React from 'react';
 import { Pressable, Text, View } from 'react-native';
 
 /**
- * Figma "Pill": 32 tall, the label 12 in from each side on a 16pt line
- * (x=12, y=8). Hugs its label, so "Tue, Jan 12" is the 97 wide the frame
- * shows and "6:00 PM" the 76.
+ * Figma "Pill": 32 tall, the label 12 in from each side on a 16pt line.
+ * Hugs its label. Drawn at the compact chip size (36, 14 in) with the slop
+ * that takes it to 44 (app/lib/sizing.ts), like every other tappable chip.
  */
 export function Pill({
   label,
@@ -36,8 +37,8 @@ export function Pill({
         onPress?.();
       }}
       disabled={!onPress}
-      hitSlop={6}
-      className="h-[32px] flex-row items-center rounded-lg bg-lhlSurfaceGrey px-[12px] active:opacity-70"
+      hitSlop={hitSlopFor(CONTROL_HEIGHT.compact)}
+      className="h-control-sm flex-row items-center rounded-lg bg-lhlSurfaceGrey px-[14px] active:opacity-70"
     >
       {children ?? (
         <Text className="font-roboto text-[14px] leading-[16px] text-lhlInk">{label}</Text>
@@ -57,7 +58,9 @@ export function SectionLabel({ children }: { children: React.ReactNode }) {
  * Figma "Sheet header": 23 tall, the 20pt title on the left and a 16pt Done
  * (39 wide, y=2) on the right. Done is the same commit as the button at the
  * bottom of the sheet -- the header one is there for a thumb already at the
- * top after picking dates.
+ * top after picking dates. Done's Pressable is a 44-tall box (app/lib/sizing.ts)
+ * pulled back into the 23pt row with a negative margin, rather than a 19pt
+ * line padded with slop.
  */
 export function SheetHeader({ title, onDone }: { title: string; onDone: () => void }) {
   return (
@@ -74,7 +77,7 @@ export function SheetHeader({ title, onDone }: { title: string; onDone: () => vo
           haptics.tap();
           onDone();
         }}
-        hitSlop={12}
+        className="-my-[10.5px] min-h-tap min-w-tap items-end justify-center"
       >
         <Text className="font-roboto-semibold text-[16px] leading-[19px] text-lhlAccent">Done</Text>
       </Pressable>
@@ -235,9 +238,10 @@ export function RadioDot({ selected }: { selected: boolean }) {
 }
 
 /**
- * A round 40 x 40 cell: the calendar's days and the Repeat sheet's weekday
- * chips. Seven of them spread across 362 land on the frames' x positions
- * (0, 53.67, 107.33 ... 322) with justify-between, so no column maths here.
+ * A round cell: the calendar's days and the Repeat sheet's weekday chips.
+ * Seven spread across the sheet with justify-between, so no column maths here.
+ * The frames drew 40 x 40; it is 44 (app/lib/sizing.ts) so a day is a full
+ * target -- seven 44s are 308, inside the 335 a 375pt phone leaves the sheet.
  */
 export function DayCell({
   label,
@@ -272,7 +276,7 @@ export function DayCell({
         haptics.select();
         onPress?.();
       }}
-      className={`h-[40px] w-[40px] items-center justify-center rounded-full ${
+      className={`h-tap w-tap items-center justify-center rounded-full ${
         selected
           ? 'bg-lhlBurntOrange'
           : large

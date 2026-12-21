@@ -374,9 +374,10 @@ export default function PublicUserProfileScreen() {
             <Pressable
               accessibilityRole="button"
               onPress={() => profileQuery.refetch()}
-              className="mt-[18px] rounded-full bg-lhlBurntOrange px-[22px] py-[9px]"
+              // Standalone button height and label floor (app/lib/sizing.ts).
+              className="mt-[18px] min-h-control justify-center rounded-full bg-lhlBurntOrange px-[22px]"
             >
-              <Text className="font-['Roboto-Flex'] text-[13px] font-semibold text-white">
+              <Text className="font-['Roboto-Flex'] text-control font-semibold text-white">
                 Try again
               </Text>
             </Pressable>

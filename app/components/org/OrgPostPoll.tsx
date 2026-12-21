@@ -20,6 +20,7 @@
 // Signed-out viewers see the rows and "Sign in to vote", nothing tappable: the
 // route is 401 for them anyway.
 
+import IconButton from '@/app/components/buttons/IconButton';
 import DateTimeField from '@/app/components/create-event/DateTimeField';
 import {
   ConsoleBar,
@@ -32,7 +33,6 @@ import { scheduledWhen } from '@/app/components/org/console/OrgScheduledPosts';
 import { ApiError, api } from '@/app/lib/api';
 import { useElevation } from '@/app/lib/elevation';
 import { org as orgKeys } from '@/app/lib/queryKeys';
-import { hitSlopFor } from '@/app/lib/tapTarget';
 import { useThemeColors } from '@/app/lib/themeColors';
 import ChipCloseIcon from '@/assets/images/chip-close.svg';
 import {
@@ -88,14 +88,16 @@ export function PollBuilder({
             className="font-roboto flex-1 p-0 text-[13px] text-lhlInk"
           />
           {options.length > MIN_POLL_OPTIONS ? (
-            <Pressable
-              accessibilityRole="button"
+            // 44 box, cross on the right edge where it was drawn (app/lib/sizing.ts);
+            // the 10pt glyph with slop had no width to it at all.
+            <IconButton
               accessibilityLabel={`Remove option ${i + 1}`}
-              hitSlop={hitSlopFor(10)}
               onPress={() => onOptionsChange(options.filter((_, j) => j !== i))}
+              align="end"
+              className="-my-[1px]"
             >
               <ChipCloseIcon width={10} height={10} color={colors.inkSecondary} />
-            </Pressable>
+            </IconButton>
           ) : null}
         </View>
       ))}
@@ -104,12 +106,9 @@ export function PollBuilder({
           accessibilityRole="button"
           accessibilityLabel="Add an option"
           onPress={() => onOptionsChange([...options, ''])}
-          className="self-start"
-          hitSlop={hitSlopFor(18)}
+          className="min-h-tap justify-center self-start"
         >
-          <Text className="font-roboto-semibold text-[13px] leading-[16px] text-lhlAccent">
-            + Add option
-          </Text>
+          <Text className="font-roboto-semibold text-control text-lhlAccent">+ Add option</Text>
         </Pressable>
       ) : null}
 
@@ -248,7 +247,8 @@ export function PollCard({
               accessibilityState={{ checked: picked, disabled: !canVote }}
               disabled={!canVote || vote.isPending}
               onPress={() => press(option.id)}
-              className={`gap-[6px] rounded-[8px] border px-[12px] py-[10px] ${
+              // min-h-row: a tappable list row is 48 at least (app/lib/sizing.ts).
+              className={`min-h-row justify-center gap-[6px] rounded-[8px] border px-[12px] py-[10px] ${
                 picked
                   ? 'border-lhlBurntOrange bg-lhlBrandTint'
                   : 'border-lhlBorderSoft bg-lhlSurface'

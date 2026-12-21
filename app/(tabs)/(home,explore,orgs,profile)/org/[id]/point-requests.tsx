@@ -28,6 +28,7 @@
 import {
   ConsoleButton,
   ConsoleScreenHeader,
+  ConsoleTabRow,
   InitialsAvatar,
   Pill,
 } from '@/app/components/org/console/ConsoleUi';
@@ -49,7 +50,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Image } from 'expo-image';
 import { useLocalSearchParams } from 'expo-router';
 import React, { useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 type Tab = Exclude<PointRequestStatus, 'all'>;
@@ -220,36 +221,18 @@ export default function PointRequestsScreen() {
         {/* Top bar 10463:42653 */}
         <View className="gap-[12px]">
           <ConsoleScreenHeader title="Point Requests" />
-          <View>
-            <View accessibilityRole="tablist" className="flex-row gap-[20px]">
-              {TABS.map(({ key, label }) => {
-                const active = tab === key;
-                const count = key === 'pending' ? counts?.pending : undefined;
-                return (
-                  <Pressable
-                    key={key}
-                    accessibilityRole="tab"
-                    accessibilityState={{ selected: active }}
-                    onPress={() => setTab(key)}
-                    hitSlop={{ top: 8, bottom: 4 }}
-                    className="gap-[8px]"
-                  >
-                    <Text
-                      className={`font-roboto-medium text-[16px] ${
-                        active ? 'text-lhlAccent' : 'text-lhlSecondaryTextGrey'
-                      }`}
-                    >
-                      {count ? `${label} ${count}` : label}
-                    </Text>
-                    <View
-                      className={`h-[2px] ${active ? 'bg-lhlBurntOrange' : 'bg-transparent'}`}
-                    />
-                  </Pressable>
-                );
-              })}
-            </View>
-            <View className="h-px bg-lhlBorderSoft" />
-          </View>
+          {/* The console's tab row (44pt tabs, 15pt labels), packed from the
+              left as in the frame. */}
+          <ConsoleTabRow
+            tabs={TABS.map(({ key, label }) => {
+              const count = key === 'pending' ? counts?.pending : undefined;
+              return { key, label: count ? `${label} ${count}` : label };
+            })}
+            value={tab}
+            onChange={setTab}
+            spread={false}
+            bleed={20}
+          />
         </View>
 
         {error ? (

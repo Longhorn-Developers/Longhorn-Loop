@@ -7,6 +7,7 @@ import { type Elevation, useElevation } from '@/app/lib/elevation';
 import type { ThemeColors } from '@/app/lib/themeColors';
 import { useThemeColors } from '@/app/lib/themeColors';
 import { FONT } from '@/app/lib/typography';
+import { MIN_TAP_TARGET } from '@/app/lib/sizing';
 import { useAnimatedValue } from '@/app/lib/useAnimatedValue';
 import React, { useEffect, useMemo } from 'react';
 import { Animated, Easing, Pressable, Text, View } from 'react-native';
@@ -79,7 +80,6 @@ export default function RsvpSuccessToast({ visible, eventTitle, onClose }: RsvpS
           accessibilityRole="button"
           accessibilityLabel="Close"
           onPress={onClose}
-          hitSlop={12}
           style={styles.closeButton}
         >
           <XCloseIcon width={14} height={15} color={colors.inkSecondary} />
@@ -124,12 +124,16 @@ const makeStyles = (c: ThemeColors, elevation: Elevation) => ({
     // floating: a toast over whatever is scrolling underneath.
     ...elevation.floating,
   },
+  // A 44 box (app/lib/sizing.ts) on the same centre the old 28pt box had
+  // (12 down, 14 in), so the cross doesn't move and no slop is needed.
   closeButton: {
     position: 'absolute' as const,
-    top: 12,
-    right: 14,
-    width: 28,
-    height: 28,
+    top: 4,
+    right: 6,
+    width: MIN_TAP_TARGET,
+    height: MIN_TAP_TARGET,
+    // Drawn first, so lift it over the headline its box now overlaps.
+    zIndex: 1,
     alignItems: 'center' as const,
     justifyContent: 'center' as const,
   },

@@ -20,6 +20,8 @@ import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-nati
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useElevation } from '@/app/lib/elevation';
 import { useThemeColors } from '@/app/lib/themeColors';
+import { CONTROL_HEIGHT, hitSlopFor } from '@/app/lib/sizing';
+import IconButton from '@/app/components/buttons/IconButton';
 import { useTabBarOverlap } from '@/app/lib/glassTabBar';
 
 interface MyOrg {
@@ -67,13 +69,16 @@ export default function SettingsEntryScreen({ onBack }: SettingsEntryScreenProps
   return (
     <SafeAreaView className="flex-1 bg-lhlBackgroundColor" edges={['top']}>
       <View className="flex-row items-center px-[20px] py-[12px]">
-        <Pressable
-          accessibilityRole="button"
+        {/* 44 box (app/lib/sizing.ts) for a bare 22pt arrow; the negative
+            margins give back its extra size so the title doesn't move. */}
+        <IconButton
           accessibilityLabel="Back"
           onPress={onBack ?? (() => router.back())}
+          align="start"
+          className="-my-[11px] -mr-[22px]"
         >
           <ArrowLeftIcon width={22} height={22} color={colors.ink} />
-        </Pressable>
+        </IconButton>
         <Text
           accessibilityRole="header"
           className="font-['Roboto-Flex'] ml-[12px] text-[20px] font-semibold text-lhlInk"
@@ -176,18 +181,21 @@ export default function SettingsEntryScreen({ onBack }: SettingsEntryScreenProps
                     <Pressable
                       accessibilityRole="button"
                       onPress={() => openInTabs(`/org/${o.id}?tab=events`)}
-                      className="flex-1 items-center rounded-full border border-lhlMutedBorder bg-lhlSurface py-[7px]"
+                      // In-card buttons: compact + slop to 44 (app/lib/sizing.ts).
+                      hitSlop={hitSlopFor(CONTROL_HEIGHT.compact)}
+                      className="min-h-control-sm flex-1 items-center justify-center rounded-full border border-lhlMutedBorder bg-lhlSurface"
                     >
-                      <Text className="font-['Roboto-Flex'] text-[12px] font-medium text-lhlInk">
+                      <Text className="font-['Roboto-Flex'] text-control font-medium text-lhlInk">
                         Manage
                       </Text>
                     </Pressable>
                     <Pressable
                       accessibilityRole="button"
                       onPress={() => openInTabs('/(tabs)/create')}
-                      className="flex-1 items-center rounded-full bg-lhlBurntOrange py-[7px]"
+                      hitSlop={hitSlopFor(CONTROL_HEIGHT.compact)}
+                      className="min-h-control-sm flex-1 items-center justify-center rounded-full bg-lhlBurntOrange"
                     >
-                      <Text className="font-['Roboto-Flex'] text-[12px] font-semibold text-white">
+                      <Text className="font-['Roboto-Flex'] text-control font-semibold text-white">
                         + New Event
                       </Text>
                     </Pressable>
@@ -199,9 +207,9 @@ export default function SettingsEntryScreen({ onBack }: SettingsEntryScreenProps
             <Pressable
               accessibilityRole="button"
               onPress={() => router.push('/org/register')}
-              className="mt-[6px] items-center rounded-[12px] border border-dashed border-lhlMutedBorder bg-lhlSurfaceGrey py-[14px]"
+              className="mt-[6px] min-h-control items-center justify-center rounded-[12px] border border-dashed border-lhlMutedBorder bg-lhlSurfaceGrey py-[14px]"
             >
-              <Text className="font-['Roboto-Flex'] text-[13px] font-semibold text-lhlInk">
+              <Text className="font-['Roboto-Flex'] text-control font-semibold text-lhlInk">
                 + Register an Organization
               </Text>
             </Pressable>

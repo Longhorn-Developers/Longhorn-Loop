@@ -16,6 +16,7 @@
 
 import ChevronIcon from '@/assets/images/dropdown-arrow.svg';
 import FollowCheckIcon from '@/assets/images/check-selected.svg';
+import { CONTROL_HEIGHT, CONTROL_LABEL, ROW_MIN_HEIGHT, hitSlopFor } from '@/app/lib/sizing';
 import { useThemeColors, type ThemeColors } from '@/app/lib/themeColors';
 import React, { useMemo, type ReactNode } from 'react';
 import {
@@ -108,7 +109,7 @@ export default function InfoRow({
           accessibilityRole="button"
           accessibilityLabel={accessibilityLabel}
           onPress={onPress}
-          style={mainStyle}
+          style={[mainStyle, styles.mainPressable]}
         >
           {content}
         </Pressable>
@@ -196,6 +197,9 @@ export function RowButton({
       accessibilityState={{ selected: active, disabled: pending || disabled }}
       disabled={pending || disabled}
       onPress={onPress}
+      // Compact in-row button (app/lib/sizing.ts): 36 drawn, slop to 44. It
+      // drew ~32-34 with a 13pt label and no slop.
+      hitSlop={hitSlopFor(CONTROL_HEIGHT.compact)}
       style={[
         styles.button,
         shape === 'pill' ? styles.buttonPill : null,
@@ -237,6 +241,11 @@ const makeStyles = (c: ThemeColors) =>
       flexDirection: 'row',
       alignItems: 'center',
       gap: 12,
+    },
+    // A tappable row is a list row (app/lib/sizing.ts): the host row was only
+    // as tall as its 32pt avatar. Inset rows already clear 48 with padding.
+    mainPressable: {
+      minHeight: ROW_MIN_HEIGHT,
     },
     mainInset: {
       paddingVertical: 10,
@@ -286,6 +295,7 @@ const makeStyles = (c: ThemeColors) =>
     },
     button: {
       minWidth: 84,
+      minHeight: CONTROL_HEIGHT.compact,
       flexDirection: 'row',
       gap: 6,
       alignItems: 'center',
@@ -295,12 +305,10 @@ const makeStyles = (c: ThemeColors) =>
       borderColor: c.brand,
       backgroundColor: c.brand,
       paddingHorizontal: 14,
-      paddingVertical: 8,
     },
     buttonPill: {
       borderRadius: 999,
       paddingHorizontal: 16,
-      paddingVertical: 7,
     },
     buttonActive: {
       borderColor: c.brand,
@@ -315,7 +323,7 @@ const makeStyles = (c: ThemeColors) =>
     },
     buttonText: {
       fontFamily: 'Roboto-Flex-SemiBold',
-      fontSize: 13,
+      fontSize: CONTROL_LABEL.control,
       // White on the brand fill (both themes: the brand clears AA with white).
       color: '#FFFFFF', // theme-exempt: label on the filled brand button
     },

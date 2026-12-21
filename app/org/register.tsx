@@ -33,6 +33,7 @@
 //
 // Generic UT email verification is still LOOP-134 and still not wired here.
 
+import IconButton from '@/app/components/buttons/IconButton';
 import DropdownSelectField from '@/app/components/inputs/DropdownSelectField';
 import OtpInput from '@/app/components/inputs/OtpInputField';
 import TextInputField from '@/app/components/inputs/TextInputField';
@@ -434,9 +435,14 @@ export default function OrgRegisterScreen() {
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
         <View className="flex-row items-center px-[20px] py-[12px]">
-          <Pressable
-            accessibilityRole="button"
+          {/* A 44pt box (IconButton, app/lib/sizing.ts) round the 22pt arrow,
+              which was the whole target with no slop. The negative margins
+              pull the box into the row's padding (still inside the row, so
+              Android routes the touch) and leave the arrow, the title and the
+              row height where they were. */}
+          <IconButton
             accessibilityLabel="Back"
+            className="-my-[11px] -ml-[11px]"
             onPress={() => {
               if (!isFormStep) {
                 setStep('form');
@@ -448,10 +454,10 @@ export default function OrgRegisterScreen() {
             }}
           >
             <ArrowLeftIcon width={22} height={22} color={colors.ink} />
-          </Pressable>
+          </IconButton>
           <Text
             accessibilityRole="header"
-            className="font-['Roboto-Flex'] ml-[12px] text-[18px] font-semibold text-lhlInk"
+            className="font-['Roboto-Flex'] text-[18px] font-semibold text-lhlInk"
           >
             {isFormStep ? 'Register an organization' : 'Verify Organization'}
           </Text>
@@ -547,9 +553,12 @@ export default function OrgRegisterScreen() {
                     accessibilityRole="button"
                     accessibilityLabel="Skip for now"
                     onPress={skipForNow}
-                    className="mt-[10px] self-start"
+                    // A 44pt text button (app/lib/sizing.ts), 14pt label, was a
+                    // bare 13pt line. -mt-[3px]: mt-[10px] less the band's ~13
+                    // above the label, so the label doesn't move.
+                    className="-mt-[3px] min-h-tap justify-center self-start"
                   >
-                    <Text className="font-['Roboto-Flex'] text-[13px] font-semibold text-lhlAccent">
+                    <Text className="font-['Roboto-Flex'] text-control font-semibold text-lhlAccent">
                       Skip for now
                     </Text>
                   </Pressable>
@@ -644,12 +653,13 @@ export default function OrgRegisterScreen() {
                     accessibilityState={{ disabled: isRefreshing }}
                     disabled={isRefreshing}
                     onPress={refreshOrg}
-                    className="mt-[10px] self-start"
+                    // Same 44pt text button as "Skip for now" above.
+                    className="-mt-[3px] min-h-tap justify-center self-start"
                   >
                     {isRefreshing ? (
                       <ActivityIndicator color={colors.accent} />
                     ) : (
-                      <Text className="font-['Roboto-Flex'] text-[13px] font-semibold text-lhlAccent">
+                      <Text className="font-['Roboto-Flex'] text-control font-semibold text-lhlAccent">
                         Check HornsLink again
                       </Text>
                     )}
@@ -744,9 +754,11 @@ export default function OrgRegisterScreen() {
               accessibilityRole="button"
               accessibilityLabel="Skip for now"
               onPress={skipForNow}
-              className="mt-[14px] items-center"
+              // 44pt band (app/lib/sizing.ts), 14pt label; mt-[14px] -> 4
+              // gives back the band's ~13 above a one-line label.
+              className="mt-[4px] min-h-tap items-center justify-center"
             >
-              <Text className="font-['Roboto-Flex'] text-[13px] text-lhlSecondaryTextGrey">
+              <Text className="font-['Roboto-Flex'] text-center text-control text-lhlSecondaryTextGrey">
                 I don’t have a registered organization yet —{' '}
                 <Text className="font-['Roboto-Flex'] font-semibold text-lhlAccent">
                   skip for now

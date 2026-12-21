@@ -52,7 +52,7 @@
 // rebuild, so the screen doesn't raise the backlight. Officers' scanners
 // read a white tile at normal brightness fine indoors.
 
-import { ConsoleButton } from '@/app/components/org/console/ConsoleUi';
+import { ConsoleButton, ConsoleScreenHeader } from '@/app/components/org/console/ConsoleUi';
 import {
   AvatarDisplay,
   type AvatarFields,
@@ -62,11 +62,10 @@ import { useOnboarding } from '@/app/context/OnboardingContext';
 import { api } from '@/app/lib/api';
 import { user as userKeys } from '@/app/lib/queryKeys';
 import { useThemeColors } from '@/app/lib/themeColors';
-import ArrowLeftIcon from '@/assets/images/arrow-left.svg';
 import { useQuery } from '@tanstack/react-query';
-import { useIsFocused, useRouter } from 'expo-router';
+import { useIsFocused } from 'expo-router';
 import React, { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, Text, View } from 'react-native';
+import { ActivityIndicator, Text, View } from 'react-native';
 import QRCode from 'react-native-qrcode-svg';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -93,7 +92,6 @@ function formatCountdown(ms: number): string {
 
 export default function CheckinPassScreen() {
   const colors = useThemeColors();
-  const router = useRouter();
   const focused = useIsFocused();
   const { data: onboarding } = useOnboarding();
   const token = onboarding.token || null;
@@ -168,22 +166,11 @@ export default function CheckinPassScreen() {
 
   return (
     <SafeAreaView className="flex-1 bg-lhlBackgroundColor" edges={['top', 'bottom']}>
-      <View className="flex-row items-center gap-[14px] px-[20px] py-[12px]">
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Back"
-          hitSlop={12}
-          onPress={() => router.back()}
-          className="flex-row items-center gap-[14px]"
-        >
-          <ArrowLeftIcon width={15} height={15} color={colors.ink} />
-          <Text
-            accessibilityRole="header"
-            className="font-roboto-semibold text-[19px] leading-[28.5px] text-lhlInk"
-          >
-            My check-in pass
-          </Text>
-        </Pressable>
+      {/* The console's back + title header, which this row was a copy of: it
+          draws the button at the 44pt floor (app/lib/sizing.ts) rather than a
+          28.5pt line + slop. py-[4px], was 12, keeps the title where it sat. */}
+      <View className="px-[20px] py-[4px]">
+        <ConsoleScreenHeader title="My check-in pass" />
       </View>
 
       <View className="flex-1 items-center gap-[16px] px-[20px] pt-[24px]">

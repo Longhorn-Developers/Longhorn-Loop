@@ -1,4 +1,5 @@
 import { DuoButton } from '@/app/components/auth/DuoStatusParts';
+import IconButton from '@/app/components/buttons/IconButton';
 import EmailDomainChips, {
   emailDomainAccessoryProps,
 } from '@/app/components/inputs/EmailDomainChips';
@@ -204,14 +205,15 @@ export default function LoginPage() {
         >
           {/* Header row: 24pt tall, the arrow 24x24. */}
           <View className="h-[24px] flex-row items-center gap-[14px]">
-            <Pressable
-              accessibilityRole="button"
+            {/* 44 box (app/lib/sizing.ts), pulled back into the 24pt row. */}
+            <IconButton
               accessibilityLabel="Go back"
-              hitSlop={10}
               onPress={() => router.back()}
+              align="start"
+              className="-my-[10px]"
             >
               <ArrowLeftIcon size={24} color={colors.ink} />
-            </Pressable>
+            </IconButton>
           </View>
 
           <View className="gap-[8px]">
@@ -321,8 +323,9 @@ export default function LoginPage() {
               accessibilityRole="button"
               accessibilityState={{ disabled: busy, busy: loading }}
               disabled={busy}
-              hitSlop={8}
               onPress={handleEmailCode}
+              // A 44-tall target (app/lib/sizing.ts) instead of a 16pt line + slop.
+              className="min-h-tap justify-center self-center"
             >
               <Text className="text-center font-roboto-semibold text-[14px] leading-[16px] text-lhlAccent">
                 {loading ? 'Sending code...' : 'Email me a code instead'}
@@ -330,7 +333,12 @@ export default function LoginPage() {
             </Pressable>
           )}
 
-          <Pressable accessibilityRole="button" onPress={() => router.push('/RegisterPage')}>
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => router.push('/RegisterPage')}
+            // A 44-tall target (app/lib/sizing.ts); it was the bare 16pt line.
+            className="min-h-tap justify-center self-center"
+          >
             {/* LHL Mid P: 400 14/16. text-lhlInk, not the default: with no
                 colour set RN renders black, invisible on the dark background. */}
             <Text className="text-center font-roboto text-[14px] leading-[16px] text-lhlInk">

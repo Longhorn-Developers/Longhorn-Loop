@@ -71,6 +71,7 @@ import { ApiError, api } from '@/app/lib/api';
 import { useElevation } from '@/app/lib/elevation';
 import { org as orgKeys } from '@/app/lib/queryKeys';
 import { shareOrg } from '@/app/lib/shareOrg';
+import { CONTROL_HEIGHT, hitSlopFor } from '@/app/lib/sizing';
 import { useThemeColors } from '@/app/lib/themeColors';
 import ShareIcon from '@/assets/images/share.svg';
 import type { ActivityLevel } from '@/shared/orgMembership';
@@ -329,9 +330,10 @@ export default function OrgMembersSection({
       </View>
 
       {/* Filters 10463:40370: 14pt chips 8 apart, "All 142" with no dot.
-          The selected chip is a borderless 32pt orange pill (12 / 8 inset);
-          the rest are 34pt white pills with a 1pt beige edge (13 / 9 to the
-          text), which is why the two classes differ by the border alone. */}
+          The selected chip is a borderless orange pill, the rest white pills
+          with a 1pt beige edge, which is why the two classes differ by the
+          border alone. Both are compact chips (36 + slop to 44,
+          app/lib/sizing.ts) rather than the frame's 32 / 34. */}
       <View accessibilityRole="tablist" className="flex-row flex-wrap items-start gap-[8px]">
         {FILTERS.map(({ key, label }) => {
           const selected = filter === key;
@@ -342,12 +344,13 @@ export default function OrgMembersSection({
               accessibilityRole="tab"
               accessibilityState={{ selected }}
               onPress={() => setFilter(key)}
-              className={`rounded-full px-[12px] py-[8px] ${
+              hitSlop={hitSlopFor(CONTROL_HEIGHT.compact)}
+              className={`min-h-control-sm justify-center rounded-full px-[14px] ${
                 selected ? 'bg-lhlBurntOrange' : 'border border-lhlBorderSoft bg-lhlSurface'
               }`}
             >
               <Text
-                className={`text-[14px] ${
+                className={`text-control ${
                   selected ? 'font-roboto-medium text-white' : 'font-roboto text-lhlInk'
                 }`}
               >

@@ -113,9 +113,11 @@ export default function DropdownMultiSelectField({
                 accessibilityState={{ checked: isSelected }}
                 key={option}
                 onPress={() => handleSelect(option)}
+                // min-h-row: a tappable list row (app/lib/sizing.ts); py-2 on a
+                // 14pt line drew ~33.
                 className={`
-                  flex-row items-center justify-between
-                  px-4 py-2 
+                  min-h-row flex-row items-center justify-between
+                  px-4 py-2
                   active:bg-neutral-100 
                   border-neutral-100
                   ${index !== options.length - 1 ? 'border-b' : ''}

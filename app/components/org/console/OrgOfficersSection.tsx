@@ -42,6 +42,7 @@ import { InitialsAvatar, Pill } from '@/app/components/org/console/ConsoleUi';
 import { ApiError, api } from '@/app/lib/api';
 import { useElevation } from '@/app/lib/elevation';
 import { org as orgKeys, user as userKeys } from '@/app/lib/queryKeys';
+import { CONTROL_HEIGHT, hitSlopFor } from '@/app/lib/sizing';
 import { useThemeColors } from '@/app/lib/themeColors';
 import TransferIcon from '@/assets/images/transfer.svg';
 import { MAX_OFFICER_TITLE, validateOfficerTitle } from '@/shared/orgContact';
@@ -301,9 +302,12 @@ export default function OrgOfficersSection({
             accessibilityRole="button"
             accessibilityLabel="Add an officer"
             onPress={() => setShowInvite(true)}
-            hitSlop={8}
+            hitSlop={hitSlopFor(CONTROL_HEIGHT.compact)}
+            // Drawn here rather than with <Pill>: Pill is a 22pt status tag, and
+            // this is a button, so it gets the compact control size (sizing.ts).
+            className="min-h-control-sm justify-center rounded-full bg-lhlBrandTint px-[14px]"
           >
-            <Pill label="+ Add officer" tone="tint" />
+            <Text className="font-roboto text-control text-lhlAccent">+ Add officer</Text>
           </Pressable>
         ) : null}
       </View>
@@ -409,9 +413,9 @@ export default function OrgOfficersSection({
               setActionError(null);
               setConfirmLeave(true);
             }}
-            className="mt-[8px] items-center rounded-[8px] border border-lhlDestructiveRed bg-lhlSurface py-[12px]"
+            className="mt-[8px] min-h-control items-center justify-center rounded-[8px] border border-lhlDestructiveRed bg-lhlSurface py-[12px]"
           >
-            <Text className="font-roboto-semibold text-[14px] text-lhlDestructiveRed">
+            <Text className="font-roboto-semibold text-control text-lhlDestructiveRed">
               Leave Organization
             </Text>
           </Pressable>

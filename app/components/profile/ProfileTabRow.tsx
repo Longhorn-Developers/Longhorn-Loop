@@ -12,22 +12,22 @@
 // handed to the public endpoint. What the two shared was always the look, and
 // V4 makes all three rows the same underline control.
 //
-// GEOMETRY. 30pt tall per the frame (8 above and below a 14pt label), divided
-// by a full-width hairline with the active tab's 2pt brand underline sitting
-// on it. A 30pt row is under the 44pt floor, so each tab's hitSlop makes up the
-// difference vertically; horizontally each tab is a third or half of 362,
-// which is already plenty.
+// GEOMETRY. TAB_ROW.height (44) tall with a 15pt label (app/lib/sizing.ts),
+// divided by a full-width hairline with the active tab's 2pt brand underline
+// sitting on it. The frame drew 30pt with a 14pt label and hitSlop made up the
+// rest; testers still missed, because a 30pt-looking tab invites a 30pt-precise
+// tap and Android drops the slop that pokes outside the row. The row is drawn
+// at the floor now, so there is no hitSlop. Horizontally each tab is a third or
+// half of 362, which is already plenty.
 //
 // The count is a separate, lighter Text rather than "(2)" glued onto the
 // label, which is how the frame draws it and keeps the label from changing
 // width when the number does.
 
 import * as haptics from '@/app/lib/haptics';
-import { hitSlopFor } from '@/app/lib/tapTarget';
+import { TAB_ROW } from '@/app/lib/sizing';
 import React from 'react';
 import { Pressable, Text, View } from 'react-native';
-
-const TAB_HEIGHT = 30;
 
 export interface ProfileTab<K extends string> {
   key: K;
@@ -61,23 +61,22 @@ export default function ProfileTabRow<K extends string>({
               haptics.select();
               onChange(tab.key);
             }}
-            hitSlop={hitSlopFor(TAB_HEIGHT)}
             // -1 bottom margin drops the 2pt underline onto the row's hairline
             // instead of stacking under it.
             className={`mb-[-1px] flex-1 flex-row items-center justify-center gap-[4px] border-b-2 ${
               isActive ? 'border-lhlBurntOrange' : 'border-transparent'
             }`}
-            style={{ height: TAB_HEIGHT }}
+            style={{ height: TAB_ROW.height }}
           >
             <Text
-              className={`font-roboto-semibold text-[14px] leading-[16px] ${
+              className={`font-roboto-semibold text-tab ${
                 isActive ? 'text-lhlInk' : 'text-lhlSecondaryTextGrey'
               }`}
             >
               {tab.label}
             </Text>
             {tab.count !== undefined ? (
-              <Text className="font-roboto text-[12px] leading-[14px] text-lhlSecondaryTextGrey">
+              <Text className="font-roboto text-control text-lhlSecondaryTextGrey">
                 {tab.count}
               </Text>
             ) : null}

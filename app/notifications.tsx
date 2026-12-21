@@ -564,10 +564,12 @@ export default function NotificationsScreen() {
           <Text className="text-lg font-bold text-lhlInk">Notifications</Text>
 
           {notifications.length > 0 ? (
+            // min-h-tap: drawn at the 44pt floor (app/lib/sizing.ts); it was
+            // only as tall as its 14pt label.
             <TouchableOpacity
               accessibilityRole="button"
               onPress={handleClearAll}
-              className="w-[60px] items-end justify-center"
+              className="min-h-tap w-[60px] items-end justify-center"
             >
               <Text className="text-sm text-lhlAccent font-semibold">Clear all</Text>
             </TouchableOpacity>
@@ -640,7 +642,13 @@ export default function NotificationsScreen() {
             {/* surface, not white: the panel is bg-lhlInk, which is near-white in
                 dark mode — a fixed white label would vanish. surface inverts with it. */}
             <Text className="text-lhlSurface text-sm flex-1">Notification deleted</Text>
-            <TouchableOpacity accessibilityRole="button" onPress={handleUndo}>
+            {/* A 44pt band (app/lib/sizing.ts) pulled back by -my-[12px], so the
+                toast keeps its height and the band sits in its py-[14px]. */}
+            <TouchableOpacity
+              accessibilityRole="button"
+              onPress={handleUndo}
+              className="-my-[12px] min-h-tap justify-center"
+            >
               {/* Not accent: this panel is bg-lhlInk in BOTH themes, so an
                   orange label sits at ~2.4:1 on it either way. On an inverted
                   surface the action reads by weight, not by hue. */}

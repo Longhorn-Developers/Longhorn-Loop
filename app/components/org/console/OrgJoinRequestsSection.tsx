@@ -256,12 +256,13 @@ export default function OrgJoinRequestsSection({
           <Text className="font-roboto-semibold text-[16px] text-lhlInk">
             {view === 'pending' ? 'Pending' : 'History'}
           </Text>
+          {/* 44 box (app/lib/sizing.ts); -my keeps the heading row's height. */}
           <Pressable
             accessibilityRole="button"
-            hitSlop={8}
             onPress={() => setView(view === 'pending' ? 'history' : 'pending')}
+            className="-my-[12px] min-h-tap min-w-tap items-end justify-center"
           >
-            <Text className="font-roboto text-[14px] text-lhlAccent">
+            <Text className="font-roboto text-control text-lhlAccent">
               {view === 'pending' ? 'History' : 'Pending'}
             </Text>
           </Pressable>

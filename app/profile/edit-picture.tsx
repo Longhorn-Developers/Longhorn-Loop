@@ -388,11 +388,13 @@ export default function EditProfilePicture() {
                 setPending({ kind: 'remove' });
                 setError(null);
               }}
-              className="mt-[18px] flex-row items-center justify-center gap-[6px]"
+              // A 44-tall target with the 14pt label floor (app/lib/sizing.ts);
+              // it was a bare 13px line. The margin absorbs half the new height.
+              className="mt-[5px] min-h-tap flex-row items-center justify-center gap-[6px]"
             >
               <TrashIcon size={14} color={colors.destructive} />
               <Text
-                className="font-['Roboto-Flex'] text-[13px] font-medium"
+                className="font-['Roboto-Flex'] text-control font-medium"
                 style={{ color: colors.destructive }}
               >
                 Remove current picture

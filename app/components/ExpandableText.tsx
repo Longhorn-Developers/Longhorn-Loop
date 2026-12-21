@@ -21,6 +21,7 @@
 // one extra layout pass on mount and nothing after that.
 
 import ChevronDownIcon from '@/assets/images/dropdown-arrow.svg';
+import { MIN_TAP_TARGET } from '@/app/lib/sizing';
 import { useThemeColors } from '@/app/lib/themeColors';
 import React, { useCallback, useMemo, useState } from 'react';
 import { Text, TouchableOpacity, View, type LayoutChangeEvent, type TextStyle } from 'react-native';
@@ -167,6 +168,9 @@ export default function ExpandableText({
         <Text style={style}>
           {inlineCollapsed ?? children}
           {inlineCollapsed != null ? '… ' : ' '}
+          {/* Left as an inline span: a nested Text can't take hitSlop (the root
+              Text resolves which span was hit) and a Pressable here would break
+              the line. The whole-line target is the non-inline layout below. */}
           <Text
             onPress={() => setExpanded((v) => !v)}
             accessibilityRole="button"
@@ -190,13 +194,14 @@ export default function ExpandableText({
           accessibilityRole="button"
           accessibilityState={{ expanded }}
           accessibilityLabel={expanded ? lessLabel : moreLabel}
-          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+          // Drawn at the 44pt floor (app/lib/sizing.ts); the old 6pt top pad
+          // + 8pt slop came to ~39. The label centres in the band.
           style={{
             flexDirection: 'row',
             alignItems: 'center',
             gap: 4,
             alignSelf: 'flex-start',
-            paddingTop: 6,
+            minHeight: MIN_TAP_TARGET,
           }}
         >
           <Text style={{ fontSize: 14, fontWeight: '600', color: colors.accent }}>

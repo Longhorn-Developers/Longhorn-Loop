@@ -90,8 +90,8 @@ export default function SaveDraftButton({ disabled = false }: { disabled?: boole
         haptics.tap();
         save.mutate();
       }}
-      hitSlop={8}
-      className="mt-[16px] items-center py-[8px]"
+      // Drawn at the 44 floor (app/lib/sizing.ts) instead of 8pt padding + slop.
+      className="mt-[16px] min-h-tap items-center justify-center"
     >
       <Text
         className={`font-roboto-medium text-[14px] ${

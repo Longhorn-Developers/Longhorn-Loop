@@ -56,6 +56,7 @@ import type { ApiEvent } from '@/app/components/EventCard';
 import ProfileModal, { ModalAction } from '@/app/components/modals/ProfileModal';
 import {
   ConsoleButton,
+  ConsoleScreenHeader,
   InitialsAvatar,
   Pill,
   SegmentedControl,
@@ -82,9 +83,9 @@ import { ApiError, api } from '@/app/lib/api';
 import { useElevation } from '@/app/lib/elevation';
 import { useTabBarOverlap } from '@/app/lib/glassTabBar';
 import { events as eventKeys, org as orgKeys } from '@/app/lib/queryKeys';
+import { CONTROL_HEIGHT, hitSlopFor } from '@/app/lib/sizing';
 import { useThemeColors } from '@/app/lib/themeColors';
 import LhlSearchIcon from '@/assets/icons/LhlSearchIcon';
-import ArrowLeftIcon from '@/assets/images/arrow-left.svg';
 import CheckSmallIcon from '@/assets/images/check-small.svg';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useIsFocused, useLocalSearchParams, useRouter } from 'expo-router';
@@ -145,9 +146,11 @@ function RosterRowView({
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={`${name} checked in${at ? ` at ${formatClock(at)}` : ''}. Undo`}
-          hitSlop={8}
+          hitSlop={hitSlopFor(CONTROL_HEIGHT.compact)}
           onPress={onUndo}
-          className="flex-row items-center gap-[4px] rounded-[4px] bg-lhlSageFill p-[4px]"
+          // Compact (36) rather than the frame's 25: it is the only undo, so it
+          // gets a real target (app/lib/sizing.ts).
+          className="min-h-control-sm flex-row items-center justify-center gap-[4px] rounded-[4px] bg-lhlSageFill px-[8px]"
         >
           <CheckSmallIcon width={11} height={11} color={colors.sageText} />
           <Text className="font-roboto text-[14px] text-lhlSageText">
@@ -314,21 +317,9 @@ export default function EventCheckinScreen() {
       >
         {/* --- Top bar (10463:41627) --- */}
         <View className="gap-[12px]">
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Back"
-            hitSlop={12}
-            onPress={() => router.back()}
-            className="flex-row items-center gap-[14px] self-start"
-          >
-            <ArrowLeftIcon width={15} height={15} color={colors.ink} />
-            <Text
-              accessibilityRole="header"
-              className="font-roboto-semibold text-[19px] leading-[28.5px] text-lhlInk"
-            >
-              Check-in
-            </Text>
-          </Pressable>
+          {/* The shared back + title row: a 44pt back target (min-h-tap) instead of
+              the 29pt hand-rolled copy that relied on hitSlop. */}
+          <ConsoleScreenHeader title="Check-in" />
           {data ? (
             <View className="gap-[4px]">
               <Text

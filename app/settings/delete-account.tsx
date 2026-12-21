@@ -23,6 +23,7 @@
 // server/src/lib/accountDeletion.ts.
 
 import OtpInput from '@/app/components/inputs/OtpInputField';
+import IconButton from '@/app/components/buttons/IconButton';
 import { useOnboarding } from '@/app/context/OnboardingContext';
 import { ApiError, api } from '@/app/lib/api';
 import ArrowLeftIcon from '@/assets/images/arrow-left.svg';
@@ -145,14 +146,17 @@ export default function DeleteAccountScreen() {
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
         <View className="flex-row items-center px-[20px] py-[12px]">
-          <Pressable
-            accessibilityRole="button"
+          {/* 44 box (app/lib/sizing.ts) for a bare 22pt arrow; the negative
+              margins give back its extra size so the title doesn't move. */}
+          <IconButton
             accessibilityLabel="Back"
             disabled={isSubmitting}
             onPress={() => router.back()}
+            align="start"
+            className="-my-[11px] -mr-[22px]"
           >
             <ArrowLeftIcon width={22} height={22} color={colors.ink} />
-          </Pressable>
+          </IconButton>
           <Text
             accessibilityRole="header"
             className="font-['Roboto-Flex'] ml-[12px] text-[18px] font-semibold text-lhlInk"
@@ -226,9 +230,10 @@ export default function DeleteAccountScreen() {
             accessibilityState={{ disabled: isResending || isSubmitting }}
             disabled={isResending || isSubmitting}
             onPress={resend}
-            className="mt-[16px] items-center"
+            // A 44-tall target with the 14pt label floor (app/lib/sizing.ts).
+            className="mt-[16px] min-h-tap items-center justify-center self-center"
           >
-            <Text className="font-['Roboto-Flex'] text-[13px] font-medium text-lhlAccent">
+            <Text className="font-['Roboto-Flex'] text-control font-medium text-lhlAccent">
               {isResending ? 'Sending…' : 'Resend code'}
             </Text>
           </Pressable>

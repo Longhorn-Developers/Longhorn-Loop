@@ -33,6 +33,7 @@ import {
   type OrgFilters,
 } from '@/app/lib/orgFilters';
 import { feed as feedKeys, org as orgKeys, user as userKeys } from '@/app/lib/queryKeys';
+import { MIN_TAP_TARGET } from '@/app/lib/sizing';
 import { useThemeColors } from '@/app/lib/themeColors';
 import { useTabBarOverlap } from '@/app/lib/glassTabBar';
 import { TYPE } from '@/app/lib/typography';
@@ -207,8 +208,8 @@ export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
           onPress={() => void retry()}
           accessibilityRole="button"
           accessibilityLabel="Reload Explore"
-          hitSlop={8}
-          style={{ marginTop: 20 }}
+          // marginTop 20 less the band's ~13pt above the label.
+          style={[TEXT_BUTTON_BAND, { marginTop: 7 }]}
         >
           <Text style={[TYPE.sectionLink, { color: colors.accent }]}>Reload</Text>
         </TouchableOpacity>
@@ -236,6 +237,14 @@ const INTEREST_SPINNER_MS = 450;
 
 /** The 44pt tap-target floor, met with height rather than hitSlop. */
 const SEARCH_BAR_HEIGHT = 44;
+
+/**
+ * A bare text button's touch band: 44 tall (app/lib/sizing.ts) around an 18pt
+ * sectionLink label, so it adds ~13pt above and below the text. Replaces the
+ * old 8-10pt hitSlop, which left these at 34-38. Call sites take the 13pt back
+ * out of an adjacent margin where moving the label would show.
+ */
+const TEXT_BUTTON_BAND = { minHeight: MIN_TAP_TARGET, justifyContent: 'center' } as const;
 
 /** Figma: 20px page gutters, 18px between the two columns. */
 const GUTTER = 20;
@@ -1036,7 +1045,8 @@ export default function ExploreScreen() {
             alignItems: 'center',
             gap: 10,
             paddingHorizontal: 20,
-            marginBottom: 14,
+            // 14 less the ~13pt the Clear button's 44pt band adds below its label.
+            marginBottom: 1,
           }}
         >
           <Text style={[TYPE.body, { flex: 1, color: colors.inkSecondary }]}>{resultSummary}</Text>
@@ -1044,7 +1054,7 @@ export default function ExploreScreen() {
             onPress={() => setFilters(EMPTY_FILTERS)}
             accessibilityRole="button"
             accessibilityLabel="Clear all filters"
-            hitSlop={10}
+            style={TEXT_BUTTON_BAND}
           >
             <Text style={[TYPE.sectionLink, { color: colors.accent }]}>Clear</Text>
           </TouchableOpacity>
@@ -1081,8 +1091,10 @@ export default function ExploreScreen() {
           onPress={() => setOrgFilters(EMPTY_ORG_FILTERS)}
           accessibilityRole="button"
           accessibilityLabel="Clear organization filters"
-          hitSlop={10}
-          style={{ marginTop: 4 }}
+          // Negative top margin: the band overlaps the copy above (inside the
+          // same column, so Android still routes the touch) and the label sits
+          // where marginTop 4 put it.
+          style={[TEXT_BUTTON_BAND, { marginTop: -9 }]}
         >
           <Text style={[TYPE.sectionLink, { color: colors.accent }]}>Clear filters</Text>
         </TouchableOpacity>
@@ -1354,8 +1366,8 @@ export default function ExploreScreen() {
                     onPress={() => setFilters(EMPTY_FILTERS)}
                     accessibilityRole="button"
                     accessibilityLabel="Clear all filters"
-                    style={{ marginTop: 12 }}
-                    hitSlop={10}
+                    // marginTop 12 less the band's ~13pt above the label.
+                    style={[TEXT_BUTTON_BAND, { marginTop: -1 }]}
                   >
                     <Text style={[TYPE.sectionLink, { color: colors.accent }]}>Clear filters</Text>
                   </TouchableOpacity>

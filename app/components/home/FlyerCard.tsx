@@ -16,6 +16,7 @@ import { formatDay, formatMonthDay, formatTimeCompact } from '@/app/components/h
 import BookmarkGlyph from '@/app/components/icons/BookmarkGlyph';
 import { cardLabel, NESTED_CONTROL_A11Y } from '@/app/lib/cardA11y';
 import { useElevation } from '@/app/lib/elevation';
+import { hitSlopFor } from '@/app/lib/sizing';
 import { useThemeColors } from '@/app/lib/themeColors';
 import LocationIcon from '@/assets/images/location.svg';
 import VerifiedIcon from '@/assets/images/verified.svg';
@@ -40,7 +41,8 @@ const FLYER_CARD_ASPECT = 236 / 164;
 const CORNER_INSET = 6;
 // 36, up from 32: the save button is the one control on the card you aim for
 // rather than tap anywhere, and 32 was easy to miss and open the event instead.
-// Any bigger and it starts crowding the date pill on a 164pt card.
+// Any bigger and it starts crowding the date pill on a 164pt card, so the last
+// 8pt to the 44 floor (app/lib/sizing.ts) is hitSlop, which lands on the card.
 const SAVE_BUTTON_SIZE = 36;
 // Minimum space kept between the pill's right end and the save button.
 const PILL_SAVE_GAP = 6;
@@ -170,6 +172,7 @@ export default function FlyerCard({
           e.stopPropagation();
           toggleSave();
         }}
+        hitSlop={hitSlopFor(SAVE_BUTTON_SIZE, SAVE_BUTTON_SIZE)}
         style={{
           position: 'absolute',
           top: CORNER_INSET,

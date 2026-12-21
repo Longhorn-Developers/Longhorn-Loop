@@ -25,7 +25,7 @@ import { ApiError, api } from '@/app/lib/api';
 import { useElevation } from '@/app/lib/elevation';
 import { openExternalUrl } from '@/app/lib/externalLink';
 import { org as orgKeys } from '@/app/lib/queryKeys';
-import { MIN_TAP_TARGET, hitSlopFor } from '@/app/lib/tapTarget';
+import { CONTROL_HEIGHT, MIN_TAP_TARGET, hitSlopFor } from '@/app/lib/sizing';
 import { useThemeColors } from '@/app/lib/themeColors';
 import CalendarIcon from '@/assets/images/calendar.svg';
 import PencilIcon from '@/assets/images/pencil.svg';
@@ -109,8 +109,12 @@ export default function OrgMeetingsSection({
       {meetings.isLoading ? (
         <ActivityIndicator color={colors.brand} />
       ) : meetings.isError ? (
-        <Pressable accessibilityRole="button" onPress={() => meetings.refetch()}>
-          <Text className="font-roboto text-[14px] text-lhlSecondaryTextGrey">
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => meetings.refetch()}
+          className="min-h-tap justify-center self-start"
+        >
+          <Text className="font-roboto text-control text-lhlSecondaryTextGrey">
             Couldn’t load meeting times. Tap to try again.
           </Text>
         </Pressable>
@@ -153,9 +157,10 @@ export default function OrgMeetingsSection({
               accessibilityRole="button"
               accessibilityLabel="Add a meeting time"
               onPress={() => setEditing('new')}
-              hitSlop={hitSlopFor(20)}
+              // Text-button floor (app/lib/sizing.ts): 44 tall, 14 label.
+              className="min-h-tap justify-center"
             >
-              <Text className="font-roboto-semibold text-[12px] text-lhlAccent">+ Add time</Text>
+              <Text className="font-roboto-semibold text-control text-lhlAccent">+ Add time</Text>
             </Pressable>
           ) : null}
         </View>
@@ -251,10 +256,10 @@ function MeetingCard({
         accessibilityRole="button"
         accessibilityLabel={`Add ${label || 'this meeting'} to your calendar, every week`}
         onPress={onAdd}
-        hitSlop={hitSlopFor(28)}
-        className="min-h-[28px] items-center justify-center rounded-full border border-lhlBorderSoft bg-lhlSurface px-[12px]"
+        hitSlop={hitSlopFor(CONTROL_HEIGHT.compact)}
+        className="min-h-control-sm items-center justify-center rounded-full border border-lhlBorderSoft bg-lhlSurface px-[14px]"
       >
-        <Text className="font-roboto-semibold text-[12px] text-lhlAccent">Add</Text>
+        <Text className="font-roboto-semibold text-control text-lhlAccent">Add</Text>
       </Pressable>
       {onEdit ? (
         <Pressable
@@ -395,7 +400,7 @@ function MeetingFormSheet({
 
         <Field error={errors.day_of_week}>
           <Text className="font-roboto-medium mb-[6px] text-[12px] text-lhlInk">Every</Text>
-          <View className="flex-row flex-wrap gap-[6px]">
+          <View className="flex-row flex-wrap gap-[8px]">
             {DAY_SHORT.map((d, i) => {
               const selected = day === i;
               return (
@@ -410,7 +415,7 @@ function MeetingFormSheet({
                   style={{ height: MIN_TAP_TARGET, minWidth: MIN_TAP_TARGET }}
                 >
                   <Text
-                    className={`font-roboto-medium text-[12px] ${
+                    className={`font-roboto-medium text-control ${
                       selected ? 'text-white' : 'text-lhlInk'
                     }`}
                   >

@@ -33,6 +33,7 @@ import { describeError } from '@/app/components/org/console/OrgOfficersSection';
 import {
   ConsoleButton,
   ConsoleRadio,
+  ConsoleScreenHeader,
   ConsoleToggle,
   SegmentedControl,
 } from '@/app/components/org/console/ConsoleUi';
@@ -43,12 +44,11 @@ import { useElevation } from '@/app/lib/elevation';
 import { useTabBarOverlap } from '@/app/lib/glassTabBar';
 import { org as orgKeys } from '@/app/lib/queryKeys';
 import { useThemeColors } from '@/app/lib/themeColors';
-import ArrowLeftIcon from '@/assets/images/arrow-left.svg';
 import ExternalLinkIcon from '@/assets/images/external-link.svg';
 import { checkExternalUrlInput } from '@/shared/externalUrl';
 import type { JoinExternalConfirm, JoinMethod, JoinUrlType } from '@/shared/orgMembership';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
 import React, { useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -240,7 +240,6 @@ export default function JoinSettingsScreen() {
   const elevation = useElevation();
   const colors = useThemeColors();
   const tabBarOverlap = useTabBarOverlap();
-  const router = useRouter();
   const queryClient = useQueryClient();
   const { id } = useLocalSearchParams<{ id: string }>();
   const orgId = Number(id);
@@ -347,21 +346,9 @@ export default function JoinSettingsScreen() {
           paddingBottom: 40 + tabBarOverlap,
         }}
       >
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Back"
-          hitSlop={12}
-          onPress={() => router.back()}
-          className="flex-row items-center gap-[14px] self-start"
-        >
-          <ArrowLeftIcon width={15} height={15} color={colors.ink} />
-          <Text
-            accessibilityRole="header"
-            className="font-roboto-semibold text-[19px] leading-[28.5px] text-lhlInk"
-          >
-            How people join
-          </Text>
-        </Pressable>
+        {/* The shared back + title row: a 44pt back target (min-h-tap) instead of
+            the 29pt hand-rolled copy that relied on hitSlop. */}
+        <ConsoleScreenHeader title="How people join" />
 
         {!draft ? (
           query.isError ? (

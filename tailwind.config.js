@@ -78,6 +78,34 @@ module.exports = {
         lhlTierGold: 'rgb(var(--lhl-tier-gold) / <alpha-value>)',
         lhlTierGoldFill: 'rgb(var(--lhl-tier-gold-fill) / <alpha-value>)',
       },
+      // The size scale from app/lib/sizing.ts, as classes, so a screen writes
+      // `min-h-control` instead of `min-h-[44px]` and every tab row, chip and
+      // button lands on the same three heights. Keep the two in step: the TS
+      // constants feed hitSlopFor and style objects, these feed className.
+      // (A plain require of the .ts file isn't possible here: this config is
+      // loaded by Node without a TS loader.)
+      height: {
+        'control-sm': '36px',
+        control: '44px',
+        'control-lg': '52px',
+        tap: '44px',
+      },
+      minHeight: {
+        'control-sm': '36px',
+        control: '44px',
+        'control-lg': '52px',
+        tap: '44px',
+        row: '48px',
+      },
+      width: { tap: '44px' },
+      minWidth: { tap: '44px' },
+      // Control labels. Line heights are set so a single line centres cleanly
+      // in its control without each call site adding leading-[..].
+      fontSize: {
+        tab: ['15px', { lineHeight: '20px' }],
+        control: ['14px', { lineHeight: '18px' }],
+        'control-lg': ['16px', { lineHeight: '20px' }],
+      },
       // Each weight is its own registered family (see app/_layout.tsx) because
       // React Native can't pick a weight off a single variable font. Use these
       // font-* utilities instead of pairing font-['Roboto-Flex'] with a

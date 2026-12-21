@@ -1,3 +1,4 @@
+import IconButton from '@/app/components/buttons/IconButton';
 import { useThemeColors } from '@/app/lib/themeColors';
 import LhlPillCross from '@/assets/icons/LhlPillCross';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
@@ -242,15 +243,18 @@ export default function TextInputField({
           theme so it survives dark mode.
         */}
         {clearable && (isFocused || forceFocusStyles) && (
-          <Pressable
+          // 44pt box, glyph on its right edge so the cross sits where it did.
+          // It was the bare 11pt cross plus 8 of slop: a 27pt target. -my
+          // keeps the field from growing to fit the box.
+          <IconButton
             onPressIn={(e) => e.preventDefault?.()}
             onPress={handleClear}
-            hitSlop={8}
-            accessibilityRole="button"
             accessibilityLabel="Clear text"
+            align="end"
+            className="-my-[12px]"
           >
-            <LhlPillCross size={11} color={colors.inkSecondary} />
-          </Pressable>
+            <LhlPillCross size={12} color={colors.inkSecondary} />
+          </IconButton>
         )}
         {rightAccessory}
       </Pressable>

@@ -42,7 +42,7 @@ import ProfileEmptyState from '@/app/components/profile/ProfileEmptyState';
 import { ApiError, api } from '@/app/lib/api';
 import { useElevation } from '@/app/lib/elevation';
 import { org as orgKeys } from '@/app/lib/queryKeys';
-import { MIN_TAP_TARGET, hitSlopFor } from '@/app/lib/tapTarget';
+import { MIN_TAP_TARGET } from '@/app/lib/sizing';
 import { useThemeColors } from '@/app/lib/themeColors';
 import {
   ORG_POSTS_PAGE_SIZE,
@@ -152,8 +152,12 @@ export default function OrgUpdatesTab({
       {query.isLoading ? (
         <ActivityIndicator className="mt-[12px]" color={colors.brand} />
       ) : query.isError ? (
-        <Pressable accessibilityRole="button" onPress={() => query.refetch()}>
-          <Text className="font-roboto text-[14px] text-lhlSecondaryTextGrey">
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => query.refetch()}
+          className="min-h-tap justify-center self-start"
+        >
+          <Text className="font-roboto text-control text-lhlSecondaryTextGrey">
             Couldn’t load updates. Tap to try again.
           </Text>
         </Pressable>
@@ -192,7 +196,7 @@ export default function OrgUpdatesTab({
           {query.isFetchingNextPage ? (
             <ActivityIndicator color={colors.brand} />
           ) : (
-            <Text className="font-roboto-semibold text-[13px] text-lhlAccent">
+            <Text className="font-roboto-semibold text-control text-lhlAccent">
               Show older updates
             </Text>
           )}
@@ -296,9 +300,11 @@ function PostCard({
               accessibilityLabel={post.pinned ? 'Unpin this update' : 'Pin this update to the top'}
               disabled={busy}
               onPress={onTogglePin}
-              hitSlop={hitSlopFor(18)}
+              // 44x44 text buttons (app/lib/sizing.ts) instead of an 18pt label
+              // padded with slop; "Pin" alone is only ~20 wide.
+              className="min-h-tap min-w-tap items-center justify-center"
             >
-              <Text className="font-roboto-semibold text-[12px] text-lhlAccent">
+              <Text className="font-roboto-semibold text-control text-lhlAccent">
                 {post.pinned ? 'Unpin' : 'Pin'}
               </Text>
             </Pressable>
@@ -309,9 +315,9 @@ function PostCard({
               accessibilityLabel="Delete this update"
               disabled={busy}
               onPress={onDelete}
-              hitSlop={hitSlopFor(18)}
+              className="min-h-tap min-w-tap items-center justify-center"
             >
-              <Text className="font-roboto-semibold text-[12px] text-lhlDestructiveRed">
+              <Text className="font-roboto-semibold text-control text-lhlDestructiveRed">
                 Delete
               </Text>
             </Pressable>

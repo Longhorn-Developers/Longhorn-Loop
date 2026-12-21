@@ -47,6 +47,7 @@
 // a third control that does nothing.
 
 import * as haptics from '@/app/lib/haptics';
+import { CONTROL_HEIGHT, CONTROL_LABEL, MIN_TAP_TARGET, hitSlopFor } from '@/app/lib/sizing';
 import { useThemeColors } from '@/app/lib/themeColors';
 import { FONT, TYPE } from '@/app/lib/typography';
 import { COLLEGES } from '@/shared/colleges';
@@ -313,12 +314,15 @@ function Chip({
       accessibilityLabel={
         count === undefined ? label : `${label}, ${count} event${count === 1 ? '' : 's'}`
       }
+      // Compact chip (app/lib/sizing.ts): 36 drawn, slop to 44. The wrapped
+      // rows below use gap 8 so neighbouring rows' slop meets but doesn't overlap.
+      hitSlop={hitSlopFor(CONTROL_HEIGHT.compact)}
       style={{
         flexDirection: 'row',
         alignItems: 'center',
         gap: 6,
-        minHeight: 36,
-        paddingHorizontal: 12,
+        minHeight: CONTROL_HEIGHT.compact,
+        paddingHorizontal: 14,
         borderRadius: 10,
         borderWidth: 1.5,
         opacity: empty ? 0.45 : 1,
@@ -330,7 +334,7 @@ function Chip({
       <Text
         style={{
           fontFamily: selected ? FONT.bold : FONT.semibold,
-          fontSize: 13,
+          fontSize: CONTROL_LABEL.control,
           color: selected ? colors.accent : colors.inkSecondary,
         }}
       >
@@ -417,8 +421,15 @@ export default function ExploreFilterSheet({
           disabled={!hasActiveFilters(filters)}
           accessibilityRole="button"
           accessibilityLabel="Clear all filters"
-          hitSlop={8}
-          style={{ opacity: hasActiveFilters(filters) ? 1 : 0.4, paddingHorizontal: 4 }}
+          // Drawn at the 44pt floor (app/lib/sizing.ts) instead of an 18pt line
+          // + slop; the header grows to it rather than leaning on slop the drag
+          // region and Android would both eat.
+          style={{
+            opacity: hasActiveFilters(filters) ? 1 : 0.4,
+            paddingHorizontal: 4,
+            minHeight: MIN_TAP_TARGET,
+            justifyContent: 'center',
+          }}
         >
           <Text style={[TYPE.sectionLink, { color: colors.accent }]}>Clear all</Text>
         </Pressable>
@@ -494,7 +505,7 @@ export default function ExploreFilterSheet({
 
           {/* --- Interests --- */}
           <GroupLabel text="Interests" context={interestContext} />
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 7 }}>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
             {TAXONOMY_BUCKETS.map((bucket) => (
               <Chip
                 key={bucket.id}
@@ -527,7 +538,7 @@ export default function ExploreFilterSheet({
             />
             {openRow === 'when' ? (
               <View style={{ paddingHorizontal: 13, paddingBottom: 12, gap: 7 }}>
-                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 7 }}>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
                   {WHEN_OPTIONS.map((option) => (
                     // Uncounted on purpose — see the `count` prop's note on Chip.
                     <Chip
@@ -552,7 +563,7 @@ export default function ExploreFilterSheet({
             />
             {openRow === 'perks' ? (
               <View style={{ paddingHorizontal: 13, paddingBottom: 12 }}>
-                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 7 }}>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
                   {EVENT_BENEFIT_OPTIONS.map((perk) => (
                     <Chip
                       key={perk}

@@ -41,7 +41,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import React, { useMemo } from 'react';
 import { Image, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { hitSlopFor } from '@/app/lib/tapTarget';
+import { MIN_TAP_TARGET } from '@/app/lib/sizing';
 
 /** Matches posterAspectRatio's portrait default on the detail screen. */
 const POSTER_ASPECT = 0.72;
@@ -108,7 +108,6 @@ export default function EventPreview() {
               }}
             >
               <TouchableOpacity
-                hitSlop={hitSlopFor(40, 40)}
                 onPress={() => {
                   haptics.tap();
                   close();
@@ -230,10 +229,11 @@ export default function EventPreview() {
 
 const makeStyles = (c: ThemeColors) =>
   StyleSheet.create({
+    // The 44 icon-button box (app/lib/sizing.ts) drawn, not slop around 40.
     backButton: {
       alignSelf: 'flex-start',
-      width: 40,
-      height: 40,
+      width: MIN_TAP_TARGET,
+      height: MIN_TAP_TARGET,
       alignItems: 'center',
       justifyContent: 'center',
     },

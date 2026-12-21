@@ -125,11 +125,7 @@ export default function PillDropdownField({
                   label={truncateText(option)}
                   isSelected={isSelected}
                   onPress={() => handlePillPress(option)}
-                  height={28}
                   gap={10}
-                  textSize={12}
-                  padding={9}
-                  iconSize={8}
                 />
               );
             })}

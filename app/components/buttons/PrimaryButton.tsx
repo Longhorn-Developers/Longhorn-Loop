@@ -75,7 +75,10 @@ export default function PrimaryButton({
     <Pressable
       accessibilityRole="button"
       accessibilityState={{ disabled: !!disabled || !!isLoading, busy: !!isLoading }}
-      className={`flex-row items-center justify-center gap-x-2 min-h-[55px] border rounded-lg px-2 relative ${borderColorClass} ${backgroundColorClass}`}
+      // min-h-control-lg (52): the app's one height for full-width primary
+      // actions (app/lib/sizing.ts). Was 55; ConsoleButton's large variant was
+      // 45; now the create wizard and Live Check-in agree.
+      className={`flex-row items-center justify-center gap-x-2 min-h-control-lg border rounded-lg px-2 relative ${borderColorClass} ${backgroundColorClass}`}
       disabled={disabled || isLoading}
       // Every primary action gets the same light tick, so screens built on this
       // button (the create wizard's Continue / Back / Post among them) don't each

@@ -25,6 +25,7 @@
 // are greyed and disabled while paused instead of being switched off — turning
 // them off would destroy the state that makes un-pausing lossless.
 
+import IconButton from '@/app/components/buttons/IconButton';
 import { useOnboarding } from '@/app/context/OnboardingContext';
 import { ApiError, api } from '@/app/lib/api';
 import { settings as settingsKeys } from '@/app/lib/queryKeys';
@@ -34,7 +35,7 @@ import ArrowLeftIcon from '@/assets/images/arrow-left.svg';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, Switch, Text, View } from 'react-native';
+import { ActivityIndicator, ScrollView, Switch, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import * as haptics from '@/app/lib/haptics';
 import { useInstantToggles } from '@/app/lib/useInstantToggles';
@@ -139,15 +140,16 @@ export default function FollowedOrgNotificationsScreen({
   return (
     <SafeAreaView className="flex-1 bg-lhlBackgroundColor" edges={['top']}>
       <View className="flex-row items-center px-[20px] py-[12px]">
-        <Pressable
-          accessibilityRole="button"
+        {/* A 44 box (app/lib/sizing.ts) instead of a 22pt arrow padded with
+            slop; the negative margins keep the header and title in place. */}
+        <IconButton
           accessibilityLabel="Back"
           onPress={onBack ?? (() => router.back())}
-          // 22pt arrow; 11 each side brings it to the 44pt floor (LOOP-312).
-          hitSlop={11}
+          align="start"
+          className="-my-[11px] -mr-[22px]"
         >
           <ArrowLeftIcon width={22} height={22} color={colors.ink} />
-        </Pressable>
+        </IconButton>
         <Text
           accessibilityRole="header"
           className="font-['Roboto-Flex'] ml-[12px] text-[18px] font-semibold text-lhlInk"

@@ -61,7 +61,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useThemeColors } from '@/app/lib/themeColors';
 import type { AvatarConfig } from '@/shared/avatar';
 import { BIO_WARN_REMAINING, MAX_BIO, normalizeBio } from '@/shared/bio';
-import { hitSlopFor } from '@/app/lib/tapTarget';
+import { CONTROL_HEIGHT, hitSlopFor } from '@/app/lib/sizing';
+import IconButton from '@/app/components/buttons/IconButton';
 
 /** Mirrors UNIQUE_CLASS_OPTIONS in app/(onboarding)/CreateAccount.tsx. */
 const UNIQUE_CLASS_OPTIONS = ['First Generation', 'International', 'Transfer', 'Not Applicable'];
@@ -308,9 +309,16 @@ export default function EditProfileScreen() {
       >
         {/* Header: back + Save, Save orange only once something changed */}
         <View className="flex-row items-center justify-between px-[20px] py-[12px]">
-          <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={handleBack}>
+          {/* 44 box (app/lib/sizing.ts) instead of a bare 22pt arrow with no
+              slop; -11 vertical margin keeps the header's height. */}
+          <IconButton
+            accessibilityLabel="Back"
+            onPress={handleBack}
+            align="start"
+            className="-my-[11px]"
+          >
             <ArrowLeftIcon width={22} height={22} color={colors.ink} />
-          </Pressable>
+          </IconButton>
 
           <Pressable
             accessibilityRole="button"
@@ -318,14 +326,16 @@ export default function EditProfileScreen() {
             accessibilityState={{ disabled: !isDirty || saveProfile.isPending }}
             disabled={!isDirty || saveProfile.isPending}
             onPress={handleSave}
-            className={`rounded-[6px] border px-[18px] py-[6px] ${
+            // Compact header button + slop to 44 (app/lib/sizing.ts); was ~30.
+            hitSlop={hitSlopFor(CONTROL_HEIGHT.compact)}
+            className={`min-h-control-sm justify-center rounded-[6px] border px-[18px] ${
               isDirty
                 ? 'border-lhlBurntOrange bg-lhlBurntOrange'
                 : 'border-lhlMutedBorder bg-lhlSurface'
             }`}
           >
             <Text
-              className={`font-['Roboto-Flex'] text-[13px] font-semibold ${
+              className={`font-['Roboto-Flex'] text-control font-semibold ${
                 isDirty ? 'text-white' : 'text-lhlSecondaryTextGrey'
               }`}
             >
@@ -353,9 +363,9 @@ export default function EditProfileScreen() {
               accessibilityRole="button"
               accessibilityLabel="Try again"
               onPress={() => refetch()}
-              className="mt-[18px] rounded-full bg-lhlBurntOrange px-[22px] py-[9px]"
+              className="mt-[18px] min-h-control justify-center rounded-full bg-lhlBurntOrange px-[22px]"
             >
-              <Text className="font-['Roboto-Flex'] text-[13px] font-semibold text-white">
+              <Text className="font-['Roboto-Flex'] text-control font-semibold text-white">
                 Try again
               </Text>
             </Pressable>
@@ -381,9 +391,11 @@ export default function EditProfileScreen() {
                 accessibilityRole="button"
                 accessibilityLabel="Edit photo"
                 onPress={() => router.push('/profile/edit-picture')}
-                className="mt-[10px] rounded-full border border-lhlInk bg-lhlSurface px-[16px] py-[5px]"
+                // Compact pill + slop to 44 (app/lib/sizing.ts); was ~26 / 12px.
+                hitSlop={hitSlopFor(CONTROL_HEIGHT.compact)}
+                className="mt-[10px] min-h-control-sm justify-center rounded-full border border-lhlInk bg-lhlSurface px-[16px]"
               >
-                <Text className="font-['Roboto-Flex'] text-[12px] font-medium text-lhlInk">
+                <Text className="font-['Roboto-Flex'] text-control font-medium text-lhlInk">
                   Edit photo
                 </Text>
               </Pressable>
@@ -458,7 +470,10 @@ export default function EditProfileScreen() {
                       <Pressable
                         accessibilityRole="button"
                         accessibilityLabel={`Remove ${meta.label}`}
-                        hitSlop={10}
+                        // 14pt badge padded to the 44 floor (app/lib/sizing.ts);
+                        // 10 each side only reached 34. Slop, not a 44 box, so
+                        // the badge doesn't swallow the 30pt square under it.
+                        hitSlop={hitSlopFor(14, 14)}
                         disabled={removeSocial.isPending}
                         onPress={() => removeSocial.mutate(social.platform)}
                         className="absolute right-0 top-0 h-[14px] w-[14px] items-center justify-center rounded-full bg-lhlDestructiveRed"
@@ -540,14 +555,16 @@ export default function EditProfileScreen() {
                         setMajors(kept);
                         setDroppedMajors(removed);
                       }}
-                      className={`rounded-full border px-[14px] py-[7px] ${
+                      // Compact chip + slop to 44 (app/lib/sizing.ts); was ~30 / 12px.
+                      hitSlop={hitSlopFor(CONTROL_HEIGHT.compact)}
+                      className={`min-h-control-sm justify-center rounded-full border px-[14px] ${
                         isSelected
                           ? 'border-lhlBurntOrange bg-lhlBurntOrange'
                           : 'border-lhlMutedBorder bg-lhlSurface'
                       }`}
                     >
                       <Text
-                        className={`font-['Roboto-Flex'] text-[12px] font-medium ${
+                        className={`font-['Roboto-Flex'] text-control font-medium ${
                           isSelected ? 'text-white' : 'text-lhlSecondaryTextGrey'
                         }`}
                       >
@@ -599,14 +616,16 @@ export default function EditProfileScreen() {
                             : [...prev, option],
                         )
                       }
-                      className={`rounded-full border px-[14px] py-[7px] ${
+                      // Compact chip + slop to 44 (app/lib/sizing.ts); was ~30 / 12px.
+                      hitSlop={hitSlopFor(CONTROL_HEIGHT.compact)}
+                      className={`min-h-control-sm justify-center rounded-full border px-[14px] ${
                         isSelected
                           ? 'border-lhlBurntOrange bg-lhlBurntOrange'
                           : 'border-lhlMutedBorder bg-lhlSurface'
                       }`}
                     >
                       <Text
-                        className={`font-['Roboto-Flex'] text-[12px] font-medium ${
+                        className={`font-['Roboto-Flex'] text-control font-medium ${
                           isSelected ? 'text-white' : 'text-lhlSecondaryTextGrey'
                         }`}
                       >
@@ -659,8 +678,11 @@ export default function EditProfileScreen() {
                 <Pressable
                   accessibilityRole="button"
                   onPress={() => setIsEditingInterests((v) => !v)}
+                  // 44 box and 14pt label (app/lib/sizing.ts); the negative
+                  // margin stops it from pushing the label row taller.
+                  className="-my-[12px] min-h-tap min-w-tap items-end justify-center"
                 >
-                  <Text className="font-['Roboto-Flex'] text-[12px] font-semibold text-lhlAccent">
+                  <Text className="font-['Roboto-Flex'] text-control font-semibold text-lhlAccent">
                     {isEditingInterests ? 'Done' : 'Edit'}
                   </Text>
                 </Pressable>

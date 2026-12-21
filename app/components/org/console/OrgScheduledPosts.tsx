@@ -33,7 +33,6 @@ import {
 import { ApiError, api } from '@/app/lib/api';
 import { useElevation } from '@/app/lib/elevation';
 import { org as orgKeys } from '@/app/lib/queryKeys';
-import { hitSlopFor } from '@/app/lib/tapTarget';
 import { useThemeColors } from '@/app/lib/themeColors';
 import CalendarIcon from '@/assets/images/calendar.svg';
 import ChevronRightIcon from '@/assets/images/chevron-right.svg';
@@ -172,10 +171,11 @@ export default function OrgScheduledPosts({
                     accessibilityRole="button"
                     accessibilityLabel={`Cancel scheduled update: ${headline}`}
                     disabled={busy}
-                    hitSlop={hitSlopFor(18)}
                     onPress={() => setCancelling(post)}
+                    // A 44 box (app/lib/sizing.ts), not an 18pt label + slop.
+                    className="min-h-tap min-w-tap items-center justify-center"
                   >
-                    <Text className="font-roboto-semibold text-[12px] text-lhlDestructiveRed">
+                    <Text className="font-roboto-semibold text-control text-lhlDestructiveRed">
                       Cancel
                     </Text>
                   </Pressable>

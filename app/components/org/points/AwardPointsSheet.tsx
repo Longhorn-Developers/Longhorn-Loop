@@ -37,6 +37,7 @@ import type {
 } from '@/app/components/org/points/pointsTypes';
 import { ApiError, api } from '@/app/lib/api';
 import { org as orgKeys } from '@/app/lib/queryKeys';
+import { CONTROL_HEIGHT, hitSlopFor } from '@/app/lib/sizing';
 import { useThemeColors } from '@/app/lib/themeColors';
 import { MAX_MANUAL_AWARD_POINTS, MAX_MANUAL_AWARD_REASON } from '@/shared/orgPoints';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -199,14 +200,15 @@ export default function AwardPointsSheet({
                     accessibilityRole="radio"
                     accessibilityState={{ selected }}
                     onPress={() => setCategoryId(c.id)}
-                    className={`rounded-full border px-[12px] py-[7px] ${
+                    hitSlop={hitSlopFor(CONTROL_HEIGHT.compact)}
+                    className={`min-h-control-sm justify-center rounded-full border px-[14px] ${
                       selected
                         ? 'border-lhlBurntOrange bg-lhlBurntOrange'
                         : 'border-lhlMutedBorder bg-lhlSurface'
                     }`}
                   >
                     <Text
-                      className={`font-roboto text-[13px] ${selected ? 'text-white' : 'text-lhlInk'}`}
+                      className={`font-roboto text-control ${selected ? 'text-white' : 'text-lhlInk'}`}
                     >
                       {c.name}
                     </Text>

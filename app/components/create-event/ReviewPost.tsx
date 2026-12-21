@@ -41,7 +41,6 @@ import {
 } from '@/app/context/CreateEventContext';
 import { INTEREST_CATEGORIES } from '@/app/lib/interestCategories';
 import { useThemeColors } from '@/app/lib/themeColors';
-import { hitSlopFor } from '@/app/lib/tapTarget';
 import ImageIcon from '@/assets/images/image.svg';
 import RepeatIcon from '@/assets/images/repeat.svg';
 import { describeOccurrences, formatEventCount } from '@/shared/eventRecurrence';
@@ -260,8 +259,9 @@ export default function ReviewPost() {
  * Figma "Posting as" / "When" / "Where" / "Bucket & tags": 12 top and bottom,
  * the copy 16 in and 294 wide -- a 12pt label (14 box), 2, then the value at
  * 16pt on a 19pt line, wrapping (the frame's When and Bucket rows are two
- * lines, 78 tall; the others one, 59). The 12pt Edit sits 16 from the right
- * edge, vertically centred, 12 after the copy (310 -> 322).
+ * lines, 78 tall; the others one, 59). Edit sits 16 from the right edge,
+ * vertically centred, 12 after the copy. The frame's 12pt Edit is the 14pt
+ * control floor in a 44 box (app/lib/sizing.ts), which the 59pt row absorbs.
  */
 function DetailRow({ label, value, onEdit }: { label: string; value: string; onEdit: () => void }) {
   return (
@@ -281,10 +281,9 @@ function DetailRow({ label, value, onEdit }: { label: string; value: string; onE
           haptics.tap();
           onEdit();
         }}
-        hitSlop={hitSlopFor(14, 22)}
-        className="ml-[12px]"
+        className="ml-[12px] min-h-tap min-w-tap items-end justify-center"
       >
-        <Text className="font-roboto-semibold text-[12px] leading-[14px] text-lhlAccent">Edit</Text>
+        <Text className="font-roboto-semibold text-control text-lhlAccent">Edit</Text>
       </Pressable>
     </View>
   );
