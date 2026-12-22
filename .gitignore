@@ -49,6 +49,7 @@ app-example
 
 # Project context
 Longhorn_Loop_Readme.md
+docs/scrapers.md
 
 
 
@@ -56,3 +57,4 @@ Longhorn_Loop_Readme.md
 # SAML SP key pair (server/scripts/gen-saml-sp-cert.sh). The private key
 # signs us in to UT; it lives in Worker secrets and the password manager only.
 .saml-keys/
+.vscode/mcp.json

@@ -25,6 +25,14 @@
         "SENTRY_DISABLE_AUTO_UPLOAD": "true"
       }
     },
+    "iso": {
+      "extends": "preview",
+      "environment": "preview",
+      "channel": "iso",
+      "env": {
+        "EXPO_PUBLIC_UT_SIGN_IN_ENABLED": "true"
+      }
+    },
     "production": {
       "channel": "production",
       "autoIncrement": true,

@@ -91,6 +91,11 @@ SAML_RETURN_URLS = "longhornloop://auth/ut,https://auth.longhorndevelopers.org/s
 # redeploy loop-auth only once ISO signs off (and flip UT_SIGN_IN_ENABLED in
 # app/lib/utSignIn.ts for new builds).
 SAML_SIGN_IN_ENABLED = "false"
+# To let ONLY UT ISO's test build sign in while paused, set the secret
+# SAML_TESTER_KEY to the key that build carries (EAS variable
+# EXPO_PUBLIC_UT_TESTER_KEY, `iso` profile). No deploy needed, either way:
+#   npx wrangler secret put SAML_TESTER_KEY -c wrangler.auth.toml
+#   npx wrangler secret delete SAML_TESTER_KEY -c wrangler.auth.toml   (shuts it off)
 
 # Set to an AuthnContextClassRef (e.g. "https://refeds.org/profile/mfa") only
 # if UT says Duo must be requested and asserted explicitly for this app.

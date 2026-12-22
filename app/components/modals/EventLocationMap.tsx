@@ -1,4 +1,6 @@
 import { useThemeColors } from '@/app/lib/themeColors';
+import MapUnavailable from '@/app/components/MapUnavailable';
+import { NATIVE_MAPS_AVAILABLE } from '@/app/lib/nativeMaps';
 import WalkIcon from '@/assets/images/walk.svg';
 import React, { useCallback, useRef } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
@@ -32,7 +34,7 @@ interface EventLocationMapProps {
 
 // The native map: event pin, optional user pin, and a line between them. The
 // .web sibling renders a fallback message.
-export default function EventLocationMap({
+function NativeEventLocationMap({
   event,
   label,
   user,
@@ -200,3 +202,10 @@ const styles = StyleSheet.create({
   caption: { position: 'absolute', bottom: 8, left: 10 },
   captionText: { fontSize: 11 },
 });
+
+// A keyless Android build crashes the moment a MapView mounts (see
+// app/lib/nativeMaps.ts), so the choice is made here, above every hook, rather
+// than at each call site.
+export default function EventLocationMap(props: EventLocationMapProps) {
+  return NATIVE_MAPS_AVAILABLE ? <NativeEventLocationMap {...props} /> : <MapUnavailable />;
+}

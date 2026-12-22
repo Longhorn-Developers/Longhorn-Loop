@@ -3,6 +3,8 @@ import { ApiEvent } from '@/app/components/EventCard';
 import { buildMapMarkers, clusterDiameter, type ClusterMarker } from '@/app/lib/mapClusters';
 import { useAnimatedValue } from '@/app/lib/useAnimatedValue';
 import { useThemeColors } from '@/app/lib/themeColors';
+import MapUnavailable from '@/app/components/MapUnavailable';
+import { NATIVE_MAPS_AVAILABLE } from '@/app/lib/nativeMaps';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Easing, Platform, Text, View } from 'react-native';
 import MapView, { Marker } from 'react-native-maps';
@@ -91,7 +93,7 @@ interface MapViewWrapperProps {
   onRegionSettled?: (region: MapRegion) => void;
 }
 
-export default function MapViewWrapper({
+function NativeMapViewWrapper({
   events,
   dimmedEvents,
   selectedEventId,
@@ -394,4 +396,11 @@ function ClusterBubble({
       </View>
     </Marker>
   );
+}
+
+// A keyless Android build crashes the moment a MapView mounts (see
+// app/lib/nativeMaps.ts), so the choice is made here, above every hook, rather
+// than at each call site.
+export default function MapViewWrapper(props: MapViewWrapperProps) {
+  return NATIVE_MAPS_AVAILABLE ? <NativeMapViewWrapper {...props} /> : <MapUnavailable />;
 }
