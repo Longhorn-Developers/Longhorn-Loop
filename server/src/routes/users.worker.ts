@@ -52,8 +52,9 @@ import { NOT_DRAFT_CONDITION } from '../lib/eventVisibility';
 import { buildingByCode, listBuildings } from '../lib/utBuildings';
 import { profileEventFilterClause } from '../lib/profileEventFilter';
 import { deleteUserR2Objects, runAfterResponse, userOwnedR2Keys } from '../lib/r2Cleanup';
-import { REPORT_HIDE_THRESHOLD } from './events.worker';
-import { EVENT_NOT_HIDDEN } from '../lib/moderation/visibility';
+import { moderate } from '../lib/moderation';
+import { getState } from '../lib/moderation/state';
+import { EVENT_NOT_HIDDEN, isHiddenState } from '../lib/moderation/visibility';
 
 export const userRoutes = new Hono<{ Bindings: Env }>();
 
@@ -669,6 +670,17 @@ userRoutes.patch('/me/profile', async (c) => {
       .run();
   }
 
+  // A bio that was taken down comes back once it is changed to something that
+  // passes. Any other bio is not checked (LOOP-402 leaves that for later).
+  if (bio !== undefined && isHiddenState(await getState(c.env.DB, 'profile', userId))) {
+    await moderate(c, {
+      contentType: 'profile',
+      contentId: userId,
+      trigger: 'edit',
+      authorUserId: userId,
+    });
+  }
+
   // Interests and majors are replace-all, matching the onboarding endpoint.
   // Both are only touched when the key is present, so a PATCH that saves just
   // a bio can't wipe either of them.
@@ -896,8 +908,8 @@ function windowFor(tab: MyEventTab): string {
  *   UPCOMING_CONDITION does not exclude it, and is deliberately left alone
  *   here: it is shared with the org console and the public profile grids
  *   (orgs.worker.ts imports it), whose cancelled-event rules are their own.
- * - Reported by the caller, or past REPORT_HIDE_THRESHOLD reports from anyone:
- *   the same two rules as loadCandidates in feed.worker.ts.
+ * - Reported by the caller, or hidden by moderation (LOOP-402): the same two
+ *   rules as loadCandidates in feed.worker.ts.
  *
  * Posted is exempt. It is the host's own record, and its Manage sheet is how a
  * host deletes an event -- hiding a mass-reported event from its own host
@@ -912,11 +924,10 @@ function hiddenFromCollection(tab: MyEventTab, userId: number): { sql: string; p
   return {
     sql: `AND COALESCE(e.status, 'active') <> 'cancelled'
           AND ${EVENT_NOT_HIDDEN}
-          AND (SELECT COUNT(*) FROM event_reports er WHERE er.event_id = e.id) < ?
           AND NOT EXISTS (
             SELECT 1 FROM event_reports er2 WHERE er2.event_id = e.id AND er2.user_id = ?
           )`,
-    params: [REPORT_HIDE_THRESHOLD, userId],
+    params: [userId],
   };
 }
 
@@ -1573,7 +1584,7 @@ userRoutes.get('/me/blocks', async (c) => {
 
 /** The subset of a user row a stranger may see. Notably not `email`. */
 const PUBLIC_USER_COLUMNS =
-  'id, first_name, last_name, avatar, avatar_config, profile_photo_url, bio, year_classification, unique_classification';
+  'id, first_name, last_name, avatar, avatar_config, profile_photo_url, bio, year_classification, unique_classification, moderation_state';
 
 // GET /users/:userId/profile
 //
@@ -1658,6 +1669,9 @@ userRoutes.get('/:userId/profile', async (c) => {
   return c.json({
     user: {
       ...dbUser,
+      // Taken down after a report (LOOP-402). Only its owner still sees it.
+      bio: isHiddenState(dbUser.moderation_state) && targetId !== viewerId ? null : dbUser.bio,
+      moderation_state: undefined,
       unique_classification: parseUniqueClassification(dbUser.unique_classification),
       majors: majors.results.map((r) => r.major),
       tags: tags.results.map((r) => r.tag),

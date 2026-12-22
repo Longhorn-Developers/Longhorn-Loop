@@ -169,15 +169,30 @@ function policyInput(content: ModerationContent, hint: string) {
   };
 }
 
-export function runPolicy(ai: Ai, content: ModerationContent, wordHits: number): Promise<AiCall> {
+/** Reason codes only, and only from our own list (reports.ts reportedAs). */
+const reportHint = (codes: string[]): string =>
+  codes.length > 0
+    ? `\n\nReaders reported this post as: ${codes.join(', ')}. Reports are often wrong.`
+    : '';
+
+export function runPolicy(
+  ai: Ai,
+  content: ModerationContent,
+  wordHits: number,
+  reported: string[] = [],
+): Promise<AiCall> {
   const hint =
-    wordHits > 0
+    (wordHits > 0
       ? '\n\nA simple word filter matched something in this post. It is often wrong.'
-      : '';
+      : '') + reportHint(reported);
   return call(ai, POLICY_MODEL, policyInput(content, hint), parsePolicy);
 }
 
 /** Not told what the first two said, so it cannot simply agree with them. */
-export function runSecondLook(ai: Ai, content: ModerationContent): Promise<AiCall> {
-  return call(ai, SECOND_LOOK_MODEL, policyInput(content, ''), parsePolicy);
+export function runSecondLook(
+  ai: Ai,
+  content: ModerationContent,
+  reported: string[] = [],
+): Promise<AiCall> {
+  return call(ai, SECOND_LOOK_MODEL, policyInput(content, reportHint(reported)), parsePolicy);
 }

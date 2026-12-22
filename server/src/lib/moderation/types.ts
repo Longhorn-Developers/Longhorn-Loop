@@ -1,7 +1,17 @@
 // Shared shapes for the moderation checks (LOOP-402).
 
-export type ContentType = 'event' | 'announcement' | 'org_post';
-export type Trigger = 'create' | 'edit' | 'publish';
+export type ContentType = 'event' | 'announcement' | 'org_post' | 'profile';
+/** An announcement is reported by reporting its event. */
+export type ReportableType = Exclude<ContentType, 'announcement'>;
+
+/**
+ * Why a check ran. The first three follow something the author did.
+ *   report            the first report
+ *   report_threshold  enough reports to leave feeds; only the larger model
+ */
+export type Trigger = 'create' | 'edit' | 'publish' | 'report' | 'report_threshold';
+
+export type ReportOutcome = 'kept' | 'limited' | 'removed';
 
 /** The words a reader would see, and nothing else. */
 export type ModerationContent = {
@@ -54,6 +64,9 @@ export type ModerationJob = {
   contentType: ContentType;
   contentId: number;
   trigger: Trigger;
-  /** Whoever wrote the words being checked, which on an edit is the editor. */
-  authorUserId: number;
+  /**
+   * Whoever wrote the words being checked, which on an edit is the editor. Null
+   * for a scraped event, which nobody here posted.
+   */
+  authorUserId: number | null;
 };

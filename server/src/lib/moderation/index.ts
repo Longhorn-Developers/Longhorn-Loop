@@ -19,9 +19,11 @@ import {
   RETENTION_DAYS,
   RETRY_BATCH,
   RETRY_DELAY_MINUTES,
+  STAY_OUT_POINTS,
 } from './config';
 import { loadContent } from './content';
-import { decide, needsSecondLook } from './decide';
+import { decide, decideAlone, needsSecondLook } from './decide';
+import { reportedAs, reportTotals, settleReports } from './reports';
 import { getState, notifyAuthor, release, setState } from './state';
 import {
   AI_UNAVAILABLE,
@@ -42,6 +44,7 @@ const answered = (call: AiCall): AiVerdict | null =>
 export async function checkContent(
   ai: Ai | undefined,
   content: ModerationContent,
+  opts: { largerOnly?: boolean; reported?: string[] } = {},
 ): Promise<CheckOutcome> {
   const wordHits = countWordHits(content);
   const unavailable = (calls: AiCall[]): CheckOutcome => ({
@@ -52,9 +55,16 @@ export async function checkContent(
   });
   if (!ai) return unavailable([]);
 
+  if (opts.largerOnly) {
+    const only = await runSecondLook(ai, content, opts.reported);
+    const verdict = answered(only);
+    if (!verdict) return unavailable([only]);
+    return { ...decideAlone(verdict), calls: [only], wordHits };
+  }
+
   const [guardCall, policyCall] = await Promise.all([
     runGuard(ai, content),
-    runPolicy(ai, content, wordHits),
+    runPolicy(ai, content, wordHits, opts.reported),
   ]);
   const calls = [guardCall, policyCall];
   const guard = answered(guardCall);
@@ -63,12 +73,37 @@ export async function checkContent(
 
   let second: AiVerdict | null = null;
   if (needsSecondLook(guard, policy)) {
-    const secondCall = await runSecondLook(ai, content);
+    const secondCall = await runSecondLook(ai, content, opts.reported);
     calls.push(secondCall);
     second = answered(secondCall);
     if (!second) return unavailable(calls);
   }
   return { ...decide(guard, policy, second), calls, wordHits };
+}
+
+const isReportReview = (t: Trigger) => t === 'report' || t === 'report_threshold';
+
+/**
+ * Whether a decision takes effect. 'log' lets authors' posts through whatever
+ * the AI says, but a report is a person saying something is wrong, so it is
+ * answered in that mode too. And so is an edit to a post a report took down,
+ * or fixing it would not bring it back.
+ */
+async function acts(env: Env, job: ModerationJob): Promise<boolean> {
+  if (isEnforcing(env)) return true;
+  if (moderationMode(env) === 'off') return false;
+  if (isReportReview(job.trigger)) return true;
+  if (job.trigger !== 'edit') return false;
+  const state = await getState(env.DB, job.contentType, job.contentId);
+  return state !== null && state !== 'visible';
+}
+
+async function optionsFor(db: D1Database, job: ModerationJob) {
+  if (!isReportReview(job.trigger) || job.contentType === 'announcement') return {};
+  return {
+    largerOnly: job.trigger === 'report_threshold',
+    reported: await reportedAs(db, job.contentType, job.contentId),
+  };
 }
 
 /** Saves the pending row. Null when the post is already gone. */
@@ -131,10 +166,20 @@ async function applyDecision(
 ): Promise<ModerationResult> {
   const before = await getState(db, job.contentType, job.contentId);
   let state: ModerationState = STATE_FOR[outcome.decision];
-  // An outage says nothing about an edit, so a post that was already public
-  // keeps its place until the retry has a real answer.
-  if (outcome.reason === AI_UNAVAILABLE && job.trigger === 'edit' && before) {
-    state = before === 'pending' ? 'limited' : before;
+  let reason: ModerationResult['reason'] = outcome.reason;
+  const failed = outcome.reason === AI_UNAVAILABLE;
+  // An outage says nothing about an edit or a report, so a post that was
+  // already public keeps its place until the retry has a real answer.
+  const isNew = job.trigger === 'create' || job.trigger === 'publish';
+  if (failed && !isNew && before) state = before === 'pending' ? 'limited' : before;
+
+  // Enough people object that the AI's "looks fine" is not the last word.
+  if (state === 'visible' && job.contentType !== 'announcement') {
+    const { points } = await reportTotals(db, job.contentType, job.contentId);
+    if (points >= STAY_OUT_POINTS) {
+      state = 'limited';
+      reason = 'reported';
+    }
   }
 
   if (state === 'visible') await release(db, job.contentType, job.contentId);
@@ -144,18 +189,22 @@ async function applyDecision(
   if (state !== before && !(before === 'pending' && state === 'visible')) {
     await notifyAuthor(db, job.authorUserId, job.contentType, job.contentId, {
       state,
-      reason: outcome.reason,
+      reason,
     });
   }
-  return { state, reason: outcome.reason };
+  if (isReportReview(job.trigger) && !failed && job.contentType !== 'announcement') {
+    await settleReports(db, job.contentType, job.contentId, outcome.decision);
+  }
+  return { state, reason };
 }
 
 async function runCheck(env: Env, job: ModerationJob): Promise<ModerationResult | null> {
-  const enforce = isEnforcing(env);
+  let enforce = isEnforcing(env);
   try {
-    const check = await openCheck(env.DB, moderationMode(env), job);
+    enforce = await acts(env, job);
+    const check = await openCheck(env.DB, enforce ? 'enforce' : 'log', job);
     if (!check) return null;
-    const outcome = await checkContent(env.AI, check.content);
+    const outcome = await checkContent(env.AI, check.content, await optionsFor(env.DB, job));
     await closeCheck(env.DB, check.id, outcome);
     return enforce ? await applyDecision(env.DB, job, outcome) : null;
   } catch (err) {
@@ -186,8 +235,12 @@ export async function moderate(
 ): Promise<ModerationResult | null> {
   const mode = moderationMode(c.env);
   if (mode === 'off') return null;
-  const task = runCheck(c.env, job);
-  if (mode === 'enforce') return task;
+  const held = acts(c.env, job).catch(() => false);
+  const task = held.then(() => runCheck(c.env, job));
+  // A reporter is not kept waiting: they are told how it went later.
+  const waits =
+    mode === 'enforce' ? !isReportReview(job.trigger) : job.trigger === 'edit' && (await held);
+  if (waits) return task;
   try {
     c.executionCtx.waitUntil(task);
   } catch {
@@ -201,7 +254,7 @@ type OpenRow = {
   content_type: ContentType;
   content_id: number;
   trigger: Trigger;
-  author_user_id: number;
+  author_user_id: number | null;
   content_json: string;
   mode: string;
   superseded: number;
@@ -216,7 +269,8 @@ export async function retryPending(env: Env): Promise<{ retried: number }> {
     `SELECT m.id, m.content_type, m.content_id, m.trigger, m.author_user_id, m.content_json, m.mode,
             EXISTS (SELECT 1 FROM moderation_checks n
                      WHERE n.content_type = m.content_type AND n.content_id = m.content_id
-                       AND n.id > m.id) AS superseded
+                       AND n.id > m.id AND n.mode = 'enforce'
+                       AND n.trigger IN ('create', 'edit', 'publish')) AS superseded
        FROM moderation_checks m
       WHERE m.next_attempt_at IS NOT NULL AND m.next_attempt_at <= datetime('now')
       ORDER BY m.next_attempt_at LIMIT ?`,
@@ -237,20 +291,29 @@ export async function retryPending(env: Env): Promise<{ retried: number }> {
     if (row.mode === 'enforce') {
       // Turned off with posts still waiting: let them out rather than leave
       // them held back by a check that is never going to run.
-      if (!isEnforcing(env)) {
-        await release(env.DB, job.contentType, job.contentId);
+      // A report review is not holding anything back that way, so just stop.
+      if (!(await acts(env, job))) {
+        if (!isReportReview(job.trigger)) await release(env.DB, job.contentType, job.contentId);
         await finish(env.DB, row.id);
         continue;
       }
       // Edited since, and that edit has its own check. Deciding on the old
       // words now could undo the answer about the new ones.
-      if (Number(row.superseded) === 1) {
+      if (Number(row.superseded) === 1 && !isReportReview(job.trigger)) {
         await finish(env.DB, row.id);
         continue;
       }
     }
     if (moderationMode(env) === 'off' || !env.AI) continue;
-    const outcome = await checkContent(env.AI, JSON.parse(row.content_json) as ModerationContent);
+    // A report is about whatever is there now, edited since or not.
+    const now = isReportReview(job.trigger)
+      ? await loadContent(env.DB, job.contentType, job.contentId)
+      : { content: JSON.parse(row.content_json) as ModerationContent };
+    if (!now) {
+      await finish(env.DB, row.id);
+      continue;
+    }
+    const outcome = await checkContent(env.AI, now.content, await optionsFor(env.DB, job));
     await closeCheck(env.DB, row.id, outcome);
     if (row.mode === 'enforce') await applyDecision(env.DB, job, outcome);
     retried += 1;

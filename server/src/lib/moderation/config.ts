@@ -23,9 +23,19 @@ export const MAX_ATTEMPTS = 8;
 export const RETRY_DELAY_MINUTES = 15;
 export const RETENTION_DAYS = 90;
 
+// Reports (reports.ts).
+export const UNFEED_POINTS = 5;
+export const STAY_OUT_POINTS = 10;
+export const NEW_ACCOUNT_DAYS = 14;
+export const NEW_ACCOUNT_POINTS = 0.5;
+/** This many wrong reports in a row and the next ones are worth nothing. */
+export const WRONG_STREAK = 3;
+export const OFF_MODE_HIDE_COUNT = 5;
+
 /**
  *   off      nothing runs
- *   log      checks run behind the response and are only recorded
+ *   log      checks run behind the response and are only recorded. Reports are
+ *            still acted on
  *   enforce  posts wait for the checks, and the decision takes effect
  */
 export type ModerationMode = 'off' | 'log' | 'enforce';

@@ -39,19 +39,23 @@ export type ModerationNotice = { title: string; body: string };
 /** Null when there is nothing to tell the author: the post is simply live. */
 export function moderationNotice(
   result: ModerationResult | null | undefined,
-  noun: 'event' | 'update' | 'announcement' = 'event',
+  noun: 'event' | 'update' | 'announcement' | 'bio' = 'event',
 ): ModerationNotice | null {
   if (!result || result.state === 'visible') return null;
   if (result.state === 'limited') {
     return {
-      title: `Your ${noun} is live, but not in feeds yet`,
+      title: `Your ${noun} is live, but not in feeds`,
       body:
-        'Anyone with the link can see it. Our automatic check wasn’t sure about it, ' +
-        'so we’re not recommending it for now. You can edit it to try again.',
+        result.reason === 'reported'
+          ? 'Anyone with the link can see it. Several people reported it, so we’re not ' +
+            'recommending it.'
+          : 'Anyone with the link can see it. Our automatic check wasn’t sure about it, ' +
+            'so we’re not recommending it for now. You can edit it to try again.',
     };
   }
   return {
-    title: `Your ${noun} wasn’t published`,
+    // True whether it never went out or was taken down later.
+    title: `Your ${noun} isn’t public`,
     body: `${moderationReasonText(result.reason)} Only you can see it. You can edit it to try again.`,
   };
 }
