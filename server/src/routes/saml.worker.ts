@@ -14,7 +14,8 @@
  *   POST /saml/token     the app swaps its one-time code for a session token
  *
  * login / acs / token are PAUSED unless SAML_SIGN_IN_ENABLED = "true" — off
- * until UT ISO approves (LOOP-390); see signInPaused().
+ * until UT ISO approves (LOOP-390); see signInPaused(). ISO's own test build is
+ * let through while paused, if SAML_TESTER_KEY is set.
  *
  * The flow, and why it hands the app a code instead of a token, is in
  * lib/samlFlow.ts; what makes a Response trustworthy is in
@@ -26,6 +27,7 @@ import { Hono, type Context } from 'hono';
 import { cors } from 'hono/cors';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { isAllowedUTEmail, normalizeUTEmail } from '../../../shared/utEmail';
+import { toBase64Url } from '../lib/bytes';
 import { buildSpMetadata } from '../lib/samlMetadata';
 import {
   STATE_COOKIE,
@@ -69,6 +71,10 @@ export type SamlEnv = {
   // Kill switch for signing people in. Anything but exactly "true" pauses
   // /saml/login, /saml/acs and /saml/token (see signInPaused below).
   SAML_SIGN_IN_ENABLED?: string;
+  // Secret, normally unset. While paused, a sign-in that presents this key
+  // (only UT ISO's test build carries it) is let through. Delete the secret to
+  // shut that build out again, sign-ins in progress included.
+  SAML_TESTER_KEY?: string;
 };
 
 type C = Context<{ Bindings: SamlEnv }>;
@@ -133,9 +139,28 @@ function signInConfig(env: SamlEnv): (SamlConfig & { idpSsoUrl: string; secret: 
  * UT's review needs the metadata URL live. To turn sign-in on after approval,
  * set SAML_SIGN_IN_ENABLED = "true" in wrangler.auth.toml and redeploy
  * loop-auth (and flip the app's switch).
+ *
+ * THE ONE EXCEPTION is UT ISO's test build: ISO has to see Duo working to
+ * approve it, and flipping the switch would let every installed beta build in
+ * too. That build sends SAML_TESTER_KEY to /saml/login; its hash then travels in
+ * the signed state and the encrypted handoff code, and all three routes check it
+ * against the current secret. So deleting or rotating the secret takes effect at
+ * once. Anyone who has ISO's APK can read the key out of it: it limits who can
+ * start UT sign-in, it is not proof of who they are. UT + Duo still does that.
  */
-function signInPaused(env: SamlEnv): boolean {
-  return env.SAML_SIGN_IN_ENABLED !== 'true';
+async function signInPaused(env: SamlEnv, testerKeyHash?: string): Promise<boolean> {
+  if (env.SAML_SIGN_IN_ENABLED === 'true') return false;
+  const key = env.SAML_TESTER_KEY;
+  // A short key is a mistake (a placeholder, a stray newline): stay closed.
+  if (!key || key.length < MIN_TESTER_KEY_LENGTH || !testerKeyHash) return true;
+  // Comparing hashes, so timing says nothing about the key itself.
+  return testerKeyHash !== (await hashTesterKey(key));
+}
+
+const MIN_TESTER_KEY_LENGTH = 32;
+
+async function hashTesterKey(key: string): Promise<string> {
+  return toBase64Url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(key)));
 }
 
 const PAUSED_TITLE = 'UT sign-in is paused';
@@ -200,12 +225,14 @@ samlRoutes.get('/sp', (c) =>
 );
 
 // ---------------------------------------------------------------------------
-// GET /saml/login?code_challenge=…&code_challenge_method=S256&return=…
+// GET /saml/login?code_challenge=…&code_challenge_method=S256&return=…[&tester=…]
 // ---------------------------------------------------------------------------
 
 samlRoutes.get('/login', async (c) => {
   // Before anything else, so no AuthnRequest ever reaches UT while paused.
-  if (signInPaused(c.env)) return page(c, 503, PAUSED_TITLE, PAUSED_BODY);
+  const tester = c.req.query('tester');
+  const tk = tester ? await hashTesterKey(tester) : undefined;
+  if (await signInPaused(c.env, tk)) return page(c, 503, PAUSED_TITLE, PAUSED_BODY);
   const cfg = signInConfig(c.env);
   if (!cfg) return page(c, 503, 'UT sign-in is not available', 'Please try again later.');
 
@@ -229,7 +256,7 @@ samlRoutes.get('/login', async (c) => {
   });
 
   const state = await sealState(
-    { rid: requestId, ch: challenge, ret, exp: Date.now() + STATE_TTL_MS },
+    { rid: requestId, ch: challenge, ret, exp: Date.now() + STATE_TTL_MS, tk },
     cfg.secret,
   );
   setCookie(c, STATE_COOKIE, state, {
@@ -280,7 +307,7 @@ samlRoutes.post('/acs', async (c) => {
   // in" banner) instead of stranding the person on a page inside UT's sheet.
   // Checked before the assertion is read: nothing about the person is
   // processed, and no session is minted.
-  if (signInPaused(c.env)) return fail('SIGN_IN_PAUSED');
+  if (await signInPaused(c.env, state.tk)) return fail('SIGN_IN_PAUSED');
 
   const body = await c.req.parseBody();
   const samlResponse = body['SAMLResponse'];
@@ -316,6 +343,7 @@ samlRoutes.post('/acs', async (c) => {
       lastName: identity.sn,
       ch: state.ch,
       exp: Date.now() + HANDOFF_TTL_MS,
+      tk: state.tk,
     },
     cfg.secret,
   );
@@ -330,8 +358,10 @@ samlRoutes.post('/acs', async (c) => {
 samlRoutes.use('/token', cors({ origin: '*', allowMethods: ['POST', 'OPTIONS'] }));
 
 samlRoutes.post('/token', async (c) => {
-  // A handoff code minted before the pause lives two minutes; don't honour it.
-  if (signInPaused(c.env)) return c.json({ error: 'SIGN_IN_PAUSED' }, 503);
+  // With no test key set, a pause refuses everything before reading the body.
+  if (!c.env.SAML_TESTER_KEY && (await signInPaused(c.env))) {
+    return c.json({ error: 'SIGN_IN_PAUSED' }, 503);
+  }
   const secret = c.env.JWT_SECRET;
   if (!secret) return c.json({ error: 'NOT_CONFIGURED' }, 503);
 
@@ -350,6 +380,9 @@ samlRoutes.post('/token', async (c) => {
   if (!handoff || (await pkceChallenge(input.code_verifier)) !== handoff.ch) {
     return c.json({ error: 'INVALID_CODE' }, 400);
   }
+  // A handoff code minted before the pause lives two minutes; don't honour it,
+  // unless it came from ISO's test build.
+  if (await signInPaused(c.env, handoff.tk)) return c.json({ error: 'SIGN_IN_PAUSED' }, 503);
 
   // Same shape as loop-db's /auth/verify-code, so the client stores it the
   // same way; the names are extra, for prefilling onboarding.

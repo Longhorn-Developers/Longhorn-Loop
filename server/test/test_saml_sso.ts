@@ -220,7 +220,7 @@ function redirectParams(res: Response) {
   return new URL(loc).searchParams;
 }
 
-async function redeem(code: string, verifier = VERIFIER) {
+async function redeem(code: string, verifier = VERIFIER, env: SamlEnv = ENV) {
   return samlRoutes.request(
     '/token',
     {
@@ -228,7 +228,7 @@ async function redeem(code: string, verifier = VERIFIER) {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ code, code_verifier: verifier }),
     },
-    ENV,
+    env,
   );
 }
 
@@ -351,6 +351,75 @@ describe('sign-in pause (SAML_SIGN_IN_ENABLED, LOOP-390)', () => {
     const env = { ...PAUSED, SAML_SP_CERT: cert };
     expect((await samlRoutes.request('/metadata', {}, env)).status).toBe(200);
     expect((await samlRoutes.request('/sp', {}, PAUSED)).status).toBe(200);
+  });
+});
+
+describe('ISO test build while paused (SAML_TESTER_KEY, LOOP-390)', () => {
+  const KEY = 'k'.repeat(20) + randomBytes(24).toString('hex');
+  const PAUSED: SamlEnv = { ...ENV, SAML_SIGN_IN_ENABLED: 'false' };
+  const ISO: SamlEnv = { ...PAUSED, SAML_TESTER_KEY: KEY };
+
+  const loginAs = async (tester: string | null, env: SamlEnv) =>
+    startLogin(
+      env,
+      `code_challenge=${await pkceChallenge(VERIFIER)}&return=${encodeURIComponent(RETURN)}` +
+        (tester === null ? '' : `&tester=${encodeURIComponent(tester)}`),
+    );
+  const codeFor = async (env: SamlEnv) => {
+    const { cookie, requestId } = await loginAs(KEY, env);
+    return redirectParams(await postAcs(shibbolethResponse({ requestId }), cookie, env)).get(
+      'code',
+    )!;
+  };
+
+  it('signs in end to end with the key, and never sends the key on to UT or the app', async () => {
+    const { res, cookie, requestId } = await loginAs(KEY, ISO);
+    expect(res.status).toBe(302);
+    expect(res.headers.get('Location')).not.toContain(KEY);
+    expect(Buffer.from(cookie.split('=')[1].split('.')[0], 'base64url').toString()).not.toContain(
+      KEY,
+    );
+    const acs = await postAcs(shibbolethResponse({ requestId }), cookie, ISO);
+    expect(acs.headers.get('Location')).not.toContain(KEY);
+    const done = await redeem(redirectParams(acs).get('code')!, VERIFIER, ISO);
+    expect(done.status).toBe(200);
+    expect(jwtEmail(((await done.json()) as { token: string }).token)).toBe('bevo@utexas.edu');
+  });
+
+  it('everyone else stays paused: no key, a wrong key, or an empty one', async () => {
+    for (const tester of [null, '', 'x'.repeat(68), KEY.slice(0, -1), KEY + 'x']) {
+      const { res, setCookie } = await loginAs(tester, ISO);
+      expect(res.status).toBe(503);
+      expect(setCookie).toBe('');
+    }
+  });
+
+  it('fails closed when the secret is unset, empty or too short', async () => {
+    for (const secret of [undefined, '', 'short']) {
+      const { res } = await loginAs(secret ?? KEY, { ...PAUSED, SAML_TESTER_KEY: secret });
+      expect(res.status).toBe(503);
+    }
+  });
+
+  it('a sign-in started without the key cannot finish on the paused server', async () => {
+    const { cookie, requestId } = await startLogin(ENV);
+    const acs = await postAcs(shibbolethResponse({ requestId }), cookie, ISO);
+    expect(redirectParams(acs).get('error')).toBe('SIGN_IN_PAUSED');
+
+    const open = await startLogin(ENV);
+    const code = redirectParams(
+      await postAcs(shibbolethResponse({ requestId: open.requestId }), open.cookie),
+    ).get('code')!;
+    expect((await redeem(code, VERIFIER, ISO)).status).toBe(503);
+  });
+
+  it('deleting or rotating the secret cuts off sign-ins already in progress', async () => {
+    for (const env of [PAUSED, { ...PAUSED, SAML_TESTER_KEY: 'r'.repeat(64) }]) {
+      const { cookie, requestId } = await loginAs(KEY, ISO);
+      const acs = await postAcs(shibbolethResponse({ requestId }), cookie, env);
+      expect(redirectParams(acs).get('error')).toBe('SIGN_IN_PAUSED');
+      expect((await redeem(await codeFor(ISO), VERIFIER, env)).status).toBe(503);
+    }
   });
 });
 
