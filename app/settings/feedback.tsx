@@ -6,6 +6,7 @@
 // change one label.
 
 import ProfileModal, { ModalAction } from '@/app/components/modals/ProfileModal';
+import IconButton from '@/app/components/buttons/IconButton';
 import { useOnboarding } from '@/app/context/OnboardingContext';
 import { ApiError, api } from '@/app/lib/api';
 import { useThemeColors } from '@/app/lib/themeColors';
@@ -99,13 +100,16 @@ export default function FeedbackScreen() {
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
         <View className="flex-row items-center px-[20px] py-[12px]">
-          <Pressable
-            accessibilityRole="button"
+          {/* 44 box (app/lib/sizing.ts) for a bare 22pt arrow; the negative
+              margins give back its extra size so the title doesn't move. */}
+          <IconButton
             accessibilityLabel="Back"
             onPress={() => router.back()}
+            align="start"
+            className="-my-[11px] -mr-[22px]"
           >
             <ArrowLeftIcon width={22} height={22} color={colors.ink} />
-          </Pressable>
+          </IconButton>
           <Text
             accessibilityRole="header"
             className="font-['Roboto-Flex'] ml-[12px] text-[20px] font-semibold text-lhlInk"

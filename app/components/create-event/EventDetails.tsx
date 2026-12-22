@@ -26,7 +26,6 @@ import SaveDraftButton from '@/app/components/create-event/SaveDraftButton';
 import UrlInputHint from '@/app/components/create-event/UrlInputHint';
 import { useCreateEvent } from '@/app/context/CreateEventContext';
 import { useThemeColors } from '@/app/lib/themeColors';
-import { hitSlopFor } from '@/app/lib/tapTarget';
 import Spinner from '@/app/components/Spinner';
 import ChevronRightIcon from '@/assets/images/chevron-right.svg';
 import {
@@ -605,8 +604,9 @@ export default function EventDetails() {
                   haptics.tap();
                   setMoreOpen((open) => !open);
                 }}
-                hitSlop={hitSlopFor(19, 362)}
-                className="flex-row items-center justify-between"
+                // The Pressable itself is the 44 target (app/lib/sizing.ts);
+                // the negative margin hands back the 19pt row the frame draws.
+                className="-my-[12.5px] min-h-tap flex-row items-center justify-between"
               >
                 <Text className="font-roboto-semibold text-[16px] leading-[19px] text-lhlInk">
                   More options
@@ -679,20 +679,30 @@ export default function EventDetails() {
                         // Scrim disc, not a themed surface: it sits on whatever
                         // photo was picked, and a light chip vanishes on a pale
                         // flyer.
+                        // The disc stays 28 at 8pt in from the corner; the
+                        // Pressable is a 44 box around it (app/lib/sizing.ts),
+                        // which lands flush with the tile's corner.
                         <Pressable
                           accessibilityRole="button"
                           accessibilityLabel="Remove flyer image"
-                          hitSlop={hitSlopFor(28, 28)}
                           onPress={() => {
                             haptics.tap();
                             setImageLoading(false);
                             update({ imageUrl: null, imageName: null, imageMimeType: null });
                           }}
-                          className="absolute right-[8px] top-[8px] h-[28px] w-[28px] items-center justify-center rounded-full bg-lhlScrim/55 active:bg-lhlScrim/80"
+                          className="absolute right-0 top-0 h-tap w-tap items-center justify-center"
                         >
-                          <Text className="font-roboto-semibold text-[15px] leading-[17px] text-white">
-                            ✕
-                          </Text>
+                          {({ pressed }) => (
+                            <View
+                              className={`h-[28px] w-[28px] items-center justify-center rounded-full ${
+                                pressed ? 'bg-lhlScrim/80' : 'bg-lhlScrim/55'
+                              }`}
+                            >
+                              <Text className="font-roboto-semibold text-[15px] leading-[17px] text-white">
+                                ✕
+                              </Text>
+                            </View>
+                          )}
                         </Pressable>
                       ) : null}
                     </View>

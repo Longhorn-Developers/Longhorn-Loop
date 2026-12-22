@@ -18,6 +18,7 @@
 // bordered cards were making four switches look like four separate settings
 // screens.
 
+import IconButton from '@/app/components/buttons/IconButton';
 import { useOnboarding } from '@/app/context/OnboardingContext';
 import { ApiError, api } from '@/app/lib/api';
 import { useTabBarOverlap } from '@/app/lib/glassTabBar';
@@ -26,7 +27,7 @@ import ArrowLeftIcon from '@/assets/images/arrow-left.svg';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, Switch, Text, View } from 'react-native';
+import { ActivityIndicator, ScrollView, Switch, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useThemeColors } from '@/app/lib/themeColors';
 import * as haptics from '@/app/lib/haptics';
@@ -124,15 +125,15 @@ export default function OrgNotificationSettingsScreen() {
           next to a 22pt arrow on a 390pt screen without wrapping to two ragged
           lines around it. */}
       <View className="px-[20px] pb-[6px] pt-[12px]">
-        <Pressable
-          accessibilityRole="button"
+        {/* 44 box (app/lib/sizing.ts); -my keeps the arrow and title where they were. */}
+        <IconButton
           accessibilityLabel="Back"
-          hitSlop={10}
           onPress={() => router.back()}
-          className="self-start"
+          align="start"
+          className="-my-[11px]"
         >
           <ArrowLeftIcon width={22} height={22} color={colors.ink} />
-        </Pressable>
+        </IconButton>
         <Text
           accessibilityRole="header"
           className="font-['Roboto-Flex'] mt-[14px] text-[18px] font-semibold text-lhlInk"

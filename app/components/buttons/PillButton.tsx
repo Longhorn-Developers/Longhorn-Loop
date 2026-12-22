@@ -6,6 +6,7 @@ import { useAnimatedValue } from '@/app/lib/useAnimatedValue';
 import React, { useEffect } from 'react';
 import { Animated, Easing, Pressable, Text } from 'react-native';
 import { motionMs, useReduceMotion } from '@/app/lib/motion';
+import { CONTROL_HEIGHT, CONTROL_LABEL, hitSlopFor } from '@/app/lib/sizing';
 
 interface PillButtonProps {
   label: string;
@@ -24,11 +25,14 @@ export default function PillButton({
   isSelected = false,
   selectable = true,
   onPress,
-  height = 26,
-  textSize = 12,
+  // Compact control by default (app/lib/sizing.ts). Was 26 tall with a 12pt
+  // label and no hitSlop -- a 26pt target, and the dropdown fields shrank it
+  // further to 28 / 12 / 9.
+  height = CONTROL_HEIGHT.compact,
+  textSize = CONTROL_LABEL.control,
   gap = 6,
-  padding = 12,
-  iconSize = 8,
+  padding = 14,
+  iconSize = 10,
 }: PillButtonProps) {
   const colors = useThemeColors();
   const rotationAnim = useAnimatedValue(0);
@@ -76,6 +80,7 @@ export default function PillButton({
           : undefined
       }
       disabled={!selectable}
+      hitSlop={hitSlopFor(height)}
       style={{
         flexDirection: 'row',
         alignItems: 'center',

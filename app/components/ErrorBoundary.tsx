@@ -1,6 +1,7 @@
 import { captureError } from '@/app/lib/monitoring';
 import React from 'react';
 import { Text, TouchableOpacity, View } from 'react-native';
+import { MIN_TAP_TARGET } from '@/app/lib/sizing';
 
 /**
  * The app's only React error boundary (LOOP-279).
@@ -80,8 +81,10 @@ export default class ErrorBoundary extends React.Component<Props, State> {
           onPress={this.handleRetry}
           accessibilityRole="button"
           accessibilityLabel="Try again"
-          hitSlop={8}
-          style={{ marginTop: 16 }}
+          // Drawn at the 44pt floor (app/lib/sizing.ts), not an 18pt line + slop.
+          // marginTop 16 -> 3 keeps the label where it was: the 13pt the band
+          // adds above the text comes back out of the gap.
+          style={{ marginTop: 3, minHeight: MIN_TAP_TARGET, justifyContent: 'center' }}
         >
           <Text className="font-roboto-semibold text-lhlAccent" style={{ fontSize: 15 }}>
             Try again

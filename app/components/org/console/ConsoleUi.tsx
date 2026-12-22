@@ -19,20 +19,28 @@
 // They live here rather than in each tab because the Overview, Events and
 // People tabs all draw them, and three copies of "a 36pt button" drift the
 // first time someone nudges one.
+//
+// HEIGHTS ARE NOT THE FRAME'S. Colours, radii and spacing above are read off
+// the frames; control HEIGHTS and label sizes come from app/lib/sizing.ts
+// instead (Dec 2026). The frames drew 22pt section pills, 26pt chips, 35pt
+// segments and 12pt labels, and on a phone those were the controls testers
+// missed. Where a control below differs from its Figma node, that is why.
 
 import { useElevation } from '@/app/lib/elevation';
+import { CONTROL_HEIGHT, hitSlopFor } from '@/app/lib/sizing';
 import { useThemeColors } from '@/app/lib/themeColors';
 import ArrowLeftIcon from '@/assets/images/arrow-left.svg';
 import CheckmarkIcon from '@/assets/images/checkmark.svg';
 import { useRouter } from 'expo-router';
-import React from 'react';
-import { Pressable, Text, View } from 'react-native';
-import { hitSlopFor } from '@/app/lib/tapTarget';
+import React, { useEffect, useRef } from 'react';
+import { Pressable, ScrollView, Text, View, type ScrollViewInstance } from 'react-native';
 
 /**
- * A 36pt-tall console button (Figma "Button", 4853:1192 / 4853:1198), or the
- * 45pt / 16pt "large" variant the Live Check-in screen and its QR overlay use
- * for their full-width actions (4840:15583 / 4840:15587, LOOP-366).
+ * A compact (36pt) console button (Figma "Button", 4853:1192 / 4853:1198),
+ * padded to 44 with hitSlop, or the 52pt / 16pt "large" variant the Live
+ * Check-in screen and its QR overlay use for their full-width actions
+ * (4840:15583 / 4840:15587, LOOP-366; the frame's 45 is CONTROL_HEIGHT.large
+ * now, so it matches PrimaryButton).
  */
 export function ConsoleButton({
   label,
@@ -79,19 +87,19 @@ export function ConsoleButton({
           : 'text-lhlSecondaryTextGrey';
   return (
     <Pressable
-      hitSlop={hitSlopFor(size === 'large' ? 45 : 36)}
+      hitSlop={hitSlopFor(size === 'large' ? CONTROL_HEIGHT.large : CONTROL_HEIGHT.compact)}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? label}
       accessibilityState={{ disabled: !!disabled }}
       disabled={disabled}
       onPress={onPress}
-      className={`${size === 'large' ? 'min-h-[45px]' : 'min-h-[36px]'} flex-row items-center justify-center gap-[8px] rounded-[8px] ${container} ${
+      className={`${size === 'large' ? 'min-h-control-lg' : 'min-h-control-sm'} flex-row items-center justify-center gap-[8px] rounded-[8px] ${container} ${
         grow ? 'flex-1' : ''
       } ${widthClass ?? ''} ${disabled ? 'opacity-50' : ''}`}
     >
       {icon}
       <Text
-        className={`font-roboto-semibold ${size === 'large' ? 'text-[16px]' : 'text-[14px]'} ${text}`}
+        className={`font-roboto-semibold ${size === 'large' ? 'text-control-lg' : 'text-control'} ${text}`}
       >
         {label}
       </Text>
@@ -245,9 +253,13 @@ export interface Segment<K extends string> {
 
 /**
  * The console's segmented control (Figma "Segmented control", e.g.
- * 10463:41371): a 2pt-padded warm groove, segments 8pt tall-padded, the
- * selected one a white card with a beige edge and Medium ink text, the rest
- * Regular secondary grey.
+ * 10463:41371): a 2pt-padded warm groove, the selected segment a white card
+ * with a beige edge and Medium ink text, the rest Regular secondary grey.
+ *
+ * 44 tall overall (40pt segments in the 2pt groove) with 15pt labels, per
+ * app/lib/sizing.ts. The frame's segments were 8pt-padded 14pt text, ~35
+ * overall, with no hitSlop -- and hitSlop could not fix it anyway, since the
+ * segments touch and a slop would overlap the neighbour.
  *
  * Not the app's existing segment pattern (lhlSegmentTrack with a page-coloured
  * hole): these frames draw the selected segment as a raised white card, which
@@ -276,7 +288,7 @@ export function SegmentedControl<K extends string>({
             // The unselected segments carry a transparent 1pt border so the
             // selected one's edge does not make it 2pt taller than its
             // neighbours and jolt the row on every tap.
-            className={`flex-1 items-center justify-center rounded-[8px] border py-[8px] ${
+            className={`min-h-[40px] flex-1 items-center justify-center rounded-[8px] border px-[4px] ${
               selected ? 'border-lhlBorderSoft bg-lhlSurface' : 'border-transparent'
             }`}
             // Only the selected segment is raised; the rest sit flat in the groove.
@@ -284,7 +296,7 @@ export function SegmentedControl<K extends string>({
           >
             <Text
               numberOfLines={1}
-              className={`text-[14px] ${
+              className={`text-tab ${
                 selected
                   ? 'font-roboto-medium text-lhlInk'
                   : 'font-roboto text-lhlSecondaryTextGrey'
@@ -295,6 +307,128 @@ export function SegmentedControl<K extends string>({
           </Pressable>
         );
       })}
+    </View>
+  );
+}
+
+/**
+ * The console's underline tab row: the six section tabs under "Manage <org>"
+ * (Figma 10463:35460) and Point Requests' Pending / Approved / Denied
+ * (10463:42653). Accent label over a 2pt brand underline, the row over a 1pt
+ * beige rule, tabs packed from the left -- unlike ProfileTabRow, whose tabs
+ * split the width equally.
+ *
+ * Each tab is TAB_ROW.height (44) tall with a 15pt label (app/lib/sizing.ts).
+ * The frame drew ~25pt of 14pt Regular text and the old row padded it with
+ * negative margins; it was still the control the user called out as "pretty
+ * small". 15pt Medium is also wider, and six of them (Overview ... Files) no
+ * longer fit across a 335pt content width on an iPhone SE / mini -- they were
+ * already within a few points at 14. So the row SCROLLS when it doesn't fit,
+ * and fills the width with even spacing when it does (flexGrow + space-between
+ * on the content), so on most phones it looks exactly like a fixed row.
+ *
+ * The active tab is scrolled into view whenever it changes, because the pager
+ * under the console can change it by swipe: swipe to Files on a narrow phone
+ * and the underline would otherwise be off-screen.
+ *
+ * `spread` (default) spaces the tabs across the row, which six tabs need;
+ * false packs them from the left 20 apart, Point Requests' three-tab look.
+ *
+ * `bleed` is the screen's horizontal padding. The scroller extends into it so
+ * a clipped tab is cut at the screen edge rather than 20pt in from it, which
+ * is what tells the user the row scrolls.
+ */
+export function ConsoleTabRow<K extends string>({
+  tabs,
+  value,
+  onChange,
+  spread = true,
+  bleed = 0,
+}: {
+  tabs: { key: K; label: string }[];
+  value: K;
+  onChange: (key: K) => void;
+  spread?: boolean;
+  bleed?: number;
+}) {
+  const scrollRef = useRef<ScrollViewInstance>(null);
+  // x / width of each tab, from onLayout, for scrolling the active one in.
+  const layouts = useRef<Partial<Record<K, { x: number; width: number }>>>({});
+  const viewportWidth = useRef(0);
+
+  const revealActive = React.useCallback(() => {
+    const box = layouts.current[value];
+    if (!box || viewportWidth.current === 0) return;
+    // Centre the tab, clamped by ScrollView itself at the far end. box.x is
+    // relative to the tab list, which starts `bleed` into the content.
+    scrollRef.current?.scrollTo({
+      x: Math.max(0, bleed + box.x + box.width / 2 - viewportWidth.current / 2),
+      animated: true,
+    });
+  }, [value, bleed]);
+
+  useEffect(revealActive, [revealActive]);
+
+  return (
+    <View style={{ marginHorizontal: -bleed }}>
+      <ScrollView
+        ref={scrollRef}
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        onLayout={(e) => {
+          viewportWidth.current = e.nativeEvent.layout.width;
+        }}
+        // flexGrow lets the tab list stretch to the viewport when it fits, so
+        // its justify-between spreads the tabs; when it doesn't, the list is
+        // its natural width and the row scrolls.
+        contentContainerStyle={{ flexGrow: 1, paddingHorizontal: bleed }}
+      >
+        {/* grow, not flex-1: flex-1's zero basis would squeeze the tabs
+            into the viewport instead of letting the row scroll. */}
+        <View
+          accessibilityRole="tablist"
+          className={`grow flex-row ${spread ? 'justify-between gap-[12px]' : 'gap-[20px]'}`}
+        >
+          {tabs.map(({ key, label }) => {
+            const active = key === value;
+            return (
+              <Pressable
+                key={key}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: active }}
+                onPress={() => onChange(key)}
+                onLayout={(e) => {
+                  layouts.current[key] = {
+                    x: e.nativeEvent.layout.x,
+                    width: e.nativeEvent.layout.width,
+                  };
+                  if (key === value) revealActive();
+                }}
+                // 8pt of side padding, cancelled by an equal negative margin,
+                // widens the touch box past the word (taps just beside
+                // "Events" used to miss) without spreading the labels apart --
+                // six 15pt labels 12 apart only just fit a 362pt row. Padding,
+                // not hitSlop, because Android ignores slop outside the parent.
+                className="-mx-[8px] h-tap justify-end px-[8px]"
+              >
+                <View className="flex-1 justify-center">
+                  <Text
+                    numberOfLines={1}
+                    className={`font-roboto-medium text-tab ${
+                      active ? 'text-lhlAccent' : 'text-lhlSecondaryTextGrey'
+                    }`}
+                  >
+                    {label}
+                  </Text>
+                </View>
+                <View className={`h-[2px] ${active ? 'bg-lhlBurntOrange' : 'bg-transparent'}`} />
+              </Pressable>
+            );
+          })}
+        </View>
+      </ScrollView>
+      {/* The rule stays the content width, as in the frame; only the tabs bleed. */}
+      <View className="h-px bg-lhlBorderSoft" style={{ marginHorizontal: bleed }} />
     </View>
   );
 }
@@ -344,7 +478,11 @@ export function ConsoleToggle({
       accessibilityLabel={accessibilityLabel}
       accessibilityState={{ checked: value, disabled: !!disabled }}
       disabled={disabled}
-      hitSlop={8}
+      // The switch is drawn at the frame's size (it reads as a switch at any
+      // size; growing it looks wrong next to iOS's own), so the slop is
+      // computed to bring the touch box to 44 both ways. A flat 8 left the
+      // small 26pt variant at 42.
+      hitSlop={small ? hitSlopFor(26, 44) : hitSlopFor(28, 48)}
       onPress={() => onChange(!value)}
       className={`${small ? 'min-h-[26px] w-[44px]' : 'min-h-[28px] w-[48px]'} justify-center rounded-full px-[2px] ${
         value ? 'items-end bg-lhlBurntOrange' : 'items-start bg-lhlPlaceholderGrey'
@@ -380,8 +518,13 @@ export function ConsoleRadio({ selected }: { selected: boolean }) {
 /**
  * The back arrow + 19pt title row every pushed console screen opens with
  * (Feedback Form 10463:41853, Point Requests 10463:42654, Your points
- * 10463:39794): a 15pt arrow, 14 to the title, the title's 28.5 line height
- * making the 29pt row. `right` is the optional 38pt disc at the far end.
+ * 10463:39794): a 15pt arrow, 14 to the title. `right` is the optional disc at
+ * the far end.
+ *
+ * The frame's row is 29pt (the title's line height); the back button is drawn
+ * 44 tall now (min-h-tap, app/lib/sizing.ts) so the arrow -- the one thing on
+ * the row you actually aim for -- has a real box rather than a 15pt glyph and
+ * a hitSlop.
  */
 export function ConsoleScreenHeader({
   title,
@@ -399,9 +542,9 @@ export function ConsoleScreenHeader({
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="Back"
-        hitSlop={12}
+        hitSlop={{ left: 12, right: 12 }}
         onPress={onBack ?? (() => router.back())}
-        className="shrink flex-row items-center gap-[14px]"
+        className="min-h-tap shrink flex-row items-center gap-[14px]"
       >
         <ArrowLeftIcon width={15} height={15} color={colors.ink} />
         <Text
@@ -418,9 +561,13 @@ export function ConsoleScreenHeader({
 }
 
 /**
- * A section head: 16pt SemiBold title on the left and, optionally, a 22pt
- * tint pill button ("+ Add question", "Edit", "Category +") or a 14pt grey
- * caption ("11 of 27", "60 pts") on the right.
+ * A section head: 16pt SemiBold title on the left and, optionally, a tint pill
+ * button ("+ Add question", "Edit", "Category +") or a 14pt grey caption
+ * ("11 of 27", "60 pts") on the right.
+ *
+ * The pill is a compact control (36pt, 14pt label, hitSlop to 44) rather than
+ * the frame's 22pt / 12pt: it is the only way to add a question or tier, and at
+ * 22pt it read as a badge, not a button.
  */
 export function ConsoleSectionHead({
   title,
@@ -440,11 +587,11 @@ export function ConsoleSectionHead({
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={action.accessibilityLabel ?? action.label}
-          hitSlop={8}
+          hitSlop={hitSlopFor(CONTROL_HEIGHT.compact)}
           onPress={action.onPress}
-          className="rounded-full bg-lhlBrandTint px-[8px] py-[4px]"
+          className="min-h-control-sm justify-center rounded-full bg-lhlBrandTint px-[14px]"
         >
-          <Text className="font-roboto text-[12px] text-lhlAccent">{action.label}</Text>
+          <Text className="font-roboto-medium text-control text-lhlAccent">{action.label}</Text>
         </Pressable>
       ) : caption ? (
         <Text className="font-roboto text-[14px] text-lhlSecondaryTextGrey">{caption}</Text>
@@ -518,18 +665,21 @@ export function ConsoleBar({ ratio, trackClass }: { ratio: number; trackClass?: 
  * left and the 19pt title centred on the full 362 width. The frame repeats
  * "Cancel" at the right edge as an invisible balancing spacer, which is what
  * the right-hand View stands in for.
+ *
+ * The row and the Cancel box are 44 tall (h-tap) rather than the frame's 29,
+ * and both sides 56 wide, so Cancel is a real 44x56 target instead of a 14pt
+ * word with a hitSlop.
  */
 export function ConsoleCancelHeader({ title, onCancel }: { title: string; onCancel: () => void }) {
   return (
-    <View className="h-[29px] flex-row items-center justify-between">
+    <View className="h-tap flex-row items-center justify-between">
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="Cancel"
-        hitSlop={12}
         onPress={onCancel}
-        className="w-[43px]"
+        className="h-tap w-[56px] justify-center"
       >
-        <Text className="font-roboto text-[14px] text-lhlAccent">Cancel</Text>
+        <Text className="font-roboto text-control text-lhlAccent">Cancel</Text>
       </Pressable>
       <Text
         accessibilityRole="header"
@@ -538,18 +688,21 @@ export function ConsoleCancelHeader({ title, onCancel }: { title: string; onCanc
       >
         {title}
       </Text>
-      <View className="w-[43px]" />
+      <View className="w-[56px]" />
     </View>
   );
 }
 
 /**
- * The 12pt filter / option chip of the Files and Post Update frames
- * (10463:42356, 10463:42211, 10463:42243): selected is a borderless 26pt
- * burnt-orange pill (12 / 6 inset), the rest 28pt white pills with a 1pt
- * beige edge (13 / 7 to the text) -- the selected one is 2pt shorter in the
- * frame, so the row is items-start, not stretched. Smaller than the People
- * roster's 14pt chips (10463:40370) on purpose; the frames differ.
+ * The filter / option chip of the Files and Post Update frames (10463:42356,
+ * 10463:42211, 10463:42243): selected is a burnt-orange pill, the rest white
+ * pills with a 1pt beige edge.
+ *
+ * Compact control size (36pt, 14pt label, hitSlop to 44; app/lib/sizing.ts).
+ * The frames drew 26/28pt pills with 12pt text -- smaller than the People
+ * roster's chips for no reason a user could see -- and nothing padded them,
+ * so they were 26pt targets. Selected now carries a same-colour border so it
+ * is exactly as tall as its neighbours.
  */
 export function ConsoleChip({
   label,
@@ -570,12 +723,13 @@ export function ConsoleChip({
       accessibilityState={{ selected, disabled: !!disabled }}
       disabled={disabled}
       onPress={onPress}
-      className={`rounded-full px-[12px] py-[6px] ${
-        selected ? 'bg-lhlBurntOrange' : 'border border-lhlBorderSoft bg-lhlSurface'
+      hitSlop={hitSlopFor(CONTROL_HEIGHT.compact)}
+      className={`min-h-control-sm justify-center rounded-full border px-[14px] ${
+        selected ? 'border-lhlBurntOrange bg-lhlBurntOrange' : 'border-lhlBorderSoft bg-lhlSurface'
       } ${disabled ? 'opacity-50' : ''}`}
     >
       <Text
-        className={`text-[12px] leading-[14px] ${
+        className={`text-control ${
           selected ? 'font-roboto-medium text-white' : 'font-roboto text-lhlInk'
         }`}
       >

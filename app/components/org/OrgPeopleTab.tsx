@@ -180,7 +180,7 @@ export default function OrgPeopleTab({
             style={{ height: MIN_TAP_TARGET }}
           >
             <MailIcon size={16} color={colors.ink} />
-            <Text className="font-roboto-semibold text-[12px] text-lhlInk">Email the org</Text>
+            <Text className="font-roboto-semibold text-control text-lhlInk">Email the org</Text>
           </Pressable>
         </View>
       ) : null}

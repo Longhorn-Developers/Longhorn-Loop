@@ -9,13 +9,18 @@ import * as haptics from '@/app/lib/haptics';
 import React from 'react';
 import { Pressable, Text } from 'react-native';
 
-/** Every chip in the wizard is 32 tall (Figma had 26), 8 apart both ways. */
+/**
+ * Every chip in the wizard is a compact control, 36 tall (Figma had 26; this
+ * was 32 until the app-wide sizing scale in app/lib/sizing.ts), 8 apart both
+ * ways.
+ */
 export const CHIP_GAP = 8;
 /**
  * Half the gap on every side, so neighbouring chips' touch areas meet without
- * overlapping. The full 44pt hitSlopFor(32) would reach 6pt past each edge --
- * into the next row of a wrapped chip group -- and a tap between two rows
- * would land on whichever chip happened to be drawn last.
+ * overlapping. A slop that reached further would poke into the next row of a
+ * wrapped chip group, and a tap between two rows would land on whichever chip
+ * happened to be drawn last. 36 + 4 + 4 is exactly the 44 floor, which is why
+ * the chip is 36 and not the 32 it was (32 + 8 left these at 40).
  */
 const CHIP_HIT_SLOP = CHIP_GAP / 2;
 
@@ -50,16 +55,15 @@ export default function Chip({
       hitSlop={CHIP_HIT_SLOP}
       // Selected: brand-tinted with a brand edge and accent label, rather than
       // solid brand -- it marks the choice without shouting over the section
-      // cards' own orange icons. Unselected: a neutral fill with a faint edge. 32 tall, up
-      // from 26, so the chips are comfortable thumb targets on their own.
-      className={`h-[32px] justify-center rounded-full border px-[14px] ${
+      // cards' own orange icons. Unselected: a neutral fill with a faint edge.
+      className={`h-control-sm justify-center rounded-full border px-[14px] ${
         selected
           ? 'border-lhlBurntOrange bg-lhlBrandTint'
           : 'border-lhlBorderSoft bg-lhlSurfaceGrey'
       }`}
     >
       <Text
-        className={`text-[14px] leading-[16px] ${
+        className={`text-control ${
           selected ? 'font-roboto-medium text-lhlAccent' : 'font-roboto text-lhlInk'
         }`}
       >

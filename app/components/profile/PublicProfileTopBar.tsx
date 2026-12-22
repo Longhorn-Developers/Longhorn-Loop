@@ -12,12 +12,13 @@
 // shared header: the two bars share a height and nothing else.
 
 import React from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 import { useRouter } from 'expo-router';
 
 import ArrowLeftIcon from '@/assets/images/arrow-left.svg';
 import BellIcon from '@/assets/images/bell.svg';
 import { useThemeColors } from '@/app/lib/themeColors';
+import IconButton from '@/app/components/buttons/IconButton';
 
 export interface PublicProfileTopBarProps {
   /**
@@ -38,25 +39,28 @@ export default function PublicProfileTopBar({
 
   return (
     <View className="flex-row items-center justify-between px-[20px] py-[10px]">
-      <Pressable
-        accessibilityRole="button"
+      {/* 44 boxes (app/lib/sizing.ts), glyphs on the edges they sat on; the
+          -11 vertical margin keeps the bar the 22pt-plus-padding it was. The
+          bell's 19 x 21 glyph only reached 41 x 43 with the old 11pt slop. */}
+      <IconButton
         accessibilityLabel="Back"
         onPress={() => router.back()}
-        hitSlop={11}
+        align="start"
+        className="-my-[11px]"
       >
         <ArrowLeftIcon width={22} height={22} color={colors.ink} />
-      </Pressable>
+      </IconButton>
 
-      <Pressable
-        accessibilityRole="button"
+      <IconButton
         accessibilityLabel={bellLabel}
         onPress={() => router.push(bellHref as never)}
-        hitSlop={11}
+        align="end"
+        className="-my-[11px]"
       >
         {/* Icons take `accent`, never `brand` — brand is a fill colour and is
             only 3.4:1 as a foreground on a dark card. */}
         <BellIcon width={19} height={21} color={colors.accent} />
-      </Pressable>
+      </IconButton>
     </View>
   );
 }

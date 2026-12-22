@@ -13,6 +13,7 @@ import type { ApiEvent } from '@/app/components/EventCard';
 import { RowButton } from '@/app/components/event/InfoRow';
 import EventLocationMap from '@/app/components/modals/EventLocationMap';
 import { type Elevation, useElevation } from '@/app/lib/elevation';
+import { MIN_TAP_TARGET } from '@/app/lib/sizing';
 import { useThemeColors, type ThemeColors } from '@/app/lib/themeColors';
 import { formatMiles, type EventLocation } from '@/app/lib/useEventLocation';
 import DirectionsIcon from '@/assets/images/directions.svg';
@@ -98,7 +99,16 @@ export default function EventRouteCard({ event, location }: EventRouteCardProps)
               accessibilityLabel="Show walking time from your location"
               onPress={requestUserLocation}
               disabled={locating || !coord}
-              hitSlop={6}
+              // A bare text link drawn at the 44pt floor (app/lib/sizing.ts),
+              // not a 19pt line + 6 slop (31). The -12 tucks the band's top
+              // under the venue line (same column, so Android still routes the
+              // touch) and keeps the label where it sat.
+              style={{
+                minHeight: MIN_TAP_TARGET,
+                justifyContent: 'center',
+                alignSelf: 'flex-start',
+                marginTop: -12,
+              }}
             >
               <Text style={[styles.detail, { color: colors.accent }]}>
                 {locating ? 'Finding you…' : 'Show walking time'}

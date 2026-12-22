@@ -35,6 +35,7 @@ import { OrgLogo } from '@/app/components/orgs/OrgsUi';
 import { api } from '@/app/lib/api';
 import { useElevation } from '@/app/lib/elevation';
 import { org as orgKeys } from '@/app/lib/queryKeys';
+import { CONTROL_HEIGHT, hitSlopFor } from '@/app/lib/sizing';
 import { useThemeColors } from '@/app/lib/themeColors';
 import ChevronRightIcon from '@/assets/images/chevron-right.svg';
 import { useQuery } from '@tanstack/react-query';
@@ -403,13 +404,13 @@ export default function ManageOrgsPanel({ token }: { token: string | null }) {
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Register a new organization"
-              hitSlop={8}
+              hitSlop={hitSlopFor(CONTROL_HEIGHT.compact)}
               onPress={() => router.push('/org/register')}
-              className="rounded-full bg-lhlBrandTint px-[8px] py-[4px]"
+              // Compact pill (36 + slop to 44, app/lib/sizing.ts); was 22pt with a
+              // 12px label that read as a caption, not a button.
+              className="min-h-control-sm justify-center rounded-full bg-lhlBrandTint px-[14px]"
             >
-              <Text className="font-roboto text-[12px] leading-[14px] text-lhlAccent">
-                + Register new org
-              </Text>
+              <Text className="font-roboto text-control text-lhlAccent">+ Register new org</Text>
             </Pressable>
           }
         />

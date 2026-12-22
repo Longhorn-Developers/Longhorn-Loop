@@ -1,4 +1,5 @@
 import EventFlyerPlaceholder from '@/app/components/EventFlyerPlaceholder';
+import IconButton from '@/app/components/buttons/IconButton';
 // Past events (LOOP-200) — the history of events a student created, attended
 // (RSVP'd) or saved, still reachable after those events have ended.
 //
@@ -135,13 +136,16 @@ export default function PastEventsScreen() {
   return (
     <SafeAreaView className="flex-1 bg-lhlBackgroundColor" edges={['top']}>
       <View className="flex-row items-center px-[20px] py-[12px]">
-        <Pressable
-          accessibilityRole="button"
+        {/* 44 box (app/lib/sizing.ts) for a bare 22pt arrow; the negative
+            margins give back its extra size so the title doesn't move. */}
+        <IconButton
           accessibilityLabel="Back"
           onPress={() => router.back()}
+          align="start"
+          className="-my-[11px] -mr-[22px]"
         >
           <ArrowLeftIcon width={22} height={22} color={colors.ink} />
-        </Pressable>
+        </IconButton>
         <Text
           accessibilityRole="header"
           className="font-['Roboto-Flex'] ml-[12px] text-[20px] font-semibold text-lhlInk"
@@ -150,7 +154,8 @@ export default function PastEventsScreen() {
         </Text>
       </View>
 
-      {/* Tabs */}
+      {/* Tabs: 44 tall with 15pt labels, the tab-row standard (app/lib/sizing.ts);
+          they were ~32 with 12px text. */}
       <View className="flex-row gap-[8px] px-[20px]">
         {TABS.map((tab) => {
           const isActive = tab.key === activeTab;
@@ -161,14 +166,14 @@ export default function PastEventsScreen() {
               accessibilityRole="tab"
               accessibilityState={{ selected: isActive }}
               onPress={() => setActiveTab(tab.key)}
-              className={`flex-1 items-center rounded-full border py-[8px] ${
+              className={`h-control flex-1 items-center justify-center rounded-full border ${
                 isActive
                   ? 'border-lhlBurntOrange bg-lhlBurntOrange'
                   : 'border-lhlMutedBorder bg-lhlSurface'
               }`}
             >
               <Text
-                className={`font-['Roboto-Flex'] text-[12px] font-semibold ${
+                className={`font-['Roboto-Flex'] text-tab font-semibold ${
                   isActive ? 'text-white' : 'text-lhlSecondaryTextGrey'
                 }`}
               >

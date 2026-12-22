@@ -26,6 +26,7 @@
 
 import DragDismissSheet from '@/app/components/modals/DragDismissSheet';
 import { EMPTY_ORG_FILTERS, activeOrgFilterCount, type OrgFilters } from '@/app/lib/orgFilters';
+import { hitSlopFor } from '@/app/lib/sizing';
 import { useThemeColors } from '@/app/lib/themeColors';
 import { FONT, TYPE } from '@/app/lib/typography';
 import { ORG_CATEGORIES, type OrgCategory } from '@/shared/orgRegistration';
@@ -34,6 +35,8 @@ import { CalendarCheckIcon, SealCheckIcon, type IconProps } from 'phosphor-react
 import React from 'react';
 import { Pressable, ScrollView, Switch, Text, View, useWindowDimensions } from 'react-native';
 import * as haptics from '@/app/lib/haptics';
+
+const ORG_CHIP_HEIGHT = 40;
 
 export interface ExploreOrgFilterSheetProps {
   visible: boolean;
@@ -168,8 +171,11 @@ export default function ExploreOrgFilterSheet({
                   accessibilityRole="button"
                   accessibilityState={{ selected }}
                   accessibilityLabel={category}
+                  // Drawn 40 (taller than a compact chip already); 2pt of slop
+                  // each way takes it to the 44 floor (app/lib/sizing.ts).
+                  hitSlop={hitSlopFor(ORG_CHIP_HEIGHT)}
                   style={{
-                    minHeight: 40,
+                    minHeight: ORG_CHIP_HEIGHT,
                     justifyContent: 'center',
                     paddingHorizontal: 14,
                     borderRadius: 8,

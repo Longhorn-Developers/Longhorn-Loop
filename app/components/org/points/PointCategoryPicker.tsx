@@ -16,6 +16,7 @@
 
 import type { PointsSettingsResponse } from '@/app/components/org/points/pointsTypes';
 import { api } from '@/app/lib/api';
+import { CONTROL_HEIGHT, hitSlopFor } from '@/app/lib/sizing';
 import { org as orgKeys } from '@/app/lib/queryKeys';
 import { useQuery } from '@tanstack/react-query';
 import React from 'react';
@@ -53,13 +54,15 @@ export default function PointCategoryPicker({
       accessibilityRole="radio"
       accessibilityState={{ selected: isSelected }}
       onPress={onPress}
-      className={`rounded-full border px-[12px] py-[7px] ${
+      // Compact chip (36 + slop to 44, app/lib/sizing.ts), up from 32 / 13.
+      hitSlop={hitSlopFor(CONTROL_HEIGHT.compact)}
+      className={`min-h-control-sm justify-center rounded-full border px-[14px] ${
         isSelected
           ? 'border-lhlBurntOrange bg-lhlBurntOrange'
           : 'border-lhlMutedBorder bg-lhlSurface'
       }`}
     >
-      <Text className={`font-roboto text-[13px] ${isSelected ? 'text-white' : 'text-lhlInk'}`}>
+      <Text className={`font-roboto text-control ${isSelected ? 'text-white' : 'text-lhlInk'}`}>
         {text}
       </Text>
     </Pressable>

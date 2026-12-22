@@ -17,6 +17,7 @@ import * as haptics from '@/app/lib/haptics';
 import CalendarIcon from '@/assets/images/calendar-input.svg';
 import type { ThemeColors } from '@/app/lib/themeColors';
 import { useThemeColors } from '@/app/lib/themeColors';
+import { CONTROL_HEIGHT } from '@/app/lib/sizing';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import React, { useMemo, useState } from 'react';
 import { Modal, Platform, Pressable, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
@@ -287,6 +288,9 @@ const makeStyles = (c: ThemeColors) =>
     doneButton: {
       backgroundColor: c.brand,
       borderRadius: 8,
+      // Sheet-footer height (app/lib/sizing.ts). 12 + 16pt text drew ~43.
+      minHeight: CONTROL_HEIGHT.default,
+      justifyContent: 'center',
       paddingVertical: 12,
       alignItems: 'center',
       marginTop: 8,

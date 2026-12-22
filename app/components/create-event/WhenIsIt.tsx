@@ -42,7 +42,7 @@ import {
 } from '@/app/components/create-event/WhenParts';
 import { type CreateEventData, useCreateEvent } from '@/app/context/CreateEventContext';
 import { useThemeColors } from '@/app/lib/themeColors';
-import { hitSlopFor } from '@/app/lib/tapTarget';
+import IconButton from '@/app/components/buttons/IconButton';
 import CalendarIcon from '@/assets/images/calendar.svg';
 import ChevronRightIcon from '@/assets/images/chevron-right.svg';
 import ClockIcon from '@/assets/images/clock.svg';
@@ -761,18 +761,18 @@ function DateRow({
         </Text>
       </View>
       {onRemove ? (
-        <Pressable
-          accessibilityRole="button"
+        // A 44 box (app/lib/sizing.ts) centred where the old 18pt slot was:
+        // the -13 right margin keeps the cross 25 in from the card's edge.
+        <IconButton
           accessibilityLabel={`Remove ${formatDayDate(occurrence.date)}`}
           onPress={() => {
             haptics.tap();
             onRemove();
           }}
-          hitSlop={hitSlopFor(18, 18)}
-          className="ml-[12px] h-[18px] w-[18px] items-center justify-center"
+          className="-mr-[13px]"
         >
           <XIcon width={12} height={13} color={colors.inkMuted} />
-        </Pressable>
+        </IconButton>
       ) : null}
     </View>
   );

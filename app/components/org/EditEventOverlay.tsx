@@ -48,6 +48,7 @@ import {
   user as userKeys,
 } from '@/app/lib/queryKeys';
 import { MAX_INTEREST_TAGS } from '@/app/context/CreateEventContext';
+import { CONTROL_HEIGHT, hitSlopFor } from '@/app/lib/sizing';
 import { useThemeColors } from '@/app/lib/themeColors';
 import PointCategoryPicker from '@/app/components/org/points/PointCategoryPicker';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -344,9 +345,11 @@ export default function EditEventOverlay({
             accessibilityLabel="Close"
             disabled={save.isPending}
             onPress={requestClose}
-            hitSlop={10}
+            // 44x44 header text buttons (app/lib/sizing.ts). -my-[12px] cancels the
+            // header's py so the bar keeps its height and the target fills it.
+            className="-my-[12px] min-h-tap min-w-tap items-start justify-center"
           >
-            <Text className="font-['Roboto-Flex'] text-[13px] text-lhlSecondaryTextGrey">
+            <Text className="font-['Roboto-Flex'] text-control text-lhlSecondaryTextGrey">
               Cancel
             </Text>
           </Pressable>
@@ -364,13 +367,13 @@ export default function EditEventOverlay({
               setError(null);
               save.mutate({ publish: false });
             }}
-            hitSlop={10}
+            className="-my-[12px] min-h-tap min-w-tap items-end justify-center"
           >
             {save.isPending ? (
               <ActivityIndicator color={colors.brand} />
             ) : (
               <Text
-                className={`font-['Roboto-Flex'] text-[13px] font-semibold ${
+                className={`font-['Roboto-Flex'] text-control font-semibold ${
                   canSave ? 'text-lhlAccent' : 'text-lhlMutedText'
                 }`}
               >
@@ -504,14 +507,15 @@ export default function EditEventOverlay({
                     accessibilityRole="button"
                     accessibilityState={{ selected: isSelected }}
                     onPress={() => pickBucket(category.id)}
-                    className={`rounded-full border px-[12px] py-[7px] ${
+                    hitSlop={hitSlopFor(CONTROL_HEIGHT.compact)}
+                    className={`min-h-control-sm justify-center rounded-full border px-[14px] ${
                       isSelected
                         ? 'border-lhlBurntOrange bg-lhlBurntOrange'
                         : 'border-lhlMutedBorder bg-lhlSurface'
                     }`}
                   >
                     <Text
-                      className={`font-['Roboto-Flex'] text-[12px] font-medium ${
+                      className={`font-['Roboto-Flex'] text-control font-medium ${
                         isSelected ? 'text-white' : 'text-lhlInk'
                       }`}
                     >
@@ -545,14 +549,15 @@ export default function EditEventOverlay({
                       accessibilityState={{ selected: isSelected }}
                       disabled={!isSelected && atLimit}
                       onPress={() => toggleTag(tag)}
-                      className={`rounded-full border px-[12px] py-[7px] ${
+                      hitSlop={hitSlopFor(CONTROL_HEIGHT.compact)}
+                      className={`min-h-control-sm justify-center rounded-full border px-[14px] ${
                         isSelected
                           ? 'border-lhlBurntOrange bg-lhlBurntOrange'
                           : 'border-lhlMutedBorder bg-lhlSurface'
                       } ${!isSelected && atLimit ? 'opacity-40' : ''}`}
                     >
                       <Text
-                        className={`font-['Roboto-Flex'] text-[12px] font-medium ${
+                        className={`font-['Roboto-Flex'] text-control font-medium ${
                           isSelected ? 'text-white' : 'text-lhlInk'
                         }`}
                       >
@@ -584,7 +589,7 @@ export default function EditEventOverlay({
                     setError(null);
                     save.mutate({ publish: true });
                   }}
-                  className={`min-h-[45px] items-center justify-center rounded-[8px] bg-lhlBurntOrange ${
+                  className={`min-h-control-lg items-center justify-center rounded-[8px] bg-lhlBurntOrange ${
                     canPublish ? '' : 'opacity-50'
                   }`}
                 >

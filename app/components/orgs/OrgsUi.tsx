@@ -16,7 +16,7 @@ import type { ApiEvent } from '@/app/components/EventCard';
 import { dateTileTop } from '@/app/components/org/console/eventTiming';
 import { useElevation } from '@/app/lib/elevation';
 import { eventHref } from '@/app/lib/signals';
-import { hitSlopFor } from '@/app/lib/tapTarget';
+import { CONTROL_HEIGHT, hitSlopFor } from '@/app/lib/sizing';
 import { useThemeColors } from '@/app/lib/themeColors';
 import SeeAllLink from '@/app/components/SeeAllLink';
 import { TYPE } from '@/app/lib/typography';
@@ -187,11 +187,17 @@ export function Chip({
       ? 'border-lhlBurntOrange bg-lhlBurntOrange'
       : 'border-lhlSegmentTrack bg-lhlSegmentTrack';
   const selectedText = tone === 'brand' ? 'text-white' : 'text-lhlInk';
+  // A chip you can press is a compact control (36pt, 14pt label, hitSlop to
+  // 44; app/lib/sizing.ts) -- the frame's 28pt / 12pt filter chips were among
+  // the most-missed targets on Your Orgs. A chip that is only a label (the org
+  // page's status tags) keeps the small size: it is information, not a target,
+  // and at 36 a row of tags would outweigh the buttons beside it.
+  const pressable = !!onPress;
   const body = (
     <View
-      className={`flex-row items-center justify-center gap-[4px] rounded-full border px-[10px] py-[6px] ${
-        selected ? selectedBox : 'border-lhlBorderSoft bg-lhlSurface'
-      }`}
+      className={`flex-row items-center justify-center gap-[4px] rounded-full border ${
+        pressable ? 'min-h-control-sm px-[14px]' : 'px-[10px] py-[6px]'
+      } ${selected ? selectedBox : 'border-lhlBorderSoft bg-lhlSurface'}`}
     >
       {icon ? (
         <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
@@ -199,7 +205,7 @@ export function Chip({
         </View>
       ) : null}
       <Text
-        className={`font-roboto-medium text-[12px] leading-[14px] ${
+        className={`font-roboto-medium ${pressable ? 'text-control' : 'text-[12px] leading-[14px]'} ${
           selected ? selectedText : 'text-lhlInk'
         }`}
       >
@@ -216,7 +222,7 @@ export function Chip({
         haptics.select();
         onPress();
       }}
-      hitSlop={hitSlopFor(28)}
+      hitSlop={hitSlopFor(CONTROL_HEIGHT.compact)}
     >
       {body}
     </Pressable>
@@ -228,6 +234,10 @@ export function Chip({
  *
  * The groove is lhlSegmentTrack and the chosen segment is white (surface), the
  * frame's fill-2 + white pairing. Selected text is semibold, the other regular.
+ *
+ * 44 tall with 15pt labels (app/lib/sizing.ts), the same as the console's
+ * SegmentedControl, so the org page and its console switch lists the same way.
+ * The frame's 31pt groove with a 4pt inset left 23pt segments and 12pt text.
  */
 export function SegmentedToggle<K extends string>({
   options,
@@ -242,7 +252,7 @@ export function SegmentedToggle<K extends string>({
   return (
     <View
       accessibilityRole="tablist"
-      className="h-[31px] flex-row rounded-[8px] bg-lhlSegmentTrack p-[4px]"
+      className="h-control flex-row rounded-[8px] bg-lhlSegmentTrack p-[2px]"
     >
       {options.map((o) => {
         const active = o.key === value;
@@ -262,9 +272,8 @@ export function SegmentedToggle<K extends string>({
             style={active ? elevation.control : undefined}
           >
             <Text
-              className={`text-[12px] leading-[14px] text-lhlInk ${
-                active ? 'font-roboto-semibold' : 'font-roboto'
-              }`}
+              numberOfLines={1}
+              className={`text-tab text-lhlInk ${active ? 'font-roboto-semibold' : 'font-roboto'}`}
             >
               {o.label}
             </Text>

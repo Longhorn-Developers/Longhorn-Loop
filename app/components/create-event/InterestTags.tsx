@@ -9,7 +9,7 @@ import type { ThemeColors } from '@/app/lib/themeColors';
 import { useThemeColors } from '@/app/lib/themeColors';
 import { useBucketColors } from '@/app/lib/bucketColors';
 import { type Elevation, useElevation } from '@/app/lib/elevation';
-import { hitSlopFor } from '@/app/lib/tapTarget';
+import { CONTROL_HEIGHT, CONTROL_LABEL, MIN_TAP_TARGET, hitSlopFor } from '@/app/lib/sizing';
 import React, { useState, useMemo } from 'react';
 import {
   Pressable,
@@ -21,8 +21,12 @@ import {
   View,
 } from 'react-native';
 
-/** Figma "Change": a 74 x 25 target at the right of the bucket card. */
-const CHANGE_HEIGHT = 25;
+/**
+ * Figma "Change": a 74 x 25 target at the right of the bucket card. Drawn at
+ * the 44 floor instead (app/lib/sizing.ts) -- the card is 65 tall, so the
+ * taller box fits inside it and nothing moves.
+ */
+const CHANGE_HEIGHT = MIN_TAP_TARGET;
 
 export default function InterestTags() {
   const elevation = useElevation();
@@ -104,7 +108,6 @@ export default function InterestTags() {
                 haptics.tap();
                 goToStep(1);
               }}
-              hitSlop={hitSlopFor(CHANGE_HEIGHT)}
               style={styles.changeButton}
             >
               <Text style={styles.changeText}>Change</Text>
@@ -144,6 +147,7 @@ export default function InterestTags() {
                 }}
                 activeOpacity={disabled ? 1 : 0.85}
                 disabled={disabled}
+                hitSlop={hitSlopFor(CONTROL_HEIGHT.compact)}
                 style={[
                   styles.chip,
                   isSelected && styles.chipSelected,
@@ -281,17 +285,20 @@ const makeStyles = (c: ThemeColors, elevation: Elevation) =>
       marginTop: 7,
       flexDirection: 'row',
       flexWrap: 'wrap',
-      columnGap: 5,
-      rowGap: 6,
+      // 8, not the frame's 5/6: the chips carry a 4pt hitSlop each side, and
+      // a tighter gap lets one chip's slop swallow its neighbour's taps.
+      columnGap: 8,
+      rowGap: 8,
       marginBottom: 46,
     },
-    // Glyph at x=9, label at x=27 (10 past the 8pt glyph), 9 on the right.
+    // Figma drew 28 tall with 12px labels; grown to the compact chip size
+    // (app/lib/sizing.ts) so every tappable chip in the app is the same.
     chip: {
-      height: 28,
+      height: CONTROL_HEIGHT.compact,
       flexDirection: 'row',
       alignItems: 'center',
       gap: 10,
-      paddingHorizontal: 9,
+      paddingHorizontal: 14,
       borderRadius: 20,
       borderWidth: 1,
       borderColor: c.border,
@@ -305,8 +312,8 @@ const makeStyles = (c: ThemeColors, elevation: Elevation) =>
       opacity: 0.4,
     },
     chipText: {
-      fontSize: 12,
-      lineHeight: 14,
+      fontSize: CONTROL_LABEL.control,
+      lineHeight: 18,
       fontWeight: '500',
       color: c.ink,
     },

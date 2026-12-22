@@ -1,4 +1,5 @@
 import * as haptics from '@/app/lib/haptics';
+import { CONTROL_HEIGHT, hitSlopFor } from '@/app/lib/sizing';
 import { applyUTEmailDomain, suggestUTEmailDomains } from '@/shared/utEmail';
 import React from 'react';
 import { InputAccessoryView, Platform, Pressable, ScrollView, Text, View } from 'react-native';
@@ -23,8 +24,10 @@ import { InputAccessoryView, Platform, Pressable, ScrollView, Text, View } from 
  * gains focus, so unmounting it mid-edit couldn't bring it back.
  *
  * LOOK, matching our format rather than ChatGPT's grey keycaps: pill chips,
- * 36 tall, 14 side padding, 8 apart, on the page surface with a divider
- * border, Roboto Medium 14/16 ink. Tokens only, so dark mode follows.
+ * 36 tall (the compact chip, app/lib/sizing.ts, with its slop to 44 -- the
+ * row's 8pt padding leaves room for it), 14 side padding, 8 apart, on the page
+ * surface with a divider border, Roboto Medium 14 ink. Tokens only, so dark
+ * mode follows.
  */
 
 export const EMAIL_DOMAIN_ACCESSORY_ID = 'ut-email-domain-chips';
@@ -55,11 +58,10 @@ function ChipRow({ value, onChange }: Pick<Props, 'value' | 'onChange'>) {
             haptics.select();
             onChange(applyUTEmailDomain(value, domain));
           }}
-          className="h-[36px] items-center justify-center rounded-full border border-lhlDivider bg-lhlSurface px-[14px] active:bg-lhlSurfaceGrey"
+          hitSlop={hitSlopFor(CONTROL_HEIGHT.compact)}
+          className="h-control-sm items-center justify-center rounded-full border border-lhlDivider bg-lhlSurface px-[14px] active:bg-lhlSurfaceGrey"
         >
-          <Text className="font-roboto-medium text-[14px] leading-[16px] text-lhlInk">
-            @{domain}
-          </Text>
+          <Text className="font-roboto-medium text-control text-lhlInk">@{domain}</Text>
         </Pressable>
       ))}
     </ScrollView>

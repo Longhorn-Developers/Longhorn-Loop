@@ -88,7 +88,7 @@ import { useElevation } from '@/app/lib/elevation';
 import { useTabBarOverlap } from '@/app/lib/glassTabBar';
 import { org as orgKeys } from '@/app/lib/queryKeys';
 import { shareOrg } from '@/app/lib/shareOrg';
-import { hitSlopFor, MIN_TAP_TARGET } from '@/app/lib/tapTarget';
+import { CONTROL_HEIGHT, hitSlopFor, MIN_TAP_TARGET } from '@/app/lib/sizing';
 import { useGoingEventIds } from '@/app/lib/useGoingEventIds';
 import { useOrgFollow } from '@/app/lib/useOrgFollow';
 import { useThemeColors } from '@/app/lib/themeColors';
@@ -205,9 +205,7 @@ function Stat({ value, label, onPress }: { value: string; label: string; onPress
   const body = (
     <View className="items-center gap-[4px]">
       <Text className="font-roboto-semibold text-[16px] leading-[19px] text-lhlInk">{value}</Text>
-      <Text className="font-roboto text-[12px] leading-[14px] text-lhlSecondaryTextGrey">
-        {label}
-      </Text>
+      <Text className="font-roboto text-control text-lhlSecondaryTextGrey">{label}</Text>
     </View>
   );
   return (
@@ -217,6 +215,8 @@ function Stat({ value, label, onPress }: { value: string; label: string; onPress
           accessibilityRole="button"
           accessibilityLabel={`${value} ${label}`}
           onPress={onPress}
+          // A 44 box (app/lib/sizing.ts); the number + label alone was 37.
+          className="min-h-tap min-w-tap justify-center"
         >
           {body}
         </Pressable>
@@ -811,17 +811,17 @@ export default function PublicOrgProfileScreen() {
             >
               {/* 222 : 124 is Figma 10463:39650's split of the row. */}
               <Pressable
-                hitSlop={hitSlopFor(36)}
+                hitSlop={hitSlopFor(CONTROL_HEIGHT.compact)}
                 accessibilityRole="button"
                 accessibilityLabel={primary.a11y}
                 accessibilityState={{ busy: primary.busy }}
                 disabled={primary.busy}
                 onPress={primary.onPress}
                 style={{ flex: 222 }}
-                className={`min-h-[36px] flex-row items-center justify-center gap-[8px] rounded-[8px] ${primaryBox}`}
+                className={`min-h-control-sm flex-row items-center justify-center gap-[8px] rounded-[8px] ${primaryBox}`}
               >
                 {primaryIcon}
-                <Text className={`font-roboto-semibold text-[12px] ${primaryText}`}>
+                <Text className={`font-roboto-semibold text-control ${primaryText}`}>
                   {primary.label}
                 </Text>
               </Pressable>
@@ -830,7 +830,7 @@ export default function PublicOrgProfileScreen() {
                   membership action (the team can follow their own org too),
                   Share when Follow is the primary. */}
               <Pressable
-                hitSlop={hitSlopFor(36)}
+                hitSlop={hitSlopFor(CONTROL_HEIGHT.compact)}
                 accessibilityRole="button"
                 accessibilityLabel={
                   secondaryIsFollow ? (isFollowing ? 'Unfollow' : 'Follow') : 'Share organization'
@@ -844,10 +844,10 @@ export default function PublicOrgProfileScreen() {
                       }
                 }
                 style={{ flex: 124 }}
-                className={`min-h-[36px] flex-row items-center justify-center gap-[6px] rounded-[8px] ${secondaryBox}`}
+                className={`min-h-control-sm flex-row items-center justify-center gap-[6px] rounded-[8px] ${secondaryBox}`}
               >
                 {secondaryIsFollow && isFollowing ? followCheck : null}
-                <Text className={`font-roboto-semibold text-[12px] ${secondaryText}`}>
+                <Text className={`font-roboto-semibold text-control ${secondaryText}`}>
                   {secondaryIsFollow ? (isFollowing ? 'Following' : 'Follow') : 'Share'}
                 </Text>
               </Pressable>
@@ -857,11 +857,11 @@ export default function PublicOrgProfileScreen() {
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="I applied — confirm my membership"
-                hitSlop={8}
                 onPress={() => setConfirm('applied')}
-                className="mt-[8px] self-start"
+                // Text-link floor (app/lib/sizing.ts): 44 tall, 14 label.
+                className="mt-[8px] min-h-tap justify-center self-start"
               >
-                <Text className="font-roboto text-[12px] text-lhlSecondaryTextGrey">
+                <Text className="font-roboto text-control text-lhlSecondaryTextGrey">
                   Already applied?{' '}
                   <Text className="font-roboto-semibold text-lhlAccent">I applied</Text>
                 </Text>
@@ -1088,15 +1088,15 @@ export default function PublicOrgProfileScreen() {
               {org?.name}
             </Text>
             <Pressable
-              hitSlop={hitSlopFor(32)}
+              hitSlop={hitSlopFor(CONTROL_HEIGHT.compact)}
               accessibilityRole="button"
               accessibilityLabel={primary.a11y}
               disabled={primary.busy}
               onPress={primary.onPress}
-              className={`min-h-[32px] flex-row items-center justify-center gap-[6px] rounded-[8px] px-[14px] ${primaryBox}`}
+              className={`min-h-control-sm flex-row items-center justify-center gap-[6px] rounded-[8px] px-[14px] ${primaryBox}`}
             >
               {primaryIcon}
-              <Text className={`font-roboto-semibold text-[12px] ${primaryText}`}>
+              <Text className={`font-roboto-semibold text-control ${primaryText}`}>
                 {primary.label}
               </Text>
             </Pressable>

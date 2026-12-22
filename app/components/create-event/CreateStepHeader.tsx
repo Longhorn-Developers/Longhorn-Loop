@@ -28,10 +28,10 @@ import * as haptics from '@/app/lib/haptics';
 import { useCreateEvent, CREATE_EVENT_STEPS } from '@/app/context/CreateEventContext';
 import StepIndicator from '@/app/components/create-event/StepIndicator';
 import { useThemeColors } from '@/app/lib/themeColors';
-import { hitSlopFor } from '@/app/lib/tapTarget';
+import IconButton from '@/app/components/buttons/IconButton';
 import ArrowIcon from '@/assets/images/arrow-back.svg';
 import React from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 
 /** Figma "maki:arrow": a 15 x 15 slot in a 29pt-tall row, the title 29pt from its left edge. */
 const ARROW_SIZE = 15;
@@ -65,23 +65,31 @@ function HeaderRow({ onBack }: { onBack: (() => void) | null }) {
   return (
     <View className="h-[29px] flex-row items-center">
       {onBack ? (
-        <Pressable
-          accessibilityRole="button"
+        // A 44 box (app/lib/sizing.ts) instead of a slop-padded 15pt slot:
+        // Android drops the part of a hitSlop outside the 29pt row. The
+        // negative margins give back exactly the 15 x 29 the frame measures,
+        // so "Create an Event" stays at x=29.
+        <IconButton
           accessibilityLabel="Go back"
           onPress={() => {
             haptics.tap();
             onBack();
           }}
-          hitSlop={hitSlopFor(ARROW_SIZE, ARROW_SIZE)}
-          className="h-[15px] w-[15px] items-center justify-center"
+          align="start"
+          className="-my-[7.5px] -mr-[29px]"
         >
-          <ArrowIcon
-            width={ARROW_GLYPH}
-            height={ARROW_GLYPH}
-            color={colors.ink}
-            style={{ transform: [{ rotate: '180deg' }] }}
-          />
-        </Pressable>
+          <View
+            style={{ width: ARROW_SIZE, height: ARROW_SIZE }}
+            className="items-center justify-center"
+          >
+            <ArrowIcon
+              width={ARROW_GLYPH}
+              height={ARROW_GLYPH}
+              color={colors.ink}
+              style={{ transform: [{ rotate: '180deg' }] }}
+            />
+          </View>
+        </IconButton>
       ) : (
         <View className="w-[15px]" />
       )}

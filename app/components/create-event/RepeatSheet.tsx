@@ -17,7 +17,7 @@
 // presets drop the rows that do not apply to them.
 
 import * as haptics from '@/app/lib/haptics';
-import Chip, { CHIP_GAP } from '@/app/components/create-event/Chip';
+import Chip from '@/app/components/create-event/Chip';
 import AustinPicker from '@/app/components/create-event/AustinPicker';
 import DragDismissSheet from '@/app/components/modals/DragDismissSheet';
 import {
@@ -30,7 +30,7 @@ import {
   SheetSummary,
 } from '@/app/components/create-event/WhenParts';
 import { useThemeColors } from '@/app/lib/themeColors';
-import { hitSlopFor } from '@/app/lib/tapTarget';
+import IconButton from '@/app/components/buttons/IconButton';
 import MinusIcon from '@/assets/images/minus.svg';
 import PlusIcon from '@/assets/images/plus.svg';
 import {
@@ -209,47 +209,43 @@ function RepeatBody({ visible, onClose, startIso, rule, onDone }: RepeatSheetPro
 
         {draft ? (
           <>
-            {/* Every: 35 tall at y=109. Stepper 89 x 35 at x=208 (16pt glyphs
-              12 in, the number between), then the unit pill 8 to its right. */}
-            <View className="mt-[16px] h-[35px] flex-row items-center">
+            {/* Every: the frame's 89 x 35 stepper with 16pt glyphs, then the
+              unit pill 8 to its right. The stepper is 44 tall now with a 44
+              box per glyph (app/lib/sizing.ts) -- the old 16pt glyphs reached
+              44 only through slop that spilled outside the 35pt row. */}
+            <View className="mt-[16px] h-control flex-row items-center">
               <Text className="flex-1 font-roboto text-[16px] leading-[19px] text-lhlInk">
                 Repeat every
               </Text>
-              <View className="h-[35px] w-[89px] flex-row items-center justify-between rounded-lg border border-lhlMutedBorder bg-lhlSurface px-[12px]">
-                <Pressable
-                  accessibilityRole="button"
+              <View className="h-control w-[112px] flex-row items-center justify-between rounded-lg border border-lhlMutedBorder bg-lhlSurface">
+                <IconButton
                   accessibilityLabel="Fewer"
-                  accessibilityState={{ disabled: every <= 1 }}
                   disabled={every <= 1}
                   onPress={() => {
                     haptics.tap();
                     setEvery((n) => Math.max(1, n - 1));
                   }}
-                  hitSlop={hitSlopFor(16, 16)}
-                  className={every <= 1 ? 'opacity-30' : ''}
+                  className="-my-px"
                 >
                   <MinusIcon width={16} height={16} color={colors.ink} />
-                </Pressable>
+                </IconButton>
                 <Text
                   accessibilityLabel={`Every ${every} ${repeatUnitLabel(draft.frequency, every)}`}
                   className="font-roboto-medium text-[16px] leading-[19px] text-lhlInk"
                 >
                   {every}
                 </Text>
-                <Pressable
-                  accessibilityRole="button"
+                <IconButton
                   accessibilityLabel="More"
-                  accessibilityState={{ disabled: every >= MAX_REPEAT_INTERVAL }}
                   disabled={every >= MAX_REPEAT_INTERVAL}
                   onPress={() => {
                     haptics.tap();
                     setEvery((n) => Math.min(MAX_REPEAT_INTERVAL, n + 1));
                   }}
-                  hitSlop={hitSlopFor(16, 16)}
-                  className={every >= MAX_REPEAT_INTERVAL ? 'opacity-30' : ''}
+                  className="-my-px"
                 >
                   <PlusIcon width={16} height={16} color={colors.ink} />
-                </Pressable>
+                </IconButton>
               </View>
               <View className="ml-[8px]">
                 <Pill
@@ -279,11 +275,13 @@ function RepeatBody({ visible, onClose, startIso, rule, onDone }: RepeatSheetPro
               </View>
             ) : null}
 
-            {/* Ends: y=243. Options 12 under the label and 12 apart; 20pt radio,
-              the label at x=32, pills right-aligned. */}
+            {/* Ends: y=243. 20pt radio, the label at x=32, pills right-aligned.
+              The frame stacked 20pt rows 12 apart; each option is now a 48pt
+              row (app/lib/sizing.ts) with no gap, so the radio's whole line
+              is the target instead of a 20pt strip plus slop. */}
             <View className="mt-[16px]">
               <SectionLabel>Ends</SectionLabel>
-              <View accessibilityRole="radiogroup" className="mt-[12px] gap-[12px]">
+              <View accessibilityRole="radiogroup" className="mt-[4px]">
                 <EndOption
                   label="Never"
                   selected={endKind === 'never'}
@@ -386,7 +384,8 @@ function useIosKeyboardHeight(): number {
 
 /**
  * Figma "End option": a 20pt radio, the label 12 right of it (x=32), and an
- * optional pill at the right edge. 20 tall bare, 32 with a pill.
+ * optional pill at the right edge. The frame drew it 20 tall bare, 32 with a
+ * pill; it is a tappable row, so it takes the 48 row floor (app/lib/sizing.ts).
  */
 function EndOption({
   label,
@@ -400,7 +399,7 @@ function EndOption({
   children?: React.ReactNode;
 }) {
   return (
-    <View className={`${children ? 'h-[32px]' : 'h-[20px]'} flex-row items-center`}>
+    <View className="flex-row items-center">
       <Pressable
         accessibilityRole="radio"
         accessibilityState={{ selected }}
@@ -409,8 +408,7 @@ function EndOption({
           haptics.select();
           onPress();
         }}
-        hitSlop={{ top: CHIP_GAP, bottom: CHIP_GAP }}
-        className="flex-1 flex-row items-center"
+        className="min-h-row flex-1 flex-row items-center"
       >
         <RadioDot selected={selected} />
         <Text className="ml-[12px] font-roboto text-[16px] leading-[19px] text-lhlInk">

@@ -64,6 +64,7 @@ import {
 import { ApiError, api } from '@/app/lib/api';
 import { useElevation } from '@/app/lib/elevation';
 import { org as orgKeys } from '@/app/lib/queryKeys';
+import { CONTROL_HEIGHT, hitSlopFor } from '@/app/lib/sizing';
 import { useThemeColors } from '@/app/lib/themeColors';
 import ChevronRightIcon from '@/assets/images/chevron-right.svg';
 import ImagePlusIcon from '@/assets/images/image-plus.svg';
@@ -513,14 +514,16 @@ export default function OrgPointsTab({ orgId, token }: { orgId: number; token: s
                           <Pressable
                             accessibilityRole="button"
                             accessibilityLabel={`Award points to ${m.user.first_name} ${m.user.last_name}`}
-                            hitSlop={8}
+                            hitSlop={hitSlopFor(CONTROL_HEIGHT.compact)}
                             onPress={() => {
                               setAwardNotice(null);
                               setAwardFor(m.user);
                             }}
-                            className="rounded-full bg-lhlBrandTint px-[8px] py-[4px]"
+                            // Compact pill (36 + slop, app/lib/sizing.ts); the
+                            // frame's 22pt / 12px read as a tag, not a button.
+                            className="min-h-control-sm justify-center rounded-full bg-lhlBrandTint px-[14px]"
                           >
-                            <Text className="font-roboto text-[12px] text-lhlAccent">Award</Text>
+                            <Text className="font-roboto text-control text-lhlAccent">Award</Text>
                           </Pressable>
                         )}
                       </View>
@@ -593,7 +596,7 @@ export default function OrgPointsTab({ orgId, token }: { orgId: number; token: s
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel={`Remove ${d.name || 'tier'}`}
-                  hitSlop={8}
+                  className="min-h-tap justify-center"
                   onPress={() =>
                     setTierDrafts((all) =>
                       d.id === null
@@ -602,7 +605,7 @@ export default function OrgPointsTab({ orgId, token }: { orgId: number; token: s
                     )
                   }
                 >
-                  <Text className="font-roboto text-[14px] text-lhlDestructiveRed">Remove</Text>
+                  <Text className="font-roboto text-control text-lhlDestructiveRed">Remove</Text>
                 </Pressable>
               </View>
             ),
@@ -611,9 +614,10 @@ export default function OrgPointsTab({ orgId, token }: { orgId: number; token: s
             <Pressable
               accessibilityRole="button"
               onPress={() => setTierDrafts((all) => [...all, { id: null, name: '', min: '' }])}
-              className="self-start rounded-full bg-lhlBrandTint px-[8px] py-[4px]"
+              hitSlop={hitSlopFor(CONTROL_HEIGHT.compact)}
+              className="min-h-control-sm justify-center self-start rounded-full bg-lhlBrandTint px-[14px]"
             >
-              <Text className="font-roboto text-[12px] text-lhlAccent">+ Add tier</Text>
+              <Text className="font-roboto text-control text-lhlAccent">+ Add tier</Text>
             </Pressable>
           ) : null}
           {error ? (

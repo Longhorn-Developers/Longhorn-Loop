@@ -92,7 +92,7 @@ import { useQueries, useQuery } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import React, { useMemo, useState } from 'react';
 import { ActivityIndicator, Linking, Platform, Pressable, Text, View } from 'react-native';
-import { hitSlopFor } from '@/app/lib/tapTarget';
+import { CONTROL_HEIGHT, hitSlopFor } from '@/app/lib/sizing';
 
 /** Most orgs whose upcoming events are fetched for the Upcoming list. */
 const UPCOMING_ORG_CAP = 8;
@@ -444,7 +444,9 @@ function UpNextCard({
             .join(' · ')}
         </Text>
       </View>
-      <View className="h-[30px] flex-row gap-[7px]">
+      {/* Was a 30pt row from the Figma; the buttons are compact (36) with slop
+          to 44 now, like every in-card button (app/lib/sizing.ts). */}
+      <View className="flex-row gap-[7px]">
         {checkedIn ? (
           // A state, not a button: tapping it would only re-open the scanner
           // to be told "already checked in". The event is still a tap away.
@@ -455,7 +457,8 @@ function UpNextCard({
               haptics.tap();
               router.push(`/event/${event.id}`);
             }}
-            className="flex-1 flex-row items-center justify-center gap-[6px] rounded-[8px] bg-lhlSageFill"
+            hitSlop={hitSlopFor(CONTROL_HEIGHT.compact)}
+            className="min-h-control-sm flex-1 flex-row items-center justify-center gap-[6px] rounded-[8px] bg-lhlSageFill"
           >
             <CheckmarkIcon width={12} height={12} color={colors.sageText} />
             <Text style={TYPE.button} className="text-lhlSageText">
@@ -468,7 +471,8 @@ function UpNextCard({
               accessibilityRole="button"
               accessibilityLabel={`Check in to ${event.title}`}
               onPress={() => router.push('/checkin/scan')}
-              className="flex-1 items-center justify-center rounded-[8px] bg-lhlBurntOrange"
+              hitSlop={hitSlopFor(CONTROL_HEIGHT.compact)}
+              className="min-h-control-sm flex-1 items-center justify-center rounded-[8px] bg-lhlBurntOrange"
             >
               <Text style={TYPE.button} className="text-white">
                 Check in
@@ -478,7 +482,8 @@ function UpNextCard({
               accessibilityRole="button"
               accessibilityLabel="Show my check-in pass for an officer to scan"
               onPress={() => router.push('/checkin/pass')}
-              className="flex-1 items-center justify-center rounded-[8px] bg-lhlBrandTint"
+              hitSlop={hitSlopFor(CONTROL_HEIGHT.compact)}
+              className="min-h-control-sm flex-1 items-center justify-center rounded-[8px] bg-lhlBrandTint"
             >
               <Text style={TYPE.button} className="text-lhlAccent">
                 My pass
@@ -492,7 +497,8 @@ function UpNextCard({
               haptics.tap();
               router.push(`/event/${event.id}`);
             }}
-            className="flex-1 items-center justify-center rounded-[8px] bg-lhlBurntOrange"
+            hitSlop={hitSlopFor(CONTROL_HEIGHT.compact)}
+            className="min-h-control-sm flex-1 items-center justify-center rounded-[8px] bg-lhlBurntOrange"
           >
             <Text style={TYPE.button} className="text-white">
               View event
@@ -504,7 +510,8 @@ function UpNextCard({
             accessibilityRole="button"
             accessibilityLabel={`Directions to ${where ?? event.title}`}
             onPress={() => openDirections(event)}
-            className="flex-1 items-center justify-center rounded-[8px] bg-lhlBrandTint"
+            hitSlop={hitSlopFor(CONTROL_HEIGHT.compact)}
+            className="min-h-control-sm flex-1 items-center justify-center rounded-[8px] bg-lhlBrandTint"
           >
             <Text style={TYPE.button} className="text-lhlAccent">
               Directions
@@ -610,10 +617,10 @@ export default function MyOrgsPanel({
           Follow organizations to see their events and meetings here.
         </Text>
         <Pressable
-          hitSlop={hitSlopFor(36)}
+          hitSlop={hitSlopFor(CONTROL_HEIGHT.compact)}
           accessibilityRole="button"
           onPress={onDiscover}
-          className="mt-[14px] min-h-[36px] items-center justify-center rounded-[8px] bg-lhlBurntOrange px-[20px]"
+          className="mt-[14px] min-h-control-sm items-center justify-center rounded-[8px] bg-lhlBurntOrange px-[20px]"
         >
           <Text style={TYPE.button} className="text-white">
             Discover orgs

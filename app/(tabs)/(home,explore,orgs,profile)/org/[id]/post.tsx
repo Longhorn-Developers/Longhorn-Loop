@@ -61,6 +61,7 @@
 //    longer in the list (published or cancelled meanwhile) gets a short
 //    message instead of an empty form.
 
+import IconButton from '@/app/components/buttons/IconButton';
 import DateTimeField from '@/app/components/create-event/DateTimeField';
 import { PollBuilder } from '@/app/components/org/OrgPostPoll';
 import ProfileModal, { ModalAction } from '@/app/components/modals/ProfileModal';
@@ -593,15 +594,22 @@ function PostComposer({
                 accessibilityLabel="Current photo"
                 style={{ width: 72, height: 72, borderRadius: 8 }}
               />
+              {/* The 20pt badge drawn where it was, inside a 44 box pinned to the
+                  thumbnail's corner (app/lib/sizing.ts). Kept inside the 72pt
+                  thumbnail so Android, which drops slop outside the parent,
+                  still gets the whole target. */}
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="Remove photo"
-                hitSlop={8}
                 onPress={() => setExistingImage(null)}
-                className="absolute right-[4px] top-[4px] h-[20px] w-[20px] items-center justify-center rounded-full bg-lhlSurface"
-                style={elevation.control}
+                className="absolute right-0 top-0 h-tap w-tap items-end p-[4px]"
               >
-                <ChipCloseIcon width={8} height={8} color={colors.ink} />
+                <View
+                  className="h-[20px] w-[20px] items-center justify-center rounded-full bg-lhlSurface"
+                  style={elevation.control}
+                >
+                  <ChipCloseIcon width={8} height={8} color={colors.ink} />
+                </View>
               </Pressable>
             </View>
           ) : null}
@@ -616,12 +624,15 @@ function PostComposer({
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="Remove photo"
-                hitSlop={8}
                 onPress={() => setPhoto(null)}
-                className="absolute right-[4px] top-[4px] h-[20px] w-[20px] items-center justify-center rounded-full bg-lhlSurface"
-                style={elevation.control}
+                className="absolute right-0 top-0 h-tap w-tap items-end p-[4px]"
               >
-                <ChipCloseIcon width={8} height={8} color={colors.ink} />
+                <View
+                  className="h-[20px] w-[20px] items-center justify-center rounded-full bg-lhlSurface"
+                  style={elevation.control}
+                >
+                  <ChipCloseIcon width={8} height={8} color={colors.ink} />
+                </View>
               </Pressable>
             </View>
           ) : null}
@@ -663,17 +674,19 @@ function PostComposer({
           }
           right={
             effective ? (
-              <Pressable
-                accessibilityRole="button"
+              // 44 box with the cross on the right edge (app/lib/sizing.ts);
+              // -my keeps the card at its 63pt height.
+              <IconButton
                 accessibilityLabel="Remove attachment"
-                hitSlop={10}
                 onPress={() => {
                   setAttachment(null);
                   setPresetDismissed(true);
                 }}
+                align="end"
+                className="-my-[3px]"
               >
                 <ChipCloseIcon width={10} height={10} color={colors.inkSecondary} />
-              </Pressable>
+              </IconButton>
             ) : (
               <ChevronRightIcon width={18} height={19} color={colors.inkSecondary} />
             )

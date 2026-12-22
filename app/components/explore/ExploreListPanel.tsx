@@ -34,6 +34,7 @@ import type { ApiEvent } from '@/app/components/EventCard';
 import { formatEventDate } from '@/app/components/EventCard';
 import EventFlyerPlaceholder from '@/app/components/EventFlyerPlaceholder';
 import { useElevation } from '@/app/lib/elevation';
+import { MIN_TAP_TARGET } from '@/app/lib/sizing';
 import { useThemeColors } from '@/app/lib/themeColors';
 import { useTabBarOverlap } from '@/app/lib/glassTabBar';
 import { FONT, TYPE } from '@/app/lib/typography';
@@ -359,7 +360,10 @@ export default function ExploreListPanel({
                   accessibilityLabel={`Event list, ${detent}. Tap to ${
                     detent === 'full' ? 'collapse' : 'expand'
                   }`}
-                  style={{ paddingTop: 9, paddingBottom: 10, alignItems: 'center' }}
+                  // A 44pt band (app/lib/sizing.ts) with the 4pt bar centred in
+                  // it. It was 9 + 4 + 10 = 23 tall, so the tap-to-cycle target
+                  // was a sliver. Peek measures the header, so it adjusts.
+                  style={{ height: MIN_TAP_TARGET, alignItems: 'center', justifyContent: 'center' }}
                 >
                   <View
                     style={{

@@ -33,6 +33,8 @@ import {
 } from '@/app/lib/glassTabBarPreference';
 import type { ThemePreference } from '@/app/lib/themePreference';
 import ArrowLeftIcon from '@/assets/images/arrow-left.svg';
+import IconButton from '@/app/components/buttons/IconButton';
+import { CONTROL_HEIGHT, hitSlopFor } from '@/app/lib/sizing';
 import LhlSearchIcon from '@/assets/icons/LhlSearchIcon';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
@@ -347,13 +349,16 @@ export default function SettingsPreferencesScreen() {
   return (
     <SafeAreaView className="flex-1 bg-lhlBackgroundColor" edges={['top']}>
       <View className="flex-row items-center px-[20px] py-[12px]">
-        <Pressable
-          accessibilityRole="button"
+        {/* 44 box (app/lib/sizing.ts) for a bare 22pt arrow; the negative
+            margins give back its extra size so the title doesn't move. */}
+        <IconButton
           accessibilityLabel="Back"
           onPress={() => router.back()}
+          align="start"
+          className="-my-[11px] -mr-[22px]"
         >
           <ArrowLeftIcon width={22} height={22} color={colors.ink} />
-        </Pressable>
+        </IconButton>
         <View className="ml-[12px] flex-1 bg-lhlBackgroundColor">
           <Text
             accessibilityRole="header"
@@ -421,7 +426,9 @@ export default function SettingsPreferencesScreen() {
                   onPress={() =>
                     setManuallyOpen((prev) => ({ ...prev, [section.title]: !prev[section.title] }))
                   }
-                  className="flex-row items-center justify-between px-[14px] py-[13px]"
+                  // A tappable list row: min-h-row (app/lib/sizing.ts); the
+                  // padding alone came to ~43.
+                  className="min-h-row flex-row items-center justify-between px-[14px] py-[13px]"
                 >
                   <Text className="font-['Roboto-Flex'] text-[14px] font-semibold text-lhlInk">
                     {section.title}
@@ -531,10 +538,13 @@ export default function SettingsPreferencesScreen() {
 
                             {/* Applies on tap with nothing to save: the choice
                                 is stored on the device, so there is no request
-                                to fail and no pending state to disable. */}
+                                to fail and no pending state to disable. 44
+                                tall with 15pt labels like every segmented
+                                control (app/lib/sizing.ts); was ~31 / 12.5px.
+                                The 2pt slop reaches the groove's edge. */}
                             <View
                               accessibilityRole="radiogroup"
-                              className="mt-[10px] flex-row rounded-[10px] bg-lhlSegmentTrack p-[3px]"
+                              className="mt-[10px] h-control flex-row rounded-[10px] bg-lhlSegmentTrack p-[2px]"
                             >
                               {THEME_OPTIONS.map((option) => {
                                 const isActive = preference === option.value;
@@ -546,12 +556,13 @@ export default function SettingsPreferencesScreen() {
                                     accessibilityState={{ selected: isActive }}
                                     accessibilityLabel={option.accessibilityLabel}
                                     style={isActive ? elevation.control : undefined}
-                                    className={`flex-1 items-center rounded-[8px] py-[8px] ${
+                                    hitSlop={{ top: 2, bottom: 2 }}
+                                    className={`flex-1 items-center justify-center rounded-[8px] ${
                                       isActive ? 'bg-lhlSurface' : ''
                                     }`}
                                   >
                                     <Text
-                                      className={`font-['Roboto-Flex'] text-[12.5px] ${
+                                      className={`font-['Roboto-Flex'] text-tab ${
                                         isActive
                                           ? 'font-semibold text-lhlInk'
                                           : 'text-lhlSecondaryTextGrey'
@@ -600,11 +611,13 @@ export default function SettingsPreferencesScreen() {
                             key="lead"
                             accessibilityRole="button"
                             onPress={() => setShowLeadPicker(true)}
-                            className={`flex-row items-center justify-between px-[14px] py-[12px] ${
+                            // Tappable row: min-h-row and the 14pt label floor
+                            // (app/lib/sizing.ts); was ~40 / 13px.
+                            className={`min-h-row flex-row items-center justify-between px-[14px] py-[12px] ${
                               index > 0 ? 'border-t border-lhlSurfaceGrey' : ''
                             }`}
                           >
-                            <Text className="font-['Roboto-Flex'] text-[13px] text-lhlInk">
+                            <Text className="font-['Roboto-Flex'] text-control text-lhlInk">
                               {row.label}
                             </Text>
                             {/* The caret is a laid-out icon, not a "⌄" typed
@@ -632,12 +645,14 @@ export default function SettingsPreferencesScreen() {
                           accessibilityHint={href ? EXTERNAL_LINK_HINT : undefined}
                           {...(href ? webAnchorProps(href) : null)}
                           onPress={() => handleLink(row.onPressKey)}
-                          className={`flex-row items-center justify-between px-[14px] py-[13px] ${
+                          // Tappable row: min-h-row and the 14pt label floor
+                          // (app/lib/sizing.ts).
+                          className={`min-h-row flex-row items-center justify-between px-[14px] py-[13px] ${
                             index > 0 ? 'border-t border-lhlSurfaceGrey' : ''
                           }`}
                         >
                           <Text
-                            className={`font-['Roboto-Flex'] text-[13px] ${
+                            className={`font-['Roboto-Flex'] text-control ${
                               row.kind === 'danger' ? 'text-lhlDestructiveRed' : 'text-lhlInk'
                             }`}
                           >
@@ -685,14 +700,17 @@ export default function SettingsPreferencesScreen() {
                   update.mutate({ reminder_lead_minutes: minutes });
                   setShowLeadPicker(false);
                 }}
-                className={`mb-[6px] items-center rounded-full border py-[7px] ${
+                // Compact option + slop to 44 (app/lib/sizing.ts); 8 apart so
+                // the 4pt slops meet rather than overlap. Was ~30 / 12px.
+                hitSlop={hitSlopFor(CONTROL_HEIGHT.compact)}
+                className={`mb-[8px] min-h-control-sm items-center justify-center rounded-full border ${
                   isSelected
                     ? 'border-lhlBurntOrange bg-lhlBurntOrange'
                     : 'border-lhlMutedBorder bg-lhlSurface'
                 }`}
               >
                 <Text
-                  className={`font-['Roboto-Flex'] text-[12px] font-medium ${
+                  className={`font-['Roboto-Flex'] text-control font-medium ${
                     isSelected ? 'text-white' : 'text-lhlSecondaryTextGrey'
                   }`}
                 >

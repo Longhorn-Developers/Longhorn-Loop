@@ -25,7 +25,7 @@ import {
   SheetSummary,
 } from '@/app/components/create-event/WhenParts';
 import { useThemeColors } from '@/app/lib/themeColors';
-import { hitSlopFor } from '@/app/lib/tapTarget';
+import IconButton from '@/app/components/buttons/IconButton';
 import ChevronRightIcon from '@/assets/images/chevron-right.svg';
 import {
   MAX_SERIES_OCCURRENCES,
@@ -157,11 +157,13 @@ function PickDatesBody({
     >
       <SheetHeader title="Pick dates" onDone={commit} />
 
-      {/* Segmented: 362 x 43 at y=67 (16 under the header), 4pt inset, two
-          175-wide segments 4 apart. */}
+      {/* Segmented: 16 under the header, two segments 4 apart. The frame's
+          43pt groove with a 4pt inset left 35pt segments; now 44 with a 2pt
+          inset like the shared SegmentedToggle (app/lib/sizing.ts), and the
+          segments' 2pt slop reaches the groove's edge so the whole 44 taps. */}
       <View
         accessibilityRole="radiogroup"
-        className="mt-[16px] h-[43px] flex-row gap-[4px] rounded-[10px] bg-lhlSegmentTrack p-[4px]"
+        className="mt-[16px] h-control flex-row gap-[4px] rounded-[10px] bg-lhlSegmentTrack p-[2px]"
       >
         {(['one', 'multiple'] as const).map((m) => {
           const active = m === mode;
@@ -174,17 +176,19 @@ function PickDatesBody({
                 haptics.select();
                 switchMode(m);
               }}
+              hitSlop={{ top: 2, bottom: 2 }}
               className={`flex-1 items-center justify-center rounded-[8px] ${
                 active ? 'bg-lhlSurface' : ''
               }`}
             >
-              {/* The frame sets the chosen segment at 16pt (a 19 box) and the
-                  other at 14pt (16) -- weight AND size carry the state. */}
+              {/* The frame sets the chosen segment at 16pt and the other at
+                  14pt -- weight AND size carry the state. The other is the
+                  15pt tab floor now, still a step under the chosen one. */}
               <Text
                 className={
                   active
                     ? 'font-roboto-semibold text-[16px] leading-[19px] text-lhlInk'
-                    : 'font-roboto text-[14px] leading-[16px] text-lhlSecondaryTextGrey'
+                    : 'font-roboto text-tab text-lhlSecondaryTextGrey'
                 }
               >
                 {m === 'one' ? 'One date' : 'Multiple dates'}
@@ -194,50 +198,51 @@ function PickDatesBody({
         })}
       </View>
 
-      {/* Month: 20 tall at y=126, 16 under the control; 20pt chevrons. */}
+      {/* Month: 20 tall at y=126, 16 under the control; 20pt chevrons in
+          44 boxes (app/lib/sizing.ts) pulled back to the 20pt row. */}
       <View className="mt-[16px] h-[20px] flex-row items-center">
-        <Pressable
-          accessibilityRole="button"
+        <IconButton
           accessibilityLabel="Previous month"
-          accessibilityState={{ disabled: !canGoBack }}
           disabled={!canGoBack}
           onPress={() => {
             haptics.tap();
             shiftMonth(-1);
           }}
-          hitSlop={hitSlopFor(20, 20)}
-          className={canGoBack ? '' : 'opacity-30'}
-          style={{ transform: [{ rotate: '180deg' }] }}
+          align="start"
+          className="-my-[12px]"
         >
-          <ChevronRightIcon width={20} height={20} color={colors.ink} />
-        </Pressable>
+          <View style={{ transform: [{ rotate: '180deg' }] }}>
+            <ChevronRightIcon width={20} height={20} color={colors.ink} />
+          </View>
+        </IconButton>
         <Text
           accessibilityRole="header"
           className="flex-1 text-center font-roboto-semibold text-[16px] leading-[19px] text-lhlInk"
         >
           {formatMonthYear(month.year, month.month)}
         </Text>
-        <Pressable
-          accessibilityRole="button"
+        <IconButton
           accessibilityLabel="Next month"
           onPress={() => {
             haptics.tap();
             shiftMonth(1);
           }}
-          hitSlop={hitSlopFor(20, 20)}
+          align="end"
+          className="-my-[12px]"
         >
           <ChevronRightIcon width={20} height={20} color={colors.ink} />
-        </Pressable>
+        </IconButton>
       </View>
 
-      {/* Weekdays: 40pt cells at y=162, 16 under the month row; 12pt letters. */}
+      {/* Weekdays: 40pt-tall cells 16 under the month row; 12pt letters. As
+          wide as a DayCell (44) so the letters sit over their columns. */}
       <View className="mt-[16px] h-[40px] flex-row justify-between">
         {WEEKDAY_LETTERS.map((letter, i) => (
           <View
             key={i}
             accessible
             accessibilityLabel={WEEKDAY_LONG[i]}
-            className="h-[40px] w-[40px] items-center justify-center"
+            className="h-[40px] w-tap items-center justify-center"
           >
             <Text className="font-roboto-medium text-[12px] leading-[14px] text-lhlSecondaryTextGrey">
               {letter}
@@ -246,7 +251,7 @@ function PickDatesBody({
         ))}
       </View>
 
-      {/* Grid at y=218, 16 under the letters; weeks 42 apart (40 + 2). */}
+      {/* Grid 16 under the letters; weeks 2 apart. */}
       <View className="mt-[16px] gap-[2px]">
         {weeks.map((week, w) => (
           <View key={w} className="flex-row justify-between">
@@ -266,7 +271,7 @@ function PickDatesBody({
                   }}
                 />
               ) : (
-                <View key={`blank-${i}`} className="h-[40px] w-[40px]" />
+                <View key={`blank-${i}`} className="h-tap w-tap" />
               ),
             )}
           </View>

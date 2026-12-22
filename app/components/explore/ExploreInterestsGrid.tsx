@@ -54,11 +54,7 @@ export default function ExploreInterestGrid({ tiles, onSeeAll, onSelect }: Props
           <Text accessibilityRole="header" style={[TYPE.sectionTitle, { color: colors.ink }]}>
             BROWSE BY INTEREST
           </Text>
-          <SeeAllLink
-            onPress={() => onSeeAll?.()}
-            hitSlop={10}
-            accessibilityLabel="See all interests"
-          >
+          <SeeAllLink onPress={() => onSeeAll?.()} accessibilityLabel="See all interests">
             <Text style={[TYPE.sectionLink, { color: colors.accent }]}>See all</Text>
             <CaretRightIcon size={14} color={colors.accent} weight="bold" />
           </SeeAllLink>

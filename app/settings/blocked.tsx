@@ -34,7 +34,8 @@ import {
 import { useElevation } from '@/app/lib/elevation';
 import * as haptics from '@/app/lib/haptics';
 import { user as userKeys } from '@/app/lib/queryKeys';
-import { hitSlopFor } from '@/app/lib/tapTarget';
+import { CONTROL_HEIGHT, hitSlopFor } from '@/app/lib/sizing';
+import IconButton from '@/app/components/buttons/IconButton';
 import { useThemeColors } from '@/app/lib/themeColors';
 import ArrowLeftIcon from '@/assets/images/arrow-left.svg';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -45,8 +46,11 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 
 /** Avatar diameter, the same 40 the follower/following sheet uses for a person. */
 const AVATAR = 40;
-/** The Unblock pill's height; hitSlopFor tops it up to the 44pt floor. */
-const BUTTON_HEIGHT = 32;
+/**
+ * The Unblock pill's height: the compact in-row size (app/lib/sizing.ts), up
+ * from 32; hitSlopFor tops it up to the 44pt floor.
+ */
+const BUTTON_HEIGHT = CONTROL_HEIGHT.compact;
 
 export default function BlockedAccountsScreen() {
   const colors = useThemeColors();
@@ -111,15 +115,16 @@ export default function BlockedAccountsScreen() {
   return (
     <SafeAreaView className="flex-1 bg-lhlBackgroundColor" edges={['top']}>
       <View className="flex-row items-center px-[20px] py-[12px]">
-        <Pressable
-          accessibilityRole="button"
+        {/* A 44 box (app/lib/sizing.ts) instead of a 22pt arrow padded with
+            slop; the negative margins keep the header and title in place. */}
+        <IconButton
           accessibilityLabel="Back"
           onPress={() => router.back()}
-          // 22pt arrow; 11 each side brings it to the 44pt floor (LOOP-312).
-          hitSlop={11}
+          align="start"
+          className="-my-[11px] -mr-[22px]"
         >
           <ArrowLeftIcon width={22} height={22} color={colors.ink} />
-        </Pressable>
+        </IconButton>
         <Text
           accessibilityRole="header"
           className="font-roboto-semibold ml-[12px] text-[18px] text-lhlInk"
@@ -170,15 +175,15 @@ export default function BlockedAccountsScreen() {
             onPress={() => blocked.refetch()}
             disabled={blocked.isFetching}
             accessibilityState={{ disabled: blocked.isFetching, busy: blocked.isFetching }}
-            hitSlop={hitSlopFor(36)}
             // Dimmed rather than swapped for <Spinner>: its arc is the accent
             // colour, which all but vanishes on this burnt-orange fill (dark
-            // mode's #F27D24 accent on the brand fill especially).
-            className={`mt-[18px] h-[36px] min-w-[120px] items-center justify-center rounded-full bg-lhlBurntOrange px-[22px] ${
+            // mode's #F27D24 accent on the brand fill especially). Standalone,
+            // so the full 44 control height (app/lib/sizing.ts), not 36 + slop.
+            className={`mt-[18px] h-control min-w-[120px] items-center justify-center rounded-full bg-lhlBurntOrange px-[22px] ${
               blocked.isFetching ? 'opacity-60' : ''
             }`}
           >
-            <Text className="font-roboto-semibold text-[13px] text-white">
+            <Text className="font-roboto-semibold text-control text-white">
               {blocked.isFetching ? 'Trying…' : 'Try again'}
             </Text>
           </Pressable>
@@ -290,7 +295,7 @@ export default function BlockedAccountsScreen() {
                       {busy ? (
                         <Spinner size={16} strokeWidth={2} />
                       ) : (
-                        <Text className="font-roboto-medium text-[13px] text-lhlInk">Unblock</Text>
+                        <Text className="font-roboto-medium text-control text-lhlInk">Unblock</Text>
                       )}
                     </Pressable>
                   </View>

@@ -1,8 +1,9 @@
+import IconButton from '@/app/components/buttons/IconButton';
 import StepPills from '@/app/components/StepPills';
 import { useThemeColors } from '@/app/lib/themeColors';
 import { ArrowLeftIcon } from 'phosphor-react-native';
 import React from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
 
 interface FlowLayoutProps {
@@ -37,14 +38,18 @@ export default function FlowLayout({
         keyboardShouldPersistTaps="handled"
       >
         <View className="min-h-screen pt-[70px] px-[20px]">
-          <Pressable
-            accessibilityRole="button"
+          {/* A 44pt box around the 24pt arrow (it was the bare arrow, a 24pt
+              target on seven onboarding screens). -10 top and -2 bottom keep
+              the arrow and everything under it where they were: 44 - 10 - 2
+              = the old 24 + 8 margin. */}
+          <IconButton
             accessibilityLabel="Go back"
             onPress={onBackPress}
-            className="mb-[8px]"
+            align="start"
+            className="-mt-[10px] mb-[-2px]"
           >
             <ArrowLeftIcon size={24} color={colors.ink} />
-          </Pressable>
+          </IconButton>
 
           {showProgressBar && (
             <StepPills step={step} totalSteps={totalSteps} style={{ marginTop: 36 }} />

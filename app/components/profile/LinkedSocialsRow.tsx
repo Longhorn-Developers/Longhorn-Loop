@@ -16,7 +16,9 @@ import {
   type LinkedSocial,
 } from '@/app/lib/socialPlatforms';
 import { useThemeColors } from '@/app/lib/themeColors';
-import { hitSlopFor } from '@/app/lib/tapTarget';
+import { hitSlopFor } from '@/app/lib/sizing';
+
+const BADGE_SIZE = 16;
 
 export interface LinkedSocialsRowProps {
   socials: LinkedSocial[];
@@ -72,8 +74,10 @@ export default function LinkedSocialsRow({
                 accessibilityLabel={`Remove ${meta.label}`}
                 disabled={disabled}
                 onPress={() => onRemove(social)}
-                // Enlarges the touch target well past the 16px visual badge.
-                hitSlop={10}
+                // 16pt badge padded to the 44 floor (app/lib/sizing.ts). Slop, not
+                // a 44 box: a box that size would cover most of the 42pt chip.
+                // Was 10 each side, which only reached 36.
+                hitSlop={hitSlopFor(BADGE_SIZE, BADGE_SIZE)}
                 className="absolute right-0 top-0 h-[16px] w-[16px] items-center justify-center rounded-full bg-lhlInk"
               >
                 <LhlPillCross size={7} color={colors.surface} />

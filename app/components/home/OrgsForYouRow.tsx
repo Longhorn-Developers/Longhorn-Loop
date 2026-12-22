@@ -29,6 +29,7 @@ import SectionHeader from '@/app/components/home/SectionHeader';
 import { api } from '@/app/lib/api';
 import { cardLabel, NESTED_CONTROL_A11Y } from '@/app/lib/cardA11y';
 import { type Elevation, useElevation } from '@/app/lib/elevation';
+import { CONTROL_HEIGHT, hitSlopFor } from '@/app/lib/sizing';
 import { org as orgKeys } from '@/app/lib/queryKeys';
 import { useThemeColors, type ThemeColors } from '@/app/lib/themeColors';
 import { useOrgFollow } from '@/app/lib/useOrgFollow';
@@ -186,6 +187,9 @@ function OrgCard({ org, token }: { org: OrgForYou; token: string | null }) {
         // responder, so the card's onPress doesn't fire on native. On web,
         // RNW's PressResponder stops the click at the innermost Pressable.
         onPress={toggleFollow}
+        // Compact in-card button (app/lib/sizing.ts): 36 drawn, slop to 44. It
+        // was ~33 with none; the slop lands in the card's own padding.
+        hitSlop={hitSlopFor(CONTROL_HEIGHT.compact)}
         // Brand fill while unfollowed; once followed, the shared "Following"
         // chip (tint, brand border, accent label, check) the org page uses.
         style={[styles.followButton, following ? styles.followButtonActive : null]}
@@ -307,7 +311,7 @@ const makeStyles = (c: ThemeColors, elevation: Elevation) =>
       borderWidth: 1,
       borderColor: c.brand,
       backgroundColor: c.brand,
-      paddingVertical: 7,
+      minHeight: CONTROL_HEIGHT.compact,
     },
     followButtonActive: {
       borderColor: c.brand,

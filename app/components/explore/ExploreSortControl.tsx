@@ -1,5 +1,6 @@
 import * as haptics from '@/app/lib/haptics';
 import { useElevation } from '@/app/lib/elevation';
+import { CONTROL_HEIGHT, MIN_TAP_TARGET } from '@/app/lib/sizing';
 import { useThemeColors } from '@/app/lib/themeColors';
 import { FONT, TYPE } from '@/app/lib/typography';
 import { CaretDownIcon, CheckIcon } from 'phosphor-react-native';
@@ -61,10 +62,12 @@ export default function ExploreSortControl({ count, sort, categoryLabel, onChang
           haptics.tap();
           open();
         }}
-        hitSlop={10}
         accessibilityRole="button"
         accessibilityLabel={`${count} events, sorted by ${current.label}. Change sort`}
-        style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}
+        // Drawn at the 44pt floor (app/lib/sizing.ts) rather than an 18pt line
+        // plus hitSlop: the header row grows to match, and Android no longer
+        // drops the slop that poked outside it.
+        style={{ flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: MIN_TAP_TARGET }}
       >
         {/* The header row's text link, so it takes Home's "See all" role. */}
         <Text style={[TYPE.sectionLink, { color: colors.accent }]}>
@@ -122,6 +125,8 @@ export default function ExploreSortControl({ count, sort, categoryLabel, onChang
                   gap: 8,
                   paddingHorizontal: 14,
                   paddingVertical: 12,
+                  // 12 + a 14pt line came to ~42; pin the row to the floor.
+                  minHeight: CONTROL_HEIGHT.default,
                   borderTopWidth: index === 0 ? 0 : 1,
                   borderTopColor: colors.borderSoft,
                   backgroundColor: selected ? colors.brandSoft : colors.surface,
