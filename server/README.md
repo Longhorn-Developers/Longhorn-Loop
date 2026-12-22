@@ -189,12 +189,22 @@ notices prod is behind:
 
 LOOP-402. Every event, announcement and org post is checked by two Workers AI
 models, plus a larger third one when they disagree. The result goes in
-`moderation_checks`. **Nothing acts on it yet**: `decision` is what would have
-happened. Code and tunables are in `src/lib/moderation/`.
+`moderation_checks`. Code and tunables are in `src/lib/moderation/`.
 
-- Turn it off: set `MODERATION_MODE = "off"` in `wrangler.toml` and deploy.
-- If Workers AI is down, posts still go through and the check is retried every
-  15 minutes, up to 8 times.
+`MODERATION_MODE` in `wrangler.toml` (deploy to apply):
+
+| Mode      | What happens                                                                                                                |
+| --------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `off`     | Nothing runs                                                                                                                |
+| `log`     | Checks run in the background. `decision` is what would have happened                                                        |
+| `enforce` | Posting waits for the check. `limit` keeps a post out of feeds, `reject` hides it from everyone but its author and officers |
+
+Move to `enforce` only after reading what `log` would have rejected. Going back
+to `log` or `off` stops new decisions; posts still waiting on an outage are
+released, posts already limited or hidden stay that way.
+
+- If Workers AI is down, posts still go through (as `limited` in `enforce`) and
+  the check is retried every 15 minutes, up to 8 times.
 - Rows hold a copy of the post. They are deleted after 90 days, or with the
   author's account.
 

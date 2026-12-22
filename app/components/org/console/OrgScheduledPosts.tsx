@@ -42,6 +42,9 @@ import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 
+/** Rejected by the automatic check (LOOP-402): it would go out unseen. */
+const isHeld = (post: OrgPost) => post.moderation_state === 'hidden';
+
 /** The composer's chip labels, so a row names the type the officer picked. */
 export const POST_TYPE_LABELS: Record<OrgPostType, string> = {
   announcement: 'Announcement',
@@ -135,7 +138,7 @@ export default function OrgScheduledPosts({
             const subtitle = `${POST_TYPE_LABELS[post.type ?? 'announcement']} · ${scheduledWhen(
               post.publish_at,
               now,
-            )}`;
+            )}${isHeld(post) ? ' · Won’t be shown: edit it to try again' : ''}`;
             const busy = cancel.isPending && cancel.variables?.id === post.id;
             return (
               <View key={post.id} className={busy ? 'opacity-60' : ''}>
@@ -159,7 +162,7 @@ export default function OrgScheduledPosts({
                         {headline}
                       </Text>
                       <Text
-                        numberOfLines={1}
+                        numberOfLines={isHeld(post) ? 2 : 1}
                         className="font-roboto text-[14px] text-lhlSecondaryTextGrey"
                       >
                         {subtitle}

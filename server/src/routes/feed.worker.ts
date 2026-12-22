@@ -8,6 +8,7 @@
 import { Hono, type Context } from 'hono';
 import { BUCKET_ID_SET, TAXONOMY_BUCKETS } from '../../../shared/taxonomy';
 import { blockedUserIds } from '../lib/blocks';
+import { EVENT_IN_FEEDS } from '../lib/moderation/visibility';
 import { SQL_NOW_ISO } from '../lib/eventDatetime';
 import {
   rankEvents,
@@ -187,6 +188,7 @@ async function loadEvents(db: D1Database, authorId?: number): Promise<PoolEvent[
        LEFT JOIN organizations o ON e.host_organization_id = o.id
        WHERE e.status = 'active'
          AND e.is_archived = 0
+         AND ${EVENT_IN_FEEDS}
          -- COALESCE, not a bare end_datetime compare. end_datetime is nullable
          -- (EventInput.endDatetime is string | null) and in SQL, NULL > x is
          -- NULL, so every event a scraper could not find an end time for was
@@ -275,12 +277,27 @@ async function loadSharedPool(db: D1Database): Promise<PoolEvent[]> {
 }
 
 /**
+ * Upcoming events moderation is keeping out of feeds (LOOP-402). Read fresh, so
+ * one that was just hidden leaves at once instead of when the pool expires.
+ */
+async function loadHeldIds(db: D1Database): Promise<Set<number>> {
+  const { results } = await db
+    .prepare(
+      `SELECT e.id FROM events e
+        WHERE e.status = 'active' AND e.is_archived = 0 AND NOT ${EVENT_IN_FEEDS}
+          AND COALESCE(e.end_datetime, e.start_datetime) > ${SQL_NOW_ISO}`,
+    )
+    .all<{ id: number }>();
+  return new Set(results.map((r) => Number(r.id)));
+}
+
+/**
  * The events this viewer can see, with their saved/rsvp/viewed state. The pool
  * is shared and cached; everything about the viewer is read fresh.
  */
 async function loadCandidates(db: D1Database, userId: number | null): Promise<FeedEvent[]> {
-  const [pool, own, savedRows, rsvpRows, viewedRows, reportedRows, blockedRows] = await Promise.all(
-    [
+  const [pool, own, savedRows, rsvpRows, viewedRows, reportedRows, blockedRows, heldRows] =
+    await Promise.all([
       loadSharedPool(db),
       // Fresh, so that publishing, editing or cancelling your own event shows
       // at once instead of looking like it failed.
@@ -290,8 +307,8 @@ async function loadCandidates(db: D1Database, userId: number | null): Promise<Fe
       queryByUser(db, 'event_views', userId),
       queryByUser(db, 'event_reports', userId),
       blockedUserIds(db, userId),
-    ],
-  );
+      loadHeldIds(db),
+    ]);
 
   const savedSet = new Set(savedRows.map((r) => r.event_id as number));
   const rsvpSet = new Set(rsvpRows.map((r) => r.event_id as number));
@@ -311,6 +328,7 @@ async function loadCandidates(db: D1Database, userId: number | null): Promise<Fe
       // Again here: a cached event can end before the pool is next loaded.
       ((e.end_datetime as string | null) ?? e.start_datetime) > now &&
       !reportedSet.has(e.id) &&
+      !heldRows.has(e.id) &&
       // Blocking (LOOP-180) hides a blocked user's events in BOTH directions.
       // Scraped events (created_by_user_id NULL) are never hidden.
       !blockedRows.has(e.created_by_user_id as number),

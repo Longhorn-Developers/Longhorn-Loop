@@ -47,6 +47,11 @@ export function routeForNotification({ type, eventId, orgId }: NotificationTarge
     // LOOP-375: the invitation to answer the event's form.
     return eventId ? `/event/${eventId}/feedback` : null;
   }
+  if (type === 'moderation') {
+    // LOOP-402: the post it is about, where its author can edit it.
+    if (eventId) return `/event/${eventId}`;
+    return orgId ? `/org/${orgId}/profile?tab=updates` : null;
+  }
   if (EVENT_TYPES.has(type)) return eventId ? `/event/${eventId}` : null;
   if (isOrgNotification(type)) return orgId ? ORG_PATHS[type](orgId) : null;
   return null;

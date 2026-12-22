@@ -30,6 +30,7 @@ import {
   weekdaysOf,
   type Occurrence,
 } from '@/shared/eventRecurrence';
+import { moderationNotice } from '@/shared/moderation';
 import { type Href, useRouter } from 'expo-router';
 import React from 'react';
 import { SafeAreaView, ScrollView, Text, View } from 'react-native';
@@ -73,6 +74,9 @@ export default function EventPosted() {
   const listed = posted.occurrences.slice(0, LISTED_ROWS);
   const more = count - listed.length;
   const firstId = posted.eventIds[0];
+  // LOOP-402: held back by the automatic check. "Posted" and a tick would be a
+  // lie, so the same layout says what happened and what to do about it.
+  const held = moderationNotice(posted.moderation);
 
   const viewEvent = () => {
     setPosted(null);
@@ -106,17 +110,19 @@ export default function EventPosted() {
         {/* Top: y=70 (where every other screen's header row starts). A 72pt
             disc centred (x=145 of 362) holding a 32pt check; the 23pt title
             16 under it; the 16pt-line summary 16 under that. */}
-        <View className="h-[72px] w-[72px] items-center justify-center self-center rounded-full bg-lhlBrandSoft">
-          <CheckIcon width={32} height={32} color={colors.accent} />
-        </View>
+        {held ? null : (
+          <View className="h-[72px] w-[72px] items-center justify-center self-center rounded-full bg-lhlBrandSoft">
+            <CheckIcon width={32} height={32} color={colors.accent} />
+          </View>
+        )}
         <Text
           accessibilityRole="header"
           className="mt-[16px] text-center font-roboto-semibold text-[20px] leading-[23px] text-lhlInk"
         >
-          {count > 1 ? `${formatEventCount(count)} posted` : 'Event posted'}
+          {held?.title ?? (count > 1 ? `${formatEventCount(count)} posted` : 'Event posted')}
         </Text>
         <Text className="mt-[16px] text-center font-roboto text-[14px] leading-[16px] text-lhlSecondaryTextGrey">
-          {summaryLine(posted)}
+          {held?.body ?? summaryLine(posted)}
         </Text>
 
         {/* Dates: y=253, 24 under Top; 74pt rows 12 apart, then "+ N more

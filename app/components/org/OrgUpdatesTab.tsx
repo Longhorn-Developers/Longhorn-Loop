@@ -273,6 +273,15 @@ function PostCard({
           Pinned
         </Text>
       ) : null}
+      {/* Officers only: a member is never sent a hidden post, and the server
+          leaves the state off a limited one (LOOP-402). */}
+      {post.moderation_state && post.moderation_state !== 'visible' ? (
+        <Text className="font-roboto-semibold text-[12px] text-lhlDestructiveRed">
+          {post.moderation_state === 'limited'
+            ? 'Live, but nobody was notified'
+            : 'Not published: only officers can see this'}
+        </Text>
+      ) : null}
 
       <View className="flex-row items-center gap-[8px]">
         <View

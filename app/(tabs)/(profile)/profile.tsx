@@ -42,6 +42,7 @@ import PencilIcon from '@/assets/images/pencil.svg';
 import LhlGearIcon from '@/assets/icons/LhlGearIcon';
 import TextInputField from '@/app/components/inputs/TextInputField';
 import { useOnboarding } from '@/app/context/OnboardingContext';
+import { alertIfHeldBack, type Moderated } from '@/app/lib/moderationAlert';
 import { ApiError, api } from '@/app/lib/api';
 import { useGoToTab } from '@/app/lib/openInTabs';
 import { isEventHiddenForSession, removeEventEverywhere } from '@/app/lib/invalidateEvent';
@@ -279,13 +280,14 @@ export default function ProfileScreen() {
   const postAnnouncement = useMutation({
     mutationFn: async ({ body, notify }: { body: string; notify: boolean }) => {
       if (!managed) throw new Error('NO_EVENT');
-      return api.post(`/events/${managed.id}/announcements`, {
+      return api.post<Moderated>(`/events/${managed.id}/announcements`, {
         token,
         body: { body, notify },
       });
     },
-    onSuccess: () => {
+    onSuccess: (response) => {
       closeAll();
+      alertIfHeldBack(response, 'announcement');
     },
     onError: () => {
       Alert.alert('Could not post announcement', 'Something went wrong. Please try again.');

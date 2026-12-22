@@ -41,6 +41,7 @@ import { checkExternalUrlInput, toExternalHttpUrl } from '@/shared/externalUrl';
 import LeaveWithoutSavingModal from '@/app/components/modals/LeaveWithoutSavingModal';
 import { ApiError, api } from '@/app/lib/api';
 import { INTEREST_CATEGORIES } from '@/app/lib/interestCategories';
+import { alertIfHeldBack, type Moderated } from '@/app/lib/moderationAlert';
 import {
   events as eventKeys,
   feed as feedKeys,
@@ -272,12 +273,12 @@ export default function EditEventOverlay({
   const save = useMutation({
     mutationFn: ({ publish }: { publish: boolean }) => {
       if (!event) throw new Error('NO_EVENT');
-      return api.patch(`/events/${event.id}`, {
+      return api.patch<Moderated>(`/events/${event.id}`, {
         token,
         body: publish ? { ...patch, status: 'active' } : patch,
       });
     },
-    onSuccess: () => {
+    onSuccess: (response) => {
       // Every cached view of this event is now stale: the console list, the
       // Analytics tab's per-event cards (a retitled event renames its card),
       // the event detail screen, and the ranked feeds that read its tags.
@@ -291,6 +292,7 @@ export default function EditEventOverlay({
       queryClient.invalidateQueries({ queryKey: feedKeys.all });
       setConfirmLeave(false);
       onClose();
+      alertIfHeldBack(response, 'event');
     },
     onError: (err) => {
       setConfirmLeave(false);

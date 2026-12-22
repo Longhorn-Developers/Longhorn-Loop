@@ -113,6 +113,7 @@ describe('MODERATION_MODE', () => {
   it.each([
     ['log', 'log'],
     [undefined, 'off'],
+    ['enforce', 'enforce'],
     ['off', 'off'],
     ['LOG ', 'off'],
   ])('%j -> %s', (value, mode) => expect(moderationMode({ MODERATION_MODE: value })).toBe(mode));

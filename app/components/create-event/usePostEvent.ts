@@ -18,6 +18,7 @@ import { useCreateEvent } from '@/app/context/CreateEventContext';
 import { useOnboarding } from '@/app/context/OnboardingContext';
 import { ApiError, api } from '@/app/lib/api';
 import * as haptics from '@/app/lib/haptics';
+import type { Moderated } from '@/app/lib/moderationAlert';
 import {
   events as eventsKeys,
   feed as feedKeys,
@@ -26,6 +27,7 @@ import {
 } from '@/app/lib/queryKeys';
 import { MAX_EVENT_CAPACITY } from '@/shared/eventStatus';
 import { checkExternalUrlInput } from '@/shared/externalUrl';
+import { moderationNotice } from '@/shared/moderation';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Alert } from 'react-native';
 
@@ -37,7 +39,7 @@ type CreateEventResponse = {
   event: { id?: number } | null;
   event_ids?: number[];
   series_id?: string;
-};
+} & Moderated;
 
 function getCreateEventErrorMessage(error: unknown): string {
   if (error instanceof Error && error.message === 'AUTH_REQUIRED') {
@@ -85,7 +87,7 @@ export function usePostEvent() {
       });
     },
     onSuccess: async (response) => {
-      haptics.success();
+      if (!moderationNotice(response.moderation)) haptics.success();
       const postedAsOrgId = data.poster?.kind === 'org' ? data.poster.id : null;
       // Taken before reset() empties the draft: the Posted screen describes
       // these, not the blank wizard behind it.
@@ -101,6 +103,7 @@ export function usePostEvent() {
         // Only a rule the list still matches: once a date was removed or
         // added, "every Tuesday" is no longer true of what was posted.
         repeat: data.excludedDates.length > 0 || data.addedDates.length > 0 ? null : data.repeat,
+        moderation: response.moderation ?? null,
       };
       // Every key below is a list or prefix, so one pass covers a series of
       // 52 as well as a single event -- nothing here is per-id.

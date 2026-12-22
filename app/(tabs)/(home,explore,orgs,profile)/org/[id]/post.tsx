@@ -94,6 +94,7 @@ import { ApiError, api } from '@/app/lib/api';
 import { useElevation } from '@/app/lib/elevation';
 import { useTabBarOverlap } from '@/app/lib/glassTabBar';
 import { appendImageFile } from '@/app/lib/imageForm';
+import { alertIfHeldBack, type Moderated } from '@/app/lib/moderationAlert';
 import { org as orgKeys } from '@/app/lib/queryKeys';
 import { useThemeColors } from '@/app/lib/themeColors';
 import ChevronRightIcon from '@/assets/images/chevron-right.svg';
@@ -450,8 +451,8 @@ function PostComposer({
       // Note 7.
       if (!photo) {
         return edit
-          ? api.patch(path, { token, body: fields })
-          : api.post(path, { token, body: fields });
+          ? api.patch<Moderated>(path, { token, body: fields })
+          : api.post<Moderated>(path, { token, body: fields });
       }
       const form = new FormData();
       // Multipart has no null: '' is the shared validation's "clear it". The
@@ -463,13 +464,16 @@ function PostComposer({
         );
       }
       await appendImageFile(form, 'image', photo);
-      return edit ? api.patchForm(path, form, { token }) : api.postForm(path, form, { token });
+      return edit
+        ? api.patchForm<Moderated>(path, form, { token })
+        : api.postForm<Moderated>(path, form, { token });
     },
     onMutate: () => setError(null),
-    onSuccess: () => {
+    onSuccess: (response) => {
       queryClient.invalidateQueries({ queryKey: orgKeys.posts(orgId) });
       queryClient.invalidateQueries({ queryKey: orgKeys.overview(orgId) });
       router.back();
+      alertIfHeldBack(response, 'update');
     },
     onError: (err) => {
       setScheduling(false);

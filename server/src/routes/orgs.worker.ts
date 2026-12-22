@@ -76,6 +76,7 @@ import {
   listScheduledPosts,
   notifyPublished,
   publishPost,
+  postFor,
   toPost,
   updateOrgPost,
   updateScheduledPost,
@@ -133,8 +134,12 @@ import { listTiers, memberPointTotals, pointsEnabled, userPointsInOrgs } from '.
 import { tierProgress } from '../../../shared/orgPoints';
 import { orgNameMatches } from '../../../shared/orgDeletion';
 import { INSIGHT_RANGES, isInsightRange } from '../../../shared/orgInsights';
+import type { ModerationResult } from '../../../shared/moderation';
 import { computeInsights, eventFunnel } from '../lib/orgInsights';
-import { queueModeration } from '../lib/moderation';
+import { moderate } from '../lib/moderation';
+import { initialState, isEnforcing } from '../lib/moderation/config';
+import { setState } from '../lib/moderation/state';
+import { EVENT_IN_FEEDS, EVENT_NOT_HIDDEN } from '../lib/moderation/visibility';
 import {
   isSocialPlatformId,
   probeSocialUrl,
@@ -713,6 +718,7 @@ orgRoutes.get('/search', async (c) => {
       `EXISTS (SELECT 1 FROM events e
                 WHERE e.host_organization_id = o.id
                   AND e.status = 'active'
+                  AND ${EVENT_IN_FEEDS}
                   AND e.start_datetime > ${SQL_NOW_ISO})`,
     );
   }
@@ -2761,13 +2767,27 @@ function editsPostWords(v: { title?: unknown; body?: unknown; poll_options?: unk
   return v.title !== undefined || v.body !== undefined || v.poll_options !== undefined;
 }
 
-function queuePostCheck(
+/** The post as moderation left it. */
+async function rereadPost(db: D1Database, orgId: number, post: OrgPost): Promise<OrgPost> {
+  const row = await getOrgPostRow(db, orgId, post.id);
+  return row ? toPost(row) : post;
+}
+
+/**
+ * An unpublished post goes back to unseen while its new words are checked, or
+ * "edit and post now" would notify everyone before the check has run.
+ */
+async function holdScheduledEdit(env: Env, postId: number, edited: boolean): Promise<void> {
+  if (edited && isEnforcing(env)) await setState(env.DB, 'org_post', postId, 'pending');
+}
+
+function moderatePost(
   c: Context<{ Bindings: Env }>,
   postId: number,
   authorUserId: number,
   trigger: 'create' | 'edit',
-): Promise<void> {
-  return queueModeration(c, { contentType: 'org_post', contentId: postId, trigger, authorUserId });
+): Promise<ModerationResult | null> {
+  return moderate(c, { contentType: 'org_post', contentId: postId, trigger, authorUserId });
 }
 
 orgRoutes.post('/:orgId/posts', async (c) => {
@@ -2804,7 +2824,7 @@ orgRoutes.post('/:orgId/posts', async (c) => {
       )
     : null;
 
-  const post = await createOrgPost(db, member.orgId, member.userId, {
+  let post = await createOrgPost(db, member.orgId, member.userId, {
     body: v.body!,
     pinned: v.pinned ?? false,
     pin48h: v.pin_48h ?? false,
@@ -2824,19 +2844,28 @@ orgRoutes.post('/:orgId/posts', async (c) => {
             closesAt: v.poll_closes_at ?? null,
           }
         : null,
+    moderationState: initialState(c.env),
   });
 
   // Awaited but never allowed to fail the request (notifyPublished catches),
   // for the reason the event create handler gives: the post is already
   // written, and a 500 here would make the officer post it again and
   // double-notify whoever did hear.
-  if (post && post.status === 'published') {
+  // While moderation is enforcing, it sends these once the check has passed.
+  if (post && post.status === 'published' && !isEnforcing(c.env)) {
     await notifyPublished(db, member.orgId, post.id, member.userId);
   }
   // Scheduled posts are checked now rather than when they go out, so there is
   // time to act on the answer (LOOP-402).
-  if (post) await queuePostCheck(c, post.id, member.userId, 'create');
-  return c.json({ post: post ? await teamView(db, post, member.userId) : post }, 201);
+  const moderation = post ? await moderatePost(c, post.id, member.userId, 'create') : null;
+  if (moderation && post) post = await rereadPost(db, member.orgId, post);
+  return c.json(
+    {
+      post: post ? await teamView(db, post, member.userId) : post,
+      ...(moderation && { moderation }),
+    },
+    201,
+  );
 });
 
 // PATCH: body, title, type and the pins on any post. Audience, push, event,
@@ -2913,12 +2942,19 @@ orgRoutes.patch('/:orgId/posts/:postId', async (c) => {
     ...poll.update,
   });
   if (!post) return c.json({ error: 'POST_NOT_FOUND' }, 404);
+  if (scheduled) await holdScheduledEdit(c.env, postId, editsPostWords(v));
   if (publishNow && (await publishPost(db, member.orgId, postId))) {
     const row = await getOrgPostRow(db, member.orgId, postId);
     if (row) post = toPost(row);
   }
-  if (editsPostWords(v)) await queuePostCheck(c, postId, member.userId, 'edit');
-  return c.json({ post: await teamView(db, post, member.userId) });
+  const moderation = editsPostWords(v)
+    ? await moderatePost(c, postId, member.userId, 'edit')
+    : null;
+  if (moderation) post = await rereadPost(db, member.orgId, post);
+  return c.json({
+    post: await teamView(db, post, member.userId),
+    ...(moderation && { moderation }),
+  });
 });
 
 orgRoutes.delete('/:orgId/posts/:postId', async (c) => {
@@ -3056,12 +3092,19 @@ orgRoutes.patch('/:orgId/posts/scheduled/:postId', async (c) => {
   if (newImageKey || removeImage) await dropImage((existing.image_key as string | null) ?? null);
 
   let post = result;
+  await holdScheduledEdit(c.env, postId, editsPostWords(v));
   if (publishNow && (await publishPost(db, member.orgId, postId))) {
     const row = await getOrgPostRow(db, member.orgId, postId);
     if (row) post = toPost(row);
   }
-  if (editsPostWords(v)) await queuePostCheck(c, postId, member.userId, 'edit');
-  return c.json({ post: await teamView(db, post, member.userId) });
+  const moderation = editsPostWords(v)
+    ? await moderatePost(c, postId, member.userId, 'edit')
+    : null;
+  if (moderation) post = await rereadPost(db, member.orgId, post);
+  return c.json({
+    post: await teamView(db, post, member.userId),
+    ...(moderation && { moderation }),
+  });
 });
 
 orgRoutes.delete('/:orgId/posts/scheduled/:postId', async (c) => {
@@ -3117,7 +3160,7 @@ orgRoutes.post('/:orgId/posts/:postId/vote', async (c) => {
   }
   const fresh = await getOrgPostRow(db, orgId, postId);
   if (!fresh) return c.json({ error: 'POST_NOT_FOUND' }, 404);
-  const [post] = await attachPolls(db, [toPost(fresh)], viewer);
+  const [post] = await attachPolls(db, [postFor(fresh, viewer)], viewer);
   return c.json({ post });
 });
 
@@ -3239,6 +3282,7 @@ orgRoutes.get('/:orgId/profile/events', async (c) => {
        LEFT JOIN organizations o ON e.host_organization_id = o.id
       WHERE e.host_organization_id = ?
         AND e.is_archived = 0
+        AND ${EVENT_NOT_HIDDEN}
         AND ${condition}
       ORDER BY COALESCE(e.start_datetime, e.end_datetime) ${order}
       LIMIT 100`,
@@ -3251,7 +3295,7 @@ orgRoutes.get('/:orgId/profile/events', async (c) => {
        SUM(CASE WHEN ${UPCOMING_CONDITION} THEN 1 ELSE 0 END) AS upcoming,
        SUM(CASE WHEN ${PAST_EVENT_CONDITION} THEN 1 ELSE 0 END) AS past
      FROM events e
-     WHERE e.host_organization_id = ? AND e.is_archived = 0`,
+     WHERE e.host_organization_id = ? AND e.is_archived = 0 AND ${EVENT_NOT_HIDDEN}`,
   )
     .bind(orgId)
     .first();

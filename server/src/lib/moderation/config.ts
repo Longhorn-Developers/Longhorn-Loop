@@ -2,6 +2,7 @@
 // adjusted against real posts, and a number buried in a route is a number
 // nobody finds.
 
+import type { ModerationState } from '../../../../shared/moderation';
 import type { Env } from '../../worker';
 
 // Hate, threats and sexual content. Purpose-built, but has no category for
@@ -12,21 +13,39 @@ export const POLICY_MODEL = '@cf/google/gemma-4-26b-a4b-it';
 // Runs only when the first two disagree or either is unsure.
 export const SECOND_LOOK_MODEL = '@cf/openai/gpt-oss-120b';
 
-export const AI_TIMEOUT_MS = 15_000;
+// Someone is watching a spinner while these run in 'enforce'. The models
+// usually answer in 1-3 seconds; past this the post goes through as 'limited'
+// and the retry cron finishes the job.
+export const AI_TIMEOUT_MS = 10_000;
 
 export const RETRY_BATCH = 10;
 export const MAX_ATTEMPTS = 8;
 export const RETRY_DELAY_MINUTES = 15;
 export const RETENTION_DAYS = 90;
 
-export type ModerationMode = 'off' | 'log';
+/**
+ *   off      nothing runs
+ *   log      checks run behind the response and are only recorded
+ *   enforce  posts wait for the checks, and the decision takes effect
+ */
+export type ModerationMode = 'off' | 'log' | 'enforce';
 
 /**
  * MODERATION_MODE in wrangler.toml. Anything unrecognised is 'off': a typo in a
  * deploy should cost us log rows, not surprise anyone.
  */
 export function moderationMode(env: Pick<Env, 'MODERATION_MODE'>): ModerationMode {
-  return env.MODERATION_MODE === 'log' ? 'log' : 'off';
+  const mode = env.MODERATION_MODE;
+  return mode === 'log' || mode === 'enforce' ? mode : 'off';
+}
+
+export function isEnforcing(env: Pick<Env, 'MODERATION_MODE'>): boolean {
+  return moderationMode(env) === 'enforce';
+}
+
+/** What to INSERT a new post with: unseen until checked, when checks count. */
+export function initialState(env: Pick<Env, 'MODERATION_MODE'>): ModerationState {
+  return isEnforcing(env) ? 'pending' : 'visible';
 }
 
 export const POLICY_PROMPT = `
