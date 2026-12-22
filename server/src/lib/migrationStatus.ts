@@ -76,6 +76,7 @@ export const EXPECTED_MIGRATIONS: readonly string[] = [
   '0046_add_multi_photos.sql',
   '0047_add_event_series.sql',
   '0048_add_feed_impressions.sql',
+  '0049_add_org_description.sql',
 ];
 
 export type MigrationStatus =

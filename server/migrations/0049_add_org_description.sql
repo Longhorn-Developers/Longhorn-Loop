@@ -1,0 +1,22 @@
+-- Migration 0049: scraped HornsLink org description (LOOP-347)
+--
+-- Org tagging (LOOP-348) needs text to tag, and the directory scraper kept
+-- only id / name / slug / picture. The directory payload already carries the
+-- text, so no extra fetch is needed. Checked against 60 live orgs on
+-- 2026-12-21:
+--   Description  HTML (<p><span style=...>), on 55/60; ~500 chars of text at
+--                the median, 1441 max.
+--   Summary      plain text, on 60/60; HornsLink caps it near 255.
+-- The scraper (scrapers/hornslinkOrgs.ts) stores Description as plain text,
+-- falls back to Summary when it is empty, and caps the length.
+--
+-- WHY NOT `bio`. organizations.bio is the org's own words, edited by officers
+-- in the org console. `description` is whatever HornsLink says and is
+-- overwritten on every daily run, so the two must never share a column, and
+-- the scraper must never write bio. A display that wants one blurb should
+-- prefer bio and fall back to description.
+--
+-- NULL = not scraped yet (every row until the next daily run) or a non-
+-- HornsLink org.
+
+ALTER TABLE organizations ADD COLUMN description TEXT;

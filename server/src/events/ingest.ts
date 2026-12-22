@@ -29,6 +29,14 @@ export interface OrganizationUpsertInput {
   slug?: string | null;
   profilePicture?: string | null;
   contactEmail?: string | null;
+  /**
+   * HornsLink's plain-text description (LOOP-347), stored in
+   * organizations.description. Only the org directory scraper sends it; event
+   * ingest leaves it null, which keeps whatever is stored. There is
+   * deliberately no `bio` here: bio belongs to the org's officers and no
+   * scrape may write it.
+   */
+  description?: string | null;
   source: string;
 }
 
@@ -58,15 +66,23 @@ function organizationUpsertStatement(
         slug,
         profile_picture,
         president_email,
+        description,
         source,
         updated_at
       )
-      VALUES (?, ?, ?, ?, ?, ?, datetime('now'))
+      VALUES (?, ?, ?, ?, ?, ?, ?, datetime('now'))
       ON CONFLICT(id) DO UPDATE SET
         name            = excluded.name,
         slug            = COALESCE(excluded.slug, slug),
         profile_picture = COALESCE(excluded.profile_picture, profile_picture),
         president_email = COALESCE(excluded.president_email, president_email),
+        -- COALESCE like the rest: event ingest sends null for every org it
+        -- touches, and a directory page that comes back without text must not
+        -- wipe what the last good run stored. The trade-off is that an org
+        -- that deletes its HornsLink text keeps our old copy; every org
+        -- sampled had Summary at least, so that case is rare.
+        description     = COALESCE(excluded.description, description),
+        -- bio is intentionally absent: officers edit it in the org console.
         updated_at      = datetime('now')`,
     )
     .bind(
@@ -75,6 +91,7 @@ function organizationUpsertStatement(
       org.slug ?? null,
       org.profilePicture ?? null,
       org.contactEmail ?? null,
+      org.description ?? null,
       org.source,
     );
 }
@@ -192,6 +209,8 @@ function eventStatements(
         slug: null,
         profilePicture: event.organization.profilePicture,
         contactEmail: null,
+        // Events carry no org text; null keeps the directory scrape's copy.
+        description: null,
         source: event.source,
       }),
     );

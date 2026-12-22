@@ -122,6 +122,10 @@ CREATE TABLE IF NOT EXISTS organizations (
   -- NULL on every row today: nothing writes it yet -- the org console has no
   -- edit-profile screen -- so this is the read side only.
   bio TEXT,
+  -- HornsLink's own description of the org, plain text, rewritten by the daily
+  -- directory scrape (LOOP-347, migration 0049). Separate from `bio` on
+  -- purpose: the scraper must never overwrite what officers wrote.
+  description TEXT,
   -- Public "Email the org" address the org chooses (LOOP-337, migration
   -- 0024). Never president_email, which is the private claim address.
   contact_email TEXT,
