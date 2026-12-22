@@ -111,8 +111,22 @@ export interface UtSignIn {
  * show the Duo button; the server-side switch (SAML_SIGN_IN_ENABLED in
  * server/wrangler.auth.toml) is what refuses them. Turn on BOTH after approval.
  */
-// Typed boolean so TS doesn't narrow AVAILABLE to the literal `false`.
-const UT_SIGN_IN_ENABLED: boolean = false;
+// Off unless the build says exactly "true", so every ordinary build stays paused.
+// Only the `iso` profile in eas.json sets it: UT ISO has to see the Duo flow to
+// approve it, and that APK goes to ISO alone. The server stays paused for
+// everyone else; UT_TESTER_KEY below is how ISO's build gets past it.
+const UT_SIGN_IN_ENABLED: boolean = process.env.EXPO_PUBLIC_UT_SIGN_IN_ENABLED === 'true';
+
+/**
+ * What lets ISO's build through the server's pause (SAML_TESTER_KEY in
+ * server/src/routes/saml.worker.ts). Lives in EAS, never in this public repo.
+ * Behind the flag check so the bundler drops it from every other build, which
+ * would otherwise inline it wherever the EAS variable is visible.
+ */
+const UT_TESTER_KEY: string =
+  process.env.EXPO_PUBLIC_UT_SIGN_IN_ENABLED === 'true'
+    ? (process.env.EXPO_PUBLIC_UT_TESTER_KEY ?? '')
+    : '';
 
 /**
  * Native only. On web the return URL would have to be this page's own origin,
@@ -147,7 +161,8 @@ async function runUtSignIn(): Promise<Outcome> {
 
   const loginUrl =
     `${AUTH_BASE_URL}/saml/login?code_challenge=${challenge}` +
-    `&code_challenge_method=S256&return=${encodeURIComponent(UT_RETURN_URL)}`;
+    `&code_challenge_method=S256&return=${encodeURIComponent(UT_RETURN_URL)}` +
+    (UT_TESTER_KEY ? `&tester=${encodeURIComponent(UT_TESTER_KEY)}` : '');
 
   let result: WebBrowser.WebBrowserAuthSessionResult;
   try {

@@ -85,7 +85,14 @@ export function isValidChallenge(c: unknown): c is string {
 export const STATE_COOKIE = 'loop_saml_state';
 export const STATE_TTL_MS = 10 * 60 * 1000;
 
-export type SamlState = { rid: string; ch: string; ret: string; exp: number };
+export type SamlState = {
+  rid: string;
+  ch: string;
+  ret: string;
+  exp: number;
+  /** Hash of the ISO test key this sign-in started with, if any (saml.worker.ts signInPaused). */
+  tk?: string;
+};
 
 export async function sealState(state: SamlState, secret: string): Promise<string> {
   const body = b64url(enc.encode(JSON.stringify(state)));
@@ -131,6 +138,8 @@ export type Handoff = {
   lastName: string | null;
   ch: string;
   exp: number;
+  /** Carried over from SamlState.tk. */
+  tk?: string;
 };
 
 export async function sealHandoff(h: Handoff, secret: string): Promise<string> {

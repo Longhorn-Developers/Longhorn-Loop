@@ -4,6 +4,7 @@ import ResultsErrorBoundary from '@/app/components/ErrorBoundary';
 import { ApiEvent } from '@/app/components/EventCard';
 import EventMiniCard from '@/app/components/EventMiniCard';
 import MapViewWrapper, { LocatedEvent, MapRegion } from '@/app/components/MapViewWrapper';
+import { NATIVE_MAPS_AVAILABLE } from '@/app/lib/nativeMaps';
 import ExploreFilterButton from '@/app/components/explore/ExploreFilterButton';
 import ExploreFilterSheet from '@/app/components/explore/ExploreFilterSheet';
 import ExploreInterestGrid, {
@@ -73,7 +74,6 @@ import {
   ActivityIndicator,
   FlatList,
   Keyboard,
-  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -105,7 +105,10 @@ type OrgSearchResponse = {
 const ORG_PAGE_SIZE = 20;
 type ViewMode = 'list' | 'map';
 
-const IS_WEB = Platform.OS === 'web';
+// No map on web (react-native-maps has no web renderer) or on an Android build
+// without a Google Maps key (see app/lib/nativeMaps.ts): Explore is list-only
+// there, with no List/Map toggle to switch into a map that can't draw.
+const HAS_MAP = NATIVE_MAPS_AVAILABLE;
 const SEARCH_DEBOUNCE_MS = 300;
 
 /**
@@ -804,7 +807,7 @@ export default function ExploreScreen() {
   // The org destinations are list-only — there is nothing to pin on a map.
   // They render orgs as the list's own rows (see body()); `orgSection` is only
   // the org block that rides above the events when searching from Trending.
-  const showList = viewMode === 'list' || IS_WEB || orgMode;
+  const showList = viewMode === 'list' || !HAS_MAP || orgMode;
 
   /**
    * Swipe between the list and the map (lib/useSwipeSwitch.ts). The map sits
@@ -820,7 +823,7 @@ export default function ExploreScreen() {
    * there) or in the org views (nothing to map).
    */
   const swipe = useSwipeSwitch({
-    enabled: !IS_WEB && !orgMode,
+    enabled: HAS_MAP && !orgMode,
     canSwipe: (direction) => (direction === -1 ? viewMode === 'list' : viewMode === 'map'),
     onSwitch: (direction) => {
       dismissSearch();
@@ -839,7 +842,7 @@ export default function ExploreScreen() {
   // the page's detector gets this inert stand-in instead, so panning the map
   // anywhere else is left entirely to the map.
   const inertGesture = useMemo(() => Gesture.Pan().enabled(false), []);
-  const onMap = viewMode === 'map' && !IS_WEB && !orgMode;
+  const onMap = viewMode === 'map' && HAS_MAP && !orgMode;
 
   // The map is built once and then kept (see body()). Built on first use, or
   // quietly a moment after the feed has loaded, so even the FIRST tap on the
@@ -849,7 +852,7 @@ export default function ExploreScreen() {
   if (!showList && !mapMounted) setMapMounted(true);
   const feedLoaded = eventsQuery.isSuccess;
   useEffect(() => {
-    if (IS_WEB || mapMounted || !feedLoaded) return;
+    if (!HAS_MAP || mapMounted || !feedLoaded) return;
     const timer = setTimeout(() => setMapMounted(true), 800);
     return () => clearTimeout(timer);
   }, [mapMounted, feedLoaded]);
@@ -896,9 +899,9 @@ export default function ExploreScreen() {
           <Text style={[TYPE.pageTitle, { color: colors.ink }]}>Explore</Text>
         </View>
 
-        {/* Toggle hidden on web — react-native-maps has no web renderer — and on
-            the Orgs feed, which has nothing to map. */}
-        {!IS_WEB && !orgMode && (
+        {/* Toggle hidden where there is no map (see HAS_MAP) and on the Orgs
+            feed, which has nothing to map. */}
+        {HAS_MAP && !orgMode && (
           <View
             style={{
               flexDirection: 'row',
