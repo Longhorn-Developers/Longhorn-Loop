@@ -208,6 +208,24 @@ one has the AI check the post again, 5 points take it out of feeds while the
 larger model decides, and 10 keep it out of feeds whatever the AI says. Only the
 AI (or a moderator) can hide a post. In `off`, 5 reports hide it, as before.
 
+**Appeals** (`appeals.ts`): one per decision, answered by the larger model. It is
+not shown what the author wrote.
+
+**Accounts** (`accounts.ts`): three rejected posts in 30 days, or one threat,
+flags the account and emails moderators. Only a moderator can suspend anyone.
+
+**Moderators** use Settings > Moderation in the app, and get the emails (flags,
+threats, and a summary on Mondays at 9:00). While there are none, those go to
+`MODERATION_EMAIL`, which also gets an email for every report. Add one with:
+
+```bash
+npx wrangler d1 execute loop-db --remote --command \
+  "INSERT INTO moderators (user_id) SELECT id FROM users WHERE email = '...'"
+# and to remove one
+npx wrangler d1 execute loop-db --remote --command \
+  "DELETE FROM moderators WHERE user_id = (SELECT id FROM users WHERE email = '...')"
+```
+
 - If Workers AI is down, posts still go through (as `limited` in `enforce`) and
   the check is retried every 15 minutes, up to 8 times.
 - Rows hold a copy of the post. They are deleted after 90 days, or with the

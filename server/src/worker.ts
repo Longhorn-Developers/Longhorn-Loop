@@ -8,6 +8,7 @@ import { feedbackRoutes } from './routes/feedback.worker';
 import { authRoutes } from './routes/auth.worker';
 import { eventRoutes } from './routes/events.worker';
 import { feedRoutes } from './routes/feed.worker';
+import { moderationRoutes } from './routes/moderation.worker';
 import { notificationRoutes } from './routes/notifications.worker';
 import { orgExportRoutes } from './routes/orgExport.worker';
 import { orgFileRoutes } from './routes/orgFiles.worker';
@@ -23,6 +24,7 @@ import { hasCronSecret } from './lib/cronAuth';
 import { getMigrationStatus } from './lib/migrationStatus';
 import { purgeOldChecks, retryPending } from './lib/moderation';
 import { EVENT_NOT_HIDDEN } from './lib/moderation/visibility';
+import { sendWeeklySummary } from './lib/moderation/weekly';
 import { sendDueFeedbackForms } from './lib/eventFeedback';
 import { blockDeletedOrgs } from './lib/orgDeletion';
 import { sendHeadcountSummaries } from './lib/orgHeadcountNotifications';
@@ -137,6 +139,7 @@ app.route('/events', attendanceRoutes);
 app.route('/events', feedbackRoutes);
 app.route('/events', eventRoutes);
 app.route('/feed', feedRoutes);
+app.route('/moderation', moderationRoutes);
 app.route('/notifications', notificationRoutes);
 app.route('/saved', savedRoutes);
 // Before every /orgs mount: a deleted org is a 404 on all of its routes.
@@ -412,6 +415,13 @@ export default {
                 (err) => console.error('[cron] headcount summary failed:', err),
               )
               .finally(push),
+          );
+          break;
+        case 'moderationWeekly':
+          ctx.waitUntil(
+            sendWeeklySummary(env).catch((err) =>
+              console.error('[cron] moderation summary failed:', err),
+            ),
           );
           break;
       }

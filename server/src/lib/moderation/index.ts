@@ -23,8 +23,10 @@ import {
 } from './config';
 import { loadContent } from './content';
 import { decide, decideAlone, needsSecondLook } from './decide';
+import { considerFlag } from './accounts';
+import { removedByPerson, settleAppeal } from './appeals';
 import { reportedAs, reportTotals, settleReports } from './reports';
-import { getState, notifyAuthor, release, setState } from './state';
+import { getState, moderationFor, notifyAuthor, release, setState } from './state';
 import {
   AI_UNAVAILABLE,
   type AiCall,
@@ -81,6 +83,9 @@ export async function checkContent(
   return { ...decide(guard, policy, second), calls, wordHits };
 }
 
+/** Someone asked for another look, rather than the author posting something. */
+const isReview = (t: Trigger) => t === 'appeal' || isReportReview(t);
+
 const isReportReview = (t: Trigger) => t === 'report' || t === 'report_threshold';
 
 /**
@@ -92,13 +97,15 @@ const isReportReview = (t: Trigger) => t === 'report' || t === 'report_threshold
 async function acts(env: Env, job: ModerationJob): Promise<boolean> {
   if (isEnforcing(env)) return true;
   if (moderationMode(env) === 'off') return false;
-  if (isReportReview(job.trigger)) return true;
+  if (isReview(job.trigger)) return true;
   if (job.trigger !== 'edit') return false;
   const state = await getState(env.DB, job.contentType, job.contentId);
   return state !== null && state !== 'visible';
 }
 
 async function optionsFor(db: D1Database, job: ModerationJob) {
+  // From scratch: not told what was decided, or what the author says about it.
+  if (job.trigger === 'appeal') return { largerOnly: true };
   if (!isReportReview(job.trigger) || job.contentType === 'announcement') return {};
   return {
     largerOnly: job.trigger === 'report_threshold',
@@ -160,11 +167,13 @@ const STATE_FOR = { publish: 'visible', limit: 'limited', reject: 'hidden' } as 
 
 /** Makes a decision real. Returns where the post ended up. */
 async function applyDecision(
-  db: D1Database,
+  env: Env,
   job: ModerationJob,
   outcome: Pick<CheckOutcome, 'decision' | 'reason'>,
 ): Promise<ModerationResult> {
+  const db = env.DB;
   const before = await getState(db, job.contentType, job.contentId);
+
   let state: ModerationState = STATE_FOR[outcome.decision];
   let reason: ModerationResult['reason'] = outcome.reason;
   const failed = outcome.reason === AI_UNAVAILABLE;
@@ -172,6 +181,9 @@ async function applyDecision(
   // already public keeps its place until the retry has a real answer.
   const isNew = job.trigger === 'create' || job.trigger === 'publish';
   if (failed && !isNew && before) state = before === 'pending' ? 'limited' : before;
+
+  // An appeal only ever helps: "still not sure" leaves things as they were.
+  if (job.trigger === 'appeal' && outcome.decision !== 'publish' && before) state = before;
 
   // Enough people object that the AI's "looks fine" is not the last word.
   if (state === 'visible' && job.contentType !== 'announcement') {
@@ -195,6 +207,8 @@ async function applyDecision(
   if (isReportReview(job.trigger) && !failed && job.contentType !== 'announcement') {
     await settleReports(db, job.contentType, job.contentId, outcome.decision);
   }
+  if (job.trigger === 'appeal' && !failed) await settleAppeal(db, job, state);
+  else if (outcome.decision === 'reject') await considerFlag(env, job, outcome.reason);
   return { state, reason };
 }
 
@@ -202,17 +216,23 @@ async function runCheck(env: Env, job: ModerationJob): Promise<ModerationResult 
   let enforce = isEnforcing(env);
   try {
     enforce = await acts(env, job);
+    // A person took it down, so rewording it neither brings it back nor makes a
+    // new decision to appeal. The AI is not asked.
+    if (enforce && (await removedByPerson(env.DB, job.contentType, job.contentId))) {
+      await setState(env.DB, job.contentType, job.contentId, 'hidden');
+      return await moderationFor(env.DB, job.contentType, job.contentId);
+    }
     const check = await openCheck(env.DB, enforce ? 'enforce' : 'log', job);
     if (!check) return null;
     const outcome = await checkContent(env.AI, check.content, await optionsFor(env.DB, job));
     await closeCheck(env.DB, check.id, outcome);
-    return enforce ? await applyDecision(env.DB, job, outcome) : null;
+    return enforce ? await applyDecision(env, job, outcome) : null;
   } catch (err) {
     console.error(`[moderation] check failed for ${job.contentType} ${job.contentId}:`, err);
     if (!enforce) return null;
     // Whatever broke, do not leave a new post invisible to everyone.
     const outcome = { decision: 'limit', reason: AI_UNAVAILABLE } as const;
-    return applyDecision(env.DB, job, outcome).catch(() => null);
+    return applyDecision(env, job, outcome).catch(() => null);
   }
 }
 
@@ -239,7 +259,8 @@ export async function moderate(
   const task = held.then(() => runCheck(c.env, job));
   // A reporter is not kept waiting: they are told how it went later.
   const waits =
-    mode === 'enforce' ? !isReportReview(job.trigger) : job.trigger === 'edit' && (await held);
+    job.trigger === 'appeal' ||
+    (mode === 'enforce' ? !isReportReview(job.trigger) : job.trigger === 'edit' && (await held));
   if (waits) return task;
   try {
     c.executionCtx.waitUntil(task);
@@ -293,20 +314,20 @@ export async function retryPending(env: Env): Promise<{ retried: number }> {
       // them held back by a check that is never going to run.
       // A report review is not holding anything back that way, so just stop.
       if (!(await acts(env, job))) {
-        if (!isReportReview(job.trigger)) await release(env.DB, job.contentType, job.contentId);
+        if (!isReview(job.trigger)) await release(env.DB, job.contentType, job.contentId);
         await finish(env.DB, row.id);
         continue;
       }
       // Edited since, and that edit has its own check. Deciding on the old
       // words now could undo the answer about the new ones.
-      if (Number(row.superseded) === 1 && !isReportReview(job.trigger)) {
+      if (Number(row.superseded) === 1 && !isReview(job.trigger)) {
         await finish(env.DB, row.id);
         continue;
       }
     }
     if (moderationMode(env) === 'off' || !env.AI) continue;
-    // A report is about whatever is there now, edited since or not.
-    const now = isReportReview(job.trigger)
+    // A report or an appeal is about whatever is there now, edited since or not.
+    const now = isReview(job.trigger)
       ? await loadContent(env.DB, job.contentType, job.contentId)
       : { content: JSON.parse(row.content_json) as ModerationContent };
     if (!now) {
@@ -315,7 +336,7 @@ export async function retryPending(env: Env): Promise<{ retried: number }> {
     }
     const outcome = await checkContent(env.AI, now.content, await optionsFor(env.DB, job));
     await closeCheck(env.DB, row.id, outcome);
-    if (row.mode === 'enforce') await applyDecision(env.DB, job, outcome);
+    if (row.mode === 'enforce') await applyDecision(env, job, outcome);
     retried += 1;
   }
   return { retried };
@@ -323,6 +344,10 @@ export async function retryPending(env: Env): Promise<{ retried: number }> {
 
 /** Daily: the log keeps students' words, so it does not keep them forever. */
 export async function purgeOldChecks(db: D1Database): Promise<number> {
+  await db
+    .prepare(`DELETE FROM moderation_appeals WHERE created_at < datetime('now', ?)`)
+    .bind(`-${RETENTION_DAYS} days`)
+    .run();
   const result = await db
     .prepare(`DELETE FROM moderation_checks WHERE created_at < datetime('now', ?)`)
     .bind(`-${RETENTION_DAYS} days`)

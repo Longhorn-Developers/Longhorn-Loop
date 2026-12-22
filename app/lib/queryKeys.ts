@@ -95,6 +95,13 @@ export const settings = {
   followedOrgs: () => [...settings.all, 'followed-orgs'] as const,
 };
 
+// The moderation screen (/moderation/*, LOOP-402). Moderators only.
+export const moderation = {
+  all: ['moderation'] as const,
+  queue: () => [...moderation.all, 'queue'] as const,
+  item: (type: string, id: string) => [...moderation.all, 'item', type, id] as const,
+};
+
 // Org Management console (/orgs/*). `mine` backs the Manage Organizations
 // list on Settings; the rest are per-org console tabs.
 export const org = {

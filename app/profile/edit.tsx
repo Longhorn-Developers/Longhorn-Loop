@@ -61,6 +61,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useThemeColors } from '@/app/lib/themeColors';
 import type { AvatarConfig } from '@/shared/avatar';
 import { BIO_WARN_REMAINING, MAX_BIO, normalizeBio } from '@/shared/bio';
+import { moderationNotice, type ModerationResult } from '@/shared/moderation';
 import { CONTROL_HEIGHT, hitSlopFor } from '@/app/lib/sizing';
 import IconButton from '@/app/components/buttons/IconButton';
 
@@ -76,6 +77,8 @@ interface MeResponse {
     year_classification: string | null;
     unique_classification: string[];
     bio: string | null;
+    /** Set while the bio is hidden from other people (LOOP-402). */
+    bio_moderation?: ModerationResult | null;
     avatar: number | null;
     avatar_config: AvatarConfig | null;
     profile_photo_url: string | null;
@@ -151,6 +154,7 @@ export default function EditProfileScreen() {
   // than a ran-once flag so a background refetch that changes the server copy
   // is still reflected.
   const loaded = data?.user;
+  const bioNotice = moderationNotice(loaded?.bio_moderation, 'bio');
   useEffect(() => {
     if (!loaded) return;
     setFirstName(loaded.first_name ?? '');
@@ -532,6 +536,20 @@ export default function EditProfileScreen() {
                   {bio.length} / {MAX_BIO}
                 </Text>
               </View>
+              {bioNotice ? (
+                <Text className="mt-[6px] font-roboto text-[12px] text-lhlDestructiveRed">
+                  {bioNotice.title}. {bioNotice.body}
+                </Text>
+              ) : null}
+              {bioNotice && loaded?.bio_moderation?.can_appeal ? (
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => router.push('/appeal?type=bio')}
+                  className="min-h-tap justify-center self-start"
+                >
+                  <Text className="font-roboto-semibold text-control text-lhlAccent">Appeal</Text>
+                </Pressable>
+              ) : null}
             </View>
 
             {/* Classification before majors, as in onboarding: it decides

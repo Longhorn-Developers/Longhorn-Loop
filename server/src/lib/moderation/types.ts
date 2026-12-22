@@ -8,8 +8,11 @@ export type ReportableType = Exclude<ContentType, 'announcement'>;
  * Why a check ran. The first three follow something the author did.
  *   report            the first report
  *   report_threshold  enough reports to leave feeds; only the larger model
+ *   appeal            the author disagrees; only the larger model
+ *   moderator         a person decided, and no model was asked
  */
-export type Trigger = 'create' | 'edit' | 'publish' | 'report' | 'report_threshold';
+export type Trigger =
+  'create' | 'edit' | 'publish' | 'report' | 'report_threshold' | 'appeal' | 'moderator';
 
 export type ReportOutcome = 'kept' | 'limited' | 'removed';
 

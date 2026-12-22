@@ -95,6 +95,9 @@ class FakeD1Database {
       return this.users.find((user) => user.email === params[0]) ?? null;
     }
 
+    // Nobody here is suspended (LOOP-402).
+    if (sql.includes('suspended_until')) return null;
+
     if (sql.includes('FROM events e') && sql.includes('WHERE e.id = ?')) {
       const event = this.events.find((row) => row.id === params[0]);
       return event ? { ...event, org_profile_picture: null } : null;

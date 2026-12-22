@@ -191,7 +191,7 @@ describeOrSkip('reports', () => {
     await crowd(9, 10);
     expect(state()).toBe('limited');
     const mine = await h.json(U.host.email, 'GET', `/events/${EVENT}`);
-    expect(mine.body.moderation).toEqual({ state: 'limited', reason: 'reported' });
+    expect(mine.body.moderation).toMatchObject({ state: 'limited', reason: 'reported' });
     // Nor does rewording it put it back.
     h.env.MODERATION_MODE = 'enforce';
     await h.json(U.host.email, 'PATCH', `/events/${EVENT}`, { title: 'Totally fine' });

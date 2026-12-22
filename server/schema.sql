@@ -31,7 +31,12 @@ CREATE TABLE IF NOT EXISTS users (
   ut_eppn TEXT,
   -- 'hidden' keeps the bio from other people until it is changed (LOOP-402,
   -- migration 0060). See shared/moderation.ts.
-  moderation_state TEXT NOT NULL DEFAULT 'visible'
+  moderation_state TEXT NOT NULL DEFAULT 'visible',
+  -- NULL = not suspended; year 9999 = until reviewed (LOOP-402, migration 0061).
+  suspended_until TEXT,
+  suspension_reason TEXT,
+  suspension_review_note TEXT,
+  suspension_review_at TEXT
 );
 CREATE UNIQUE INDEX IF NOT EXISTS idx_users_ut_eppn ON users(ut_eppn);
 
@@ -970,7 +975,9 @@ CREATE TABLE IF NOT EXISTS moderation_checks (
   created_at      TEXT NOT NULL DEFAULT (datetime('now')),
   checked_at      TEXT,
   -- When followers were told (migration 0059). NULL = still owed.
-  announced_at    TEXT
+  announced_at    TEXT,
+  -- A rejection later reversed (migration 0061).
+  overturned_at   TEXT
 );
 
 CREATE INDEX IF NOT EXISTS idx_moderation_checks_content
@@ -979,3 +986,46 @@ CREATE INDEX IF NOT EXISTS idx_moderation_checks_author ON moderation_checks(aut
 CREATE INDEX IF NOT EXISTS idx_moderation_checks_created ON moderation_checks(created_at);
 CREATE INDEX IF NOT EXISTS idx_moderation_checks_retry
   ON moderation_checks(next_attempt_at) WHERE next_attempt_at IS NOT NULL;
+
+-- Appeals, account flags and what moderators did (LOOP-402). See migration 0061.
+CREATE TABLE IF NOT EXISTS moderators (
+  user_id  INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  added_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS moderation_appeals (
+  id           INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id      INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  content_type TEXT NOT NULL,
+  content_id   INTEGER NOT NULL,
+  check_id     INTEGER NOT NULL,
+  explanation  TEXT,
+  outcome      TEXT CHECK (outcome IN ('upheld', 'overturned')),
+  created_at   TEXT NOT NULL DEFAULT (datetime('now')),
+  UNIQUE (content_type, content_id, check_id)
+);
+
+CREATE TABLE IF NOT EXISTS moderation_flags (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  reason     TEXT NOT NULL CHECK (reason IN ('strikes', 'threat')),
+  status     TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'dismissed', 'suspended')),
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  decided_at TEXT
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_moderation_flags_open
+  ON moderation_flags(user_id) WHERE status = 'open';
+
+CREATE TABLE IF NOT EXISTS moderation_actions (
+  id                INTEGER PRIMARY KEY AUTOINCREMENT,
+  moderator_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  action            TEXT NOT NULL,
+  content_type      TEXT NOT NULL,
+  content_id        INTEGER NOT NULL,
+  reason            TEXT NOT NULL,
+  undo_json         TEXT NOT NULL,
+  undone_at         TEXT,
+  created_at        TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_moderation_actions_target
+  ON moderation_actions(content_type, content_id);

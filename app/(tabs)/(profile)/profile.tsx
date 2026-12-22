@@ -42,7 +42,7 @@ import PencilIcon from '@/assets/images/pencil.svg';
 import LhlGearIcon from '@/assets/icons/LhlGearIcon';
 import TextInputField from '@/app/components/inputs/TextInputField';
 import { useOnboarding } from '@/app/context/OnboardingContext';
-import { alertIfHeldBack, type Moderated } from '@/app/lib/moderationAlert';
+import { alertIfHeldBack, suspendedMessage, type Moderated } from '@/app/lib/moderationAlert';
 import { ApiError, api } from '@/app/lib/api';
 import { useGoToTab } from '@/app/lib/openInTabs';
 import { isEventHiddenForSession, removeEventEverywhere } from '@/app/lib/invalidateEvent';
@@ -289,8 +289,11 @@ export default function ProfileScreen() {
       closeAll();
       alertIfHeldBack(response, 'announcement');
     },
-    onError: () => {
-      Alert.alert('Could not post announcement', 'Something went wrong. Please try again.');
+    onError: (error) => {
+      Alert.alert(
+        'Could not post announcement',
+        suspendedMessage(error) ?? 'Something went wrong. Please try again.',
+      );
     },
   });
 

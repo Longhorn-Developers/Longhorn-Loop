@@ -33,6 +33,8 @@ import { notifyFollowersOfNewEvent } from '../lib/orgFollowerNotifications';
 import { describeEventChanges, notifyEventChanged } from '../lib/eventChangeNotifications';
 import { getEventAudience, notifyUsers } from '../lib/eventAudience';
 import { moderate } from '../lib/moderation';
+import { refuseIfSuspended } from '../lib/moderation/accounts';
+import { appealResponse, fileAppeal } from '../lib/moderation/appeals';
 import { initialState, isEnforcing } from '../lib/moderation/config';
 import { fileReport, parseReport } from '../lib/moderation/reports';
 import { getState, moderationFor } from '../lib/moderation/state';
@@ -1209,6 +1211,9 @@ eventRoutes.post('/create', async (c) => {
   const user = await getUserByEmail(c.env.DB, auth.email);
   if (!user) return c.json({ error: 'USER_NOT_FOUND' }, 401);
 
+  const suspended = await refuseIfSuspended(c, user.id);
+  if (suspended) return suspended;
+
   const { body, uploadedImage, malformed } = await readCreateEventBody(c.req.raw);
   if (malformed || !body) return c.json({ error: 'INVALID_BODY' }, 400);
 
@@ -1611,6 +1616,9 @@ eventRoutes.patch('/:id', async (c) => {
 
   const user = await getUserByEmail(c.env.DB, auth.email);
   if (!user) return c.json({ error: 'USER_NOT_FOUND' }, 401);
+
+  const suspended = await refuseIfSuspended(c, user.id);
+  if (suspended) return suspended;
 
   const eventId = parseInt(c.req.param('id'), 10);
   if (!Number.isFinite(eventId)) return c.json({ error: 'INVALID_EVENT_ID' }, 400);
@@ -2107,6 +2115,9 @@ eventRoutes.post('/:id/announcements', async (c) => {
 
   const user = await getUserByEmail(c.env.DB, auth.email);
   if (!user) return c.json({ error: 'USER_NOT_FOUND' }, 401);
+
+  const suspended = await refuseIfSuspended(c, user.id);
+  if (suspended) return suspended;
 
   const eventId = parseInt(c.req.param('id'), 10);
   if (!Number.isFinite(eventId)) return c.json({ error: 'INVALID_EVENT_ID' }, 400);
@@ -2994,6 +3005,28 @@ eventRoutes.post('/:id/report', async (c) => {
     snapshot: reported?.title,
   });
   return c.json({ ok: true });
+});
+
+// POST /events/:id/appeal -- whoever can edit the event asks for another look at
+// a decision to limit or hide it (LOOP-402). Body: { explanation?: string }
+eventRoutes.post('/:id/appeal', async (c) => {
+  const auth = await getAuthUser(c.req.header('Authorization'), c.env.JWT_SECRET);
+  if (!auth) return c.json({ error: 'UNAUTHORIZED' }, 401);
+  const userId = await getUserId(c.env.DB, auth.email);
+  if (!userId) return c.json({ error: 'USER_NOT_FOUND' }, 401);
+
+  const eventId = parseInt(c.req.param('id'), 10);
+  if (!Number.isFinite(eventId)) return c.json({ error: 'INVALID_EVENT_ID' }, 400);
+  const event = await c.env.DB.prepare(
+    'SELECT host_organization_id, created_by_user_id FROM events WHERE id = ?',
+  )
+    .bind(eventId)
+    .first<{ host_organization_id: number | null; created_by_user_id: number | null }>();
+  if (!event || !(await canEditEvent(c.env.DB, event, userId))) {
+    return c.json({ error: 'EVENT_NOT_FOUND' }, 404);
+  }
+  const body = (await c.req.json().catch(() => null)) as { explanation?: unknown } | null;
+  return appealResponse(c, await fileAppeal(c, 'event', eventId, userId, body?.explanation));
 });
 
 // POST /events/scrape/:name -- run one scraper. The 6-hourly cron dispatches

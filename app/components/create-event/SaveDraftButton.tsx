@@ -21,6 +21,7 @@
 // console's Drafts segment, so the officer sees the draft they just made
 // instead of being dropped on Home with no sign it saved.
 
+import { suspendedMessage } from '@/app/lib/moderationAlert';
 import * as haptics from '@/app/lib/haptics';
 import { buildCreateEventForm } from '@/app/components/create-event/createEventForm';
 import { useCreateEvent } from '@/app/context/CreateEventContext';
@@ -73,7 +74,10 @@ export default function SaveDraftButton({ disabled = false }: { disabled?: boole
           ? (error.body as { fields?: Record<string, string> }).fields
           : undefined;
       const first = fields ? Object.values(fields)[0] : null;
-      Alert.alert('Could not save draft', first ?? 'Something went wrong. Please try again.');
+      Alert.alert(
+        'Could not save draft',
+        suspendedMessage(error) ?? first ?? 'Something went wrong. Please try again.',
+      );
     },
   });
 

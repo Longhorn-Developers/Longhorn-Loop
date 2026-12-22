@@ -81,4 +81,13 @@ describe('wrangler.toml', () => {
     const crons = /^crons\s*=\s*\[(.*)\]/m.exec(toml)?.[1];
     expect(crons?.split(',').map((s) => s.trim().replace(/"/g, ''))).toEqual([CRON_TICK]);
   });
+
+  it('runs the moderation email once a week, Monday 09:00 in Austin (LOOP-402)', () => {
+    const due: string[] = [];
+    // Across the autumn DST change: 09:00 is 14:00Z before it and 15:00Z after.
+    for (let t = at('2026-10-26T00:00:00Z'); t < at('2026-11-09T00:00:00Z'); t += 900_000) {
+      if (jobsDue(t).includes('moderationWeekly')) due.push(new Date(t).toISOString());
+    }
+    expect(due).toEqual(['2026-10-26T14:00:00.000Z', '2026-11-02T15:00:00.000Z']);
+  });
 });

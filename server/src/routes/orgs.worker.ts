@@ -137,6 +137,8 @@ import { INSIGHT_RANGES, isInsightRange } from '../../../shared/orgInsights';
 import type { ModerationResult } from '../../../shared/moderation';
 import { computeInsights, eventFunnel } from '../lib/orgInsights';
 import { moderate } from '../lib/moderation';
+import { refuseIfSuspended } from '../lib/moderation/accounts';
+import { appealResponse, fileAppeal } from '../lib/moderation/appeals';
 import { initialState, isEnforcing } from '../lib/moderation/config';
 import { setState } from '../lib/moderation/state';
 import { EVENT_IN_FEEDS, EVENT_NOT_HIDDEN } from '../lib/moderation/visibility';
@@ -2793,6 +2795,8 @@ function moderatePost(
 orgRoutes.post('/:orgId/posts', async (c) => {
   const member = await resolveMembership(c);
   if (!member.ok) return c.json({ error: member.error }, member.status);
+  const suspended = await refuseIfSuspended(c, member.userId);
+  if (suspended) return suspended;
   const db = c.env.DB;
 
   const sub = await readPostSubmission(c.req.raw);
@@ -2877,6 +2881,8 @@ orgRoutes.post('/:orgId/posts', async (c) => {
 orgRoutes.patch('/:orgId/posts/:postId', async (c) => {
   const member = await resolveMembership(c);
   if (!member.ok) return c.json({ error: member.error }, member.status);
+  const suspended = await refuseIfSuspended(c, member.userId);
+  if (suspended) return suspended;
   const db = c.env.DB;
 
   const postId = parseInt(c.req.param('postId'), 10);
@@ -3003,6 +3009,8 @@ orgRoutes.get('/:orgId/posts/scheduled', async (c) => {
 orgRoutes.patch('/:orgId/posts/scheduled/:postId', async (c) => {
   const member = await resolveMembership(c);
   if (!member.ok) return c.json({ error: member.error }, member.status);
+  const suspended = await refuseIfSuspended(c, member.userId);
+  if (suspended) return suspended;
   const db = c.env.DB;
 
   const postId = parseInt(c.req.param('postId'), 10);
@@ -3162,6 +3170,21 @@ orgRoutes.post('/:orgId/posts/:postId/vote', async (c) => {
   if (!fresh) return c.json({ error: 'POST_NOT_FOUND' }, 404);
   const [post] = await attachPolls(db, [postFor(fresh, viewer)], viewer);
   return c.json({ post });
+});
+
+// POST /orgs/:orgId/posts/:postId/appeal -- as for events, by any officer.
+orgRoutes.post('/:orgId/posts/:postId/appeal', async (c) => {
+  const member = await resolveMembership(c);
+  if (!member.ok) return c.json({ error: member.error }, member.status);
+  const postId = parseInt(c.req.param('postId'), 10);
+  if (Number.isNaN(postId) || !(await getOrgPostRow(c.env.DB, member.orgId, postId))) {
+    return c.json({ error: 'POST_NOT_FOUND' }, 404);
+  }
+  const body = (await c.req.json().catch(() => null)) as { explanation?: unknown } | null;
+  return appealResponse(
+    c,
+    await fileAppeal(c, 'org_post', postId, member.userId, body?.explanation),
+  );
 });
 
 // GET /orgs/:orgId/posts/:postId/image -- the post's photo (LOOP-372), to

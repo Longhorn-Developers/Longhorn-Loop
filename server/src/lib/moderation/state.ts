@@ -11,7 +11,7 @@ import { notifyAnnouncement } from '../eventAudience';
 import { insertNotifications } from '../notifications';
 import { notifyFollowersOfNewEvent } from '../orgFollowerNotifications';
 import { notifyPublished } from '../orgPosts';
-import type { ContentType } from './types';
+import { AI_UNAVAILABLE, type ContentType, type Decision, type Trigger } from './types';
 
 export const TABLES: Record<ContentType, string> = {
   event: 'events',
@@ -185,6 +185,48 @@ export async function notifyAuthor(
   ]);
 }
 
+/** Rows about this post, or another date of its series. Takes the id twice. */
+export const SAME_CONTENT = `(content_id = ? OR (content_type = 'event' AND content_id IN (
+  SELECT s.id FROM events s JOIN events e ON e.series_id = s.series_id WHERE e.id = ?)))`;
+
+export type LastDecision = {
+  id: number;
+  trigger: Trigger;
+  decision: Decision | null;
+  reason: string | null;
+};
+
+/** The newest check that was allowed to take effect. */
+export function lastDecision(
+  db: D1Database,
+  type: ContentType,
+  id: number,
+): Promise<LastDecision | null> {
+  return db
+    .prepare(
+      `SELECT id, trigger, decision, reason FROM moderation_checks
+        WHERE content_type = ? AND content_id = ? AND mode = 'enforce'
+        ORDER BY id DESC LIMIT 1`,
+    )
+    .bind(type, id)
+    .first<LastDecision>();
+}
+
+/**
+ * Once per decision, so not after an appeal. Not while a check is still owed an
+ * answer, because there is nothing to disagree with yet. And not against a
+ * person: the larger model does not get to overrule a moderator.
+ */
+export function canAppeal(last: LastDecision | null): boolean {
+  if (!last) return true;
+  return (
+    last.trigger !== 'appeal' &&
+    last.trigger !== 'moderator' &&
+    last.decision !== null &&
+    last.reason !== AI_UNAVAILABLE
+  );
+}
+
 /**
  * Why a post is held back, for the person who can fix it. Null when it is
  * visible. A series is checked once, on its first date, so the reason for any
@@ -200,15 +242,13 @@ export async function moderationFor(
   const row = await db
     .prepare(
       `SELECT reason FROM moderation_checks
-        WHERE content_type = ? AND decision IS NOT NULL
-          AND (content_id = ? OR (content_type = 'event' AND content_id IN (
-                 SELECT s.id FROM events s JOIN events e ON e.series_id = s.series_id
-                  WHERE e.id = ?)))
+        WHERE content_type = ? AND decision IS NOT NULL AND trigger <> 'appeal'
+          AND ${SAME_CONTENT}
         ORDER BY (content_id = ?) DESC, id DESC LIMIT 1`,
     )
     .bind(type, id, id, id)
     .first<{ reason: string | null }>();
   // Limited, but the last check found nothing: reports are what is keeping it out.
   const reason = row?.reason ?? (state === 'limited' ? 'reported' : null);
-  return { state, reason };
+  return { state, reason, can_appeal: canAppeal(await lastDecision(db, type, id)) };
 }
