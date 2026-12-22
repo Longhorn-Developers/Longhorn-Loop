@@ -5,9 +5,10 @@
 //                         (the Trending this week carousel)
 //   GET /feed/bucket/:id  single bucket, ranked
 
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
 import { BUCKET_ID_SET, TAXONOMY_BUCKETS } from '../../../shared/taxonomy';
 import { blockedAuthorFilter } from '../lib/blocks';
+import { SQL_NOW_ISO } from '../lib/eventDatetime';
 import {
   rankEvents,
   type ScorableEvent,
@@ -17,7 +18,6 @@ import {
 import { selectUpcoming, selectWeeklyTop } from '../lib/homeSelection';
 import { getAuthUser, getUserId } from '../lib/utils';
 import type { Env } from '../worker';
-import { SQL_NOW_ISO } from '../lib/eventDatetime';
 
 export const feedRoutes = new Hono<{ Bindings: Env }>();
 
@@ -64,6 +64,68 @@ async function queryByEventIds(
   }
 
   return out;
+}
+
+// feed_impressions has 6 bound columns per row, so 16 rows = 96 params stays
+// under D1's 100-per-statement cap.
+const IMPRESSION_ROWS_PER_INSERT = 16;
+
+type ImpressionSection = { key: string | null; events: { id: number }[] };
+
+/**
+ * Record which events a feed response showed, and where (LOOP-350).
+ *
+ * Logged server-side from what the route returns rather than reported by the
+ * client: no app release needed, and it covers every client version at once.
+ * This is "returned", not "scrolled into view" -- cards past the fold count
+ * too, so treat position as part of the signal when reading CTR.
+ *
+ * Runs under waitUntil and swallows errors. Impressions are analytics; a
+ * failed write must never cost the user their feed, and losing a few rows is
+ * fine.
+ */
+async function logImpressions(
+  db: D1Database,
+  userId: number | null,
+  surface: 'home' | 'explore' | 'bucket',
+  sections: ImpressionSection[],
+): Promise<void> {
+  const rows = sections.flatMap((section) =>
+    section.events.map((e, position) => [userId, 'event', e.id, surface, section.key, position]),
+  );
+  if (rows.length === 0) return;
+
+  const statements: D1PreparedStatement[] = [];
+  for (let i = 0; i < rows.length; i += IMPRESSION_ROWS_PER_INSERT) {
+    const chunk = rows.slice(i, i + IMPRESSION_ROWS_PER_INSERT);
+    const placeholders = chunk.map(() => '(?, ?, ?, ?, ?, ?)').join(',');
+    statements.push(
+      db
+        .prepare(
+          `INSERT INTO feed_impressions
+             (user_id, item_type, item_id, surface, section_key, position)
+           VALUES ${placeholders}`,
+        )
+        .bind(...chunk.flat()),
+    );
+  }
+
+  try {
+    await db.batch(statements);
+  } catch (err) {
+    console.error('[feed] impression logging failed', err);
+  }
+}
+
+// Hono throws on c.executionCtx when the request has none, which is how the
+// vitest suite calls app.request(). Fall back to awaiting there so the feed
+// tests keep passing and still exercise the insert.
+async function runAfterResponse(c: Context, task: Promise<void>): Promise<void> {
+  try {
+    c.executionCtx.waitUntil(task);
+  } catch {
+    await task;
+  }
 }
 
 // A feed event = the full events row + org picture, enriched with the derived
@@ -311,17 +373,18 @@ feedRoutes.get('/home', async (c) => {
     });
   }
 
-  return c.json({
-    sections: [
-      { key: 'upcoming', label: 'Upcoming', events: upcoming },
-      ...carousels.map((car) => ({
-        key: `bucket:${car.bucketId}`,
-        label: car.label,
-        bucketId: car.bucketId,
-        events: car.events,
-      })),
-    ],
-  });
+  const sections = [
+    { key: 'upcoming', label: 'Upcoming', events: upcoming },
+    ...carousels.map((car) => ({
+      key: `bucket:${car.bucketId}`,
+      label: car.label,
+      bucketId: car.bucketId,
+      events: car.events,
+    })),
+  ];
+
+  await runAfterResponse(c, logImpressions(c.env.DB, userId, 'home', sections));
+  return c.json({ sections });
 });
 
 // GET /feed/explore: one ranked list across all buckets.
@@ -346,6 +409,13 @@ feedRoutes.get('/explore', async (c) => {
   // because `events` is the personalized list the rest of Explore filters, and
   // a client that predates it ignores it and keeps its own fallback.
   const weeklyTop = selectWeeklyTop(candidates, nowMs);
+  await runAfterResponse(
+    c,
+    logImpressions(c.env.DB, userId, 'explore', [
+      { key: null, events: ranked },
+      { key: 'weekly_top', events: weeklyTop },
+    ]),
+  );
   return c.json({ events: ranked, total: ranked.length, weeklyTop });
 });
 
@@ -367,5 +437,9 @@ feedRoutes.get('/bucket/:id', async (c) => {
   const ranked = rankEvents(inBucket, interest, Date.now()).slice(0, limit);
 
   const label = TAXONOMY_BUCKETS.find((b) => b.id === bucketId)?.label ?? bucketId;
+  await runAfterResponse(
+    c,
+    logImpressions(c.env.DB, userId, 'bucket', [{ key: `bucket:${bucketId}`, events: ranked }]),
+  );
   return c.json({ bucketId, label, events: ranked, total: ranked.length });
 });
