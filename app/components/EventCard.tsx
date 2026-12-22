@@ -135,7 +135,9 @@ export default function EventCard({ item, isSaved, onToggleSave, style }: EventC
           justifyContent: 'center',
         }}
       >
-        {!hasImage && <EventFlyerPlaceholder seed={item.id} />}
+        {!hasImage && (
+          <EventFlyerPlaceholder seed={item.id} tags={item.tags} bucket={item.discovery_bucket} />
+        )}
 
         {hasImage && (
           <>

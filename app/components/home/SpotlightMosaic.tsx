@@ -73,7 +73,7 @@ function SpotlightCard({ event, large }: { event: ApiEvent; large: boolean }) {
           resizeMode="cover"
         />
       ) : (
-        <EventFlyerPlaceholder seed={event.id} />
+        <EventFlyerPlaceholder seed={event.id} tags={event.tags} bucket={event.discovery_bucket} />
       )}
       <View style={[StyleSheet.absoluteFill, { backgroundColor: DIM }]} pointerEvents="none" />
       {/* The compact tiles get the full-card scrim: their text fills nearly the

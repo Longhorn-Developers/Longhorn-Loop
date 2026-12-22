@@ -198,7 +198,11 @@ export default function ProfileEventCard({
             />
           </>
         ) : (
-          <EventFlyerPlaceholder seed={event.id} />
+          <EventFlyerPlaceholder
+            seed={event.id}
+            tags={event.tags}
+            bucket={event.discovery_bucket}
+          />
         )}
 
         {/*

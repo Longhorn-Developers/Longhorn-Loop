@@ -60,7 +60,11 @@ function PastEventCard({ event, onPress }: { event: ApiEvent; onPress: () => voi
             style={{ width: '100%', height: '100%', opacity: 0.7 }}
           />
         ) : (
-          <EventFlyerPlaceholder seed={event.id} />
+          <EventFlyerPlaceholder
+            seed={event.id}
+            tags={event.tags}
+            bucket={event.discovery_bucket}
+          />
         )}
       </View>
 

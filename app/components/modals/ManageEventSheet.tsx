@@ -180,7 +180,11 @@ export default function ManageEventSheet({
                 resizeMode="cover"
               />
             ) : (
-              <EventFlyerPlaceholder seed={event.id} />
+              <EventFlyerPlaceholder
+                seed={event.id}
+                tags={event.tags}
+                bucket={event.discovery_bucket}
+              />
             )}
           </View>
           <View style={{ flex: 1 }}>

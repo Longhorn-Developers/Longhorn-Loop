@@ -1,5 +1,6 @@
 import { useId, useState } from 'react';
-import { View, ViewStyle } from 'react-native';
+import { Image, View, ViewStyle } from 'react-native';
+import { placeholderPhotoFor } from '@/app/lib/eventPlaceholderPhotos';
 import Svg, {
   ClipPath,
   G,
@@ -31,6 +32,12 @@ import Svg, {
  *
  * The palette is fixed in both themes on purpose: it is artwork, not chrome,
  * and the cream tower reads correctly on every colourway in light and dark.
+ *
+ * PHOTO FIRST: when the event's tags match one of Lasya's stock photos
+ * (lib/eventPlaceholderPhotos.ts) the photo replaces both drawn variants, as in
+ * her Figma event card. The tower and the fractal glass are now the fallback
+ * for events with no known tag (and the create-event preview before any
+ * interest is picked).
  *
  * SIX COLOURWAYS, not one. A grid of flyerless events used to be a wall of
  * identical orange cards, which is what the design note here anticipated. Each
@@ -183,6 +190,10 @@ type Props = {
   background?: string;
   style?: ViewStyle;
   variant?: 'tower' | 'fractalGlass';
+  /** The event's taxonomy tags. A known tag picks a stock photo over the artwork. */
+  tags?: readonly string[] | null;
+  /** The event's discovery bucket, used when none of its tags is known here. */
+  bucket?: string | null;
 };
 
 export default function EventFlyerPlaceholder({
@@ -191,9 +202,30 @@ export default function EventFlyerPlaceholder({
   background,
   style,
   variant = 'tower',
+  tags,
+  bucket,
 }: Props) {
   const colorway = colorwayFor(seed);
   const fill = background ?? colorway.bg;
+  const photo = placeholderPhotoFor(tags, bucket);
+
+  if (photo) {
+    return (
+      <View
+        // The colourway still sits underneath, so the card is not a blank box
+        // for the frame or two before the bundled image decodes.
+        style={[{ width: '100%', height: '100%', backgroundColor: fill }, style]}
+        accessible
+        accessibilityRole="image"
+        accessibilityLabel="No flyer provided for this event"
+      >
+        {/* Cover, not contain: the photo is a backdrop, and every container
+            from a thumbnail to the event hero has a different aspect ratio. */}
+        <Image source={photo} resizeMode="cover" style={{ width: '100%', height: '100%' }} />
+      </View>
+    );
+  }
+
   return (
     <View
       style={[{ width: '100%', height: '100%', backgroundColor: fill }, style]}

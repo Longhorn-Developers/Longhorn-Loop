@@ -907,7 +907,11 @@ export default function EventDetailScreen() {
               ) : (
                 // Was a grey box reading "No image", which told the user
                 // nothing and looked like a failed load.
-                <EventFlyerPlaceholder seed={event?.id} />
+                <EventFlyerPlaceholder
+                  seed={event?.id}
+                  tags={event?.tags}
+                  bucket={event?.discovery_bucket}
+                />
               )}
             </View>
           </View>

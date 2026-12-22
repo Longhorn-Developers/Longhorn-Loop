@@ -285,7 +285,12 @@ function TrendingCard({
             onError={() => setFailedFlyerUri(flyerUri)}
           />
         ) : (
-          <EventFlyerPlaceholder seed={event.id} variant="fractalGlass" />
+          <EventFlyerPlaceholder
+            seed={event.id}
+            variant="fractalGlass"
+            tags={event.tags}
+            bucket={event.discovery_bucket}
+          />
         )}
         <View
           style={[StyleSheet.absoluteFill, { backgroundColor: HERO_SCRIM }]}

@@ -177,6 +177,9 @@ const BUCKETS = [
  */
 export type BucketId = (typeof BUCKETS)[number]['id'];
 
+/** Every child tag, as a type. Same idea as BucketId, for hand-written tag maps. */
+export type TaxonomyTag = (typeof BUCKETS)[number]['tags'][number];
+
 export const TAXONOMY_BUCKETS: TaxonomyBucket[] = BUCKETS.map((bucket) => ({
   ...bucket,
   // A copy, so callers get the mutable `string[]` they always had.
