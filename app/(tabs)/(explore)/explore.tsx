@@ -2,6 +2,7 @@ import ResultsErrorBoundary from '@/app/components/ErrorBoundary';
 import { ApiEvent } from '@/app/components/EventCard';
 import EventMiniCard from '@/app/components/EventMiniCard';
 import MapViewWrapper, { LocatedEvent, MapRegion } from '@/app/components/MapViewWrapper';
+import { NATIVE_MAPS_AVAILABLE } from '@/app/lib/nativeMaps';
 import ExploreFilterButton from '@/app/components/explore/ExploreFilterButton';
 import ExploreFilterSheet from '@/app/components/explore/ExploreFilterSheet';
 import ExploreInterestGrid, {
@@ -60,7 +61,6 @@ import {
   ActivityIndicator,
   FlatList,
   Keyboard,
-  Platform,
   Pressable,
   Text,
   TouchableOpacity,
@@ -91,7 +91,10 @@ type OrgSearchResponse = {
 const ORG_PAGE_SIZE = 20;
 type ViewMode = 'list' | 'map';
 
-const IS_WEB = Platform.OS === 'web';
+// No map on web (react-native-maps has no web renderer) or on an Android build
+// without a Google Maps key (see app/lib/nativeMaps.ts): Explore is list-only
+// there, with no List/Map toggle to switch into a map that can't draw.
+const HAS_MAP = NATIVE_MAPS_AVAILABLE;
 const SEARCH_DEBOUNCE_MS = 300;
 
 /**
@@ -232,7 +235,7 @@ export default function ExploreScreen() {
   const cardWidth = Math.floor((screenWidth - GUTTER * 2 - COLUMN_GAP) / 2);
 
   // Default to map on native (the primary feature); web is locked to list.
-  const [viewMode, setViewMode] = useState<ViewMode>(IS_WEB ? 'list' : 'map');
+  const [viewMode, setViewMode] = useState<ViewMode>(HAS_MAP ? 'map' : 'list');
   const [selectedEventId, setSelectedEventId] = useState<number | null>(null);
   const [selection, setSelection] = useState<ExploreSelection>({ kind: 'all' });
   const [eventSort, setEventSort] = useState<EventSort>('trending');
@@ -707,7 +710,7 @@ export default function ExploreScreen() {
   // The org destinations are list-only — there is nothing to pin on a map.
   // They render orgs as the list's own rows (see body()); `orgSection` is only
   // the org block that rides above the events when searching from Trending.
-  const showList = viewMode === 'list' || IS_WEB || orgMode;
+  const showList = viewMode === 'list' || !HAS_MAP || orgMode;
   const showOrgSection = !orgMode && isSearching;
   const showEventSection = !orgMode;
 
@@ -741,9 +744,9 @@ export default function ExploreScreen() {
           <Text style={[TYPE.pageTitle, { color: colors.ink }]}>Explore</Text>
         </View>
 
-        {/* Toggle hidden on web — react-native-maps has no web renderer — and on
-            the Orgs feed, which has nothing to map. */}
-        {!IS_WEB && !orgMode && (
+        {/* Toggle hidden where there is no map (see HAS_MAP) and on the Orgs
+            feed, which has nothing to map. */}
+        {HAS_MAP && !orgMode && (
           <View
             style={{
               flexDirection: 'row',
