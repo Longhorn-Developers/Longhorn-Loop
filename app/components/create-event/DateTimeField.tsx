@@ -13,6 +13,7 @@
 // it the picker's onChange never fires for a user who accepts the default, and
 // Done becomes a silent no-op.
 
+import * as haptics from '@/app/lib/haptics';
 import CalendarIcon from '@/assets/images/calendar-input.svg';
 import type { ThemeColors } from '@/app/lib/themeColors';
 import { useThemeColors } from '@/app/lib/themeColors';
@@ -156,7 +157,10 @@ export default function DateTimeField({
         <TouchableOpacity
           accessibilityRole="button"
           accessibilityLabel={`${label} date`}
-          onPress={() => openPicker('date')}
+          onPress={() => {
+            haptics.tap();
+            openPicker('date');
+          }}
           activeOpacity={0.85}
           style={[styles.pickerInput, styles.dateInput]}
         >
@@ -168,7 +172,10 @@ export default function DateTimeField({
         <TouchableOpacity
           accessibilityRole="button"
           accessibilityLabel={`${label} time`}
-          onPress={() => openPicker('time')}
+          onPress={() => {
+            haptics.tap();
+            openPicker('time');
+          }}
           activeOpacity={0.85}
           style={[styles.pickerInput, styles.timeInput]}
         >
@@ -182,8 +189,12 @@ export default function DateTimeField({
           Android: DateTimePicker shows the system dialog directly. */}
       {picker !== null && Platform.OS === 'ios' && (
         <Modal transparent animationType="fade" visible onRequestClose={closePicker}>
-          <Pressable style={styles.modalBackdrop} onPress={closePicker}>
-            <Pressable style={styles.modalCard} onPress={(e) => e.stopPropagation()}>
+          <Pressable accessible={false} style={styles.modalBackdrop} onPress={closePicker}>
+            <Pressable
+              accessible={false}
+              style={styles.modalCard}
+              onPress={(e) => e.stopPropagation()}
+            >
               <DateTimePicker
                 value={pickerValue}
                 mode={picker}
@@ -192,8 +203,12 @@ export default function DateTimeField({
                 minimumDate={minimumDate}
               />
               <TouchableOpacity
+                accessibilityRole="button"
                 style={styles.doneButton}
-                onPress={closePicker}
+                onPress={() => {
+                  haptics.tap();
+                  closePicker();
+                }}
                 activeOpacity={0.85}
               >
                 <Text style={styles.doneText}>Done</Text>

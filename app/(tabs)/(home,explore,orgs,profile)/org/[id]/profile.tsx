@@ -88,7 +88,7 @@ import { useElevation } from '@/app/lib/elevation';
 import { useTabBarOverlap } from '@/app/lib/glassTabBar';
 import { org as orgKeys } from '@/app/lib/queryKeys';
 import { shareOrg } from '@/app/lib/shareOrg';
-import { MIN_TAP_TARGET } from '@/app/lib/tapTarget';
+import { hitSlopFor, MIN_TAP_TARGET } from '@/app/lib/tapTarget';
 import { useGoingEventIds } from '@/app/lib/useGoingEventIds';
 import { useOrgFollow } from '@/app/lib/useOrgFollow';
 import { useThemeColors } from '@/app/lib/themeColors';
@@ -125,6 +125,7 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import * as haptics from '@/app/lib/haptics';
 
 /** Cover band height, from the frame. */
 const COVER_HEIGHT = 165;
@@ -134,14 +135,6 @@ const AVATAR_SIZE = 88;
 const AVATAR_OVERLAP = COVER_HEIGHT - 102;
 /** Minimum space between the cover's Back / ••• row and the top of the avatar. */
 const COVER_ROW_GAP = 4;
-
-/**
- * Show the member quick actions (My points / Request points / Check in) to
- * every viewer, ignoring membership and the org's points setting. Temporary,
- * until the gating rules are decided; flip to false to restore member-only
- * tiles with points tiles only while the program is on.
- */
-const SHOW_QUICK_ACTIONS_TO_ALL = true;
 
 type PageTab = 'events' | 'updates' | 'people';
 
@@ -422,6 +415,7 @@ export default function PublicOrgProfileScreen() {
 
   const toggleFollow = () => {
     setActionError(null);
+    haptics.tap();
     follow.mutate(!isFollowing);
   };
 
@@ -817,13 +811,14 @@ export default function PublicOrgProfileScreen() {
             >
               {/* 222 : 124 is Figma 10463:39650's split of the row. */}
               <Pressable
+                hitSlop={hitSlopFor(36)}
                 accessibilityRole="button"
                 accessibilityLabel={primary.a11y}
                 accessibilityState={{ busy: primary.busy }}
                 disabled={primary.busy}
                 onPress={primary.onPress}
                 style={{ flex: 222 }}
-                className={`h-[36px] flex-row items-center justify-center gap-[8px] rounded-[8px] ${primaryBox}`}
+                className={`min-h-[36px] flex-row items-center justify-center gap-[8px] rounded-[8px] ${primaryBox}`}
               >
                 {primaryIcon}
                 <Text className={`font-roboto-semibold text-[12px] ${primaryText}`}>
@@ -835,6 +830,7 @@ export default function PublicOrgProfileScreen() {
                   membership action (the team can follow their own org too),
                   Share when Follow is the primary. */}
               <Pressable
+                hitSlop={hitSlopFor(36)}
                 accessibilityRole="button"
                 accessibilityLabel={
                   secondaryIsFollow ? (isFollowing ? 'Unfollow' : 'Follow') : 'Share organization'
@@ -848,7 +844,7 @@ export default function PublicOrgProfileScreen() {
                       }
                 }
                 style={{ flex: 124 }}
-                className={`h-[36px] flex-row items-center justify-center gap-[6px] rounded-[8px] ${secondaryBox}`}
+                className={`min-h-[36px] flex-row items-center justify-center gap-[6px] rounded-[8px] ${secondaryBox}`}
               >
                 {secondaryIsFollow && isFollowing ? followCheck : null}
                 <Text className={`font-roboto-semibold text-[12px] ${secondaryText}`}>
@@ -914,19 +910,30 @@ export default function PublicOrgProfileScreen() {
                 My points / Request points (LOOP-380) join it only while the
                 org's points program is on.
 
-                TEMPORARY: the row and all three tiles now show for every
-                viewer, whatever their membership or the org's points
-                setting, so the frame's buttons are always on the page. Who
-                should see which tile (non-members, orgs with points off)
-                is still to be decided; until then a viewer who isn't a
-                member can open a points screen that has no data for them
-                (/me/points answers 403 NOT_A_MEMBER). The YOUR STATUS card
-                below stays gated: it has nothing to draw without myPoints. */}
-            {SHOW_QUICK_ACTIONS_TO_ALL || isMemberOrTeam ? (
+                Each tile is gated on what its target screen's routes
+                actually need, so nothing here leads to an error screen:
+                  - My points -> GET /orgs/:id/me/points answers 403
+                    NOT_A_MEMBER to anyone without an active membership.
+                  - Request points -> POST .../point-requests is refused 409
+                    POINTS_DISABLED while the program is off, and the same
+                    membership check applies.
+                So both ride on `myPoints?.enabled`: that query only runs
+                for members/officers and only comes back enabled when the
+                program is on -- the same condition as YOUR STATUS below.
+                (An officer without an org_memberships row also gets the
+                403, so myPoints stays undefined and the tiles stay hidden
+                rather than opening a dead screen.)
+                These tiles used to show for every viewer behind a
+                temporary SHOW_QUICK_ACTIONS_TO_ALL flag while the gating
+                was undecided; non-members tapped straight into 403s, so
+                the flag is gone. Non-members get no row at all -- the
+                Join / Follow buttons above are their way in, and there is
+                no designed "join to earn points" prompt to put here. */}
+            {isMemberOrTeam ? (
               <View className="mt-[16px]">
                 <MemberQuickActions
                   actions={[
-                    ...(SHOW_QUICK_ACTIONS_TO_ALL || myPoints?.enabled
+                    ...(myPoints?.enabled
                       ? [
                           {
                             key: 'points',
@@ -1081,11 +1088,12 @@ export default function PublicOrgProfileScreen() {
               {org?.name}
             </Text>
             <Pressable
+              hitSlop={hitSlopFor(32)}
               accessibilityRole="button"
               accessibilityLabel={primary.a11y}
               disabled={primary.busy}
               onPress={primary.onPress}
-              className={`h-[32px] flex-row items-center justify-center gap-[6px] rounded-[8px] px-[14px] ${primaryBox}`}
+              className={`min-h-[32px] flex-row items-center justify-center gap-[6px] rounded-[8px] px-[14px] ${primaryBox}`}
             >
               {primaryIcon}
               <Text className={`font-roboto-semibold text-[12px] ${primaryText}`}>

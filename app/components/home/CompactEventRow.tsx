@@ -6,10 +6,12 @@
 // of one repeated large card reads as "a wall of squares" (tester feedback), and
 // alternating in a row of these breaks it up.
 
+import * as haptics from '@/app/lib/haptics';
 import type { ApiEvent } from '@/app/components/EventCard';
 import EventFlyerPlaceholder from '@/app/components/EventFlyerPlaceholder';
 import BookmarkGlyph from '@/app/components/icons/BookmarkGlyph';
 import { formatDay, formatMonthDay, formatTime } from '@/app/components/home/when';
+import { cardLabel, NESTED_CONTROL_A11Y } from '@/app/lib/cardA11y';
 import { useElevation } from '@/app/lib/elevation';
 import { useThemeColors } from '@/app/lib/themeColors';
 import VerifiedIcon from '@/assets/images/verified.svg';
@@ -30,19 +32,39 @@ export default function CompactEventRow({ item, isSaved, onToggleSave }: Compact
 
   // "Fri 2/26 • 4:00 PM • BLT 2.503", with any missing piece simply left out.
   const day = formatDay(item.start_datetime);
-  const detail = [
+  const detailParts = [
     day ? `${day} ${formatMonthDay(item.start_datetime)}` : '',
     day ? formatTime(item.start_datetime) : '',
     item.location_short ?? '',
-  ]
-    .filter(Boolean)
-    .join(' • ');
+  ];
+  const detail = detailParts.filter(Boolean).join(' • ');
+
+  const toggleSave = () => onToggleSave(item.id);
 
   return (
     <Pressable
+      // One screen-reader stop for the whole row, labelled with everything it
+      // shows (it used to be the title alone), with Save exposed as a custom
+      // action because VoiceOver can't reach a button nested inside an
+      // accessible Pressable (see lib/cardA11y.ts). The verified tick is
+      // spelled out because the label replaces the children, badge included.
       accessibilityRole="button"
-      accessibilityLabel={item.title}
-      onPress={() => router.push(`/event/${item.id}`)}
+      accessibilityLabel={cardLabel(
+        item.title,
+        item.host_organization_name,
+        item.host_organization_name && item.org_verified && 'Verified organization',
+        ...detailParts,
+        isSaved && 'Saved',
+      )}
+      accessibilityHint="Opens event details"
+      accessibilityActions={[{ name: 'save', label: isSaved ? 'Remove from saved' : 'Save event' }]}
+      onAccessibilityAction={(e) => {
+        if (e.nativeEvent.actionName === 'save') toggleSave();
+      }}
+      onPress={() => {
+        haptics.tap();
+        router.push(`/event/${item.id}`);
+      }}
       style={{
         flexDirection: 'row',
         alignItems: 'center',
@@ -64,6 +86,8 @@ export default function CompactEventRow({ item, isSaved, onToggleSave }: Compact
       >
         {item.image_url ? (
           <Image
+            accessible={false}
+            importantForAccessibility="no"
             source={{ uri: item.image_url }}
             style={{ width: '100%', height: '100%' }}
             resizeMode="cover"
@@ -114,12 +138,15 @@ export default function CompactEventRow({ item, isSaved, onToggleSave }: Compact
       </View>
 
       <TouchableOpacity
+        // Still labelled for web, where it stays a focusable control; hidden
+        // from VoiceOver/TalkBack, which get it as the row's 'save' action.
         accessibilityRole="button"
         accessibilityLabel={isSaved ? 'Remove from saved' : 'Save event'}
+        {...NESTED_CONTROL_A11Y}
         onPress={(e) => {
           // Stop the tap so it doesn't also open the event.
           e.stopPropagation();
-          onToggleSave(item.id);
+          toggleSave();
         }}
         // Glyph a notch larger (16 x 20, was 14 x 18) and padding 6 (was 4), so
         // the visible target is ~28 x 32 and, with the slop, about 44pt: the

@@ -11,12 +11,14 @@
 // is lhlBrandTint and "LHL Beige Border" (#E8E3DC) is lhlBorderSoft; see
 // app/globals.css for why the tint is its own token and not lhlBrandSoft.
 
+import * as haptics from '@/app/lib/haptics';
 import type { ApiEvent } from '@/app/components/EventCard';
 import { dateTileTop } from '@/app/components/org/console/eventTiming';
 import { useElevation } from '@/app/lib/elevation';
 import { eventHref } from '@/app/lib/signals';
 import { hitSlopFor } from '@/app/lib/tapTarget';
 import { useThemeColors } from '@/app/lib/themeColors';
+import SeeAllLink from '@/app/components/SeeAllLink';
 import { TYPE } from '@/app/lib/typography';
 import { ChevronRightIcon } from '@/assets/icons/LhlOrgsIcons';
 import CheckIcon from '@/assets/images/check-selected.svg';
@@ -62,6 +64,8 @@ export function OrgLogo({
   if (uri) {
     return (
       <Image
+        accessible={false}
+        importantForAccessibility="no"
         source={{ uri }}
         accessibilityIgnoresInvertColors
         style={{ width: size, height: size, borderRadius: radius }}
@@ -141,18 +145,16 @@ export function SectionHeading({
       </View>
       {right}
       {onSeeAll ? (
-        <Pressable
-          accessibilityRole="button"
+        <SeeAllLink
           accessibilityLabel={`See all ${title.toLowerCase()}`}
           onPress={onSeeAll}
           hitSlop={hitSlopFor(18)}
-          className="flex-row items-center"
         >
           <Text style={TYPE.sectionLink} className="text-lhlAccent">
             See all
           </Text>
           <ChevronRightIcon size={14} color={colors.accent} />
-        </Pressable>
+        </SeeAllLink>
       ) : null}
     </View>
   );
@@ -210,7 +212,10 @@ export function Chip({
     <Pressable
       accessibilityRole="button"
       accessibilityState={{ selected }}
-      onPress={onPress}
+      onPress={() => {
+        haptics.select();
+        onPress();
+      }}
       hitSlop={hitSlopFor(28)}
     >
       {body}
@@ -246,7 +251,10 @@ export function SegmentedToggle<K extends string>({
             key={o.key}
             accessibilityRole="tab"
             accessibilityState={{ selected: active }}
-            onPress={() => onChange(o.key)}
+            onPress={() => {
+              haptics.select();
+              onChange(o.key);
+            }}
             className={`flex-1 items-center justify-center rounded-[8px] ${
               active ? 'bg-lhlSurface' : ''
             }`}
@@ -337,7 +345,10 @@ export function RowCard({
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
-      onPress={onPress}
+      onPress={() => {
+        haptics.tap();
+        onPress();
+      }}
       className={className}
       style={elevation.card}
     >
@@ -413,6 +424,8 @@ export function PastEventRow({ event, viewSource }: { event: ApiEvent; viewSourc
     >
       {event.image_url ? (
         <Image
+          accessible={false}
+          importantForAccessibility="no"
           source={{ uri: event.image_url }}
           accessibilityIgnoresInvertColors
           style={{ width: 64, height: 64, borderRadius: 8 }}

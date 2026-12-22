@@ -50,10 +50,13 @@ import FollowCheckIcon from '@/assets/images/check-selected.svg';
 import VerifiedIcon from '@/assets/images/verified.svg';
 import { ORG_CATEGORIES, ORG_SEARCH_MIN_QUERY, type OrgCategory } from '@/shared/orgRegistration';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
+import { ScrollView as GHScrollView } from 'react-native-gesture-handler';
 import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
-import { ActivityIndicator, Image, Pressable, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, Image, Keyboard, Pressable, Text, View } from 'react-native';
 import type { SvgProps } from 'react-native-svg';
+import { hitSlopFor } from '@/app/lib/tapTarget';
+import * as haptics from '@/app/lib/haptics';
 
 const PAGE_SIZE = 20;
 
@@ -148,14 +151,18 @@ function TrendingCard({ org, token }: { org: DiscoverOrg; token: string | null }
         </View>
       </Pressable>
       <Pressable
+        hitSlop={hitSlopFor(24)}
         accessibilityRole="button"
         accessibilityLabel={following ? `Unfollow ${org.name}` : `Follow ${org.name}`}
         accessibilityState={{ selected: following, busy: follow.isPending }}
         disabled={follow.isPending}
-        onPress={() => follow.mutate(!following)}
+        onPress={() => {
+          haptics.tap();
+          follow.mutate(!following);
+        }}
         // Same two states as every Follow button: brand fill, then the
         // "Following" chip (tint, brand border, accent label, check).
-        className={`absolute right-[10px] top-[74px] h-[24px] flex-row items-center justify-center gap-[4px] rounded-[6px] px-[12px] ${
+        className={`absolute right-[10px] top-[74px] min-h-[24px] flex-row items-center justify-center gap-[4px] rounded-[6px] px-[12px] ${
           following ? 'border border-lhlBurntOrange bg-lhlBrandTint' : 'bg-lhlBurntOrange'
         }`}
       >
@@ -191,6 +198,8 @@ function CategoryArt({ category, label }: { category: OrgCategory; label: string
   if (typeof Art === 'number') {
     return (
       <Image
+        accessible={false}
+        importantForAccessibility="no"
         source={Art}
         style={{
           width: CATEGORY_ART_SIZE,
@@ -328,14 +337,24 @@ export default function DiscoverPanel({ token }: { token: string | null }) {
             value={query}
             onChangeText={setQuery}
             placeholder="Search orgs..."
+            onFocus={haptics.tap}
             autoCapitalize="none"
             autoCorrect={false}
+            returnKeyType="search"
+            onSubmitEditing={() => Keyboard.dismiss()}
+            // Explore's search bar, field for field (explore.tsx): the 44pt
+            // height, 8 radius, and the 18pt icon in inkSecondary, so the two
+            // tabs' searches read as the same control. Height set here, not in
+            // TextInputField, which backs every form in the app.
             borderRadius={8}
+            height={44}
             clearable
-            leftIcon={<LhlSearchIcon size={16} color={colors.ink} />}
+            leftIcon={<LhlSearchIcon size={18} color={colors.inkSecondary} />}
           />
         </View>
-        <ScrollView
+        {/* Gesture-handler's ScrollView, so dragging the chips scrolls them
+            rather than starting the Orgs tab's page swipe (useSwipeSwitch). */}
+        <GHScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
           contentContainerStyle={{ gap: 8, paddingHorizontal: 20 }}
@@ -355,7 +374,7 @@ export default function DiscoverPanel({ token }: { token: string | null }) {
               onPress={() => setCategory(category === c ? null : c)}
             />
           ))}
-        </ScrollView>
+        </GHScrollView>
       </View>
 
       {browsing && hero ? (
@@ -412,10 +431,11 @@ export default function DiscoverPanel({ token }: { token: string | null }) {
             ))}
             {list.hasNextPage ? (
               <Pressable
+                hitSlop={hitSlopFor(36)}
                 accessibilityRole="button"
                 disabled={list.isFetchingNextPage}
                 onPress={() => list.fetchNextPage()}
-                className="h-[36px] items-center justify-center rounded-[8px] border border-lhlDivider bg-lhlSurface"
+                className="min-h-[36px] items-center justify-center rounded-[8px] border border-lhlDivider bg-lhlSurface"
               >
                 {list.isFetchingNextPage ? (
                   <ActivityIndicator color={colors.brand} />

@@ -1,3 +1,4 @@
+import * as haptics from '@/app/lib/haptics';
 import { ApiEvent } from '@/app/components/EventCard';
 import { buildMapMarkers, clusterDiameter, type ClusterMarker } from '@/app/lib/mapClusters';
 import { useAnimatedValue } from '@/app/lib/useAnimatedValue';
@@ -6,8 +7,8 @@ import MapUnavailable from '@/app/components/MapUnavailable';
 import { NATIVE_MAPS_AVAILABLE } from '@/app/lib/nativeMaps';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Easing, Platform, Text, View } from 'react-native';
-import { useTabBarOverlap } from '@/app/lib/glassTabBar';
 import MapView, { Marker } from 'react-native-maps';
+import { useReduceMotion } from '@/app/lib/motion';
 
 const BURNT_ORANGE = '#BF5700'; // theme-exempt: map marker pin, drawn over Google's tiles
 const SELECTED_ORANGE = '#FF8C00'; // theme-exempt: map marker pin, drawn over Google's tiles
@@ -104,7 +105,6 @@ function NativeMapViewWrapper({
 }: MapViewWrapperProps) {
   // The map draws under a floating glass tab bar (LOOP-328); its padding keeps
   // Apple's Legal link and the camera's centre above the bar.
-  const tabBarOverlap = useTabBarOverlap();
   // Hook must be called before any conditional return to satisfy the
   // rules of hooks.
   const pinJustPressed = useRef(false);
@@ -175,7 +175,12 @@ function NativeMapViewWrapper({
     <View style={{ flex: 1 }}>
       <MapView
         style={{ flex: 1 }}
-        mapPadding={{ top: 0, right: 0, bottom: tabBarOverlap, left: 0 }}
+        // No bottom mapPadding for the tab bar any more. It was added with the
+        // glass bar (LOOP-328) to lift the Apple Maps logo and "Legal" link
+        // clear of it, but MKMapView already keeps those inside its own safe
+        // area, which on iOS includes the bar. The two stacked, and the legal
+        // line ended up a whole bar-height above the tab bar. Android's classic
+        // bar takes its own space, so it never needed the padding either.
         // The map is uncontrolled, so initialRegion is read once, at mount --
         // and any REMOUNT therefore snaps the camera back to it. body() in
         // explore.tsx swaps this whole subtree out for a spinner whenever the
@@ -308,7 +313,15 @@ function ClusterBubble({
   // component every time the filters change under a pressed bubble.
   useEffect(() => () => pulse.stopAnimation(), [pulse]);
 
+  const reduceMotion = useReduceMotion();
+
   const handlePress = useCallback(() => {
+    haptics.tap();
+    // Reduce Motion: no press pulse. The tap still does its job.
+    if (reduceMotion) {
+      onPress();
+      return;
+    }
     setAnimating(true);
     pulse.setValue(0);
     Animated.sequence([
@@ -327,7 +340,7 @@ function ClusterBubble({
     ]).start(() => setAnimating(false));
 
     onPress();
-  }, [onPress, pulse]);
+  }, [onPress, pulse, reduceMotion]);
 
   // Down and back, not up: a bubble that grows under the thumb is hidden by it
   // at exactly the moment the feedback is wanted.

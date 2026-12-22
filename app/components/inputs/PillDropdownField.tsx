@@ -3,6 +3,7 @@ import { useThemeColors } from '@/app/lib/themeColors';
 import React from 'react';
 import { Pressable, Text, View } from 'react-native';
 import PillButton from '../buttons/PillButton';
+import { hitSlopFor } from '@/app/lib/tapTarget';
 
 interface PillDropdownFieldProps {
   titleText: string;
@@ -62,7 +63,7 @@ export default function PillDropdownField({
     <View className="w-full">
       {/* Optional Top Label */}
       {label && (
-        <Pressable onPress={onToggle} className="mb-[6px]">
+        <Pressable accessible={false} onPress={onToggle} className="mb-[6px]">
           <Text className="font-['Roboto-Flex'] font-semibold text-[16px] text-lhlInk">
             {label}
           </Text>
@@ -71,13 +72,14 @@ export default function PillDropdownField({
 
       {/* Main Header Area */}
       <Pressable
+        hitSlop={hitSlopFor(38)}
         onPress={onToggle}
         accessibilityRole="combobox"
         accessibilityState={{ expanded: isOpen }}
         className={`
           flex-row items-center
           border
-          p-[9px] h-[38px] gap-[10px]
+          p-[9px] min-h-[38px] gap-[10px]
           bg-lhlSurface
         `}
         style={headerStyle}

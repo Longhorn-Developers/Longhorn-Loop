@@ -51,6 +51,7 @@ import { NOT_DRAFT_CONDITION } from '../lib/eventVisibility';
 import { buildingByCode, listBuildings } from '../lib/utBuildings';
 import { profileEventFilterClause } from '../lib/profileEventFilter';
 import { deleteUserR2Objects, runAfterResponse, userOwnedR2Keys } from '../lib/r2Cleanup';
+import { REPORT_HIDE_THRESHOLD } from './events.worker';
 
 export const userRoutes = new Hono<{ Bindings: Env }>();
 
@@ -827,6 +828,40 @@ function windowFor(tab: MyEventTab): string {
   return MY_EVENT_TABS[tab].upcomingOnly ? UPCOMING_CONDITION : NOT_ARCHIVED_CONDITION;
 }
 
+/**
+ * What Going and Saved hide beyond the time window: events their host deleted
+ * and events that were reported. Both tabs list events somebody ELSE hosts,
+ * and GET /events/:id already 404s all three cases for the caller -- so a card
+ * left here is one that opens onto "not found", which is how this was found.
+ *
+ * - Cancelled: DELETE /events/:id sets status = 'cancelled' (LOOP-277) and its
+ *   modal promises "anyone who saved or RSVP'd will no longer see it".
+ *   UPCOMING_CONDITION does not exclude it, and is deliberately left alone
+ *   here: it is shared with the org console and the public profile grids
+ *   (orgs.worker.ts imports it), whose cancelled-event rules are their own.
+ * - Reported by the caller, or past REPORT_HIDE_THRESHOLD reports from anyone:
+ *   the same two rules as loadCandidates in feed.worker.ts.
+ *
+ * Posted is exempt. It is the host's own record, and its Manage sheet is how a
+ * host deletes an event -- hiding a mass-reported event from its own host
+ * would take that button away. Posted already drops cancelled events via
+ * NOT_ARCHIVED_CONDITION.
+ *
+ * Returns SQL (starting with AND, or empty) plus its binds, appended after the
+ * block filter's in both the list and the count queries.
+ */
+function hiddenFromCollection(tab: MyEventTab, userId: number): { sql: string; params: unknown[] } {
+  if (tab === 'posted') return { sql: '', params: [] };
+  return {
+    sql: `AND COALESCE(e.status, 'active') <> 'cancelled'
+          AND (SELECT COUNT(*) FROM event_reports er WHERE er.event_id = e.id) < ?
+          AND NOT EXISTS (
+            SELECT 1 FROM event_reports er2 WHERE er2.event_id = e.id AND er2.user_id = ?
+          )`,
+    params: [REPORT_HIDE_THRESHOLD, userId],
+  };
+}
+
 // GET /users/me/events -- the My Events section of the profile.
 //
 // Query params:
@@ -864,7 +899,8 @@ userRoutes.get('/me/events', async (c) => {
   // Binds are positional, so they must be pushed in the order the placeholders
   // appear in the SQL below: is_saved subquery (SELECT), then the tab's own
   // user_id (JOIN for going/saved, WHERE for posted), then search, then the
-  // chip filter's event types and buckets.
+  // chip filter's event types and buckets, then the block filter, then
+  // hiddenFromCollection's report binds.
   const binds: unknown[] = [userId, userId];
 
   let searchClause = '';
@@ -896,6 +932,9 @@ userRoutes.get('/me/events', async (c) => {
   const blocked = blockedAuthorFilter(userId);
   binds.push(...blocked.params);
 
+  const hidden = hiddenFromCollection(tab, userId);
+  binds.push(...hidden.params);
+
   // Date sort on a list that now spans both sides of "now" needs to say which
   // side comes first, or a host opens Posted on last semester's events. Upcoming
   // ascending (soonest first), then past descending (most recent first) --
@@ -925,6 +964,7 @@ userRoutes.get('/me/events', async (c) => {
        ${searchClause}
        ${category.sql}
        ${blocked.sql}
+       ${hidden.sql}
      ORDER BY ${orderBy}
      LIMIT 100`,
   )
@@ -936,13 +976,14 @@ userRoutes.get('/me/events', async (c) => {
   const counts: Record<string, number> = {};
   for (const key of PROFILE_EVENT_TABS) {
     const t = MY_EVENT_TABS[key as MyEventTab];
-    // Same block filter as the list. A count that includes events the list
-    // below refuses to show reads as a bug — "Saved (3)" over two cards.
+    // Same block and hidden filters as the list. A count that includes events
+    // the list below refuses to show reads as a bug — "Saved (3)" over two cards.
+    const tabHidden = hiddenFromCollection(key as MyEventTab, userId);
     const row = await c.env.DB.prepare(
       `SELECT COUNT(*) AS c FROM events e ${t.join}
-       WHERE ${t.where} AND ${windowFor(key as MyEventTab)} ${blocked.sql}`,
+       WHERE ${t.where} AND ${windowFor(key as MyEventTab)} ${blocked.sql} ${tabHidden.sql}`,
     )
-      .bind(userId, ...blocked.params)
+      .bind(userId, ...blocked.params, ...tabHidden.params)
       .first();
     counts[key] = (row?.c as number) ?? 0;
   }
@@ -1392,6 +1433,62 @@ userRoutes.post('/me/delete/confirm', async (c) => {
   return c.json({ deleted: true });
 });
 
+// GET /users/me/blocks -- Settings > Blocked accounts.
+//
+// Returns { users: [...] }: the people the CALLER has blocked, most recently
+// blocked first. Without this a block was permanent in practice -- the server
+// has always had DELETE /:userId/block, but a blocked profile 404s, so there
+// was no screen left from which to press Unblock. App Store Guideline 1.2
+// expects blocking to be manageable, not one-way.
+//
+// ONE DIRECTION ONLY: rows where blocker_user_id = me. The people who blocked
+// the caller are deliberately absent -- the caller can't lift those blocks,
+// and listing them would hand over exactly the "they blocked you" signal the
+// mutual-404 design exists to withhold (see lib/blocks.ts).
+//
+// The row shape matches FollowListUser in lib/followLists.ts (id, names, year,
+// the three avatar fields, avatar_config parsed) so the client renders these
+// with the same avatar precedence as every other people list. No pagination:
+// blocks are created one at a time by hand from a confirm dialog, so this list
+// is single digits for nearly everyone, and a paged list would add a cursor
+// contract for a case that doesn't exist.
+//
+// A literal /me/... path, so it sits above the "/:userId/..." block below --
+// see the route-order note there. Nothing below has the shape /:userId/blocks
+// today, but declaring it here keeps it that way if one is ever added.
+userRoutes.get('/me/blocks', async (c) => {
+  const auth = await getAuthUser(c.req.header('Authorization'), c.env.JWT_SECRET);
+  if (!auth) return c.json({ error: 'UNAUTHORIZED' }, 401);
+
+  const userId = await getUserId(c.env.DB, auth.email);
+  if (!userId) return c.json({ error: 'USER_NOT_FOUND' }, 404);
+
+  const { results } = await c.env.DB.prepare(
+    `SELECT u.id, u.first_name, u.last_name, u.year_classification,
+            u.avatar, u.avatar_config, u.profile_photo_url,
+            ub.created_at AS blocked_at
+       FROM user_blocks ub
+       JOIN users u ON u.id = ub.blocked_user_id
+      WHERE ub.blocker_user_id = ?
+      ORDER BY ub.created_at DESC, u.id DESC`,
+  )
+    .bind(userId)
+    .all();
+
+  return c.json({
+    users: (results as Record<string, unknown>[]).map((r) => ({
+      id: r.id as number,
+      first_name: (r.first_name as string) ?? '',
+      last_name: (r.last_name as string) ?? '',
+      year_classification: (r.year_classification as string | null) ?? null,
+      avatar: (r.avatar as number | null) ?? null,
+      avatar_config: parseStoredAvatarConfig(r.avatar_config),
+      profile_photo_url: (r.profile_photo_url as string | null) ?? null,
+      blocked_at: r.blocked_at as string,
+    })),
+  });
+});
+
 // ---------------------------------------------------------------------------
 // Public profiles — somebody else's profile (LOOP-180)
 // ---------------------------------------------------------------------------
@@ -1425,6 +1522,25 @@ const PUBLIC_USER_COLUMNS =
 // direction answers 404 USER_NOT_FOUND: mutual invisibility means the blocked
 // party must not be able to tell a block from a deleted account, and the
 // blocker should not have to look at a profile they blocked either.
+//
+// ONE EXCEPTION, for the blocker only: when the CALLER placed the block, the
+// 404 body also carries `blocked_by_you: true` and a name-and-avatar stub of
+// the person, so the profile screen can say "You blocked Todd" with an Unblock
+// button instead of a dead end. Before this a block could only be undone by
+// finding the person somewhere else in the app -- which, since the block hides
+// them everywhere, was nowhere.
+//
+// Why this leaks nothing:
+//   - The blocked party never gets it. theyBlockedMe alone is still the plain
+//     404 below, byte-for-byte what a missing user returns.
+//   - The blocker already knows: they pressed the button, and GET
+//     /users/me/blocks lists the same person with the same fields.
+//   - It is keyed on iBlockedThem only and says nothing about the reverse row.
+//     If both blocked each other, unblocking still ends at a plain 404 -- which
+//     does reveal the other block, but that is inherent to unblocking at all
+//     (the same thing happens from Settings) and not something this flag adds.
+//   - The status stays 404, so a build from before this change keeps showing
+//     "This profile isn't available" exactly as it did.
 userRoutes.get('/:userId/profile', async (c) => {
   const auth = await getAuthUser(c.req.header('Authorization'), c.env.JWT_SECRET);
   if (!auth) return c.json({ error: 'UNAUTHORIZED' }, 401);
@@ -1441,6 +1557,25 @@ userRoutes.get('/:userId/profile', async (c) => {
   if (!dbUser) return c.json({ error: 'USER_NOT_FOUND' }, 404);
 
   const block = await isBlockedBetween(c.env.DB, viewerId, targetId);
+  if (block.iBlockedThem) {
+    return c.json(
+      {
+        error: 'USER_NOT_FOUND',
+        blocked_by_you: true,
+        // The stub, not the profile: enough to name and picture who you are
+        // about to unblock, none of the bio / socials / majors the block hides.
+        user: {
+          id: dbUser.id as number,
+          first_name: (dbUser.first_name as string) ?? '',
+          last_name: (dbUser.last_name as string) ?? '',
+          avatar: (dbUser.avatar as number | null) ?? null,
+          avatar_config: parseStoredAvatarConfig(dbUser.avatar_config),
+          profile_photo_url: (dbUser.profile_photo_url as string | null) ?? null,
+        },
+      },
+      404,
+    );
+  }
   if (block.blocked) return c.json({ error: 'USER_NOT_FOUND' }, 404);
 
   const [majors, tags, socials] = await Promise.all([

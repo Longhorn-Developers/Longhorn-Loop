@@ -42,11 +42,28 @@
 
   --lhl-ink: 9 9 11; /* #09090B  primary text */
   --lhl-ink-secondary: 72 86 86; /* #485656  secondary text */
-  /* Tertiary text — timestamps, "3 going", inactive tab icons. Deliberately
-     lighter than ink-secondary; it is not held to 4.5:1 in light because it
-     was already below it before theming, and darkening it would restyle the
-     light app rather than add dark mode. */
-  --lhl-ink-muted: 154 154 154; /* #9A9A9A */
+  /* Tertiary text — timestamps, "3 going", meta lines, input placeholders,
+     and the inactive classic tab icons (whose words are baked into the glyph
+     at 12pt, so they are TEXT and need 4.5:1, not the 3:1 an icon gets).
+     Still deliberately lighter than ink-secondary (#485656, 7.66:1) so the
+     three-step ink hierarchy reads.
+
+     Was #9A9A9A, exempted from 4.5:1 when dark mode landed because it "was
+     already below it". At 2.81:1 on white it failed AA on real content, not
+     just decoration, so it now clears it everywhere text sits on it:
+       on white (background / surface / surface-raised) 5.49:1
+       on surface-muted #F8F5F2 (search fields)          5.05:1
+       on brand-soft #FFF5E5                             5.08:1
+       on brand-tint #F6E9DB                             4.60:1
+       on fill-warm #EFE9DF                              4.55:1
+       on sage-fill #E4EBDD                              4.50:1
+       on segment-track #E8E3DC                          4.30:1 (only the
+         Explore list/map toggle ICONS sit on it, which need 3:1)
+     #6B6B6B (5.33 on white) was the lighter candidate but drops to 4.47 on
+     brand-tint, where org chips carry muted captions. Neutral grey, not the
+     teal of ink-secondary, which keeps the two telling apart beyond lightness.
+     Dark (#909AA6) was already 6.29 / 5.66 and is unchanged. */
+  --lhl-ink-muted: 105 105 105; /* #696969 */
 
   /* Figma's --LHL-Border-Color. Was #B4B2B2, a step darker than the design. */
   --lhl-border: 199 199 199; /* #C7C7C7 */
@@ -85,6 +102,10 @@
   --lhl-destructive-fill: 179 4 4; /* #B30404 */
   /* Tinted fill behind an inline error. */
   --lhl-destructive-soft: 252 228 228; /* #FCE4E4 */
+  /* Duo Failed status badge (LOOP-401, Figma #FCE9EC). A touch pinker than
+     --lhl-destructive-soft; kept separate so the badge matches Figma exactly
+     without moving every inline error banner. */
+  --lhl-destructive-tint: 252 233 236; /* #FCE9EC */
 
   /* Informational, non-brand: the "Going" badge. */
   --lhl-info: 37 145 212; /* #2591D4 */
@@ -184,6 +205,7 @@
      and the modal card (3.24:1). */
   --lhl-destructive-fill: 211 47 47; /* #D32F2F */
   --lhl-destructive-soft: 66 32 30; /* #42201E */
+  --lhl-destructive-tint: 74 30 34; /* #4A1E22 */
 
   --lhl-info: 90 180 238; /* #5AB4EE  lightened; the light blue is too dark here */
   /* Fill behind a solid info button carrying a white label. Pinned to the same

@@ -275,7 +275,12 @@ export default function FeedbackFormScreen() {
         {/* Event 10463:41858 */}
         {event ? (
           <View className="gap-[4px]">
-            <Text className="font-roboto-semibold text-[20px] text-lhlInk">{event.title}</Text>
+            <Text
+              accessibilityRole="header"
+              className="font-roboto-semibold text-[20px] text-lhlInk"
+            >
+              {event.title}
+            </Text>
             {eventLine ? (
               <Text className="font-roboto text-[14px] text-lhlSecondaryTextGrey">{eventLine}</Text>
             ) : null}
@@ -310,7 +315,7 @@ export default function FeedbackFormScreen() {
                     accessibilityState={{ checked: q.enabled }}
                     accessibilityLabel={questionRowLabel(q)}
                     onPress={() => toggleQuestion(q.id)}
-                    className="h-[50px] flex-row items-center gap-[12px] px-[16px]"
+                    className="min-h-[50px] flex-row items-center gap-[12px] px-[16px]"
                   >
                     <ConsoleCheckbox checked={q.enabled} />
                     <Text numberOfLines={1} className="font-roboto flex-1 text-[16px] text-lhlInk">

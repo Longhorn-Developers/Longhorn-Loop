@@ -13,6 +13,9 @@
  *   POST /saml/acs       UT posts the signed result here
  *   POST /saml/token     the app swaps its one-time code for a session token
  *
+ * login / acs / token are PAUSED unless SAML_SIGN_IN_ENABLED = "true" — off
+ * until UT ISO approves (LOOP-390); see signInPaused().
+ *
  * The flow, and why it hands the app a code instead of a token, is in
  * lib/samlFlow.ts; what makes a Response trustworthy is in
  * lib/samlResponse.ts. Sessions are the same JWT loop-db issues
@@ -63,6 +66,9 @@ export type SamlEnv = {
   SAML_REQUIRED_AUTHN_CONTEXT?: string;
   // Same value as loop-db's. Mints sessions and keys the state/handoff crypto.
   JWT_SECRET?: string;
+  // Kill switch for signing people in. Anything but exactly "true" pauses
+  // /saml/login, /saml/acs and /saml/token (see signInPaused below).
+  SAML_SIGN_IN_ENABLED?: string;
 };
 
 type C = Context<{ Bindings: SamlEnv }>;
@@ -114,6 +120,26 @@ function signInConfig(env: SamlEnv): (SamlConfig & { idpSsoUrl: string; secret: 
     secret: JWT_SECRET,
   };
 }
+
+/**
+ * UT sign-in is PAUSED until UT ISO approves the integration (LOOP-390): ISO
+ * said no real users until then, and beta testers are real UT students on
+ * real UT identities. The app's own switch (UT_SIGN_IN_ENABLED in
+ * app/lib/utSignIn.ts) hides the button in new builds, but builds already on
+ * testers' phones still show "Log in with Duo" — this is what stops them.
+ *
+ * Opt-in, so a missing or misspelled var fails closed. Only the routes that
+ * sign someone in are paused: /saml/metadata and /saml/sp stay up because
+ * UT's review needs the metadata URL live. To turn sign-in on after approval,
+ * set SAML_SIGN_IN_ENABLED = "true" in wrangler.auth.toml and redeploy
+ * loop-auth (and flip the app's switch).
+ */
+function signInPaused(env: SamlEnv): boolean {
+  return env.SAML_SIGN_IN_ENABLED !== 'true';
+}
+
+const PAUSED_TITLE = 'UT sign-in is paused';
+const PAUSED_BODY = 'Go back to Longhorn Loop and use “Email me a code” to log in.';
 
 function withParams(base: string, params: Record<string, string>): string {
   const u = new URL(base);
@@ -178,6 +204,8 @@ samlRoutes.get('/sp', (c) =>
 // ---------------------------------------------------------------------------
 
 samlRoutes.get('/login', async (c) => {
+  // Before anything else, so no AuthnRequest ever reaches UT while paused.
+  if (signInPaused(c.env)) return page(c, 503, PAUSED_TITLE, PAUSED_BODY);
   const cfg = signInConfig(c.env);
   if (!cfg) return page(c, 503, 'UT sign-in is not available', 'Please try again later.');
 
@@ -247,6 +275,13 @@ samlRoutes.post('/acs', async (c) => {
 
   const fail = (code: string) => c.redirect(withParams(state.ret, { error: code }), 302);
 
+  // A sign-in started just before the pause flipped. The state is valid, so
+  // send the app an error (older builds show their generic "couldn't sign you
+  // in" banner) instead of stranding the person on a page inside UT's sheet.
+  // Checked before the assertion is read: nothing about the person is
+  // processed, and no session is minted.
+  if (signInPaused(c.env)) return fail('SIGN_IN_PAUSED');
+
   const body = await c.req.parseBody();
   const samlResponse = body['SAMLResponse'];
   if (typeof samlResponse !== 'string' || !samlResponse) return fail('MISSING_RESPONSE');
@@ -295,6 +330,8 @@ samlRoutes.post('/acs', async (c) => {
 samlRoutes.use('/token', cors({ origin: '*', allowMethods: ['POST', 'OPTIONS'] }));
 
 samlRoutes.post('/token', async (c) => {
+  // A handoff code minted before the pause lives two minutes; don't honour it.
+  if (signInPaused(c.env)) return c.json({ error: 'SIGN_IN_PAUSED' }, 503);
   const secret = c.env.JWT_SECRET;
   if (!secret) return c.json({ error: 'NOT_CONFIGURED' }, 503);
 

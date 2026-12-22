@@ -22,6 +22,7 @@ import {
   type SocialPlatformId,
 } from '@/app/lib/socialPlatforms';
 import { useThemeColors } from '@/app/lib/themeColors';
+import ModalDialogFrame from '@/app/components/modals/ModalDialogFrame';
 
 export interface AddSocialUrlModalProps {
   visible: boolean;
@@ -88,96 +89,101 @@ export default function AddSocialUrlModal({
       statusBarTranslucent
       onRequestClose={onClose}
     >
-      <Pressable
-        style={{ backgroundColor: colors.scrim }}
-        className="flex-1 items-center justify-center px-6"
-        onPress={isSaving ? undefined : onClose}
+      {/* Scrim as a sibling of the card, not a wrapper around it (see
+          ModalDialogFrame). The old wrapping Pressable was already marked
+          accessible={false}, so VoiceOver could reach the content, but on web
+          both it and the card were unlabelled tab stops and the focus trap
+          parked focus on the empty scrim. */}
+      <ModalDialogFrame
+        label={`Add ${label} url`}
+        onBackdropPress={isSaving ? undefined : onClose}
+        // Mirrors onRequestClose (Android back), which closes even mid-save.
+        onAccessibilityEscape={onClose}
+        backdropStyle={{ backgroundColor: colors.scrim }}
+        containerClassName="items-center justify-center px-6"
+        cardClassName="w-full max-w-[320px] rounded-[10px] bg-lhlBackgroundColor px-[20px] py-[18px]"
       >
-        <Pressable
-          onPress={() => {}}
-          className="w-full max-w-[320px] rounded-[10px] bg-lhlBackgroundColor px-[20px] py-[18px]"
-        >
-          {error ? (
-            // Dedicated error frame: the form is replaced by the failure and a
-            // Try again that returns to the field with the URL still typed.
-            <View className="items-center py-[10px]">
-              <Text className="font-['Roboto-Flex'] text-center text-[14px] text-lhlInk">
-                {error}
+        {error ? (
+          // Dedicated error frame: the form is replaced by the failure and a
+          // Try again that returns to the field with the URL still typed.
+          <View className="items-center py-[10px]">
+            <Text className="font-['Roboto-Flex'] text-center text-[14px] text-lhlInk">
+              {error}
+            </Text>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Try again"
+              onPress={() => setError(null)}
+              className="mt-[16px] rounded-[6px] bg-lhlPlaceholderGrey px-[22px] py-[8px]"
+            >
+              <Text className="font-['Roboto-Flex'] text-[13px] font-medium text-lhlInk">
+                Try again
               </Text>
+            </Pressable>
+          </View>
+        ) : (
+          <>
+            <View className="flex-row items-center gap-[10px]">
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel="Try again"
-                onPress={() => setError(null)}
-                className="mt-[16px] rounded-[6px] bg-lhlPlaceholderGrey px-[22px] py-[8px]"
+                accessibilityLabel="Back"
+                hitSlop={10}
+                disabled={isSaving}
+                onPress={onBack ?? onClose}
               >
-                <Text className="font-['Roboto-Flex'] text-[13px] font-medium text-lhlInk">
-                  Try again
-                </Text>
+                <Text className="font-['Roboto-Flex'] text-[17px] text-lhlInk">←</Text>
               </Pressable>
+
+              {Icon ? (
+                <View className="h-[30px] w-[30px] items-center justify-center rounded-[8px] bg-lhlBurntOrange">
+                  <Icon size={16} color="#FFFFFF" />
+                </View>
+              ) : null}
+
+              <Text className="font-['Roboto-Flex'] text-[14px] font-medium text-lhlInk">
+                Add {label} url
+              </Text>
             </View>
-          ) : (
-            <>
-              <View className="flex-row items-center gap-[10px]">
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Back"
-                  hitSlop={10}
-                  disabled={isSaving}
-                  onPress={onBack ?? onClose}
-                >
-                  <Text className="font-['Roboto-Flex'] text-[17px] text-lhlInk">←</Text>
-                </Pressable>
 
-                {Icon ? (
-                  <View className="h-[30px] w-[30px] items-center justify-center rounded-[8px] bg-lhlBurntOrange">
-                    <Icon size={16} color="#FFFFFF" />
-                  </View>
-                ) : null}
+            <TextInput
+              accessibilityLabel="Social link URL"
+              value={url}
+              onChangeText={setUrl}
+              placeholder="Enter url here"
+              placeholderTextColor={colors.inkMuted}
+              autoCapitalize="none"
+              autoCorrect={false}
+              keyboardType="url"
+              editable={!isSaving}
+              onSubmitEditing={handleAdd}
+              className="font-['Roboto-Flex'] mt-[16px] rounded-[6px] border bg-lhlSurface px-[12px] py-[10px] text-[13px] text-lhlInk"
+              style={{ borderColor: colors.border }}
+            />
 
-                <Text className="font-['Roboto-Flex'] text-[14px] font-medium text-lhlInk">
-                  Add {label} url
-                </Text>
-              </View>
-
-              <TextInput
-                value={url}
-                onChangeText={setUrl}
-                placeholder="Enter url here"
-                placeholderTextColor={colors.inkMuted}
-                autoCapitalize="none"
-                autoCorrect={false}
-                keyboardType="url"
-                editable={!isSaving}
-                onSubmitEditing={handleAdd}
-                className="font-['Roboto-Flex'] mt-[16px] rounded-[6px] border bg-lhlSurface px-[12px] py-[10px] text-[13px] text-lhlInk"
-                style={{ borderColor: colors.border }}
-              />
-
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Add"
-                accessibilityState={{ disabled: !isValid || isSaving }}
-                disabled={!isValid || isSaving}
-                onPress={handleAdd}
-                // Outline until the URL parses, then burnt orange.
-                className={`mt-[14px] items-center justify-center rounded-[8px] border py-[12px] ${
-                  isValid
-                    ? 'border-lhlBurntOrange bg-lhlBurntOrange'
-                    : 'border-lhlMutedBorder bg-lhlSurface'
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Add"
+              accessibilityState={{ disabled: !isValid || isSaving }}
+              disabled={!isValid || isSaving}
+              onPress={handleAdd}
+              // Outline until the URL parses, then burnt orange.
+              className={`mt-[14px] items-center justify-center rounded-[8px] border py-[12px] ${
+                isValid
+                  ? 'border-lhlBurntOrange bg-lhlBurntOrange'
+                  : 'border-lhlMutedBorder bg-lhlSurface'
+              }`}
+            >
+              <Text
+                className={`font-['Roboto-Flex'] text-[15px] font-semibold ${
+                  isValid ? 'text-white' : 'text-lhlSecondaryTextGrey'
                 }`}
               >
-                <Text
-                  className={`font-['Roboto-Flex'] text-[15px] font-semibold ${
-                    isValid ? 'text-white' : 'text-lhlSecondaryTextGrey'
-                  }`}
-                >
-                  {isSaving ? 'Adding…' : 'Add'}
-                </Text>
-              </Pressable>
-            </>
-          )}
-        </Pressable>
-      </Pressable>
+                {isSaving ? 'Adding…' : 'Add'}
+              </Text>
+            </Pressable>
+          </>
+        )}
+      </ModalDialogFrame>
     </Modal>
   );
 }

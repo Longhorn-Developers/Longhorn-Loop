@@ -3,16 +3,9 @@ import type { ThemeColors } from '@/app/lib/themeColors';
 import { useThemeColors } from '@/app/lib/themeColors';
 import type { EventLocation } from '@/app/lib/useEventLocation';
 import React, { useMemo } from 'react';
-import {
-  ActivityIndicator,
-  Modal,
-  Pressable,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  View,
-} from 'react-native';
+import { ActivityIndicator, Modal, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import EventLocationMap from './EventLocationMap';
+import ModalDialogFrame from './ModalDialogFrame';
 
 interface EventLocationMapModalProps {
   visible: boolean;
@@ -52,75 +45,95 @@ export default function EventLocationMapModal({
 
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <Pressable style={styles.scrim} onPress={onClose}>
-        <Pressable style={styles.card} onPress={(e) => e.stopPropagation()}>
-          <TouchableOpacity style={styles.close} onPress={onClose} hitSlop={12}>
-            <Text style={styles.closeText}>✕</Text>
-          </TouchableOpacity>
+      {/* Scrim as a sibling of the card, not a wrapper around it (see
+          ModalDialogFrame). The old wrapping Pressable was already marked
+          accessible={false}, so VoiceOver could reach the content, but on web
+          both it and the card were unlabelled tab stops and the focus trap
+          parked focus on the empty scrim. */}
+      <ModalDialogFrame
+        label={locationName ?? 'Event location'}
+        onBackdropPress={onClose}
+        onAccessibilityEscape={onClose}
+        backdropStyle={styles.scrim}
+        containerStyle={styles.center}
+        cardStyle={styles.card}
+      >
+        <TouchableOpacity
+          accessibilityRole="button"
+          accessibilityLabel="Close"
+          style={styles.close}
+          onPress={onClose}
+          hitSlop={12}
+        >
+          <Text style={styles.closeText}>✕</Text>
+        </TouchableOpacity>
 
-          {!hasLocation ? (
-            <View style={styles.emptyState}>
-              <Text style={styles.emptyText}>No location listed for this event.</Text>
-            </View>
-          ) : (
-            <>
-              <View style={styles.headerText}>
-                {locationName && <Text style={styles.title}>{locationName}</Text>}
-                <Text style={styles.subtitle} numberOfLines={2}>
-                  {event.title}
+        {!hasLocation ? (
+          <View style={styles.emptyState}>
+            <Text style={styles.emptyText}>No location listed for this event.</Text>
+          </View>
+        ) : (
+          <>
+            <View style={styles.headerText}>
+              {locationName && (
+                <Text accessibilityRole="header" style={styles.title}>
+                  {locationName}
                 </Text>
-              </View>
+              )}
+              <Text style={styles.subtitle} numberOfLines={2}>
+                {event.title}
+              </Text>
+            </View>
 
-              <View style={styles.mapFrame}>
-                {resolving ? (
-                  <View style={styles.mapLoading}>
-                    <ActivityIndicator color={colors.brand} />
-                  </View>
-                ) : coord ? (
-                  <EventLocationMap
-                    event={coord}
-                    label={locationName || event.title}
-                    user={user}
-                    showRoute={user != null}
-                  />
-                ) : (
-                  <View style={styles.mapLoading}>
-                    <Text style={styles.emptyText}>
-                      Couldn&apos;t place this address on the map.
+            <View style={styles.mapFrame}>
+              {resolving ? (
+                <View style={styles.mapLoading}>
+                  <ActivityIndicator color={colors.brand} />
+                </View>
+              ) : coord ? (
+                <EventLocationMap
+                  event={coord}
+                  label={locationName || event.title}
+                  user={user}
+                  showRoute={user != null}
+                />
+              ) : (
+                <View style={styles.mapLoading}>
+                  <Text style={styles.emptyText}>Couldn&apos;t place this address on the map.</Text>
+                </View>
+              )}
+
+              {coord && (
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  style={styles.distancePill}
+                  onPress={requestUserLocation}
+                  disabled={locating}
+                >
+                  {locating ? (
+                    <ActivityIndicator size="small" color="#FFFFFF" />
+                  ) : (
+                    <Text style={styles.distancePillText}>
+                      {walkMinutes != null
+                        ? `${walkMinutes} min walk`
+                        : 'Tap to see current distance'}
                     </Text>
-                  </View>
-                )}
+                  )}
+                </TouchableOpacity>
+              )}
+            </View>
 
-                {coord && (
-                  <TouchableOpacity
-                    style={styles.distancePill}
-                    onPress={requestUserLocation}
-                    disabled={locating}
-                  >
-                    {locating ? (
-                      <ActivityIndicator size="small" color="#FFFFFF" />
-                    ) : (
-                      <Text style={styles.distancePillText}>
-                        {walkMinutes != null
-                          ? `${walkMinutes} min walk`
-                          : 'Tap to see current distance'}
-                      </Text>
-                    )}
-                  </TouchableOpacity>
-                )}
-              </View>
-
-              <TouchableOpacity
-                style={styles.openButton}
-                onPress={() => openInMaps()}
-                activeOpacity={0.85}
-              >
-                <Text style={styles.openButtonText}>Open in Maps</Text>
-              </TouchableOpacity>
-            </>
-          )}
-        </Pressable>
-      </Pressable>
+            <TouchableOpacity
+              accessibilityRole="button"
+              style={styles.openButton}
+              onPress={() => openInMaps()}
+              activeOpacity={0.85}
+            >
+              <Text style={styles.openButtonText}>Open in Maps</Text>
+            </TouchableOpacity>
+          </>
+        )}
+      </ModalDialogFrame>
     </Modal>
   );
 }
@@ -128,8 +141,11 @@ export default function EventLocationMapModal({
 const makeStyles = (c: ThemeColors) =>
   StyleSheet.create({
     scrim: {
-      flex: 1,
       backgroundColor: c.scrim,
+    },
+    // The centring and edge padding the scrim used to carry, now that the scrim
+    // is a sibling layer behind the card rather than its parent.
+    center: {
       alignItems: 'center',
       justifyContent: 'center',
       padding: 20,

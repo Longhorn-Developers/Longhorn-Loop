@@ -27,8 +27,8 @@
 import { HEADER_GAP, SECTION_GAP } from '@/app/components/home/layout';
 import SectionHeader from '@/app/components/home/SectionHeader';
 import { api } from '@/app/lib/api';
+import { cardLabel, NESTED_CONTROL_A11Y } from '@/app/lib/cardA11y';
 import { type Elevation, useElevation } from '@/app/lib/elevation';
-import { useGoToTab } from '@/app/lib/openInTabs';
 import { org as orgKeys } from '@/app/lib/queryKeys';
 import { useThemeColors, type ThemeColors } from '@/app/lib/themeColors';
 import { useOrgFollow } from '@/app/lib/useOrgFollow';
@@ -38,6 +38,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import React, { useMemo } from 'react';
 import { FlatList, Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import * as haptics from '@/app/lib/haptics';
 
 interface OrgForYou {
   id: number;
@@ -99,15 +100,52 @@ function OrgCard({ org, token }: { org: OrgForYou; token: string | null }) {
   // the follower count.
   const meta = org.category ?? '';
 
+  const toggleFollow = () => {
+    // The Follow button is disabled while a write is in flight (see below);
+    // the screen-reader action has no disabled state of its own, so it gets
+    // the same guard here.
+    if (follow.isPending) return;
+    const next = !following;
+    haptics.tap();
+    setCachedFollowing(next);
+    // Per-call callbacks, not the hook's options: by the time either
+    // runs, `following` has already re-rendered as `next`, so the undo
+    // has to come from this tap's own value.
+    follow.mutate(next, {
+      // Settle on what the server says it did (normally `next` already).
+      onSuccess: ({ following: confirmed }) => setCachedFollowing(confirmed),
+      onError: () => setCachedFollowing(!next),
+    });
+  };
+
   return (
     <Pressable
+      // One screen-reader stop per card: name, category, follower count and
+      // follow state, with Follow / Unfollow as a custom action. VoiceOver
+      // can't reach a button nested inside an accessible Pressable, so the
+      // Follow button was unreachable from the card (see lib/cardA11y.ts).
       accessibilityRole="button"
-      accessibilityLabel={`View ${org.name}`}
+      accessibilityLabel={cardLabel(
+        org.name,
+        meta,
+        `${formatCount(org.follower_count)} ${org.follower_count === 1 ? 'follower' : 'followers'}`,
+        following && 'Following',
+      )}
+      accessibilityHint="Opens organization profile"
+      accessibilityActions={[{ name: 'follow', label: following ? 'Unfollow' : 'Follow' }]}
+      onAccessibilityAction={(e) => {
+        if (e.nativeEvent.actionName === 'follow') toggleFollow();
+      }}
       onPress={() => router.push(`/org/${org.id}/profile`)}
       style={styles.card}
     >
       {org.profile_picture ? (
-        <Image source={{ uri: org.profile_picture }} style={styles.logo} />
+        <Image
+          accessible={false}
+          importantForAccessibility="no"
+          source={{ uri: org.profile_picture }}
+          style={styles.logo}
+        />
       ) : (
         <View style={[styles.logo, styles.logoFallback]}>
           {/* theme-exempt: initial sits on the brand-coloured fill */}
@@ -134,24 +172,20 @@ function OrgCard({ org, token }: { org: OrgForYou; token: string | null }) {
       </View>
 
       <Pressable
+        // Still labelled for web, where it stays a focusable control; hidden
+        // from VoiceOver/TalkBack, which get it as the card's 'follow' action.
         accessibilityRole="button"
         accessibilityLabel={following ? `Unfollow ${org.name}` : `Follow ${org.name}`}
         accessibilityState={{ selected: following, disabled: follow.isPending }}
+        {...NESTED_CONTROL_A11Y}
         // Disabled while a write is in flight so a quick double tap can't send
         // follow and unfollow out of order.
         disabled={follow.isPending}
-        onPress={() => {
-          const next = !following;
-          setCachedFollowing(next);
-          // Per-call callbacks, not the hook's options: by the time either
-          // runs, `following` has already re-rendered as `next`, so the undo
-          // has to come from this tap's own value.
-          follow.mutate(next, {
-            // Settle on what the server says it did (normally `next` already).
-            onSuccess: ({ following: confirmed }) => setCachedFollowing(confirmed),
-            onError: () => setCachedFollowing(!next),
-          });
-        }}
+        // No stopPropagation: unlike the bookmark buttons this one never had
+        // it, and doesn't need it — a nested Pressable becomes the touch
+        // responder, so the card's onPress doesn't fire on native. On web,
+        // RNW's PressResponder stops the click at the innermost Pressable.
+        onPress={toggleFollow}
         // Brand fill while unfollowed; once followed, the shared "Following"
         // chip (tint, brand border, accent label, check) the org page uses.
         style={[styles.followButton, following ? styles.followButtonActive : null]}
@@ -166,7 +200,7 @@ function OrgCard({ org, token }: { org: OrgForYou; token: string | null }) {
 }
 
 export default function OrgsForYouRow({ token }: { token: string | null }) {
-  const goToTab = useGoToTab();
+  const router = useRouter();
 
   const orgsQuery = useQuery({
     queryKey: orgKeys.forYou(),
@@ -188,11 +222,16 @@ export default function OrgsForYouRow({ token }: { token: string | null }) {
       <SectionHeader
         eyebrow="You Might Like"
         title="Orgs For You"
-        // Explore's Orgs view is the full directory; `view=orgs` opens it there
-        // rather than on the events feed.
-        // goToTab, not push: Explore's stack may have screens on it, and a
-        // push would add a second Explore on top (see useGoToTab).
-        onViewAll={() => goToTab('explore', { view: 'orgs' })}
+        // The whole list, in Home's own stack like the events See all
+        // (view-all.tsx, section=orgs), laid out as the Orgs tab's Your Orgs
+        // rows. It used to jump to the Orgs tab's Discover panel, which left
+        // Home and showed a different list from the row.
+        onViewAll={() =>
+          router.push({
+            pathname: '/view-all' as any,
+            params: { section: 'orgs', title: 'Orgs For You' },
+          })
+        }
         style={{ paddingHorizontal: 20, marginBottom: HEADER_GAP }}
       />
       <FlatList

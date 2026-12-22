@@ -44,6 +44,7 @@ import TextInputField from '@/app/components/inputs/TextInputField';
 import { useOnboarding } from '@/app/context/OnboardingContext';
 import { ApiError, api } from '@/app/lib/api';
 import { useGoToTab } from '@/app/lib/openInTabs';
+import { isEventHiddenForSession, removeEventEverywhere } from '@/app/lib/invalidateEvent';
 import { user as userKeys } from '@/app/lib/queryKeys';
 import { useSavedEvents } from '@/app/lib/useSavedEvents';
 import { getSocialPlatformUI, type LinkedSocial } from '@/app/lib/socialPlatforms';
@@ -77,6 +78,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 import { useThemeColors } from '@/app/lib/themeColors';
 import { useTabBarOverlap } from '@/app/lib/glassTabBar';
+import * as haptics from '@/app/lib/haptics';
 
 interface MeResponse {
   user: {
@@ -101,6 +103,17 @@ interface MyEventsResponse {
   tab: ProfileEventTab;
   events: (ApiEvent & { org_verified?: boolean; is_saved?: boolean })[];
   counts: Record<ProfileEventTab, number>;
+}
+
+// GET /users/me/events doesn't filter event_reports, so an event the user
+// reported this session would come back into Saved / Going on the next
+// refetch and open a 404. Module-level so the `select` below keeps one
+// identity and only re-runs when the data changes. The counts on the tab pills
+// still come from the server and can be one high until that endpoint filters
+// reports itself -- see invalidateEvent.ts.
+function withoutHiddenEvents(res: MyEventsResponse): MyEventsResponse {
+  const events = res.events.filter((e) => !isEventHiddenForSession(e.id));
+  return events.length === res.events.length ? res : { ...res, events };
 }
 
 /** Filter chips and the sort pill, drawn at the frame's 28; hitSlop takes them to 44. */
@@ -202,6 +215,7 @@ export default function ProfileScreen() {
       if (search.trim()) params.set('q', search.trim());
       return api.get<MyEventsResponse>(`/users/me/events?${params.toString()}`, { token });
     },
+    select: withoutHiddenEvents,
     enabled: !!token,
   });
 
@@ -233,10 +247,19 @@ export default function ProfileScreen() {
       return api.delete(`/events/${managed.id}`, { token });
     },
     onSuccess: async () => {
+      // Read before closeAll() clears it.
+      const deletedId = managed?.id;
       closeAll();
-      // The archived event has to leave the Posted grid AND the counts on the
-      // tab pills, and it may have been in someone's Going or Saved list too.
-      await queryClient.invalidateQueries({ queryKey: userKeys.all });
+      // The cancelled event has to leave the Posted grid, and it may also be in
+      // Home, Explore, View All, the host org's lists, or the bookmark set --
+      // invalidating only user.* left it in every feed, one tap from a 404.
+      // removeEventEverywhere prunes it from all of those and refetches them
+      // (myEventsAll included, which is what moves the tab-pill counts).
+      if (deletedId != null) removeEventEverywhere(queryClient, deletedId);
+      // Plus the profile header, which isn't an event list. Not userKeys.all
+      // any more: that would invalidate myEventsAll a second time, cancelling
+      // the refetch removeEventEverywhere just started and starting it again.
+      await queryClient.invalidateQueries({ queryKey: userKeys.me() });
     },
     onError: (error) => {
       Alert.alert(
@@ -292,6 +315,9 @@ export default function ProfileScreen() {
   const [pullRefreshing, setPullRefreshing] = useState(false);
 
   const onRefresh = React.useCallback(() => {
+    // The pull has crossed the threshold and a refresh is starting: the one
+    // moment in a pull-to-refresh that is a discrete event worth feeling.
+    haptics.tap();
     setPullRefreshing(true);
     Promise.allSettled([profileQuery.refetch(), eventsQuery.refetch()]).finally(() =>
       setPullRefreshing(false),
@@ -398,7 +424,10 @@ export default function ProfileScreen() {
                 <CoverIconButton
                   accessibilityLabel="Settings"
                   accessibilityState={{ expanded: menuOpen }}
-                  onPress={() => setMenuOpen(true)}
+                  onPress={() => {
+                    haptics.tap();
+                    setMenuOpen(true);
+                  }}
                 >
                   <LhlGearIcon size={20} color={colors.ink} />
                 </CoverIconButton>
@@ -408,6 +437,7 @@ export default function ProfileScreen() {
             {/* --- Identity block (289 wide in the frame) --- */}
             <View className="w-[289px] max-w-full items-center self-center">
               <Text
+                accessibilityRole="header"
                 numberOfLines={1}
                 className="font-roboto-bold mt-[8px] text-[20px] leading-[23px] text-lhlInk"
               >
@@ -518,6 +548,7 @@ export default function ProfileScreen() {
                   value={searchInput}
                   onChangeText={setSearchInput}
                   placeholder="Search events..."
+                  onFocus={haptics.tap}
                   autoCapitalize="none"
                   autoCorrect={false}
                   borderRadius={8}
@@ -539,7 +570,10 @@ export default function ProfileScreen() {
                         key={key}
                         accessibilityRole="button"
                         accessibilityState={{ selected: isActive }}
-                        onPress={() => setFilter(key)}
+                        onPress={() => {
+                          haptics.select();
+                          setFilter(key);
+                        }}
                         hitSlop={hitSlopFor(CHIP_HEIGHT)}
                         className={`justify-center rounded-full px-[10px] ${
                           isActive
@@ -563,7 +597,10 @@ export default function ProfileScreen() {
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel={sortRecent ? 'Sort by date' : 'Sort by recently added'}
-                  onPress={() => setSortRecent((v) => !v)}
+                  onPress={() => {
+                    haptics.select();
+                    setSortRecent((v) => !v);
+                  }}
                   hitSlop={hitSlopFor(CHIP_HEIGHT)}
                   className="flex-row items-center gap-[4px] rounded-full bg-lhlSegmentTrack px-[9px]"
                   style={{ height: CHIP_HEIGHT }}

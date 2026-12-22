@@ -157,7 +157,13 @@ export default function OrgInsightsTab({
       }),
     enabled: !!token && Number.isFinite(orgId),
   });
-  const data = insights.data;
+  // A Worker deployed before insights v2 (LOOP-370) still answers this route,
+  // but with only `weekly` / `events`. The app talks to the deployed Worker by
+  // default, so a client ahead of the server must not crash reading
+  // `insights` / `audience` off that older shape: treat it as "not available
+  // yet" until the server is redeployed.
+  const data = isInsightsV2(insights.data) ? insights.data : undefined;
+  const serverTooOld = !!insights.data && !data;
   const scopedEvent =
     eventFilter === 'all' ? null : (data?.events.find((e) => e.id === eventFilter) ?? null);
 
@@ -186,6 +192,10 @@ export default function OrgInsightsTab({
 
       {insights.isLoading ? (
         <ActivityIndicator color={colors.brand} />
+      ) : serverTooOld ? (
+        <Text className="font-roboto text-center text-[14px] text-lhlSecondaryTextGrey">
+          Insights aren&apos;t available yet. They&apos;ll appear after the next server update.
+        </Text>
       ) : insights.isError || !data ? (
         <Text className="font-roboto text-center text-[14px] text-lhlSecondaryTextGrey">
           Could not load insights. Try again in a moment.
@@ -198,6 +208,22 @@ export default function OrgInsightsTab({
         />
       )}
     </View>
+  );
+}
+
+/** True when the response carries every v2 field InsightsBody reads. */
+function isInsightsV2(data: InsightsResponse | undefined): data is InsightsResponse {
+  return (
+    !!data &&
+    Array.isArray(data.insights) &&
+    Array.isArray(data.events) &&
+    Array.isArray(data.series) &&
+    Array.isArray(data.sources) &&
+    !!data.audience &&
+    !!data.funnel &&
+    !!data.period &&
+    !!data.totals &&
+    !!data.change
   );
 }
 

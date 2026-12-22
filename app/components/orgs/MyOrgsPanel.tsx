@@ -58,6 +58,7 @@
 // too: "1 min walk from GDC" to a room in GDC is noise. The minutes are the
 // event page's estimate (walkMinutesFor, straight line at walking pace).
 
+import * as haptics from '@/app/lib/haptics';
 import type { ApiEvent } from '@/app/components/EventCard';
 import { checkinOpenNow, type MemberCheckinWindow, useTickingNow } from '@/app/lib/checkinOpen';
 import { SegmentedControl } from '@/app/components/org/console/ConsoleUi';
@@ -91,6 +92,7 @@ import { useQueries, useQuery } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import React, { useMemo, useState } from 'react';
 import { ActivityIndicator, Linking, Platform, Pressable, Text, View } from 'react-native';
+import { hitSlopFor } from '@/app/lib/tapTarget';
 
 /** Most orgs whose upcoming events are fetched for the Upcoming list. */
 const UPCOMING_ORG_CAP = 8;
@@ -288,7 +290,7 @@ export function useMyOrgs(token: string | null) {
   return { rows, isLoading: mine.isLoading || joinedOrgs.isLoading };
 }
 
-function RelationBadge({ relation }: { relation: MyOrgRow['relation'] }) {
+export function RelationBadge({ relation }: { relation: MyOrgRow['relation'] }) {
   if (relation === 'admin' || relation === 'editor') {
     return (
       <View className="rounded-full border-[0.5px] border-lhlBurntOrange bg-lhlBrandTint px-[5px] py-[2px]">
@@ -449,7 +451,10 @@ function UpNextCard({
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={`Checked in to ${event.title}. View event`}
-            onPress={() => router.push(`/event/${event.id}`)}
+            onPress={() => {
+              haptics.tap();
+              router.push(`/event/${event.id}`);
+            }}
             className="flex-1 flex-row items-center justify-center gap-[6px] rounded-[8px] bg-lhlSageFill"
           >
             <CheckmarkIcon width={12} height={12} color={colors.sageText} />
@@ -483,7 +488,10 @@ function UpNextCard({
         ) : (
           <Pressable
             accessibilityRole="button"
-            onPress={() => router.push(`/event/${event.id}`)}
+            onPress={() => {
+              haptics.tap();
+              router.push(`/event/${event.id}`);
+            }}
             className="flex-1 items-center justify-center rounded-[8px] bg-lhlBurntOrange"
           >
             <Text style={TYPE.button} className="text-white">
@@ -602,9 +610,10 @@ export default function MyOrgsPanel({
           Follow organizations to see their events and meetings here.
         </Text>
         <Pressable
+          hitSlop={hitSlopFor(36)}
           accessibilityRole="button"
           onPress={onDiscover}
-          className="mt-[14px] h-[36px] items-center justify-center rounded-[8px] bg-lhlBurntOrange px-[20px]"
+          className="mt-[14px] min-h-[36px] items-center justify-center rounded-[8px] bg-lhlBurntOrange px-[20px]"
         >
           <Text style={TYPE.button} className="text-white">
             Discover orgs

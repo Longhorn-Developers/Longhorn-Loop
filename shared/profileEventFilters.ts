@@ -2,7 +2,7 @@
  * Category filter chips on the profile's My Events section (Figma "Profile
  * Main" frame): All / General / Academic / Social.
  *
- * These are NOT the 16 interest buckets in shared/taxonomy.ts — they're a
+ * These are NOT the interest buckets in shared/taxonomy.ts — they're a
  * coarser grouping the design uses to keep the chip row to four items. Each
  * chip maps to a set of bucket ids, so the filter is expressed against the
  * classifier's existing event_tags rows rather than needing new data.
@@ -20,7 +20,7 @@
  */
 
 import { EVENT_TYPE_IDS, PROFILE_FILTER_BY_EVENT_TYPE, type EventTypeId } from './eventTypes';
-import { TAXONOMY_BUCKETS } from './taxonomy';
+import { TAXONOMY_BUCKETS, type BucketId } from './taxonomy';
 
 export type ProfileEventFilter = 'all' | 'general' | 'academic' | 'social';
 
@@ -41,11 +41,17 @@ export const PROFILE_EVENT_FILTER_LABELS: Record<ProfileEventFilter, string> = {
  * event_tags.bucket_id: they matched nothing while reading like coverage
  * (fixed in LOOP-274). Science and business events land under education /
  * tech, which are still here.
+ *
+ * Typed as BucketId (LOOP-297) so that can't happen again: an id that isn't in
+ * the taxonomy — a typo, or a bucket renamed or removed there — fails
+ * `npm run typecheck` here, which CI runs, rather than silently matching no
+ * rows. (test_profile_events_sql.ts asserts the same thing, but CI does not run
+ * the server suite.)
  */
-const ACADEMIC_BUCKETS = ['education', 'tech'];
+const ACADEMIC_BUCKETS: readonly BucketId[] = ['education', 'tech'];
 
 /** Buckets that read as "social". */
-const SOCIAL_BUCKETS = ['social', 'nightlife', 'food', 'gaming'];
+const SOCIAL_BUCKETS: readonly BucketId[] = ['social', 'nightlife', 'food', 'gaming'];
 
 /**
  * Bucket ids a filter matches.
@@ -56,12 +62,16 @@ const SOCIAL_BUCKETS = ['social', 'nightlife', 'food', 'gaming'];
  */
 export function bucketsForFilter(filter: ProfileEventFilter): string[] {
   switch (filter) {
+    // Copies, so callers still get the plain mutable string[] they always have
+    // while the lists themselves stay read-only and BucketId-typed.
     case 'academic':
-      return ACADEMIC_BUCKETS;
+      return [...ACADEMIC_BUCKETS];
     case 'social':
-      return SOCIAL_BUCKETS;
+      return [...SOCIAL_BUCKETS];
     case 'general': {
-      const claimed = new Set([...ACADEMIC_BUCKETS, ...SOCIAL_BUCKETS]);
+      // Widened to string: this compares against every taxonomy id, which is the
+      // point of `general` being the complement.
+      const claimed = new Set<string>([...ACADEMIC_BUCKETS, ...SOCIAL_BUCKETS]);
       return TAXONOMY_BUCKETS.map((b) => b.id).filter((id) => !claimed.has(id));
     }
     case 'all':

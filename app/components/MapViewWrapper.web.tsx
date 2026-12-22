@@ -1,4 +1,5 @@
 import { ApiEvent } from '@/app/components/EventCard';
+import { useThemeColors } from '@/app/lib/themeColors';
 import React from 'react';
 import { Text, View } from 'react-native';
 
@@ -19,12 +20,15 @@ interface MapViewWrapperProps {
 }
 
 export default function MapViewWrapper(_props: MapViewWrapperProps) {
+  // Token, not the old hardcoded #9A9A9A: that grey was 2.81:1 on white (fails
+  // WCAG AA) and never followed dark mode.
+  const colors = useThemeColors();
   return (
     <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
       <Text
         style={{
           fontSize: 16,
-          color: '#9A9A9A',
+          color: colors.inkMuted,
           textAlign: 'center',
           paddingHorizontal: 40,
           lineHeight: 24,

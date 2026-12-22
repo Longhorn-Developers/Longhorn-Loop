@@ -12,6 +12,7 @@
 // own profile they open the follower sheet; on someone else's they are plain
 // text until LOOP-307 settles who may see another person's follower list.
 
+import * as haptics from '@/app/lib/haptics';
 import { hitSlopFor } from '@/app/lib/tapTarget';
 import React from 'react';
 import { Pressable, Text, View } from 'react-native';
@@ -66,7 +67,10 @@ function Column({
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={`${value ?? 0} ${label}. Show list`}
-      onPress={onPress}
+      onPress={() => {
+        haptics.tap();
+        onPress();
+      }}
       hitSlop={hitSlopFor(COLUMN_HEIGHT, COLUMN_WIDTH)}
       className="items-center"
       style={{ width: COLUMN_WIDTH }}

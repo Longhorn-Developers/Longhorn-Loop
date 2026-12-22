@@ -18,6 +18,7 @@ import { useThemeColors } from '@/app/lib/themeColors';
 import { useAnimatedValue } from '@/app/lib/useAnimatedValue';
 import React, { useEffect, useMemo } from 'react';
 import { Animated, Easing } from 'react-native';
+import { motionMs, useReduceMotion } from '@/app/lib/motion';
 
 const FADE_IN_MS = 180;
 const FADE_OUT_MS = 400;
@@ -42,6 +43,7 @@ export default function FadingNotice({
   const colors = useThemeColors();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const opacity = useAnimatedValue(0);
+  const reduceMotion = useReduceMotion();
 
   useEffect(() => {
     if (!message) {
@@ -52,14 +54,14 @@ export default function FadingNotice({
     const animation = Animated.sequence([
       Animated.timing(opacity, {
         toValue: 1,
-        duration: FADE_IN_MS,
+        duration: motionMs(FADE_IN_MS, reduceMotion),
         easing: Easing.out(Easing.ease),
         useNativeDriver: true,
       }),
       Animated.delay(holdMs),
       Animated.timing(opacity, {
         toValue: 0,
-        duration: FADE_OUT_MS,
+        duration: motionMs(FADE_OUT_MS, reduceMotion),
         easing: Easing.in(Easing.ease),
         useNativeDriver: true,
       }),
@@ -71,7 +73,7 @@ export default function FadingNotice({
       if (finished) onHide();
     });
     return () => animation.stop();
-  }, [message, holdMs, opacity, onHide]);
+  }, [message, holdMs, opacity, onHide, reduceMotion]);
 
   if (!message) return null;
 

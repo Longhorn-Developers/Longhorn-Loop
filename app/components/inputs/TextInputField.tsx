@@ -15,6 +15,19 @@ interface TextInputFieldProps extends TextInputProps {
   borderRadius?: number; // px
   forceFocusStyles?: boolean;
   /**
+   * Error state: red border on a red-tinted fill (Login v2, LOOP-400). Wins
+   * over focus, so a field still reads as wrong while it is being fixed. The
+   * caller decides WHEN it is invalid (after blur, on submit) and renders its
+   * own helper text; this only paints the control.
+   */
+  invalid?: boolean;
+  /**
+   * Idle (unfocused, valid) border class. Opt-in override of lhlBorderColor
+   * for designs that want the softer lhlDivider edge (Login v2, LOOP-400);
+   * every existing field keeps the default.
+   */
+  idleBorderClassName?: string;
+  /**
    * Control height in px.
    *
    * Opt-in rather than a blanket change: 33 is below the 44pt tap-target floor
@@ -43,8 +56,16 @@ export default function TextInputField({
   clearable,
   borderRadius = 4,
   forceFocusStyles = false,
+  invalid = false,
+  idleBorderClassName = 'border-lhlBorderColor',
   height = DEFAULT_HEIGHT,
   ref,
+  // Pulled out of `...props` for the same reason as `ref`: the spread lands
+  // after the internal handlers on the TextInput, so a caller's onFocus (e.g.
+  // a search bar's haptic tick) would replace handleFocus and silently kill the
+  // focus border. The internal handlers call these instead.
+  onFocus,
+  onBlur,
   ...props
 }: TextInputFieldProps) {
   const colors = useThemeColors();
@@ -86,7 +107,7 @@ export default function TextInputField({
     }
 
     setIsFocused(true);
-    props.onFocus?.(e);
+    onFocus?.(e);
   };
 
   const handleBlur = (e: any) => {
@@ -96,7 +117,7 @@ export default function TextInputField({
       blurTimeoutRef.current = null;
     }, 100);
 
-    props.onBlur?.(e);
+    onBlur?.(e);
   };
 
   const focusInput = () => {
@@ -110,8 +131,15 @@ export default function TextInputField({
   };
 
   // --- DERIVED VALUES ---
-  const borderColorClass =
-    isFocused || forceFocusStyles ? 'border-lhlBurntOrange' : 'border-lhlBorderColor';
+  const borderColorClass = invalid
+    ? 'border-lhlDestructiveRed'
+    : isFocused || forceFocusStyles
+      ? 'border-lhlBurntOrange'
+      : idleBorderClassName;
+  // lhlDestructiveTint, not lhlDestructiveSoft: Login v2's invalid fill is
+  // Figma's #FCE9EC (LOOP-400), shared with the error banner and Duo Failed
+  // badge. Only LoginPage sets `invalid`, so no other field changes.
+  const backgroundClass = invalid ? 'bg-lhlDestructiveTint' : 'bg-lhlSurface';
 
   // --- RENDER: TEXT INPUT FIELD ---
   return (
@@ -119,13 +147,14 @@ export default function TextInputField({
       {/* LABEL */}
       {/* Label is 600; the input below stays regular. */}
       {label && (
-        <Pressable onPress={focusInput}>
+        <Pressable accessible={false} onPress={focusInput}>
           <Text className="font-roboto-semibold text-[16px] text-lhlInk">{label}</Text>
         </Pressable>
       )}
 
       {/* INPUT CONTAINER */}
       <Pressable
+        accessible={false}
         onPress={focusInput}
         className={`
           mt-[6px]
@@ -133,7 +162,7 @@ export default function TextInputField({
           border
           px-[9px] gap-2
           ${borderColorClass}
-          bg-lhlSurface
+          ${backgroundClass}
         `}
         // height moved out of the className: NativeWind needs static classes at
         // build time, so `h-[${height}px]` would not compile to anything.
@@ -161,9 +190,16 @@ export default function TextInputField({
             placeholder:text-lhlMutedText
           `}
           underlineColorAndroid="transparent"
+          {...props}
+          /*
+            After the spread, not before it (LOOP-400): a caller's onBlur in
+            ...props would otherwise replace handleBlur, isFocused would never
+            go back to false, and the field stayed burnt-orange with the clear
+            (x) showing after the keyboard closed. Both handlers already call
+            the caller's own props.onFocus / props.onBlur, so nothing is lost.
+          */
           onFocus={handleFocus}
           onBlur={handleBlur}
-          {...props}
           /*
             WHY THE TEXT SAT OFF-CENTRE, and why three properties are needed
             rather than one.

@@ -1,4 +1,5 @@
-import StepIndicator from '@/app/components/create-event/StepIndicator';
+import * as haptics from '@/app/lib/haptics';
+import CreateStepHeader from '@/app/components/create-event/CreateStepHeader';
 import { FieldError, RequiredMark } from '@/app/components/create-event/RequiredField';
 import ChipCloseIcon from '@/assets/images/chip-close.svg';
 import ChipPlusIcon from '@/assets/images/chip-plus.svg';
@@ -6,20 +7,37 @@ import { MAX_INTEREST_TAGS, useCreateEvent } from '@/app/context/CreateEventCont
 import { INTEREST_CATEGORIES } from '@/app/lib/interestCategories';
 import type { ThemeColors } from '@/app/lib/themeColors';
 import { useThemeColors } from '@/app/lib/themeColors';
+import { useBucketColors } from '@/app/lib/bucketColors';
+import { type Elevation, useElevation } from '@/app/lib/elevation';
+import { hitSlopFor } from '@/app/lib/tapTarget';
 import React, { useState, useMemo } from 'react';
-import { SafeAreaView, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import {
+  Pressable,
+  SafeAreaView,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from 'react-native';
+
+/** Figma "Change": a 74 x 25 target at the right of the bucket card. */
+const CHANGE_HEIGHT = 25;
 
 export default function InterestTags() {
+  const elevation = useElevation();
   const colors = useThemeColors();
-  const styles = useMemo(() => makeStyles(colors), [colors]);
-  const { data, update, goNext, goBack } = useCreateEvent();
+  const bucketColors = useBucketColors();
+  const styles = useMemo(() => makeStyles(colors, elevation), [colors, elevation]);
+  const { data, update, goNext, goToStep } = useCreateEvent();
 
   // Tags come from the category matching the discovery bucket picked in
   // step 2. That step is required, so this will always resolve.
-  const tags = useMemo(() => {
-    const match = INTEREST_CATEGORIES.find((c) => c.id === data.discoveryBucket);
-    return match?.tags ?? [];
-  }, [data.discoveryBucket]);
+  const bucket = useMemo(
+    () => INTEREST_CATEGORIES.find((c) => c.id === data.discoveryBucket) ?? null,
+    [data.discoveryBucket],
+  );
+  const tags = bucket?.tags ?? [];
 
   const canContinue = data.interestTags.length > 0;
   const atLimit = data.interestTags.length >= MAX_INTEREST_TAGS;
@@ -55,20 +73,44 @@ export default function InterestTags() {
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
-        <View style={styles.header}>
-          <TouchableOpacity onPress={goBack} hitSlop={12}>
-            <Text style={styles.backArrow}>←</Text>
-          </TouchableOpacity>
-          <Text style={styles.headerTitle}>Create an Event</Text>
-          <View style={styles.headerSpacer} />
-        </View>
+        <CreateStepHeader title="Add Up to 5 Interest Tags" />
 
-        <View style={styles.stepBlock}>
-          <Text style={styles.stepLabel}>STEP 3 OF 6</Text>
-          <Text style={styles.stepTitle}>Add Up to 5 Interest Tags</Text>
-        </View>
-
-        <StepIndicator style={{ marginBottom: 20 }} />
+        {/* The bucket these tags come from, with a way back to change it
+            (LOOP-397, Figma "Frame 579"). Tags are derived from the bucket, so
+            seeing which one you are picking from -- and that changing it is one
+            tap away -- answers "why are these the only tags?" before it is
+            asked. Change jumps back rather than editing in place, because
+            step 2 is where the bucket choice (and its clearing of these tags)
+            lives. */}
+        {bucket ? (
+          <View style={styles.bucketCard}>
+            {/* Same tile colour the bucket had on step 2, so the choice carries
+                over visually (app/lib/bucketColors.ts). */}
+            <View style={[styles.bucketAvatar, { backgroundColor: bucketColors(bucket.id).tile }]}>
+              <bucket.icon width={22} height={22} color={bucketColors(bucket.id).icon} />
+            </View>
+            <View style={styles.bucketText}>
+              <Text style={styles.bucketTitle} numberOfLines={1}>
+                {bucket.label}
+              </Text>
+              <Text style={styles.bucketDescription} numberOfLines={1}>
+                {bucket.description}
+              </Text>
+            </View>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`Change discovery bucket, currently ${bucket.label}`}
+              onPress={() => {
+                haptics.tap();
+                goToStep(1);
+              }}
+              hitSlop={hitSlopFor(CHANGE_HEIGHT)}
+              style={styles.changeButton}
+            >
+              <Text style={styles.changeText}>Change</Text>
+            </Pressable>
+          </View>
+        ) : null}
 
         <View style={styles.instructionRow}>
           <Text style={styles.instruction}>
@@ -93,8 +135,13 @@ export default function InterestTags() {
             const disabled = !isSelected && atLimit;
             return (
               <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityState={{ selected: isSelected, disabled }}
                 key={tag}
-                onPress={() => toggleTag(tag)}
+                onPress={() => {
+                  haptics.select();
+                  toggleTag(tag);
+                }}
                 activeOpacity={disabled ? 1 : 0.85}
                 disabled={disabled}
                 style={[
@@ -115,7 +162,11 @@ export default function InterestTags() {
         </View>
 
         <TouchableOpacity
-          onPress={onContinue}
+          accessibilityRole="button"
+          onPress={() => {
+            haptics.tap();
+            onContinue();
+          }}
           activeOpacity={0.85}
           // NOT disabled: a disabled button cannot explain itself.
           accessibilityState={{ disabled: !canContinue }}
@@ -130,7 +181,7 @@ export default function InterestTags() {
   );
 }
 
-const makeStyles = (c: ThemeColors) =>
+const makeStyles = (c: ThemeColors, elevation: Elevation) =>
   StyleSheet.create({
     container: {
       flex: 1,
@@ -141,56 +192,77 @@ const makeStyles = (c: ThemeColors) =>
       paddingTop: 8,
       paddingBottom: 40,
     },
-    header: {
+    // LOOP-397, Figma "Create · 3 Interest tags". Bucket card 18 under the
+    // title block (y=87 against 69), same 65pt row as step 2.
+    bucketCard: {
+      marginTop: 18,
       flexDirection: 'row',
       alignItems: 'center',
-      justifyContent: 'space-between',
-      marginBottom: 24,
+      gap: 20,
+      minHeight: 65,
+      paddingLeft: 15,
+      paddingRight: 10,
+      borderRadius: 10,
+      borderWidth: 1,
+      borderColor: c.border,
+      backgroundColor: c.surface,
+      ...elevation.card,
     },
-    backArrow: {
-      fontSize: 22,
-      color: c.ink,
+    bucketAvatar: {
+      width: 38,
+      height: 36,
+      borderRadius: 10,
+      backgroundColor: c.surfaceMuted,
+      alignItems: 'center',
+      justifyContent: 'center',
     },
-    headerTitle: {
-      fontSize: 19,
+    bucketText: {
+      flex: 1,
+    },
+    bucketTitle: {
+      fontSize: 16,
+      lineHeight: 19,
       fontWeight: '600',
       color: c.ink,
-      letterSpacing: -0.5,
     },
-    headerSpacer: {
-      width: 22,
-    },
-    stepBlock: {
-      marginBottom: 18,
-    },
-    stepLabel: {
+    bucketDescription: {
       fontSize: 12,
-      fontWeight: '600',
-      color: c.inkSecondary,
-      letterSpacing: 1,
-      marginBottom: 6,
-    },
-    stepTitle: {
-      fontSize: 24,
-      fontWeight: '500',
+      lineHeight: 19,
       color: c.ink,
     },
+    changeButton: {
+      width: 74,
+      height: CHANGE_HEIGHT,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    changeText: {
+      fontSize: 14,
+      fontWeight: '600',
+      color: c.accent,
+    },
+    // Frame 578: 18 under the bucket card, 32 tall, the copy and the 36 x 28
+    // counter 16 apart (310 + 16 = 326).
     instructionRow: {
+      marginTop: 18,
+      minHeight: 32,
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'space-between',
-      gap: 12,
-      marginBottom: 20,
+      gap: 16,
     },
     instruction: {
       flex: 1,
       fontSize: 14,
       color: c.ink,
-      lineHeight: 20,
+      lineHeight: 16,
     },
     counterPill: {
-      paddingHorizontal: 10,
-      paddingVertical: 5,
+      minWidth: 36,
+      height: 28,
+      paddingHorizontal: 9,
+      alignItems: 'center',
+      justifyContent: 'center',
       borderRadius: 20,
       borderWidth: 1,
       borderColor: c.border,
@@ -198,21 +270,28 @@ const makeStyles = (c: ThemeColors) =>
     },
     counterText: {
       fontSize: 12,
+      lineHeight: 14,
       fontWeight: '500',
       color: c.ink,
     },
+    // Group 42: 7 under the copy row (y=209 against 202), chips 28 tall, rows
+    // 34 apart (so 6 between) and 5 between chips in a row. Continue is 46
+    // under the last row (418 against 372).
     chipWrap: {
+      marginTop: 7,
       flexDirection: 'row',
       flexWrap: 'wrap',
-      gap: 8,
-      marginBottom: 32,
+      columnGap: 5,
+      rowGap: 6,
+      marginBottom: 46,
     },
+    // Glyph at x=9, label at x=27 (10 past the 8pt glyph), 9 on the right.
     chip: {
+      height: 28,
       flexDirection: 'row',
       alignItems: 'center',
-      gap: 6,
-      paddingHorizontal: 12,
-      paddingVertical: 7,
+      gap: 10,
+      paddingHorizontal: 9,
       borderRadius: 20,
       borderWidth: 1,
       borderColor: c.border,
@@ -227,18 +306,20 @@ const makeStyles = (c: ThemeColors) =>
     },
     chipText: {
       fontSize: 12,
+      lineHeight: 14,
       fontWeight: '500',
       color: c.ink,
     },
     chipTextSelected: {
       color: '#FFFFFF',
     },
+    // Figma "Continue Button States": 362 x 45.
     continueButton: {
+      height: 45,
       borderRadius: 8,
       borderWidth: 1,
       borderColor: c.border,
       backgroundColor: c.surface,
-      paddingVertical: 14,
       alignItems: 'center',
       justifyContent: 'center',
     },

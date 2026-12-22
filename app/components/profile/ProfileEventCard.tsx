@@ -1,3 +1,4 @@
+import * as haptics from '@/app/lib/haptics';
 import EventFlyerPlaceholder from '@/app/components/EventFlyerPlaceholder';
 // Event card for the two-column "My Events" grid on the profile
 // (Figma "Profile Main" frame).
@@ -11,6 +12,7 @@ import BookmarkGlyph from '@/app/components/icons/BookmarkGlyph';
 import PencilIcon from '@/assets/images/pencil.svg';
 import LocationIcon from '@/assets/images/location.svg';
 import { formatEventDate, type ApiEvent } from '@/app/components/EventCard';
+import { cardLabel, NESTED_CONTROL_A11Y } from '@/app/lib/cardA11y';
 import { useElevation } from '@/app/lib/elevation';
 import { useThemeColors, type ThemeColors } from '@/app/lib/themeColors';
 import { useRouter } from 'expo-router';
@@ -76,9 +78,15 @@ function CornerButton({
 
   return (
     <Pressable
+      // Both uses sit inside the card's Pressable, which re-exposes them as
+      // its 'manage' / 'save' accessibility actions, so the button itself is
+      // hidden from VoiceOver/TalkBack (unreachable on iOS anyway — see
+      // lib/cardA11y.ts). The label still matters on web, where it stays a
+      // focusable control.
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
       accessibilityState={accessibilityState}
+      {...NESTED_CONTROL_A11Y}
       // 26 + 9 + 9 = 44, the LOOP-312 tap-target floor. Was 8, which left it at 42.
       hitSlop={9}
       onPressIn={() => setPressed(true)}
@@ -88,7 +96,7 @@ function CornerButton({
         position: 'absolute',
         right: 8,
         top: 8,
-        height: 26,
+        minHeight: 26,
         width: 26,
         alignItems: 'center',
         justifyContent: 'center',
@@ -120,29 +128,70 @@ export default function ProfileEventCard({
   const colors = useThemeColors();
   const isSaved = !!event.is_saved;
 
+  // Same handlers the corner buttons call, shared with the card's
+  // accessibility actions below.
+  const manage = onManage ? () => onManage(event.id) : undefined;
+  // Mirrors the corner's precedence: the pencil replaces the bookmark, so Save
+  // is only offered when there's no Manage.
+  const toggleSave = !onManage && onToggleSave ? () => onToggleSave(event.id) : undefined;
+  const a11yActions = [
+    ...(manage ? [{ name: 'manage', label: 'Manage event' }] : []),
+    ...(toggleSave ? [{ name: 'save', label: isSaved ? 'Remove from saved' : 'Save event' }] : []),
+  ];
+
   return (
     <Pressable
+      // One screen-reader stop per tile, labelled with what the tile shows,
+      // and the corner button (pencil or bookmark) as a custom action:
+      // VoiceOver can't reach a button nested inside an accessible Pressable
+      // (see lib/cardA11y.ts). "Saved" only where the bookmark is shown — on
+      // a public profile (no onToggleSave) there's no save state to report.
       accessibilityRole="button"
-      accessibilityLabel={event.title}
-      onPress={() => router.push(`/event/${event.id}`)}
+      accessibilityLabel={cardLabel(
+        event.title,
+        event.host_organization_name && `Posted by ${event.host_organization_name}`,
+        event.host_organization_name && event.org_verified && 'Verified organization',
+        formatEventDate(event.start_datetime).replace(' • ', ', '),
+        event.location_short,
+        event.benefits?.[0],
+        toggleSave && isSaved && 'Saved',
+      )}
+      accessibilityHint="Opens event details"
+      accessibilityActions={a11yActions.length ? a11yActions : undefined}
+      onAccessibilityAction={(e) => {
+        if (e.nativeEvent.actionName === 'manage') manage?.();
+        else if (e.nativeEvent.actionName === 'save') toggleSave?.();
+      }}
+      onPress={() => {
+        haptics.tap();
+        router.push(`/event/${event.id}`);
+      }}
       // Half the row minus the gap. Set here rather than by the parent so the
       // card is self-contained wherever the grid is reused. 12 between rows and
       // the 20 radius are the LOOP-312 profile spec; the contents are unchanged.
       className="mb-[12px] w-[48%] overflow-hidden rounded-[20px] border border-lhlMutedBorder bg-lhlSurface"
       style={elevation.card}
     >
+      {/* A fixed h-[150px], not min-h: the contained poster below sizes itself
+          with height: '100%', which needs a definite parent height. Under
+          min-h it can resolve to 0 and leave only the blurred fill. This box
+          holds no text, so the large-text min-height pass doesn't apply. */}
       <View className="h-[150px] w-full bg-lhlPlaceholderGrey">
         {event.image_url ? (
           <>
             {/* Blurred fill behind a contained poster, matching EventCard, so
                 portrait flyers don't get cropped or letterboxed onto grey. */}
             <Image
+              accessible={false}
+              importantForAccessibility="no"
               source={{ uri: event.image_url }}
               style={{ position: 'absolute', width: '100%', height: '100%', opacity: 0.55 }}
               blurRadius={18}
               resizeMode="cover"
             />
             <Image
+              accessible={false}
+              importantForAccessibility="no"
               source={{ uri: event.image_url }}
               style={{ width: '100%', height: '100%' }}
               resizeMode="contain"
@@ -214,7 +263,7 @@ export default function ProfileEventCard({
             onPress={(e) => {
               // Otherwise the tap also opens the event detail underneath.
               e.stopPropagation();
-              onManage(event.id);
+              manage?.();
             }}
           >
             {/* theme-exempt: white on the filled brand circle, as on every
@@ -228,7 +277,7 @@ export default function ProfileEventCard({
             onPress={(e) => {
               // Otherwise the tap also opens the event detail underneath.
               e.stopPropagation();
-              onToggleSave(event.id);
+              toggleSave?.();
             }}
           >
             <BookmarkGlyph saved={isSaved} width={13} height={13} />

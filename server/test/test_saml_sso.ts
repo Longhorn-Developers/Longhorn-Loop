@@ -56,6 +56,8 @@ const ENV: SamlEnv = {
   SAML_IDP_CERT: IDP.pub,
   SAML_RETURN_URLS: `${RETURN},exp://127.0.0.1:8081/--/auth/ut`,
   JWT_SECRET: SECRET,
+  // The flow tests run with sign-in switched on; the pause has its own block.
+  SAML_SIGN_IN_ENABLED: 'true',
 };
 
 const VERIFIER = 'v'.repeat(20) + randomBytes(24).toString('hex'); // 68 chars, RFC 7636-valid
@@ -297,6 +299,58 @@ describe('GET /saml/login', () => {
   it('503s until every secret is configured', async () => {
     expect((await startLogin({ ...ENV, JWT_SECRET: undefined })).res.status).toBe(503);
     expect((await startLogin({ ...ENV, SAML_SP_KEY: undefined })).res.status).toBe(503);
+  });
+});
+
+describe('sign-in pause (SAML_SIGN_IN_ENABLED, LOOP-390)', () => {
+  const PAUSED: SamlEnv = { ...ENV, SAML_SIGN_IN_ENABLED: 'false' };
+
+  it('fails closed: unset, "false" and anything but exactly "true" pause /saml/login', async () => {
+    for (const value of [undefined, 'false', 'TRUE', '1', 'yes', '']) {
+      const { res, setCookie } = await startLogin({ ...ENV, SAML_SIGN_IN_ENABLED: value });
+      expect(res.status).toBe(503);
+      // No AuthnRequest to UT and no state cookie.
+      expect(res.headers.get('Location')).toBeNull();
+      expect(setCookie).toBe('');
+      expect(await res.text()).toContain('UT sign-in is paused');
+    }
+  });
+
+  it('a sign-in started before the pause is refused at /saml/acs with no code', async () => {
+    const { cookie, requestId } = await startLogin(ENV);
+    const res = await postAcs(shibbolethResponse({ requestId }), cookie, PAUSED);
+    const params = redirectParams(res);
+    expect(params.get('code')).toBeNull();
+    expect(params.get('error')).toBe('SIGN_IN_PAUSED');
+  });
+
+  it('a handoff code minted before the pause cannot be redeemed', async () => {
+    const { cookie, requestId } = await startLogin(ENV);
+    const code = redirectParams(await postAcs(shibbolethResponse({ requestId }), cookie)).get(
+      'code',
+    )!;
+    const res = await samlRoutes.request(
+      '/token',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code, code_verifier: VERIFIER }),
+      },
+      PAUSED,
+    );
+    expect(res.status).toBe(503);
+    const body = (await res.json()) as { error?: string; token?: string };
+    expect(body.error).toBe('SIGN_IN_PAUSED');
+    expect(body.token).toBeUndefined();
+  });
+
+  it('keeps /saml/metadata and /saml/sp up for UT ISO while paused', async () => {
+    // Any base64 will do: the metadata builder only reshapes it (as in test_saml_metadata.ts).
+    const cert =
+      '-----BEGIN CERTIFICATE-----\nMIIBszCCARygAwIBAgIUTESTONLY0123456789abcdef\n-----END CERTIFICATE-----\n';
+    const env = { ...PAUSED, SAML_SP_CERT: cert };
+    expect((await samlRoutes.request('/metadata', {}, env)).status).toBe(200);
+    expect((await samlRoutes.request('/sp', {}, PAUSED)).status).toBe(200);
   });
 });
 

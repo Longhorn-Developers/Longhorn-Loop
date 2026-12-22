@@ -70,20 +70,22 @@ export default function CreateAccount() {
     if (satisfied) setErrorField(null);
   }, [errorField, selectedMajors, selectedYear, selectedUnique]);
 
+  // The first unfilled field, in the same order as the fields on screen: year,
+  // then majors, then unique classification. One source for both the alert a
+  // press raises and the Next button's screen-reader hint, so they can't
+  // disagree about what's missing.
+  const missingField: ErrorField | null =
+    selectedYear === ''
+      ? 'year'
+      : selectedMajors.length === 0
+        ? 'majors'
+        : selectedUnique.length === 0
+          ? 'unique'
+          : null;
+
   const handleSubmit = () => {
-    // Same order as the fields on screen: year, then majors.
-    if (selectedYear === '') {
-      setErrorField('year');
-      return;
-    }
-
-    if (selectedMajors.length === 0) {
-      setErrorField('majors');
-      return;
-    }
-
-    if (selectedUnique.length === 0) {
-      setErrorField('unique');
+    if (missingField) {
+      setErrorField(missingField);
       return;
     }
 
@@ -98,7 +100,7 @@ export default function CreateAccount() {
     router.push('/InterestSelection');
   };
 
-  const allFilled = selectedMajors.length > 0 && selectedYear !== '' && selectedUnique.length > 0;
+  const allFilled = missingField === null;
 
   // index.tsx REDIRECTS here to resume onboarding, which replaces the route
   // rather than pushing — so there's no history and back() would dispatch an
@@ -125,7 +127,17 @@ export default function CreateAccount() {
       totalSteps={4}
       footer={
         <View className="mt-[16px] mb-[42px]">
-          <PrimaryButton label="Next" isFilled={allFilled} onPress={handleSubmit} />
+          {/* Deliberately NOT disabled while the form is incomplete: pressing
+              it is how the screen points at the missing field (the alert
+              above). So it stays a live button in the unfilled-but-live look,
+              and the hint tells a screen-reader user up front what a press
+              will complain about instead of making them find out. */}
+          <PrimaryButton
+            label="Next"
+            isFilled={allFilled}
+            onPress={handleSubmit}
+            accessibilityHint={missingField ? ERROR_MESSAGES[missingField] : undefined}
+          />
         </View>
       }
     >

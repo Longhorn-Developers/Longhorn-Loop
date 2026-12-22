@@ -15,6 +15,7 @@ import { run as runCockrell, scrapeCockrell } from './cockrell';
 import { run as runCs, scrapeCs } from './cs';
 import { run as runEducation, scrapeEducation } from './education';
 import { run as runFineArts, scrapeFineArts } from './finearts';
+import { run as runGeosciences, scrapeGeosciences } from './geosciences';
 // disabled to remove noisy events
 // import { run as runHornsLink, scrapeHornsLink } from './hornslink';
 // NOT the same thing as the line above: this one ingests ORGS only and never
@@ -28,6 +29,7 @@ import { run as runLiberalArts, scrapeLiberalArts } from './liberalArts';
 import { run as runMccombs, scrapeMccombs } from './mccombs';
 import { run as runMoody, scrapeMoody } from './moody';
 import { run as runNursing, scrapeNursing } from './nursing';
+import { run as runSocialWork, scrapeSocialWork } from './socialWork';
 import { run as runTexasAthletics, scrapeTexasAthletics } from './texasAthletics';
 import { run as runTexasGlobal, scrapeTexasGlobal } from './texasGlobal';
 import { run as runTexasToday } from './texasToday';
@@ -58,6 +60,8 @@ export const SCRAPERS: ScraperEntry[] = [
   { name: 'cofa', run: runFineArts, manual: scrapeFineArts },
   { name: 'ischool', run: runIschool, manual: scrapeIschool },
   { name: 'nursing', run: runNursing, manual: scrapeNursing },
+  { name: 'geosciences', run: runGeosciences, manual: scrapeGeosciences },
+  { name: 'socialWork', run: runSocialWork, manual: scrapeSocialWork },
   { name: 'civicLeadership', run: runCivicLeadership, manual: scrapeCivicLeadership },
   { name: 'lbj', run: runLbj, manual: scrapeLbj },
   { name: 'soa', run: runArchitecture, manual: scrapeArchitecture },

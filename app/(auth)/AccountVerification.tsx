@@ -11,6 +11,7 @@ import InlineAlert from '../components/alerts/InlineAlert';
 import PrimaryButton from '../components/buttons/PrimaryButton';
 import OtpInput from '../components/inputs/OtpInputField';
 import FlowLayout from '../components/layouts/FlowLayout';
+import * as haptics from '@/app/lib/haptics';
 
 /** A retryAfterMs from the server or a route param, as a non-negative number. */
 function parseRetryAfterMs(value: unknown): number {
@@ -164,6 +165,7 @@ export default function AccountVerification() {
       const result = await res.json();
 
       if (!res.ok) {
+        haptics.error();
         if (result.error === 'INVALID_CODE') {
           setError('Incorrect code. Please try again.');
           setCode(['', '', '', '', '', '']);
@@ -182,6 +184,7 @@ export default function AccountVerification() {
         return;
       }
 
+      haptics.success();
       const token = result.token;
       if (token) {
         // This is what persists the session — update() mirrors a new token to
@@ -301,9 +304,17 @@ export default function AccountVerification() {
       )}
 
       <View className="mt-[42px]">
+        {/* Actually disabled until all six digits are in. Unlike the
+            onboarding Next buttons, a press here never explained anything —
+            handleVerify just returned — so it looked inert but was announced
+            as a normal button and swallowed the tap. `disabled` gives it the
+            muted look and the "dimmed" announcement together; the hint says
+            what unlocks it. */}
         <PrimaryButton
           label="Verify Email"
           isFilled={allFilled && !sendingInitialCode}
+          disabled={!allFilled}
+          accessibilityHint={allFilled ? undefined : 'Enter the 6-digit code first.'}
           onPress={handleVerify}
           isLoading={loading}
           loadingLabel="Verifying..."

@@ -74,7 +74,8 @@ import { useMessageGoing } from '@/app/components/org/console/useMessageGoing';
 import ConfirmModal from '@/app/components/rsvp/ConfirmModal';
 import { ApiError, api } from '@/app/lib/api';
 import { useElevation } from '@/app/lib/elevation';
-import { events as eventKeys, org as orgKeys, user as userKeys } from '@/app/lib/queryKeys';
+import { removeEventEverywhere } from '@/app/lib/invalidateEvent';
+import { org as orgKeys } from '@/app/lib/queryKeys';
 import { shareEvent } from '@/app/lib/shareEvent';
 import { useThemeColors } from '@/app/lib/themeColors';
 import EditIcon from '@/assets/images/edit.svg';
@@ -152,12 +153,14 @@ export default function OrgEventsTab({
     mutationFn: (event: OrgEvent) => api.delete(`/events/${event.id}`, { token }),
     onSuccess: async (_data, event) => {
       setDeleting(null);
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: orgKeys.eventsAll(orgId) }),
-        queryClient.invalidateQueries({ queryKey: orgKeys.analyticsAll(orgId) }),
-        queryClient.invalidateQueries({ queryKey: userKeys.myEventsAll() }),
-        queryClient.invalidateQueries({ queryKey: eventKeys.detail(event.id) }),
-      ]);
+      // Out of this tab's lists, the org's public profile, Profile's My Events,
+      // AND Home / Explore / View All -- the feeds were the part this used to
+      // miss, so a cancelled event stayed one tap from a 404 for everyone who
+      // had it cached. removeEventEverywhere covers eventsAll(orgId) and
+      // myEventsAll() and drops the detail, so only what's console-specific is
+      // left here.
+      removeEventEverywhere(queryClient, event.id);
+      await queryClient.invalidateQueries({ queryKey: orgKeys.analyticsAll(orgId) });
     },
     onError: (error) => {
       setDeleting(null);
@@ -178,7 +181,7 @@ export default function OrgEventsTab({
         <Pressable
           accessibilityRole="button"
           onPress={() => router.push('/(tabs)/create')}
-          className="h-[45px] items-center justify-center rounded-[8px] bg-lhlBurntOrange"
+          className="min-h-[45px] items-center justify-center rounded-[8px] bg-lhlBurntOrange"
         >
           <Text className="font-roboto-semibold text-[16px] text-white">+ Create event</Text>
         </Pressable>

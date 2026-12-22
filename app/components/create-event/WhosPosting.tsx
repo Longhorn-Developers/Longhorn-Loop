@@ -1,4 +1,5 @@
-import StepIndicator from '@/app/components/create-event/StepIndicator';
+import * as haptics from '@/app/lib/haptics';
+import CreateStepHeader from '@/app/components/create-event/CreateStepHeader';
 import { FieldError, RequiredMark } from '@/app/components/create-event/RequiredField';
 import CheckIcon from '@/assets/images/check-selected.svg';
 import PosterOrgIcon from '@/assets/images/poster-org.svg';
@@ -121,23 +122,15 @@ export default function WhosPosting() {
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
-        <View style={styles.header}>
-          <View style={styles.headerSpacer} />
-          <Text style={styles.headerTitle}>Create an Event</Text>
-          <View style={styles.headerSpacer} />
-        </View>
-
-        <View style={styles.stepBlock}>
-          <Text style={styles.stepLabel}>STEP 1 OF 6</Text>
-          <Text style={styles.stepTitle}>Who&apos;s Posting?</Text>
-        </View>
-
-        <StepIndicator style={{ marginBottom: 20 }} />
-
-        <Text style={styles.instruction}>
-          Your event will be attributed to the profile or organization that you select.
-          <RequiredMark />
-        </Text>
+        <CreateStepHeader
+          title="Who’s Posting?"
+          subtitle={
+            <>
+              Your event will be attributed to the profile or organization that you select.
+              <RequiredMark />
+            </>
+          }
+        />
 
         <FieldError show={attempted && !canContinue} message="Choose who is posting this event." />
 
@@ -159,9 +152,14 @@ export default function WhosPosting() {
             };
             return (
               <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityState={{ selected: isSelected }}
                 key={poster.id}
                 activeOpacity={0.85}
-                onPress={() => update({ poster: posterForContext })}
+                onPress={() => {
+                  haptics.select();
+                  update({ poster: posterForContext });
+                }}
                 style={[styles.posterCard, isSelected && styles.posterCardSelected]}
               >
                 <View style={[styles.avatar, isSelected && styles.avatarSelected]}>
@@ -183,14 +181,22 @@ export default function WhosPosting() {
                     )}
                   </Text>
                 </View>
-                {isSelected && <CheckIcon width={19} height={14} color={colors.accent} />}
+                {/* Figma "Check" is a 24 x 24 instance; the glyph is centred in
+                    that box so the row keeps its 10pt right inset either way. */}
+                <View style={styles.checkSlot}>
+                  {isSelected && <CheckIcon width={19} height={14} color={colors.accent} />}
+                </View>
               </TouchableOpacity>
             );
           })}
         </View>
 
         <TouchableOpacity
-          onPress={onContinue}
+          accessibilityRole="button"
+          onPress={() => {
+            haptics.tap();
+            onContinue();
+          }}
           activeOpacity={0.85}
           // NOT disabled: a disabled button cannot explain itself.
           accessibilityState={{ disabled: !canContinue }}
@@ -216,58 +222,27 @@ const makeStyles = (c: ThemeColors, elevation: Elevation) =>
       paddingTop: 8,
       paddingBottom: 40,
     },
-    header: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      marginBottom: 24,
-    },
-    backArrow: {
-      fontSize: 22,
-      color: c.ink,
-    },
-    headerTitle: {
-      fontSize: 19,
-      fontWeight: '600',
-      color: c.ink,
-      letterSpacing: -0.5,
-    },
-    headerSpacer: {
-      width: 22,
-    },
-    stepBlock: {
-      marginBottom: 18,
-    },
-    stepLabel: {
-      fontSize: 12,
-      fontWeight: '600',
-      color: c.inkSecondary,
-      letterSpacing: 1,
-      marginBottom: 6,
-    },
-    stepTitle: {
-      fontSize: 24,
-      fontWeight: '500',
-      color: c.ink,
-    },
-    instruction: {
-      fontSize: 14,
-      color: c.ink,
-      lineHeight: 20,
-      marginBottom: 24,
-    },
     loading: {
       paddingVertical: 12,
     },
+    // LOOP-397, Figma "Create · 1 Who is posting": the list starts 36 under
+    // the subtitle block (Frame 575 at y=291, Frame 574 ends at 255), rows are
+    // 65 tall and 20 apart (85 - 65), and Continue sits 20 under the last row.
     posterList: {
-      gap: 12,
-      marginBottom: 24,
+      marginTop: 36,
+      gap: 20,
+      marginBottom: 20,
     },
+    // Row geometry: the content frame is inset 10 from the card, the 38 x 36
+    // avatar a further 5 in (so 15 from the edge), the name 20 right of the
+    // avatar (x=63), and the check box 10 from the right edge.
     posterCard: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: 14,
-      padding: 12,
+      gap: 20,
+      minHeight: 65,
+      paddingLeft: 15,
+      paddingRight: 10,
       borderRadius: 10,
       borderWidth: 1,
       borderColor: c.border,
@@ -279,8 +254,8 @@ const makeStyles = (c: ThemeColors, elevation: Elevation) =>
       backgroundColor: c.brandSoft,
     },
     avatar: {
-      width: 44,
-      height: 44,
+      width: 38,
+      height: 36,
       borderRadius: 10,
       backgroundColor: c.surfaceMuted,
       alignItems: 'center',
@@ -289,28 +264,38 @@ const makeStyles = (c: ThemeColors, elevation: Elevation) =>
     avatarSelected: {
       backgroundColor: withAlpha(c.brand, 0.35),
     },
+    // Name and role are each a 19pt line in the Figma ("Todd Jenkins" at
+    // y=0, "Personal Account" at y=19), no gap between.
     posterText: {
       flex: 1,
-      gap: 2,
     },
     posterName: {
       fontSize: 16,
+      lineHeight: 19,
       fontWeight: '600',
       color: c.ink,
     },
     posterRole: {
       fontSize: 12,
+      lineHeight: 19,
       color: c.ink,
+    },
+    checkSlot: {
+      width: 24,
+      height: 24,
+      alignItems: 'center',
+      justifyContent: 'center',
     },
     posterRoleBold: {
       fontWeight: '700',
     },
+    // Figma "Continue Button States": 362 x 45.
     continueButton: {
+      height: 45,
       borderRadius: 8,
       borderWidth: 1,
       borderColor: c.border,
       backgroundColor: c.surface,
-      paddingVertical: 14,
       alignItems: 'center',
       justifyContent: 'center',
     },

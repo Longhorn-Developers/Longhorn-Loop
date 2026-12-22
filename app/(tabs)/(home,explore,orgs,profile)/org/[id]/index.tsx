@@ -180,6 +180,8 @@ function OrgAvatar({
   if (uri) {
     return (
       <Image
+        accessible={false}
+        importantForAccessibility="no"
         source={{ uri }}
         style={{ width: size, height: size, borderRadius: size / 2 }}
         resizeMode="cover"
@@ -301,9 +303,21 @@ export default function OrgConsoleScreen() {
     if (next !== tabRef.current) commitTab(next, { scroll: true, writeParam: false });
   }, [params.tab, commitTab]);
 
+  // contentOffset is only the pager's STARTING page. It used to be
+  // `TABS.indexOf(tab) * pageWidth`, so every tab change re-sent it, and
+  // native applies a changed contentOffset as a scroll of its own. A tap then
+  // fired two scrolls at once (that prop jump plus selectTab's animated
+  // scrollTo), the likeliest reason a tap on Events once settled on People
+  // with paging snap in play. Now it is set only in onLayout, together with
+  // pageWidth, where the layout effect below re-scrolls anyway.
+  const [pagerOffset, setPagerOffset] = useState({ x: 0, y: 0 });
+
   const onPagerLayout = (e: LayoutChangeEvent) => {
     const w = Math.round(e.nativeEvent.layout.width);
-    if (w > 0 && w !== pageWidth) setPageWidth(w);
+    if (w > 0 && w !== pageWidth) {
+      setPageWidth(w);
+      setPagerOffset({ x: TABS.indexOf(tabRef.current) * w, y: 0 });
+    }
   };
 
   // First layout, rotation or a web resize: put the active page back in view.
@@ -536,6 +550,7 @@ export default function OrgConsoleScreen() {
             </View>
             <View className="flex-1 flex-row items-center gap-[6px]">
               <Text
+                accessibilityRole="header"
                 numberOfLines={1}
                 className="font-roboto-semibold shrink text-[19px] leading-[28.5px] tracking-[-0.209px] text-lhlInk"
               >
@@ -566,8 +581,15 @@ export default function OrgConsoleScreen() {
         </View>
 
         {/* --- Section tabs (10463:35460): 14pt labels, 8pt over a 2pt
-            underline, the row over a 1pt beige rule. --- */}
-        <View>
+            underline, the row over a 1pt beige rule.
+            Each tab's touch box is wider and taller than its label: padding
+            on the Pressable cancelled by an equal negative margin (and the
+            row pulled up by the same 8pt), so nothing moves on screen. Bare
+            labels were ~17pt tall and only as wide as the word, and taps
+            just beside "Events" or "People" missed. Padding rather than
+            hitSlop because Android ignores the part of a hitSlop that
+            falls outside the parent's bounds. --- */}
+        <View className="-mt-[8px]">
           <View accessibilityRole="tablist" className="flex-row justify-between gap-[12px]">
             {TABS.map((key) => {
               const active = tab === key;
@@ -577,8 +599,8 @@ export default function OrgConsoleScreen() {
                   accessibilityRole="tab"
                   accessibilityState={{ selected: active }}
                   onPress={() => selectTab(key)}
-                  hitSlop={{ top: 8, bottom: 4 }}
-                  className="gap-[8px]"
+                  hitSlop={{ bottom: 8 }}
+                  className="-mx-[8px] gap-[8px] px-[8px] pt-[8px]"
                 >
                   <Text
                     className={`font-roboto text-[14px] ${
@@ -611,7 +633,7 @@ export default function OrgConsoleScreen() {
               showsHorizontalScrollIndicator={false}
               scrollEventThrottle={16}
               onScroll={onPagerScroll}
-              contentOffset={{ x: TABS.indexOf(tab) * pageWidth, y: 0 }}
+              contentOffset={pagerOffset}
               keyboardShouldPersistTaps="handled"
             >
               {TABS.map((key) => (

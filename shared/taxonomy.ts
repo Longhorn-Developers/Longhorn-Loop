@@ -22,7 +22,12 @@ export type TaxonomyBucket = {
   tags: string[];
 };
 
-export const TAXONOMY_BUCKETS: TaxonomyBucket[] = [
+// The buckets as a literal list, so TypeScript can read the exact ids off it.
+// Private: everything else imports TAXONOMY_BUCKETS below, which is this same
+// data in the plain `TaxonomyBucket[]` shape the rest of the code already
+// expects. Marking the exported list itself `as const` would make every
+// bucket's `tags` read-only and break the callers that take `string[]`.
+const BUCKETS = [
   {
     id: 'performing',
     label: 'Performing Arts',
@@ -156,7 +161,27 @@ export const TAXONOMY_BUCKETS: TaxonomyBucket[] = [
       'Islam',
     ],
   },
-];
+] as const satisfies readonly {
+  id: string;
+  label: string;
+  description: string;
+  tags: readonly string[];
+}[];
+
+/**
+ * The id of every bucket, as a type: exactly the ids in the list above, read off
+ * the list itself rather than typed a second time, so adding, renaming or
+ * removing a bucket updates it with no other edit. Use it wherever a bucket id
+ * is written by hand (a filter list, a mapping), so a misspelt or stale id
+ * becomes a compile error instead of a value that quietly matches nothing.
+ */
+export type BucketId = (typeof BUCKETS)[number]['id'];
+
+export const TAXONOMY_BUCKETS: TaxonomyBucket[] = BUCKETS.map((bucket) => ({
+  ...bucket,
+  // A copy, so callers get the mutable `string[]` they always had.
+  tags: [...bucket.tags],
+}));
 
 export const TAG_DESCRIPTIONS: Readonly<Record<string, string>> = {
   Comedy:

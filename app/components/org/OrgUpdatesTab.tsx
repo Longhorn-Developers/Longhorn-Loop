@@ -24,8 +24,17 @@
 // POLLS (LOOP-385) draw their vote UI under the question (PollCard in
 // OrgPostPoll.tsx). Posts appear nowhere else in the app -- the home and
 // explore feeds are events only -- so this card is the one place to vote.
+//
+// ATTACHMENTS (LOOP-372). A post may carry one photo, one linked event and
+// one file; the response has always included them, but this card drew none,
+// so an officer's photo or sign-up form simply never appeared. They render
+// from OrgPostAttachments.tsx (photo under the body, where a reader expects
+// it; event and file as rows under the poll, just above the officer
+// controls). That file's header covers why the photo and file go through the
+// Authorization header rather than PhotoPreview or a web browser.
 
 import ProfileModal, { ModalAction } from '@/app/components/modals/ProfileModal';
+import { PostEventRow, PostFileRow, PostPhoto } from '@/app/components/org/OrgPostAttachments';
 import { PollCard } from '@/app/components/org/OrgPostPoll';
 import { ConsoleButton } from '@/app/components/org/console/ConsoleUi';
 import { OrgLogo } from '@/app/components/orgs/OrgsUi';
@@ -274,7 +283,10 @@ function PostCard({
       <Text selectable className="font-roboto text-[14px] leading-[20px] text-lhlInk">
         {post.body}
       </Text>
+      {post.image_url ? <PostPhoto path={post.image_url} token={token} /> : null}
       {post.poll ? <PollCard post={post} orgId={orgId} token={token} /> : null}
+      {post.event ? <PostEventRow event={post.event} /> : null}
+      {post.file ? <PostFileRow file={post.file} token={token} /> : null}
 
       {onTogglePin || onDelete ? (
         <View className="flex-row justify-end gap-[20px]">

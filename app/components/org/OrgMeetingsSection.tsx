@@ -252,7 +252,7 @@ function MeetingCard({
         accessibilityLabel={`Add ${label || 'this meeting'} to your calendar, every week`}
         onPress={onAdd}
         hitSlop={hitSlopFor(28)}
-        className="h-[28px] items-center justify-center rounded-full border border-lhlBorderSoft bg-lhlSurface px-[12px]"
+        className="min-h-[28px] items-center justify-center rounded-full border border-lhlBorderSoft bg-lhlSurface px-[12px]"
       >
         <Text className="font-roboto-semibold text-[12px] text-lhlAccent">Add</Text>
       </Pressable>
@@ -369,7 +369,7 @@ function MeetingFormSheet({
 
   const header = (
     <View className="px-[20px] pb-[8px] pt-[4px]">
-      <Text className="font-roboto-semibold text-[20px] text-lhlInk">
+      <Text accessibilityRole="header" className="font-roboto-semibold text-[20px] text-lhlInk">
         {meeting ? 'Edit meeting' : 'Add a meeting'}
       </Text>
     </View>

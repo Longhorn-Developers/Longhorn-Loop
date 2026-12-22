@@ -55,6 +55,8 @@ module.exports = {
         lhlDestructiveFill: 'rgb(var(--lhl-destructive-fill) / <alpha-value>)',
         // Tinted fill behind an inline error.
         lhlDestructiveSoft: 'rgb(var(--lhl-destructive-soft) / <alpha-value>)',
+        // Duo Failed status badge (LOOP-401); pinker than lhlDestructiveSoft.
+        lhlDestructiveTint: 'rgb(var(--lhl-destructive-tint) / <alpha-value>)',
         // Informational, non-brand: the "Going" badge.
         lhlInfo: 'rgb(var(--lhl-info) / <alpha-value>)',
         // Fill behind a solid info button with a white label.

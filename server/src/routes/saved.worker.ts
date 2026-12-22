@@ -4,6 +4,7 @@ import { blockedAuthorFilter } from '../lib/blocks';
 import { NOT_DRAFT_CONDITION } from '../lib/eventVisibility';
 import { getAuthUser, getUserId } from '../lib/utils';
 import type { Env } from '../worker';
+import { REPORT_HIDE_THRESHOLD } from './events.worker';
 
 export const savedRoutes = new Hono<{ Bindings: Env }>();
 
@@ -31,10 +32,25 @@ savedRoutes.get('/', async (c) => {
        -- Defence in depth (LOOP-360): POST below refuses to save a draft, but
        -- a bookmark list is a public-facing read and must not depend on that.
        AND ${NOT_DRAFT_CONDITION}
+       -- Deleted by its host (DELETE /events/:id sets status = 'cancelled',
+       -- LOOP-277). The delete modal promises savers "will no longer see it",
+       -- and the event page now 404s for them, so a card left here would open
+       -- onto "not found". COALESCE: status is nullable (eventVisibility.ts).
+       AND COALESCE(e.status, 'active') <> 'cancelled'
+       -- Reported: by the caller, or by enough people that it is hidden from
+       -- everyone. Same two rules as loadCandidates in feed.worker.ts and GET
+       -- /events/:id, which already 404s these -- without them here, reporting
+       -- an event you had saved left it in your Saved list.
+       AND (SELECT COUNT(*) FROM event_reports er WHERE er.event_id = e.id) < ?
+       AND NOT EXISTS (
+         SELECT 1 FROM event_reports er2 WHERE er2.event_id = e.id AND er2.user_id = ?
+       )
      ${blocked.sql}
      ORDER BY e.start_datetime ASC`,
   )
-    .bind(userId, ...blocked.params)
+    // Positional: s.user_id, the two report binds, then the block filter's.
+    // The saved_events rows themselves are left alone, as with blocking above.
+    .bind(userId, REPORT_HIDE_THRESHOLD, userId, ...blocked.params)
     .all();
 
   return c.json({ events: results });

@@ -116,7 +116,10 @@ export default function EventFeedbackScreen() {
         ) : (
           <>
             <View className="gap-[4px]">
-              <Text className="font-roboto-semibold text-[20px] text-lhlInk">
+              <Text
+                accessibilityRole="header"
+                className="font-roboto-semibold text-[20px] text-lhlInk"
+              >
                 {data.event.title}
               </Text>
               <Text className="font-roboto text-[14px] text-lhlSecondaryTextGrey">

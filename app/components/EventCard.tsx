@@ -1,13 +1,16 @@
+import * as haptics from '@/app/lib/haptics';
 import EventFlyerPlaceholder from '@/app/components/EventFlyerPlaceholder';
 import BookmarkGlyph from '@/app/components/icons/BookmarkGlyph';
 import LocationIcon from '@/assets/images/location.svg';
 import VerifiedIcon from '@/assets/images/verified.svg';
+import { cardLabel, NESTED_CONTROL_A11Y } from '@/app/lib/cardA11y';
 import { useElevation } from '@/app/lib/elevation';
 import { useThemeColors } from '@/app/lib/themeColors';
 import { useRouter } from 'expo-router';
 import { type ViewStyle } from 'react-native';
 import React from 'react';
 import { Image, Pressable, Text, TouchableOpacity, View } from 'react-native';
+import { hitSlopFor } from '@/app/lib/tapTarget';
 
 export interface ApiEvent {
   id: number;
@@ -92,11 +95,33 @@ export default function EventCard({ item, isSaved, onToggleSave, style }: EventC
   const hasBenefits = item.benefits && item.benefits.length > 0;
 
   const handlePress = () => {
+    haptics.tap();
     router.push(`/event/${item.id}`);
   };
 
+  const toggleSave = () => onToggleSave(item.id);
+
   return (
     <Pressable
+      // The card had no label at all, so VoiceOver stitched one together from
+      // whatever text it found inside. It is now one stop with a label built
+      // from what the card shows (perk tag included), and Save is a custom
+      // action: VoiceOver can't reach a button nested inside an accessible
+      // Pressable (see lib/cardA11y.ts).
+      accessibilityRole="button"
+      accessibilityLabel={cardLabel(
+        item.title,
+        item.host_organization_name,
+        formatEventDate(item.start_datetime).replace(' • ', ', '),
+        item.location_short || 'Location TBD',
+        item.benefits?.[0],
+        isSaved && 'Saved',
+      )}
+      accessibilityHint="Opens event details"
+      accessibilityActions={[{ name: 'save', label: isSaved ? 'Remove from saved' : 'Save event' }]}
+      onAccessibilityAction={(e) => {
+        if (e.nativeEvent.actionName === 'save') toggleSave();
+      }}
       onPress={handlePress}
       style={[elevation.card, { width: 180 }, style]}
       className="mr-4 rounded-2xl overflow-hidden bg-lhlSurface border border-lhlMutedBorder"
@@ -117,6 +142,8 @@ export default function EventCard({ item, isSaved, onToggleSave, style }: EventC
             {/* Blurred copy of the poster fills the card, giving the
                 foreground image an atmospheric backdrop. */}
             <Image
+              accessible={false}
+              importantForAccessibility="no"
               source={{ uri: item.image_url! }}
               style={{
                 position: 'absolute',
@@ -130,6 +157,8 @@ export default function EventCard({ item, isSaved, onToggleSave, style }: EventC
               resizeMode="cover"
             />
             <Image
+              accessible={false}
+              importantForAccessibility="no"
               source={{ uri: item.image_url! }}
               style={{ width: '100%', height: '100%' }}
               resizeMode="contain"
@@ -170,10 +199,16 @@ export default function EventCard({ item, isSaved, onToggleSave, style }: EventC
         )}
 
         <TouchableOpacity
+          hitSlop={hitSlopFor(34, 34)}
+          // Still labelled for web, where it stays a focusable control; hidden
+          // from VoiceOver/TalkBack, which get it as the card's 'save' action.
+          accessibilityRole="button"
+          accessibilityLabel={isSaved ? 'Remove from saved' : 'Save event'}
+          {...NESTED_CONTROL_A11Y}
           onPress={(e) => {
             // Stop the tap so it doesn't also open the event.
             e.stopPropagation();
-            onToggleSave(item.id);
+            toggleSave();
           }}
           style={{
             position: 'absolute',
@@ -205,6 +240,8 @@ export default function EventCard({ item, isSaved, onToggleSave, style }: EventC
         <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 4 }}>
           {item.org_profile_picture && (
             <Image
+              accessible={false}
+              importantForAccessibility="no"
               source={{ uri: item.org_profile_picture }}
               style={{ width: 14, height: 14, borderRadius: 7, marginRight: 4 }}
             />

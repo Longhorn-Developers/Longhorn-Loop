@@ -24,12 +24,20 @@
 // hitSlop taking them past 48, and the glyphs inside grew to match. Dismiss
 // sits above save because it is the one people reach for by muscle memory and
 // the top-right corner is where a dismissible card trains them to look.
+//
+// SCREEN READERS. Close and save are nested inside the card's touchable, which
+// VoiceOver treats as a single element — it never reached them, so a VoiceOver
+// user could open the event but neither save it nor close the preview. They
+// are now custom accessibility actions on the card (see lib/cardA11y.ts), and
+// the card's label reads out the whole preview, not just "View <title>".
 
+import * as haptics from '@/app/lib/haptics';
 import EventFlyerPlaceholder from '@/app/components/EventFlyerPlaceholder';
 import BookmarkGlyph from '@/app/components/icons/BookmarkGlyph';
 import LocationIcon from '@/assets/images/location.svg';
 import XCloseIcon from '@/assets/images/x-close.svg';
 import { ApiEvent, formatEventDate } from '@/app/components/EventCard';
+import { cardLabel, NESTED_CONTROL_A11Y } from '@/app/lib/cardA11y';
 import { useElevation } from '@/app/lib/elevation';
 import { useThemeColors } from '@/app/lib/themeColors';
 import React from 'react';
@@ -59,9 +67,28 @@ export default function EventMiniCard({
 
   return (
     <TouchableOpacity
-      onPress={() => onViewDetails(event.id)}
+      onPress={() => {
+        haptics.tap();
+        onViewDetails(event.id);
+      }}
       accessibilityRole="button"
-      accessibilityLabel={`View ${event.title}`}
+      accessibilityLabel={cardLabel(
+        event.title,
+        event.host_organization_name,
+        formatEventDate(event.start_datetime).replace(' • ', ', '),
+        event.location_short ?? 'Location TBD',
+        isSaved && 'Saved',
+      )}
+      accessibilityHint="Opens event details"
+      // Dismiss first, matching the visual order of the actions column.
+      accessibilityActions={[
+        { name: 'dismiss', label: 'Dismiss' },
+        { name: 'save', label: isSaved ? 'Remove from saved' : 'Save event' },
+      ]}
+      onAccessibilityAction={(e) => {
+        if (e.nativeEvent.actionName === 'dismiss') onDismiss();
+        else if (e.nativeEvent.actionName === 'save') onToggleSave(event.id);
+      }}
       // The dimming is the only affordance that the card is pressable at all,
       // now that the pill is gone.
       activeOpacity={0.85}
@@ -92,6 +119,8 @@ export default function EventMiniCard({
       >
         {event.image_url != null ? (
           <Image
+            accessible={false}
+            importantForAccessibility="no"
             source={{ uri: event.image_url }}
             style={{ width: '100%', height: '100%' }}
             resizeMode="cover"
@@ -137,8 +166,11 @@ export default function EventMiniCard({
         */}
         <TouchableOpacity
           onPress={onDismiss}
+          // Labelled for web, where it stays focusable; hidden from
+          // VoiceOver/TalkBack, which get it as the card's 'dismiss' action.
           accessibilityRole="button"
           accessibilityLabel="Dismiss"
+          {...NESTED_CONTROL_A11Y}
           hitSlop={ACTION_HIT_SLOP}
           style={{
             width: ACTION_SIZE,
@@ -155,6 +187,8 @@ export default function EventMiniCard({
           accessibilityRole="button"
           accessibilityLabel={isSaved ? 'Remove from saved' : 'Save event'}
           accessibilityState={{ selected: isSaved }}
+          // Same as Dismiss: web keeps it, native gets the card's 'save' action.
+          {...NESTED_CONTROL_A11Y}
           hitSlop={ACTION_HIT_SLOP}
           style={{
             width: ACTION_SIZE,

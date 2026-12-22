@@ -184,7 +184,7 @@ export function FileRow({
       accessibilityLabel={`${file.name}, ${fileMeta(file)}, ${AUDIENCE_LABEL[file.audience]}`}
       onPress={onPress}
       disabled={busy}
-      className="h-[62px] flex-row items-center gap-[12px] rounded-[12px] border border-lhlBorderSoft bg-lhlSurface px-[12px]"
+      className="min-h-[62px] flex-row items-center gap-[12px] rounded-[12px] border border-lhlBorderSoft bg-lhlSurface px-[12px]"
       style={elevation.card}
     >
       <View className="h-[40px] w-[40px] items-center justify-center rounded-[8px] bg-lhlBrandTint">

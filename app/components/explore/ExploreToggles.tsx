@@ -1,6 +1,7 @@
+import * as haptics from '@/app/lib/haptics';
 import { useThemeColors } from '@/app/lib/themeColors';
 import { FONT } from '@/app/lib/typography';
-import React from 'react';
+import React, { startTransition, useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 
 /**
@@ -29,6 +30,12 @@ import { Pressable, ScrollView, Text, View } from 'react-native';
  *   orgs     -> GET /orgs/search     the directory, alphabetical and paged.
  *                                    Omitting ?q= asks for all of it
  *                                    (LOOP-264); a query filters it.
+ *
+ * The Orgs pill has gone too: orgs have their own tab now (LOOP-330, with
+ * Discover as the full directory), and a second door into the same directory
+ * here split the app's idea of where orgs live. Home's "Orgs For You" ->
+ * "See all" opens that tab's Discover instead. The org selection kinds stay
+ * in ExploreSelection for now; nothing in this row produces them any more.
  *
  * Interests now reach /feed/explore as a client-side filter over the page it
  * already returns, which is why GET /feed/bucket/:id no longer has a caller
@@ -90,12 +97,6 @@ export default function ExploreToggles({
       },
     },
     {
-      key: 'orgs',
-      label: 'Orgs',
-      active: selection.kind === 'orgs',
-      onPress: () => onSelect({ kind: 'orgs' }),
-    },
-    {
       key: 'trending',
       label: 'Trending',
       active: selection.kind === 'trending',
@@ -121,6 +122,22 @@ export default function ExploreToggles({
     },
   ];
 
+  // The pill lights the instant it's tapped; the feed catches up after.
+  //
+  // Switching All Events / Trending / Social / Career re-filters ~100 events
+  // and rebuilds the grid (it remounts on purpose, see gridKey in explore.tsx).
+  // Done synchronously, that work held the tap: the pill itself didn't change
+  // until the whole list had re-rendered, which read as lag. Now the selection
+  // goes through startTransition, so React paints this row first and renders
+  // the feed as interruptible background work, and `pendingKey` shows the
+  // tapped pill as active until the real selection lands.
+  const [pendingKey, setPendingKey] = useState<string | null>(null);
+  const committedKey = chips.find((chip) => chip.active)?.key ?? null;
+  // Caught up: drop the override (set during render, React's "adjust state on
+  // prop change" pattern, so there's no extra frame showing the old pill).
+  if (pendingKey !== null && pendingKey === committedKey) setPendingKey(null);
+  const isActive = (chip: Chip) => (pendingKey !== null ? chip.key === pendingKey : chip.active);
+
   return (
     <View>
       <ScrollView
@@ -137,26 +154,30 @@ export default function ExploreToggles({
         {chips.map((chip) => (
           <Pressable
             key={chip.key}
-            onPress={chip.onPress}
+            onPress={() => {
+              haptics.select();
+              setPendingKey(chip.key);
+              startTransition(() => chip.onPress());
+            }}
             accessibilityRole="button"
-            accessibilityState={{ selected: chip.active }}
+            accessibilityState={{ selected: isActive(chip) }}
             accessibilityLabel={chip.label}
             style={{
               paddingHorizontal: 14,
               paddingVertical: 7,
               borderRadius: 999,
               borderWidth: 1,
-              borderColor: chip.active ? colors.brand : colors.border,
-              backgroundColor: chip.active ? colors.brand : 'transparent',
+              borderColor: isActive(chip) ? colors.brand : colors.border,
+              backgroundColor: isActive(chip) ? colors.brand : 'transparent',
             }}
           >
             <Text
               style={{
                 // A family toggle, not a fontWeight toggle: a bare weight renders in
                 // the system font, so the chip would switch typefaces on select.
-                fontFamily: chip.active ? FONT.bold : FONT.medium,
+                fontFamily: isActive(chip) ? FONT.bold : FONT.medium,
                 fontSize: 13,
-                color: chip.active ? colors.surface : colors.inkSecondary,
+                color: isActive(chip) ? colors.surface : colors.inkSecondary,
               }}
               numberOfLines={1}
             >

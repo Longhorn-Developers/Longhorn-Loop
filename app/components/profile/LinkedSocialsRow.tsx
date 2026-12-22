@@ -16,6 +16,7 @@ import {
   type LinkedSocial,
 } from '@/app/lib/socialPlatforms';
 import { useThemeColors } from '@/app/lib/themeColors';
+import { hitSlopFor } from '@/app/lib/tapTarget';
 
 export interface LinkedSocialsRowProps {
   socials: LinkedSocial[];
@@ -55,6 +56,7 @@ export default function LinkedSocialsRow({
           return (
             <View key={social.platform} className="h-[46px] w-[46px]">
               <Pressable
+                hitSlop={hitSlopFor(42, 42)}
                 accessibilityRole="button"
                 accessibilityLabel={`${meta.label} link`}
                 disabled={disabled || !onPreview}
@@ -82,11 +84,12 @@ export default function LinkedSocialsRow({
 
         {!isFull ? (
           <Pressable
+            hitSlop={hitSlopFor(42, 42)}
             accessibilityRole="button"
             accessibilityLabel="Add a linked social"
             disabled={disabled}
             onPress={onAdd}
-            className="h-[42px] w-[42px] items-center justify-center rounded-full border border-dashed border-lhlMutedBorder bg-lhlSurfaceGrey"
+            className="min-h-[42px] w-[42px] items-center justify-center rounded-full border border-dashed border-lhlMutedBorder bg-lhlSurfaceGrey"
           >
             <Text className="font-['Roboto-Flex'] text-[22px] leading-[24px] text-lhlSecondaryTextGrey">
               +

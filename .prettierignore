@@ -4,3 +4,9 @@ dist
 android
 ios
 *.lock
+
+# Real Geosciences calendar pages kept as scraper fixtures, byte for byte. The
+# site's markup is unbalanced (stray closing tags, <strong> crossing paragraphs),
+# which prettier refuses to parse, and editing real data to suit a formatter would
+# defeat the point of a fixture.
+server/src/scrapers/__fixtures__/geosciences

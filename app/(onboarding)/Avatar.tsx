@@ -220,6 +220,9 @@ export default function AddProfilePicture() {
         <View className="h-[160px] w-[160px] items-center justify-center overflow-hidden rounded-full">
           {photo ? (
             <Image
+              accessible
+              accessibilityRole="image"
+              accessibilityLabel="Your profile photo"
               source={{ uri: photo.uri }}
               style={{ width: '100%', height: '100%' }}
               resizeMode="cover"

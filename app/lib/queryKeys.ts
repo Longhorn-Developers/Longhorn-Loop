@@ -79,6 +79,10 @@ export const user = {
   // A short-lived signed code: the pass screen refetches it on the server's
   // refresh_in_ms and never serves a cached one (staleTime/gcTime 0).
   checkinPass: () => [...user.all, 'checkin-pass'] as const,
+  // People I've blocked (GET /users/me/blocks), Settings > Blocked accounts.
+  // Under user.all so a block or unblock from a profile -- which refreshes the
+  // user tree for the counts -- refreshes this list too.
+  blocked: () => [...user.all, 'blocked'] as const,
 };
 
 // User settings (/settings). One row per user; `mine` is the whole thing.
@@ -97,8 +101,8 @@ export const org = {
   all: ['org'] as const,
   mine: () => [...org.all, 'mine'] as const,
   // Orgs the caller follows (GET /orgs/following) -- the Orgs tab's "Your
-  // Orgs" list merges it with mine(). Under org.all so a follow from anywhere
-  // (which invalidates the tree via useOrgFollow) refreshes the list.
+  // Orgs" list merges it with mine(). useOrgFollow invalidates this key by
+  // name after every follow / unfollow (it does not drop the whole org tree).
   following: () => [...org.all, 'following'] as const,
   // Orgs the caller is a regular MEMBER of, plus their pending join requests
   // (GET /orgs/joined, LOOP-336). The org page's Join / Leave / Withdraw
@@ -147,6 +151,9 @@ export const org = {
   // Home's "Orgs For You" row. Under org.all so anything that invalidates the
   // org tree (a follow from a profile, say) refreshes it too.
   forYou: () => [...org.all, 'for-you'] as const,
+  // Home's Orgs For You "See all" list, paged. Under forYou() so anything that
+  // drops the Home row drops this with it.
+  forYouAll: () => [...org.forYou(), 'all'] as const,
   publicEventsAll: (id: number | string) => [...org.all, 'public-events', String(id)] as const,
   publicEvents: (id: number | string, tab: string) => [...org.publicEventsAll(id), tab] as const,
   // Who follows an org (LOOP-307). followersAll() is the prefix to drop after a

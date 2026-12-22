@@ -1,4 +1,5 @@
 import ClassicTabBarLayout from '@/app/components/nav/ClassicTabBarLayout';
+import { useProfileTabAvatarImage } from '@/app/components/nav/ProfileTabAvatarImage';
 import { CreateEventProvider } from '@/app/context/CreateEventContext';
 import { TabBarOverlapProvider, useGlassTabBar } from '@/app/lib/glassTabBar';
 import { useThemeColors } from '@/app/lib/themeColors';
@@ -36,6 +37,18 @@ import { Platform } from 'react-native';
 // Contrast handling. (The `md` icons below are kept so the native bar still
 // renders sensibly if it is ever re-enabled on Android.)
 //
+// ICONS ARE OUR OWN ARTWORK, not SF Symbols (LOOP-396). The bar first shipped
+// with house / safari / person.3 / plus.square / person.crop.circle, which
+// read as a different app next to the classic bar: the Home house changed
+// shape, Create lost its four-square grid, and Profile stopped showing your
+// picture. The glyphs are now PNG exports of the classic bar's SVGs (see
+// scripts/render-native-tab-icons.mjs for why PNG, and how to regenerate),
+// passed as template images so the system still tints them — accent when
+// selected, its own legibility-tuned grey otherwise — and the outline /
+// filled pairs keep the classic bar's "solid means you are here" rule.
+// Profile is your avatar, snapshotted into a round image by
+// useProfileTabAvatarImage (that file explains why it can't just be the URL).
+//
 // Light/dark: the native bar follows the app's appearance, not ours directly.
 // That still matches the Settings toggle, because ThemeContext's manual choice
 // goes through Appearance.setColorScheme (app-wide override) on native.
@@ -43,6 +56,31 @@ import { Platform } from 'react-native';
 // Each tab except Create is a Stack, so pushed screens (org console, event
 // detail, profiles, See all) keep the bar visible — see
 // (home,explore,orgs,profile)/_layout.tsx.
+// Outline when not selected, solid when selected — the classic bar's pairs.
+// Static requires so Metro bundles the @2x / @3x variants.
+const TAB_ICONS = {
+  home: {
+    default: require('@/assets/images/native-tabs/home.png'),
+    selected: require('@/assets/images/native-tabs/home-active.png'),
+  },
+  explore: {
+    default: require('@/assets/images/native-tabs/explore.png'),
+    selected: require('@/assets/images/native-tabs/explore-active.png'),
+  },
+  orgs: {
+    default: require('@/assets/images/native-tabs/orgs.png'),
+    selected: require('@/assets/images/native-tabs/orgs-active.png'),
+  },
+  create: {
+    default: require('@/assets/images/native-tabs/create.png'),
+    selected: require('@/assets/images/native-tabs/create-active.png'),
+  },
+  profile: {
+    default: require('@/assets/images/native-tabs/profile.png'),
+    selected: require('@/assets/images/native-tabs/profile-active.png'),
+  },
+};
+
 export default function TabsLayout() {
   const colors = useThemeColors();
 
@@ -56,6 +94,13 @@ export default function TabsLayout() {
   const disableAutomaticContentInsets = Platform.OS === 'ios';
 
   const glass = useGlassTabBar();
+
+  // Called unconditionally (hooks), though only the glass branch uses it. The
+  // ring colours mirror ProfileTabIcon: accent when selected, muted otherwise.
+  const avatar = useProfileTabAvatarImage({
+    activeColor: colors.accent,
+    inactiveColor: colors.inkMuted,
+  });
 
   // Still reading the stored switch / Reduce Transparency (one async tick on
   // iOS 26+ only; everywhere else the answer is synchronous). Rendering
@@ -88,7 +133,7 @@ export default function TabsLayout() {
             name="(home)"
             disableAutomaticContentInsets={disableAutomaticContentInsets}
           >
-            <NativeTabs.Trigger.Icon sf={{ default: 'house', selected: 'house.fill' }} md="home" />
+            <NativeTabs.Trigger.Icon src={TAB_ICONS.home} renderingMode="template" md="home" />
             <NativeTabs.Trigger.Label>Home</NativeTabs.Trigger.Label>
           </NativeTabs.Trigger>
 
@@ -97,7 +142,8 @@ export default function TabsLayout() {
             disableAutomaticContentInsets={disableAutomaticContentInsets}
           >
             <NativeTabs.Trigger.Icon
-              sf={{ default: 'safari', selected: 'safari.fill' }}
+              src={TAB_ICONS.explore}
+              renderingMode="template"
               md="explore"
             />
             <NativeTabs.Trigger.Label>Explore</NativeTabs.Trigger.Label>
@@ -109,10 +155,7 @@ export default function TabsLayout() {
             name="(orgs)"
             disableAutomaticContentInsets={disableAutomaticContentInsets}
           >
-            <NativeTabs.Trigger.Icon
-              sf={{ default: 'person.3', selected: 'person.3.fill' }}
-              md="groups"
-            />
+            <NativeTabs.Trigger.Icon src={TAB_ICONS.orgs} renderingMode="template" md="groups" />
             <NativeTabs.Trigger.Label>Orgs</NativeTabs.Trigger.Label>
           </NativeTabs.Trigger>
 
@@ -120,10 +163,7 @@ export default function TabsLayout() {
             name="create"
             disableAutomaticContentInsets={disableAutomaticContentInsets}
           >
-            <NativeTabs.Trigger.Icon
-              sf={{ default: 'plus.square', selected: 'plus.square.fill' }}
-              md="add_box"
-            />
+            <NativeTabs.Trigger.Icon src={TAB_ICONS.create} renderingMode="template" md="add_box" />
             <NativeTabs.Trigger.Label>Create</NativeTabs.Trigger.Label>
           </NativeTabs.Trigger>
 
@@ -131,13 +171,25 @@ export default function TabsLayout() {
             name="(profile)"
             disableAutomaticContentInsets={disableAutomaticContentInsets}
           >
-            <NativeTabs.Trigger.Icon
-              sf={{ default: 'person.crop.circle', selected: 'person.crop.circle.fill' }}
-              md="account_circle"
-            />
+            {avatar.src ? (
+              // A photograph must keep its colours, so "original", not
+              // template; the ring baked into each image marks selection.
+              <NativeTabs.Trigger.Icon
+                src={avatar.src}
+                renderingMode="original"
+                md="account_circle"
+              />
+            ) : (
+              <NativeTabs.Trigger.Icon
+                src={TAB_ICONS.profile}
+                renderingMode="template"
+                md="account_circle"
+              />
+            )}
             <NativeTabs.Trigger.Label>Profile</NativeTabs.Trigger.Label>
           </NativeTabs.Trigger>
         </NativeTabs>
+        {avatar.renderer}
       </TabBarOverlapProvider>
     </CreateEventProvider>
   );

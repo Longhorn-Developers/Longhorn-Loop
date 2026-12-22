@@ -14,7 +14,7 @@ import ArrowLeftIcon from '@/assets/images/arrow-left.svg';
 import { useOnboarding } from '@/app/context/OnboardingContext';
 import { api } from '@/app/lib/api';
 import { useTabBarOverlap } from '@/app/lib/glassTabBar';
-import { events as eventsKeys } from '@/app/lib/queryKeys';
+import { hideEventForSession, removeEventEverywhere } from '@/app/lib/invalidateEvent';
 import type { ThemeColors } from '@/app/lib/themeColors';
 import { useThemeColors } from '@/app/lib/themeColors';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
@@ -77,11 +77,16 @@ export default function ReportEventScreen() {
         },
       }),
     onSuccess: () => {
-      // The reported event is filtered out of /events list queries, so
-      // refresh the home carousels. Detail-screen queries don't need
-      // refetching: each detail screen the user already viewed will
-      // 404 if they revisit it, which is the correct behavior.
-      queryClient.invalidateQueries({ queryKey: eventsKeys.lists() });
+      // The server hides an event from the user who reported it -- the feeds
+      // filter event_reports by user and GET /events/:id 404s -- but this
+      // only invalidated events.lists(), which Home and Explore stopped
+      // reading when they moved to /feed/*, so the reported card sat in Home,
+      // Explore and Saved until the cache happened to go stale, and tapping it
+      // opened a 404. removeEventEverywhere prunes it from every cached list
+      // now and refetches them. hideEventForSession covers Profile's Saved /
+      // Going tabs, whose endpoint doesn't filter reports (see invalidateEvent.ts).
+      hideEventForSession(id);
+      removeEventEverywhere(queryClient, id);
       router.replace(`/event/${id}/report-success`);
     },
     onError: (err) => {
@@ -108,7 +113,12 @@ export default function ReportEventScreen() {
       >
         {/* Back */}
         <View style={{ paddingHorizontal: 24, paddingTop: 8 }}>
-          <TouchableOpacity onPress={() => router.back()} hitSlop={16}>
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel="Go back"
+            onPress={() => router.back()}
+            hitSlop={16}
+          >
             <ArrowLeftIcon width={24} height={24} color={colors.ink} />
           </TouchableOpacity>
         </View>
@@ -119,7 +129,9 @@ export default function ReportEventScreen() {
           keyboardShouldPersistTaps="handled"
         >
           {/* Title */}
-          <Text style={styles.title}>Why are you reporting this event?</Text>
+          <Text accessibilityRole="header" style={styles.title}>
+            Why are you reporting this event?
+          </Text>
 
           {showError && (
             <View style={styles.errorBanner}>
@@ -133,6 +145,8 @@ export default function ReportEventScreen() {
               const checked = selectedReasons.has(r.code);
               return (
                 <Pressable
+                  accessibilityRole="checkbox"
+                  accessibilityState={{ checked }}
                   key={r.code}
                   onPress={() => toggleReason(r.code)}
                   style={styles.checkboxRow}
@@ -154,10 +168,13 @@ export default function ReportEventScreen() {
           </View>
 
           {/* Tell us more */}
-          <Text style={[styles.title, { marginTop: 32 }]}>Tell us more:</Text>
+          <Text accessibilityRole="header" style={[styles.title, { marginTop: 32 }]}>
+            Tell us more:
+          </Text>
 
           <View style={styles.textareaWrapper}>
             <TextInput
+              accessibilityLabel="Describe the problem"
               value={description}
               onChangeText={(t) => {
                 setDescription(t);
@@ -175,6 +192,7 @@ export default function ReportEventScreen() {
         {/* Submit */}
         <View style={styles.submitWrapper}>
           <Pressable
+            accessibilityRole="button"
             onPress={handleSubmit}
             disabled={submitting}
             style={[

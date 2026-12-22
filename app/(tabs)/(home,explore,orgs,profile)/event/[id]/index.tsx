@@ -42,8 +42,12 @@ import { api, ApiError } from '@/app/lib/api';
 import { googleCalendarUrl } from '@/app/lib/addToCalendar';
 import { checkinOpenNow, type MemberCheckinWindow, useTickingNow } from '@/app/lib/checkinOpen';
 import { formatTimeRange, formatWeekdayDate } from '@/app/lib/eventDateTime';
+import { findCachedEventPreview } from '@/app/lib/eventPreview';
+import { Skeleton } from '@/app/components/Skeleton';
+import { success, tap } from '@/app/lib/haptics';
 import { openExternalUrl, toExternalHttpUrl, useExternalLinkHandoff } from '@/app/lib/externalLink';
-import { events as eventsKeys, saved as savedKeys } from '@/app/lib/queryKeys';
+import { pruneEventFromLists } from '@/app/lib/invalidateEvent';
+import { events as eventsKeys, user as userKeys } from '@/app/lib/queryKeys';
 import { addRsvp, removeRsvp } from '@/app/lib/rsvpStore';
 import { type Elevation, useElevation } from '@/app/lib/elevation';
 import { shareEvent } from '@/app/lib/shareEvent';
@@ -52,9 +56,10 @@ import type { ThemeColors } from '@/app/lib/themeColors';
 import { useThemeColors } from '@/app/lib/themeColors';
 import { useEventLocation, type EventLocation } from '@/app/lib/useEventLocation';
 import { useOrgFollow } from '@/app/lib/useOrgFollow';
+import { useSavedEvents } from '@/app/lib/useSavedEvents';
 import { USER_VIEW_ENABLED, USER_VIEW_UNAVAILABLE_MESSAGE } from '@/app/lib/userView';
 import type { AvatarConfig } from '@/shared/avatar';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
@@ -65,8 +70,19 @@ import {
   Text,
   TouchableOpacity,
   View,
+  type StyleProp,
+  type ViewStyle,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { hitSlopFor } from '@/app/lib/tapTarget';
+import { MOTION } from '@/app/lib/motion';
+import Animated, {
+  FadeIn,
+  interpolateColor,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated';
 
 // Container aspect ratio for the poster. Defaults to portrait since most
 // flyers are vertical.
@@ -95,6 +111,35 @@ function posterAspectRatio(kind: string | null): number {
     default:
       return 0.72;
   }
+}
+
+// The RSVP button's body. Its fill eases between "RSVP" (brand) and "I'm Going"
+// (info blue) instead of snapping, and the label cross-fades with it. Under the
+// OS Reduce Motion setting reanimated skips straight to the end values, so it
+// reverts to the old instant swap on its own.
+const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
+
+function RsvpPressable({
+  isRsvped,
+  fromColor,
+  toColor,
+  style,
+  ...props
+}: Omit<React.ComponentProps<typeof Pressable>, 'style'> & {
+  isRsvped: boolean;
+  fromColor: string;
+  toColor: string;
+  style?: StyleProp<ViewStyle>;
+}) {
+  const progress = useSharedValue(isRsvped ? 1 : 0);
+  useEffect(() => {
+    progress.value = withTiming(isRsvped ? 1 : 0, { duration: MOTION.base });
+  }, [isRsvped, progress]);
+  const fill = useAnimatedStyle(
+    () => ({ backgroundColor: interpolateColor(progress.value, [0, 1], [fromColor, toColor]) }),
+    [fromColor, toColor],
+  );
+  return <AnimatedPressable {...props} style={[style, fill]} />;
 }
 
 function InfoCard({
@@ -309,14 +354,14 @@ function AttendeesRow({
   );
 }
 
-type SavedListResponse = { events: ApiEvent[] };
-
 /** GET /events/:id: the list shape plus the detail-only fields this screen reads. */
 type EventDetail = ApiEvent & {
   rsvp_status?: 'going' | 'maybe' | null;
   /** Door window; null for events with no host org (no door). See file header. */
   checkin?: MemberCheckinWindow | null;
   viewer_checked_in?: boolean;
+  /** events.status: 'active' | 'draft' | 'cancelled'. DELETE sets 'cancelled' (LOOP-277). */
+  status?: string;
 };
 
 export default function EventDetailScreen() {
@@ -358,14 +403,20 @@ export default function EventDetailScreen() {
     queryKey: eventsKeys.detail(id!),
     queryFn: () => api.get<EventDetail>(`/events/${id}`, { token }),
     enabled: !!id,
+    // A 404 is an answer, not a blip: the event doesn't exist, is someone
+    // else's draft, was reported by this user, crossed the report threshold or
+    // its host blocked/was blocked by the viewer. The app-wide retry: 1 made
+    // the user sit through a second request (and its backoff) on the skeleton
+    // before seeing that. Anything else keeps the default single retry.
+    retry: (failureCount, err) =>
+      !(err instanceof ApiError && err.status === 404) && failureCount < 1,
   });
 
-  // Fetch saved IDs so we can show the correct bookmark state.
-  const savedQuery = useQuery({
-    queryKey: savedKeys.list(),
-    queryFn: () => api.get<SavedListResponse>('/saved', { token }),
-    enabled: !!token,
-  });
+  // Bookmark state and the toggle, from the hook every other bookmark uses.
+  // This screen used to carry its own copy of the mutation, which only
+  // invalidated the saved id set -- so saving here never reached Profile >
+  // Saved (user.myEventsAll) until a cold reload. See useSavedEvents.ts.
+  const { isSaved: isEventSaved, toggleSave } = useSavedEvents(token);
 
   const event = eventQuery.data ?? null;
   // Check-in strip (file header).
@@ -376,10 +427,7 @@ export default function EventDetailScreen() {
     (isRsvped || event.rsvp_status === 'maybe') &&
     !event.viewer_checked_in &&
     checkinOpenNow(event.checkin, nowMs);
-  const isSaved = React.useMemo(() => {
-    const list = savedQuery.data?.events ?? [];
-    return list.some((e) => String(e.id) === String(id));
-  }, [savedQuery.data, id]);
+  const isSaved = isEventSaved(Number(id));
 
   // Follow the host org from the header row. Called up here with the other
   // hooks, before the loading / error early returns, so the id is read off the
@@ -401,42 +449,10 @@ export default function EventDetailScreen() {
   // permission, so opening an event never raises the OS prompt.
   const location = useEventLocation(event, token, { autoLocate: true });
 
-  // Optimistic toggle save.
-  const toggleSave = useMutation({
-    mutationFn: async (wasSaved: boolean) => {
-      if (!event) return;
-      if (wasSaved) {
-        await api.delete(`/saved/${event.id}`, { token });
-      } else {
-        await api.post(`/saved/${event.id}`, { token });
-      }
-    },
-    onMutate: async (wasSaved) => {
-      if (!event) return;
-      await queryClient.cancelQueries({ queryKey: savedKeys.list() });
-      const previous = queryClient.getQueryData<SavedListResponse>(savedKeys.list());
-      queryClient.setQueryData<SavedListResponse>(savedKeys.list(), (old) => {
-        const list = old?.events ?? [];
-        if (wasSaved) {
-          return { events: list.filter((e) => e.id !== event.id) };
-        }
-        return { events: [...list, { id: event.id } as ApiEvent] };
-      });
-      return { previous };
-    },
-    onError: (_err, _vars, context) => {
-      if (context?.previous) {
-        queryClient.setQueryData(savedKeys.list(), context.previous);
-      }
-    },
-    onSettled: () => {
-      queryClient.invalidateQueries({ queryKey: savedKeys.list() });
-    },
-  });
-
   const handleToggleSave = () => {
     if (!token || !event) return;
-    toggleSave.mutate(isSaved);
+    // toggleSave fires the press haptic itself.
+    toggleSave(event.id, isSaved);
   };
 
   // Sharing is deliberately not auth-gated: a signed-out viewer can still pass
@@ -464,11 +480,37 @@ export default function EventDetailScreen() {
 
   // Map the query state to the existing loading / error / event UI.
   const loading = eventQuery.isPending;
-  const error = eventQuery.isError
-    ? eventQuery.error instanceof ApiError && eventQuery.error.status === 404
-      ? 'This event could not be found.'
-      : 'Something went wrong loading this event.'
-    : null;
+  // While the detail request is in flight, whatever the card you tapped
+  // already knew (title, flyer, time) — see app/lib/eventPreview.ts.
+  const preview = useMemo(
+    () => (loading ? findCachedEventPreview(queryClient, id) : null),
+    [loading, queryClient, id],
+  );
+  // "Gone" is a 404 OR a cancelled event seen by someone who can't edit it.
+  // The second half is needed because GET /events/:id does NOT filter on
+  // status -- despite the DELETE handler's comment saying the detail read path
+  // does -- so a deleted event opened from a stale card, a share link or the
+  // event_cancelled notification (deliberately still linked) came back 200 and
+  // rendered as a live event with a working RSVP button. The host and the
+  // org's editors (can_edit) still see the page: the delete handler promises
+  // the event stays visible to its creator, and PATCH can restore it.
+  const is404 = eventQuery.error instanceof ApiError && eventQuery.error.status === 404;
+  const isGone = is404 || (event?.status === 'cancelled' && !event.can_edit);
+  const error = isGone
+    ? 'This event is no longer available.'
+    : eventQuery.isError
+      ? 'Something went wrong loading this event.'
+      : null;
+
+  // Gone here usually means the card that was tapped is stale -- the host
+  // cancelled the event, or it was hidden by reports, after the list was
+  // fetched. Take it out of every cached list so the user doesn't land back on
+  // the same ghost card, and tap it again, after going back. The detail entry
+  // itself stays: this screen is subscribed to it and removing it would only
+  // trigger a refetch of the same 404.
+  useEffect(() => {
+    if (isGone && id) pruneEventFromLists(queryClient, id);
+  }, [isGone, id, queryClient]);
 
   // The RSVP link as something we can actually hand a browser, or null.
   //
@@ -504,6 +546,10 @@ export default function EventDetailScreen() {
   // and whether the event has a usable rsvp_url.
   const handleRsvpPress = () => {
     if (!event || rsvpPending) return;
+    // A light tick on the press itself, so the button feels alive whichever
+    // branch follows (confirm modal, external link, cancel). The success buzz
+    // in confirmRsvp is separate and still waits for the server's yes.
+    tap();
     if (isRsvped) {
       setShowCancelModal(true);
       return;
@@ -541,6 +587,9 @@ export default function EventDetailScreen() {
     setRsvpPending(true);
     try {
       await addRsvp(event.id, token);
+      // On the server's yes, not the press: RSVP can go through an external
+      // link first, and a buzz for an RSVP that then failed would be a lie.
+      success();
       setIsRsvped(true);
       setShowToast(true);
       // isRsvped is local state seeded from the event query, and leaving the screen
@@ -552,6 +601,11 @@ export default function EventDetailScreen() {
       patchCachedRsvpState(true);
       // The caller has just joined the list they're looking at.
       queryClient.invalidateQueries({ queryKey: eventsKeys.attendees(String(id)) });
+      // ...and Profile's Going tab, plus the "Going" ticks on list rows, which
+      // read the same cache entry (useGoingEventIds.ts). Its header already
+      // claimed this invalidate happened; it didn't, so a fresh RSVP was
+      // missing from Profile > Going until the 30s staleTime ran out.
+      queryClient.invalidateQueries({ queryKey: userKeys.myEventsAll() });
     } catch {
       setShareNotice('Couldn’t save your RSVP. Try again.');
     } finally {
@@ -565,9 +619,12 @@ export default function EventDetailScreen() {
     setShowCancelModal(false);
     try {
       await removeRsvp(event.id, token);
+      // A plain tap, not success: cancelling is a neutral outcome.
+      tap();
       setIsRsvped(false);
       patchCachedRsvpState(false);
       queryClient.invalidateQueries({ queryKey: eventsKeys.attendees(String(id)) });
+      queryClient.invalidateQueries({ queryKey: userKeys.myEventsAll() });
     } catch {
       setShareNotice('Couldn’t cancel your RSVP. Try again.');
     } finally {
@@ -597,12 +654,82 @@ export default function EventDetailScreen() {
   }, [flushExternalLink]);
 
   if (loading) {
+    // The page's own layout with shimmer blocks where the data goes, instead
+    // of a centred spinner: same hero, same poster box, same sheet, so the
+    // real page fills in rather than jumping in. The flyer, title and date
+    // show immediately when a cached list already had them.
+    const aspect = preview?.image_aspect_ratio ?? null;
     return (
-      <SafeAreaView className="flex-1 bg-lhlSurface">
-        <View className="flex-1 items-center justify-center">
-          <ActivityIndicator size="large" color={colors.accent} />
+      <View
+        style={{ flex: 1, backgroundColor: colors.surface }}
+        accessibilityLabel="Loading event"
+        accessibilityRole="progressbar"
+      >
+        <SafeAreaView edges={['top']} style={{ backgroundColor: colors.segmentTrack }}>
+          <View
+            style={{
+              paddingTop: HERO_BUTTON_ROW,
+              paddingBottom: 40,
+              paddingHorizontal: 24,
+              alignItems: 'center',
+            }}
+          >
+            <TouchableOpacity
+              hitSlop={hitSlopFor(40, 40)}
+              accessibilityRole="button"
+              accessibilityLabel="Go back"
+              onPress={() => router.back()}
+              style={styles.backButton}
+            >
+              <ArrowLeftIcon width={24} height={24} color={colors.ink} />
+            </TouchableOpacity>
+            <View
+              style={[
+                styles.poster,
+                { aspectRatio: posterAspectRatio(aspect), width: posterWidth(aspect) },
+              ]}
+            >
+              {preview?.image_url ? (
+                <Image
+                  source={{ uri: preview.image_url }}
+                  style={{ width: '100%', height: '100%' }}
+                  resizeMode="contain"
+                />
+              ) : (
+                <Skeleton width="100%" height="100%" radius={0} />
+              )}
+            </View>
+          </View>
+        </SafeAreaView>
+
+        <View style={[styles.sheet, { flex: 1, gap: 12 }]}>
+          <Skeleton width="35%" height={12} />
+          {preview ? (
+            <Text style={styles.title} numberOfLines={3}>
+              {preview.title}
+            </Text>
+          ) : (
+            <View style={{ gap: 8 }}>
+              <Skeleton width="90%" height={24} />
+              <Skeleton width="60%" height={24} />
+            </View>
+          )}
+          {preview?.start_datetime ? (
+            <Text style={{ color: colors.inkSecondary }}>
+              {formatWeekdayDate(preview.start_datetime)}
+            </Text>
+          ) : (
+            <Skeleton width="50%" height={14} />
+          )}
+          <View style={{ gap: 10, marginTop: 12 }}>
+            <Skeleton height={44} radius={12} />
+            <Skeleton height={44} radius={12} />
+            <Skeleton width="80%" height={14} />
+            <Skeleton width="95%" height={14} />
+            <Skeleton width="70%" height={14} />
+          </View>
         </View>
-      </SafeAreaView>
+      </View>
     );
   }
 
@@ -610,14 +737,39 @@ export default function EventDetailScreen() {
     return (
       <SafeAreaView className="flex-1 bg-lhlSurface">
         <View className="px-5 pt-4">
-          <TouchableOpacity onPress={() => router.back()}>
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel="Go back"
+            onPress={() => router.back()}
+          >
             <Text style={{ fontSize: 16, color: colors.accent }}>‹ Back</Text>
           </TouchableOpacity>
         </View>
         <View className="flex-1 items-center justify-center px-8">
-          <Text style={{ fontSize: 16, color: colors.ink, textAlign: 'center' }}>
+          <Text
+            accessibilityRole="header"
+            style={{ fontSize: 16, color: colors.ink, textAlign: 'center' }}
+          >
             {error || 'Event not found.'}
           </Text>
+          {/* The server's 404 covers missing, reported-by-you and
+              report-hidden events alike and deliberately doesn't say which
+              (a draft or hidden event must not confirm it exists), so the
+              copy stays general -- and the same copy serves a cancelled
+              event, so the two cases read identically. */}
+          {isGone ? (
+            <Text
+              className="font-roboto"
+              style={{
+                marginTop: 8,
+                fontSize: 14,
+                color: colors.inkSecondary,
+                textAlign: 'center',
+              }}
+            >
+              It may have been cancelled or removed by the host.
+            </Text>
+          ) : null}
         </View>
       </SafeAreaView>
     );
@@ -693,6 +845,7 @@ export default function EventDetailScreen() {
             }}
           >
             <TouchableOpacity
+              hitSlop={hitSlopFor(40, 40)}
               accessibilityRole="button"
               accessibilityLabel="Go back"
               onPress={() => router.back()}
@@ -705,6 +858,7 @@ export default function EventDetailScreen() {
                 nothing more to show at full size. */}
             {event.image_url ? (
               <TouchableOpacity
+                hitSlop={hitSlopFor(40, 40)}
                 accessibilityRole="button"
                 accessibilityLabel="View flyer fullscreen"
                 onPress={() => setFlyerOpen(true)}
@@ -722,6 +876,7 @@ export default function EventDetailScreen() {
                 show, so neither moves depending on whether there's a flyer. */}
             {event.can_edit ? (
               <TouchableOpacity
+                hitSlop={hitSlopFor(40, 40)}
                 accessibilityRole="button"
                 accessibilityLabel="Edit event"
                 onPress={() => setEditing(true)}
@@ -742,6 +897,9 @@ export default function EventDetailScreen() {
             >
               {event.image_url ? (
                 <Image
+                  accessible
+                  accessibilityRole="image"
+                  accessibilityLabel={`Flyer for ${event.title}`}
                   source={{ uri: event.image_url }}
                   style={{ width: '100%', height: '100%' }}
                   resizeMode="contain"
@@ -762,7 +920,9 @@ export default function EventDetailScreen() {
             </Text>
           ) : null}
 
-          <Text style={styles.title}>{event.title}</Text>
+          <Text accessibilityRole="header" style={styles.title}>
+            {event.title}
+          </Text>
 
           {/* Host row: avatar + name (+ verified check) open the org's PUBLIC
               profile (LOOP-180), never the management console — most people
@@ -796,7 +956,10 @@ export default function EventDetailScreen() {
                     }
                     active={isFollowingHost}
                     pending={follow.isPending}
-                    onPress={() => follow.mutate(!isFollowingHost)}
+                    onPress={() => {
+                      tap();
+                      follow.mutate(!isFollowingHost);
+                    }}
                   />
                 ) : undefined
               }
@@ -841,6 +1004,7 @@ export default function EventDetailScreen() {
           />
 
           <TouchableOpacity
+            accessibilityRole="button"
             onPress={() => router.push(`/event/${id}/report`)}
             style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}
           >
@@ -884,22 +1048,33 @@ export default function EventDetailScreen() {
           </View>
         ) : null}
         <View style={styles.actionBar}>
-          <TouchableOpacity onPress={handleToggleSave} style={styles.bookmarkButton}>
+          <TouchableOpacity
+            accessibilityRole="button"
+            accessibilityLabel={isSaved ? 'Remove from saved' : 'Save event'}
+            onPress={handleToggleSave}
+            style={styles.bookmarkButton}
+          >
             <BookmarkGlyph saved={isSaved} width={14} height={18} idleColor={colors.ink} />
           </TouchableOpacity>
 
-          <Pressable
+          <RsvpPressable
+            isRsvped={isRsvped}
+            fromColor={colors.brand}
+            toColor={colors.info}
             onPress={handleRsvpPress}
             disabled={rsvpPending}
             accessibilityRole="button"
             accessibilityState={{ busy: rsvpPending, disabled: rsvpPending }}
-            style={[
-              styles.rsvpButton,
-              { backgroundColor: isRsvped ? colors.info : colors.brand },
-              rsvpPending ? { opacity: 0.75 } : null,
-            ]}
+            style={[styles.rsvpButton, rsvpPending ? { opacity: 0.75 } : null]}
           >
-            <Text style={styles.rsvpButtonText}>{isRsvped ? "I'm Going" : 'RSVP'}</Text>
+            <Animated.Text
+              // Re-keyed on the state so the new label mounts and fades in.
+              key={isRsvped ? 'going' : 'rsvp'}
+              entering={FadeIn.duration(MOTION.fast)}
+              style={styles.rsvpButtonText}
+            >
+              {isRsvped ? "I'm Going" : 'RSVP'}
+            </Animated.Text>
             {/*
               A spinner while the write is in flight. Without it the button held
               its resting state through the whole round trip, so a slow network
@@ -919,7 +1094,7 @@ export default function EventDetailScreen() {
                 <ExternalLinkIcon width={16} height={16} />
               </View>
             ) : null}
-          </Pressable>
+          </RsvpPressable>
         </View>
       </View>
 

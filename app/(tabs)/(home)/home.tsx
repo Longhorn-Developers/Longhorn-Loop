@@ -1,4 +1,5 @@
 import BellFilledIcon from '@/assets/images/bell-filled.svg';
+import Spinner from '@/app/components/Spinner';
 import BellIcon from '@/assets/images/bell.svg';
 import MoonIcon from '@/assets/images/moon.svg';
 import SunIcon from '@/assets/images/sun.svg';
@@ -19,18 +20,14 @@ import { useSavedEvents } from '@/app/lib/useSavedEvents';
 import { useQuery } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import React from 'react';
-import {
-  ActivityIndicator,
-  FlatList,
-  ScrollView,
-  Text,
-  TouchableOpacity,
-  View,
-} from 'react-native';
+import { FlatList, ScrollView, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useThemeColors } from '@/app/lib/themeColors';
 import { useTabBarOverlap } from '@/app/lib/glassTabBar';
 import { TYPE } from '@/app/lib/typography';
+import { MOTION } from '@/app/lib/motion';
+import Animated, { FadeInDown } from 'react-native-reanimated';
+import FadeInOnOpen from '@/app/components/FadeInOnOpen';
 
 // Time-of-day greeting and the glyph that goes with it. Read from the DEVICE
 // clock on purpose: "good morning" is about where the person is, so the server's
@@ -94,32 +91,46 @@ function CarouselSection({
       />
       {variant === 'compact' ? (
         <View style={{ paddingHorizontal: 20, gap: 10 }}>
-          {section.events.slice(0, COMPACT_ROWS).map((item) => (
-            <CompactEventRow
+          {section.events.slice(0, COMPACT_ROWS).map((item, index) => (
+            // Rows ease in one after another as the section appears, instead of
+            // landing all at once. Only the three rows of a compact section are
+            // animated: they are a plain list, not a virtualized one, so there
+            // is no scrolling-back-into-view replay to worry about.
+            <Animated.View
               key={`${item.source}-${item.source_event_id}`}
-              item={item}
-              isSaved={savedIds.has(item.id)}
-              onToggleSave={onToggleSave}
-            />
+              entering={FadeInDown.duration(MOTION.base).delay(index * 60)}
+            >
+              <CompactEventRow
+                item={item}
+                isSaved={savedIds.has(item.id)}
+                onToggleSave={onToggleSave}
+              />
+            </Animated.View>
           ))}
         </View>
       ) : (
-        <FlatList
-          data={section.events}
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={{ paddingHorizontal: 20, gap: 12 }}
-          keyExtractor={(item) => `${item.source}-${item.source_event_id}`}
-          // FlatList only redraws its cells when `data` or `extraData` changes.
-          // Saved state isn't in `data`, so without this a bookmark tap saved
-          // the event but the card's icon never filled. The compact rows below
-          // aren't in a FlatList, which is why they always updated. Explore's
-          // list has the same line for the same reason.
-          extraData={savedIds}
-          renderItem={({ item }) => (
-            <FlyerCard item={item} isSaved={savedIds.has(item.id)} onToggleSave={onToggleSave} />
-          )}
-        />
+        <FadeInOnOpen>
+          <FlatList
+            data={section.events}
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            // Bottom room for the cards' shadow (elevation.card reaches ~5pt
+            // below), which a horizontal list clips at its own edge; the
+            // negative margin gives the space back so the layout doesn't move.
+            contentContainerStyle={{ paddingHorizontal: 20, gap: 12, paddingBottom: 6 }}
+            style={{ marginBottom: -6 }}
+            keyExtractor={(item) => `${item.source}-${item.source_event_id}`}
+            // FlatList only redraws its cells when `data` or `extraData` changes.
+            // Saved state isn't in `data`, so without this a bookmark tap saved
+            // the event but the card's icon never filled. The compact rows below
+            // aren't in a FlatList, which is why they always updated. Explore's
+            // list has the same line for the same reason.
+            extraData={savedIds}
+            renderItem={({ item }) => (
+              <FlyerCard item={item} isSaved={savedIds.has(item.id)} onToggleSave={onToggleSave} />
+            )}
+          />
+        </FadeInOnOpen>
       )}
     </View>
   );
@@ -150,7 +161,7 @@ export default function HomeScreen() {
   const { savedIds, toggleSave: handleToggleSave } = useSavedEvents(token);
 
   // Success modal after posting an event. Router sets ?justPostedEvent=1
-  // on redirect from OptionalExtras. We mirror it to local state so the
+  // on redirect from usePostEvent. We mirror it to local state so the
   // modal survives the immediate query-param clear.
   const params = useLocalSearchParams<{ justPostedEvent?: string }>();
   const [showEventPosted, setShowEventPosted] = React.useState(false);
@@ -250,7 +261,7 @@ export default function HomeScreen() {
             style={{
               position: 'relative',
               width: 44,
-              height: 44,
+              minHeight: 44,
               borderRadius: 22,
               alignItems: 'center',
               justifyContent: 'center',
@@ -341,7 +352,7 @@ export default function HomeScreen() {
         {/* Server-driven carousels: Upcoming + one per interest bucket. */}
         {feedQuery.isPending ? (
           <View style={{ paddingVertical: 40 }}>
-            <ActivityIndicator size="large" color={colors.accent} />
+            <Spinner style={{ alignSelf: 'center' }} />
           </View>
         ) : (
           sections.map((section) => (

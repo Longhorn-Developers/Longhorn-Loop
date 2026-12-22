@@ -7,12 +7,15 @@
 // card's. EventCard (the older uniform card) is still what Explore, View All and
 // Profile use; only Home moved to these.
 
+import * as haptics from '@/app/lib/haptics';
 import type { ApiEvent } from '@/app/components/EventCard';
 import EventFlyerPlaceholder from '@/app/components/EventFlyerPlaceholder';
 import CaptionScrim from '@/app/components/home/CaptionScrim';
 import { DIM, OVERLAY_TEXT, PILL_FILL } from '@/app/components/home/overlay';
 import { formatDay, formatMonthDay, formatTimeCompact } from '@/app/components/home/when';
 import BookmarkGlyph from '@/app/components/icons/BookmarkGlyph';
+import { cardLabel, NESTED_CONTROL_A11Y } from '@/app/lib/cardA11y';
+import { useElevation } from '@/app/lib/elevation';
 import { useThemeColors } from '@/app/lib/themeColors';
 import LocationIcon from '@/assets/images/location.svg';
 import VerifiedIcon from '@/assets/images/verified.svg';
@@ -62,6 +65,7 @@ export default function FlyerCard({
   viewSource,
 }: FlyerCardProps) {
   const colors = useThemeColors();
+  const elevation = useElevation();
   const router = useRouter();
 
   const flyerUri = item.image_url?.trim();
@@ -74,21 +78,54 @@ export default function FlyerCard({
     ? `${day} ${formatMonthDay(item.start_datetime)} · ${formatTimeCompact(item.start_datetime)}`
     : '';
 
+  const toggleSave = () => onToggleSave(item.id);
+
   return (
     <Pressable
+      // The card is the one screen-reader stop, so its label carries
+      // everything printed on it, and Save rides along as a custom action:
+      // VoiceOver can't reach a button nested inside an accessible Pressable
+      // (see lib/cardA11y.ts). "Saved" is in the label because the filled
+      // bookmark is the only other place that state shows. Same for the
+      // verified tick: the label replaces the children, so the badge's meaning
+      // has to be spelled out here (as ProfileEventCard does) or it's lost.
       accessibilityRole="button"
-      accessibilityLabel={when ? `${item.title}, ${when}` : item.title}
-      onPress={() => router.push(eventHref(item.id, viewSource))}
+      accessibilityLabel={cardLabel(
+        item.title,
+        item.host_organization_name,
+        item.host_organization_name && item.org_verified && 'Verified organization',
+        day
+          ? `${day} ${formatMonthDay(item.start_datetime)}, ${formatTimeCompact(item.start_datetime)}`
+          : '',
+        item.location_short || 'Location TBD',
+        isSaved && 'Saved',
+      )}
+      accessibilityHint="Opens event details"
+      accessibilityActions={[{ name: 'save', label: isSaved ? 'Remove from saved' : 'Save event' }]}
+      onAccessibilityAction={(e) => {
+        if (e.nativeEvent.actionName === 'save') toggleSave();
+      }}
+      onPress={() => {
+        haptics.tap();
+        router.push(eventHref(item.id, viewSource));
+      }}
       style={{
         width,
         height: Math.round(width * FLYER_CARD_ASPECT),
         borderRadius: 16,
         overflow: 'hidden',
         backgroundColor: colors.placeholder,
+        // The standard card level, like CompactEventRow and Explore's tiles, so
+        // a flyer sits on the white page with the same slight lift instead of
+        // reading as a flat cut-out. boxShadow survives overflow: 'hidden' (see
+        // lib/elevation.ts), so it can live on the clipping view itself.
+        ...elevation.card,
       }}
     >
       {flyerUri && flyerUri !== failedFlyerUri ? (
         <Image
+          accessible={false}
+          importantForAccessibility="no"
           source={{ uri: flyerUri }}
           style={StyleSheet.absoluteFill}
           resizeMode="cover"
@@ -123,12 +160,15 @@ export default function FlyerCard({
       ) : null}
 
       <TouchableOpacity
+        // Still labelled for web, where it stays a focusable control; hidden
+        // from VoiceOver/TalkBack, which get it as the card's 'save' action.
         accessibilityRole="button"
         accessibilityLabel={isSaved ? 'Remove from saved' : 'Save event'}
+        {...NESTED_CONTROL_A11Y}
         onPress={(e) => {
           // Stop the tap so it doesn't also open the event.
           e.stopPropagation();
-          onToggleSave(item.id);
+          toggleSave();
         }}
         style={{
           position: 'absolute',

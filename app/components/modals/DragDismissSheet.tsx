@@ -90,6 +90,13 @@ export interface DragDismissSheetProps {
   children: React.ReactNode;
   /** Extra style for the sheet surface — padding, maxHeight, and the like. */
   sheetStyle?: ViewStyle;
+  /**
+   * 'standard' is the 81 x 5 pill the original sheets were drawn with.
+   * 'compact' is the refreshed create wizard's (LOOP-398, Figma "Handle"): a
+   * 40 x 4 bar 8 from the top with the sheet header 16 under it. Its own
+   * variant rather than a restyle so the older sheets keep their spacing.
+   */
+  grabber?: 'standard' | 'compact';
 }
 
 export default function DragDismissSheet({
@@ -99,6 +106,7 @@ export default function DragDismissSheet({
   header,
   children,
   sheetStyle: sheetStyleOverride,
+  grabber: grabberVariant = 'standard',
 }: DragDismissSheetProps) {
   const colors = useThemeColors();
 
@@ -213,9 +221,16 @@ export default function DragDismissSheet({
     return { opacity: Math.max(0, 1 - translateY.value / height) };
   });
 
+  const compact = grabberVariant === 'compact';
   const grabber = (
-    <View style={styles.grabberArea}>
-      <View style={[styles.grabber, { backgroundColor: colors.ink }]} />
+    <View style={compact ? styles.grabberAreaCompact : styles.grabberArea}>
+      <View
+        style={
+          compact
+            ? [styles.grabberCompact, { backgroundColor: colors.border }]
+            : [styles.grabber, { backgroundColor: colors.ink }]
+        }
+      />
     </View>
   );
 
@@ -261,6 +276,7 @@ export default function DragDismissSheet({
             people to expect. */}
         <Animated.View style={[styles.backdrop, backdropStyle]}>
           <Pressable
+            accessibilityRole="button"
             style={StyleSheet.absoluteFill}
             onPress={closeWithSlide}
             accessibilityLabel="Close"
@@ -302,6 +318,16 @@ const styles = StyleSheet.create({
   grabber: {
     width: 81,
     height: 5,
+    borderRadius: 999,
+  },
+  grabberAreaCompact: {
+    paddingTop: 8,
+    paddingBottom: 16,
+    alignItems: 'center',
+  },
+  grabberCompact: {
+    width: 40,
+    height: 4,
     borderRadius: 999,
   },
 });

@@ -41,10 +41,18 @@
 // this file). The screen therefore treats 404 as "unavailable" and says
 // nothing about why: distinguishing "blocked" from "deleted" in the copy would
 // hand the blocked party the exact confirmation the block exists to withhold.
+//
+// The one exception is the BLOCKER. When you are the one who placed the block,
+// the server's 404 also carries `blocked_by_you` and a name/avatar stub, and
+// this screen shows "You blocked …" with an Unblock button instead of the
+// dead end. Without it a block could never be undone from where it was made:
+// Block lives only on this screen, and this screen 404s once you've used it.
+// The blocked party never receives the flag, so their view is unchanged. See
+// GET /users/:userId/profile in server/src/routes/users.worker.ts.
 
 import type { ApiEvent } from '@/app/components/EventCard';
 import OpenLinkModal, { useOpenLinkGuard } from '@/app/components/modals/OpenLinkModal';
-import { AvatarDisplay } from '@/app/components/profile/AvatarDisplay';
+import { AvatarDisplay, hasAvatar } from '@/app/components/profile/AvatarDisplay';
 import { BlockButton, FollowButton } from '@/app/components/profile/FollowControl';
 import FollowListSheet from '@/app/components/profile/FollowListSheet';
 import InterestChips from '@/app/components/profile/InterestChips';
@@ -59,13 +67,22 @@ import ProfileEmptyState from '@/app/components/profile/ProfileEmptyState';
 import ProfileEventCard from '@/app/components/profile/ProfileEventCard';
 import ProfileTabRow from '@/app/components/profile/ProfileTabRow';
 import PublicProfileTopBar from '@/app/components/profile/PublicProfileTopBar';
+import UnblockConfirmModal from '@/app/components/profile/UnblockConfirmModal';
 import { useOnboarding } from '@/app/context/OnboardingContext';
+import { useAnnounceAlert } from '@/app/lib/a11y';
 import { ApiError, api } from '@/app/lib/api';
+import {
+  blockedDisplayName,
+  blockedStubFromError,
+  invalidateAfterBlockChange,
+  unblockUser,
+} from '@/app/lib/blocks';
 import type { FollowListKind } from '@/app/lib/followList';
 import { useTabBarOverlap } from '@/app/lib/glassTabBar';
 import { useGoToTab } from '@/app/lib/openInTabs';
 import { user as userKeys } from '@/app/lib/queryKeys';
 import { getSocialPlatformUI, type LinkedSocial } from '@/app/lib/socialPlatforms';
+import { hitSlopFor } from '@/app/lib/tapTarget';
 import { useThemeColors } from '@/app/lib/themeColors';
 import ArrowLeftIcon from '@/assets/images/arrow-left.svg';
 import type { AvatarConfig } from '@/shared/avatar';
@@ -79,6 +96,10 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import * as haptics from '@/app/lib/haptics';
+
+/** The avatar on the "You blocked …" state: a stub, so smaller than the cover's. */
+const BLOCKED_AVATAR = 72;
 
 interface PublicProfileResponse {
   user: {
@@ -123,6 +144,10 @@ export default function PublicUserProfileScreen() {
 
   const [tab, setTab] = useState<PublicProfileTab>('upcoming');
   const [actionError, setActionError] = useState<string | null>(null);
+  // Follow / Block / Unblock failures appear while VoiceOver focus is still on
+  // the button pressed, and iOS ignores role="alert" on a newly mounted view,
+  // so without this a failed Unblock is silent (see app/lib/a11y.ts).
+  useAnnounceAlert(actionError);
   const [followSheet, setFollowSheet] = useState<FollowListKind | null>(null);
 
   const enabled = !!token && Number.isFinite(userId);
@@ -187,13 +212,33 @@ export default function PublicUserProfileScreen() {
       // will no longer serve — then leave.
       queryClient.removeQueries({ queryKey: userKeys.publicProfile(userId) });
       queryClient.removeQueries({ queryKey: userKeys.publicEventsAll(userId) });
-      // A block also removes their events from the feed and every list, all of
-      // which are now stale.
-      queryClient.invalidateQueries({ queryKey: ['feed'] });
-      queryClient.invalidateQueries({ queryKey: ['events'] });
+      // A block also removes their events from the feed, Saved and every list,
+      // drops follows both ways, and adds a row to Settings > Blocked accounts
+      // -- all of which are now stale. Was two inline keys (feed, events),
+      // which missed Saved, your own profile's collections and counts, and the
+      // follow lists.
+      invalidateAfterBlockChange(queryClient);
       router.back();
     },
     onError: () => setActionError('Could not block this person. Try again.'),
+  });
+
+  // The "You blocked …" state's Unblock (see the header). Confirmed first via
+  // UnblockConfirmModal, the same dialog Settings > Blocked accounts uses.
+  const [confirmUnblock, setConfirmUnblock] = useState(false);
+  const unblock = useMutation({
+    mutationFn: () => unblockUser(userId, token),
+    onSuccess: () => {
+      setActionError(null);
+      haptics.success();
+      // Refetch rather than remove: the profile is servable again, and the
+      // refetch is what swaps this screen from the blocked state back to the
+      // full profile in place, with no navigation.
+      queryClient.invalidateQueries({ queryKey: userKeys.publicProfile(userId) });
+      queryClient.invalidateQueries({ queryKey: userKeys.publicEventsAll(userId) });
+      invalidateAfterBlockChange(queryClient);
+    },
+    onError: () => setActionError('Could not unblock this person. Try again.'),
   });
 
   // Your own id resolves to your own profile, which has the editing
@@ -224,6 +269,88 @@ export default function PublicUserProfileScreen() {
         <Text className="font-['Roboto-Flex'] text-[14px] text-lhlSecondaryTextGrey">
           Sign in to view profiles.
         </Text>
+      </SafeAreaView>
+    );
+  }
+
+  // Only ever non-null for the person who placed the block; see the header.
+  const blockedStub = profileQuery.isError ? blockedStubFromError(profileQuery.error) : null;
+
+  if (blockedStub) {
+    const blockedName = blockedDisplayName(blockedStub);
+    const firstName = blockedStub.first_name.trim() || blockedName;
+    // A refetch after a successful unblock is the moment this state hands
+    // back to the full profile; keep the button busy across it so it can't be
+    // pressed twice while the profile loads.
+    const unblocking = unblock.isPending || (unblock.isSuccess && profileQuery.isFetching);
+    return (
+      <SafeAreaView className="flex-1 bg-lhlBackgroundColor" edges={['top']}>
+        <PublicProfileTopBar />
+        <View className="flex-1 items-center justify-center px-[30px]">
+          <View
+            accessible={false}
+            importantForAccessibility="no-hide-descendants"
+            className="items-center justify-center overflow-hidden rounded-full bg-lhlPlaceholderGrey"
+            style={{ width: BLOCKED_AVATAR, height: BLOCKED_AVATAR }}
+          >
+            {hasAvatar(blockedStub) ? (
+              <AvatarDisplay user={blockedStub} size={BLOCKED_AVATAR} />
+            ) : (
+              <Text className="font-roboto-bold text-[24px] text-lhlSecondaryTextGrey">
+                {(blockedStub.first_name[0] ?? '?').toUpperCase()}
+              </Text>
+            )}
+          </View>
+          <Text
+            accessibilityRole="header"
+            className="font-roboto-semibold mt-[14px] text-center text-[16px] text-lhlInk"
+          >
+            You blocked {blockedName}
+          </Text>
+          <Text className="font-roboto mt-[6px] text-center text-[12px] text-lhlSecondaryTextGrey">
+            You can’t see each other’s profiles or events. Unblock {firstName} to see their profile
+            again.
+          </Text>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Unblock ${blockedName}`}
+            accessibilityState={{ disabled: unblocking, busy: unblocking }}
+            disabled={unblocking}
+            onPress={() => {
+              haptics.tap();
+              setActionError(null);
+              setConfirmUnblock(true);
+            }}
+            hitSlop={hitSlopFor(36)}
+            className={`mt-[18px] h-[36px] min-w-[120px] items-center justify-center rounded-[8px] border border-lhlMutedBorder bg-lhlSurface px-[22px] ${
+              unblocking ? 'opacity-60' : ''
+            }`}
+          >
+            {unblocking ? (
+              <ActivityIndicator color={colors.brand} />
+            ) : (
+              <Text className="font-roboto-medium text-[14px] text-lhlInk">Unblock</Text>
+            )}
+          </Pressable>
+          {actionError ? (
+            <Text
+              accessibilityRole="alert"
+              accessibilityLiveRegion="assertive"
+              className="font-roboto mt-[10px] text-center text-[12px] text-lhlDestructiveRed"
+            >
+              {actionError}
+            </Text>
+          ) : null}
+        </View>
+        <UnblockConfirmModal
+          visible={confirmUnblock}
+          displayName={blockedName}
+          onDismiss={() => setConfirmUnblock(false)}
+          onConfirm={() => {
+            setConfirmUnblock(false);
+            unblock.mutate();
+          }}
+        />
       </SafeAreaView>
     );
   }
@@ -302,6 +429,7 @@ export default function PublicUserProfileScreen() {
         {/* --- Identity block (297 tall in the frame; width 289) --- */}
         <View className="w-[289px] max-w-full items-center self-center">
           <Text
+            accessibilityRole="header"
             numberOfLines={1}
             className="font-roboto-bold mt-[8px] text-[20px] leading-[23px] text-lhlInk"
           >
@@ -334,6 +462,7 @@ export default function PublicUserProfileScreen() {
               displayName={profile?.first_name}
               onToggleFollow={() => {
                 setActionError(null);
+                haptics.tap();
                 follow.mutate(!(profileQuery.data?.is_following ?? false));
               }}
             />
@@ -366,7 +495,11 @@ export default function PublicUserProfileScreen() {
           </View>
 
           {actionError ? (
-            <Text className="font-roboto mt-[8px] text-center text-[12px] text-lhlDestructiveRed">
+            <Text
+              accessibilityRole="alert"
+              accessibilityLiveRegion="assertive"
+              className="font-roboto mt-[8px] text-center text-[12px] text-lhlDestructiveRed"
+            >
               {actionError}
             </Text>
           ) : null}

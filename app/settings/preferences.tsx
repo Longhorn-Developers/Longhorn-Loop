@@ -18,6 +18,7 @@
 // this screen only opens the confirm dialog and requests an emailed code. The
 // code entry and the delete itself are app/settings/delete-account.tsx.
 
+import { openPrivacyPolicy, PRIVACY_POLICY_URL, webAnchorProps } from '@/app/config/links';
 import ProfileModal, { ModalAction } from '@/app/components/modals/ProfileModal';
 import DeleteAccountModal from '@/app/components/modals/DeleteAccountModal';
 import TextInputField from '@/app/components/inputs/TextInputField';
@@ -41,6 +42,8 @@ import LhlCaretDownIcon from '@/assets/icons/LhlCaretDownIcon';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useElevation } from '@/app/lib/elevation';
 import { useThemeColors } from '@/app/lib/themeColors';
+import * as haptics from '@/app/lib/haptics';
+import { useInstantToggles } from '@/app/lib/useInstantToggles';
 
 type ToggleKey =
   | 'event_reminders'
@@ -89,8 +92,20 @@ type Row =
    * otherwise.
    */
   | { kind: 'info'; label: string }
-  | { kind: 'link'; label: string; onPressKey: string }
+  /**
+   * `href` marks a row that leaves the app for a web page. It changes what
+   * assistive tech announces — role "link" plus a hint that a browser will
+   * open — because VoiceOver/TalkBack users otherwise get "button" and are
+   * surprised to land in Safari/Chrome. On web it also makes the row a real
+   * `<a href>` (see webAnchorProps), without which a role-link row can't be
+   * activated from the keyboard. Rows that navigate in-app or open a dialog
+   * have no href and stay buttons.
+   */
+  | { kind: 'link'; label: string; onPressKey: string; href?: string }
   | { kind: 'danger'; label: string; onPressKey: string };
+
+/** Spoken after an external row's label; see the `href` note on Row. */
+const EXTERNAL_LINK_HINT = 'Opens in your web browser';
 
 /**
  * System first, because it is the default and the one most people should stay
@@ -150,7 +165,19 @@ const SECTIONS: { title: string; rows: Row[] }[] = [
       { kind: 'link', label: 'Report a Bug', onPressKey: 'bug' },
       { kind: 'link', label: 'Contact Support', onPressKey: 'support' },
       { kind: 'link', label: "What's New", onPressKey: 'whats-new' },
-      { kind: 'link', label: 'Terms & Privacy', onPressKey: 'terms' },
+      /**
+       * Was "Terms & Privacy" and went nowhere. App Store Review requires a
+       * working privacy policy link inside the app, so this now opens the
+       * hosted policy.
+       *
+       * Terms are deliberately not a row yet. The only terms text is the
+       * onboarding step app/(onboarding)/TermsAndConditions.tsx, which is a
+       * checklist wired to the onboarding flow (progress bar, Next pushes
+       * /OnboardingComplete) rather than a document, and there is no hosted
+       * terms page. Reusing it read-only would mean forking that screen's
+       * behaviour; a "Terms of Use" row belongs here once a real page exists.
+       */
+      { kind: 'link', label: 'Privacy Policy', onPressKey: 'privacy', href: PRIVACY_POLICY_URL },
     ],
   },
   {
@@ -166,6 +193,10 @@ const SECTIONS: { title: string; rows: Row[] }[] = [
        * ask you to type back, so seeing it here first is not a coincidence.
        */
       { kind: 'info', label: 'Email' },
+      // Blocking has to be reversible (App Store Guideline 1.2): before this row
+      // a block was permanent because nothing in the app ever called the unblock
+      // route. Sits above Log Out so the account-safety rows stay together.
+      { kind: 'link', label: 'Blocked accounts', onPressKey: 'blocked' },
       { kind: 'link', label: 'Log Out', onPressKey: 'logout' },
       { kind: 'danger', label: 'Delete Account', onPressKey: 'delete' },
     ],
@@ -199,18 +230,38 @@ export default function SettingsPreferencesScreen() {
     enabled: !!token,
   });
 
+  const toggles = useInstantToggles();
+
   const update = useMutation({
     mutationFn: (patch: Record<string, boolean | number>) =>
       api.patch<SettingsResponse>('/settings', { token, body: patch }),
-    // The PATCH returns the full merged settings, so seed the cache directly
-    // rather than invalidating — avoids a round trip and a toggle flicker.
-    onSuccess: (data) => {
-      queryClient.setQueryData(settingsKeys.mine(), data);
+    // OPTIMISTIC, and the switches are no longer disabled while it runs. They were
+    // `disabled={update.isPending}`, which greyed EVERY switch on the screen for
+    // the length of one request — so flipping one made its independent
+    // neighbours dim and twitch, and the flipped switch itself waited for the
+    // answer and then jumped. Now the cache takes the new value in the same
+    // tick as the tap, nothing is disabled, and the server's reply is not
+    // written back: a slow reply to an earlier tap would otherwise overwrite a
+    // later flip with stale state. A failure refetches (below) to get back in
+    // step.
+    onMutate: async (patch) => {
+      await queryClient.cancelQueries({ queryKey: settingsKeys.mine() });
+      queryClient.setQueryData<SettingsResponse>(settingsKeys.mine(), (old) =>
+        old ? { ...old, settings: { ...old.settings, ...patch } } : old,
+      );
     },
     onError: (err) => {
       const body = err instanceof ApiError ? (err.body as Record<string, unknown> | null) : null;
       setError((body?.message as string) ?? (body?.error as string) ?? 'Could not save that.');
       queryClient.invalidateQueries({ queryKey: settingsKeys.mine() });
+    },
+    // Per-key, here and NOT in a per-call `mutate(…, { onSettled })`. TanStack
+    // Query v5 runs per-call callbacks only for the LATEST mutate() of a hook,
+    // so flipping switch A and then switch B before A's save returned never
+    // cleared A — and if A's save failed, A kept showing the value the server
+    // rejected. The hook-level callback runs for every save, with its own patch.
+    onSettled: (_data, _err, patch) => {
+      for (const key of Object.keys(patch)) toggles.clear(key);
     },
   });
 
@@ -256,14 +307,27 @@ export default function SettingsPreferencesScreen() {
       case 'support':
         router.push('/settings/feedback?kind=support');
         break;
+      case 'blocked':
+        router.push('/settings/blocked');
+        break;
       case 'logout':
         setConfirmLogout(true);
         break;
       case 'delete':
         setConfirmDelete(true);
         break;
+      case 'privacy':
+        // No modal is open on this screen when the row is tapped, so the
+        // UIKit presentation race that useExternalLinkHandoff guards against
+        // can't happen here and a direct open is safe. On web this resolves
+        // true without opening anything: the row is an <a href> and the
+        // browser is already following it.
+        void openPrivacyPolicy().then((opened) => {
+          if (!opened) setError('Couldn’t open the privacy policy. Try again.');
+        });
+        break;
       default:
-        // Help Center, What's New and Terms & Privacy need real destinations
+        // Help Center and What's New need real destinations
         // (a hosted docs URL or in-app content) that don't exist yet. Showing
         // a note beats a dead tap that looks broken.
         setError('That page isn’t available yet.');
@@ -291,7 +355,10 @@ export default function SettingsPreferencesScreen() {
           <ArrowLeftIcon width={22} height={22} color={colors.ink} />
         </Pressable>
         <View className="ml-[12px] flex-1 bg-lhlBackgroundColor">
-          <Text className="font-['Roboto-Flex'] text-[20px] font-semibold text-lhlInk">
+          <Text
+            accessibilityRole="header"
+            className="font-['Roboto-Flex'] text-[20px] font-semibold text-lhlInk"
+          >
             Settings
           </Text>
           <Text className="font-['Roboto-Flex'] text-[11px] text-lhlSecondaryTextGrey">
@@ -393,10 +460,12 @@ export default function SettingsPreferencesScreen() {
                               ) : null}
                             </View>
                             <Switch
-                              value={values?.[row.key] ?? false}
-                              disabled={update.isPending}
+                              accessibilityLabel={row.label}
+                              value={toggles.pending[row.key] ?? values?.[row.key] ?? false}
                               onValueChange={(next) => {
+                                haptics.select();
                                 setError(null);
+                                toggles.set(row.key, next);
                                 update.mutate({ [row.key]: next });
                               }}
                               trackColor={{ false: colors.border, true: colors.brand }}
@@ -431,7 +500,10 @@ export default function SettingsPreferencesScreen() {
                             </View>
                             <Switch
                               value={liquidGlassTabBar}
-                              onValueChange={setLiquidGlassTabBarPreference}
+                              onValueChange={(next) => {
+                                haptics.select();
+                                setLiquidGlassTabBarPreference(next);
+                              }}
                               accessibilityLabel="Liquid Glass tab bar"
                               trackColor={{ false: colors.border, true: colors.brand }}
                               thumbColor={colors.surface}
@@ -552,10 +624,13 @@ export default function SettingsPreferencesScreen() {
                         );
                       }
 
+                      const href = row.kind === 'link' ? row.href : undefined;
                       return (
                         <Pressable
                           key={row.label}
-                          accessibilityRole="button"
+                          accessibilityRole={href ? 'link' : 'button'}
+                          accessibilityHint={href ? EXTERNAL_LINK_HINT : undefined}
+                          {...(href ? webAnchorProps(href) : null)}
                           onPress={() => handleLink(row.onPressKey)}
                           className={`flex-row items-center justify-between px-[14px] py-[13px] ${
                             index > 0 ? 'border-t border-lhlSurfaceGrey' : ''
