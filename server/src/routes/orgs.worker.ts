@@ -16,7 +16,7 @@
 // Everything here is org-scoped: membership in one org grants nothing in
 // another, so every handler resolves the caller's role for the org in the URL.
 
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
 import {
   isProfileEventFilter,
   isPublicProfileTab,
@@ -134,6 +134,7 @@ import { tierProgress } from '../../../shared/orgPoints';
 import { orgNameMatches } from '../../../shared/orgDeletion';
 import { INSIGHT_RANGES, isInsightRange } from '../../../shared/orgInsights';
 import { computeInsights, eventFunnel } from '../lib/orgInsights';
+import { queueModeration } from '../lib/moderation';
 import {
   isSocialPlatformId,
   probeSocialUrl,
@@ -2755,6 +2756,20 @@ async function teamView(db: D1Database, post: OrgPost, userId: number): Promise<
   return out;
 }
 
+/** Did this edit touch anything the moderation check reads? (LOOP-402) */
+function editsPostWords(v: { title?: unknown; body?: unknown; poll_options?: unknown }): boolean {
+  return v.title !== undefined || v.body !== undefined || v.poll_options !== undefined;
+}
+
+function queuePostCheck(
+  c: Context<{ Bindings: Env }>,
+  postId: number,
+  authorUserId: number,
+  trigger: 'create' | 'edit',
+): Promise<void> {
+  return queueModeration(c, { contentType: 'org_post', contentId: postId, trigger, authorUserId });
+}
+
 orgRoutes.post('/:orgId/posts', async (c) => {
   const member = await resolveMembership(c);
   if (!member.ok) return c.json({ error: member.error }, member.status);
@@ -2818,6 +2833,9 @@ orgRoutes.post('/:orgId/posts', async (c) => {
   if (post && post.status === 'published') {
     await notifyPublished(db, member.orgId, post.id, member.userId);
   }
+  // Scheduled posts are checked now rather than when they go out, so there is
+  // time to act on the answer (LOOP-402).
+  if (post) await queuePostCheck(c, post.id, member.userId, 'create');
   return c.json({ post: post ? await teamView(db, post, member.userId) : post }, 201);
 });
 
@@ -2899,6 +2917,7 @@ orgRoutes.patch('/:orgId/posts/:postId', async (c) => {
     const row = await getOrgPostRow(db, member.orgId, postId);
     if (row) post = toPost(row);
   }
+  if (editsPostWords(v)) await queuePostCheck(c, postId, member.userId, 'edit');
   return c.json({ post: await teamView(db, post, member.userId) });
 });
 
@@ -3041,6 +3060,7 @@ orgRoutes.patch('/:orgId/posts/scheduled/:postId', async (c) => {
     const row = await getOrgPostRow(db, member.orgId, postId);
     if (row) post = toPost(row);
   }
+  if (editsPostWords(v)) await queuePostCheck(c, postId, member.userId, 'edit');
   return c.json({ post: await teamView(db, post, member.userId) });
 });
 

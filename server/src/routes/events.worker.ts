@@ -31,6 +31,7 @@ import { checkinWindow } from '../lib/checkinToken';
 import { isCronAuthorized } from '../lib/cronAuth';
 import { notifyFollowersOfNewEvent } from '../lib/orgFollowerNotifications';
 import { describeEventChanges, notifyEventChanged } from '../lib/eventChangeNotifications';
+import { queueModeration } from '../lib/moderation';
 import { notifyHeadcountMilestone } from '../lib/orgHeadcountNotifications';
 import { isNonPhysicalLocation, resolveBuilding } from '../lib/utBuildings';
 import { getManualScraper, SCRAPERS } from '../scrapers/registry';
@@ -1420,6 +1421,16 @@ eventRoutes.post('/create', async (c) => {
       }
     }
 
+    // Checked once for the series: every date carries the same words (LOOP-402).
+    if (eventIds.length > 0) {
+      await queueModeration(c, {
+        contentType: 'event',
+        contentId: eventIds[0],
+        trigger: 'create',
+        authorUserId: user.id,
+      });
+    }
+
     // The first event in full (the shape single-event clients already read),
     // plus every id in date order so the client can link each one.
     const event = eventIds.length > 0 ? await getCreatedEvent(c.env.DB, eventIds[0]) : null;
@@ -1465,6 +1476,17 @@ eventRoutes.post('/create', async (c) => {
     } catch (err) {
       console.error(`[events] follower notifications failed for event ${eventId}:`, err);
     }
+  }
+
+  // Moderation check (LOOP-402). A draft is private until it is published, so
+  // it is checked then, not now.
+  if (!isDraft) {
+    await queueModeration(c, {
+      contentType: 'event',
+      contentId: eventId,
+      trigger: 'create',
+      authorUserId: user.id,
+    });
   }
 
   const event = await getCreatedEvent(c.env.DB, eventId);
@@ -1545,6 +1567,9 @@ const END_KEYS = ['end_datetime', 'endDatetime'];
 const CATEGORY_KEYS = ['categories', 'interestTags', 'interest_tags'];
 const BENEFIT_KEYS = ['benefits', 'perks'];
 const RSVP_URL_KEYS = ['rsvp_url', 'rsvpUrl'];
+
+/** Event columns whose text the moderation check reads (LOOP-402). */
+const MODERATED_EVENT_COLUMNS = ['title', 'description', 'location_full', 'location_short'];
 
 /**
  * May `userId` edit this event?
@@ -1960,6 +1985,18 @@ eventRoutes.patch('/:id', async (c) => {
     }
   }
 
+  // Moderation check (LOOP-402): on publish, or when an edit to something
+  // already public touched its words. A date or capacity change is not words.
+  const editsWords = patchesBenefits || MODERATED_EVENT_COLUMNS.some((column) => column in updates);
+  if (publishing || (!wasDraft && editsWords)) {
+    await queueModeration(c, {
+      contentType: 'event',
+      contentId: eventId,
+      trigger: publishing ? 'publish' : 'edit',
+      authorUserId: user.id,
+    });
+  }
+
   const event = await getCreatedEvent(c.env.DB, eventId);
   return c.json({ event });
 });
@@ -2161,6 +2198,13 @@ eventRoutes.post('/:id/announcements', async (c) => {
     });
     notified = audience.length;
   }
+
+  await queueModeration(c, {
+    contentType: 'announcement',
+    contentId: Number(inserted.meta.last_row_id),
+    trigger: 'create',
+    authorUserId: user.id,
+  });
 
   return c.json({
     announcement: {

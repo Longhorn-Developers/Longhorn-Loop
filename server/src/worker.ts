@@ -21,6 +21,7 @@ import { settingsRoutes } from './routes/settings.worker';
 import { userRoutes } from './routes/users.worker';
 import { hasCronSecret } from './lib/cronAuth';
 import { getMigrationStatus } from './lib/migrationStatus';
+import { purgeOldChecks, retryPending } from './lib/moderation';
 import { sendDueFeedbackForms } from './lib/eventFeedback';
 import { blockDeletedOrgs } from './lib/orgDeletion';
 import { sendHeadcountSummaries } from './lib/orgHeadcountNotifications';
@@ -36,6 +37,9 @@ export type Env = {
   // Workers AI binding used for LLM event-tag classification. Optional so
   // tests/local dev still typecheck; tagging falls back to keywords when absent.
   AI?: Ai;
+  // 'log' runs the moderation checks and records them; anything else is off
+  // (LOOP-402, lib/moderation/config.ts).
+  MODERATION_MODE?: string;
   JWT_SECRET: string;
   RESEND_API_KEY: string;
   // When set to "true" in .dev.vars, the Worker logs verification codes to
@@ -353,6 +357,15 @@ export default {
               )
               .finally(push),
           );
+          // Moderation checks an AI outage left unfinished (LOOP-402).
+          ctx.waitUntil(
+            retryPending(env).then(
+              (r) => {
+                if (r.retried > 0) console.log(`[cron] moderation: ${r.retried} check(s) retried`);
+              },
+              (err) => console.error('[cron] moderation retry failed:', err),
+            ),
+          );
           break;
         case 'orgDirectory':
           ctx.waitUntil(
@@ -369,6 +382,14 @@ export default {
                   `[cron] event cleanup: archived ${counts.archived}, purged ${counts.purged}`,
                 ),
               (err) => console.error('[cron] event cleanup failed:', err),
+            ),
+          );
+          ctx.waitUntil(
+            purgeOldChecks(env.DB).then(
+              (n) => {
+                if (n > 0) console.log(`[cron] moderation: purged ${n} old check(s)`);
+              },
+              (err) => console.error('[cron] moderation purge failed:', err),
             ),
           );
           break;

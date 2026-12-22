@@ -930,3 +930,33 @@ CREATE TABLE IF NOT EXISTS feed_impressions (
 );
 CREATE INDEX IF NOT EXISTS idx_feed_impr_user_time ON feed_impressions(user_id, shown_at);
 CREATE INDEX IF NOT EXISTS idx_feed_impr_item ON feed_impressions(item_type, item_id);
+
+-- Moderation log (LOOP-402, migration 0058). One row per check of a post, opened
+-- before any model is called so an outage leaves something to retry. content_json
+-- is a copy of what was checked; it goes with the author's account and after 90
+-- days. See the migration and lib/moderation/.
+CREATE TABLE IF NOT EXISTS moderation_checks (
+  id              INTEGER PRIMARY KEY AUTOINCREMENT,
+  content_type    TEXT NOT NULL,
+  content_id      INTEGER NOT NULL,
+  trigger         TEXT NOT NULL,
+  author_user_id  INTEGER REFERENCES users(id) ON DELETE CASCADE,
+  org_id          INTEGER,
+  content_json    TEXT NOT NULL,
+  word_hits       INTEGER NOT NULL DEFAULT 0,
+  decision        TEXT CHECK (decision IN ('publish', 'limit', 'reject')),
+  reason          TEXT,
+  mode            TEXT NOT NULL,
+  calls_json      TEXT NOT NULL DEFAULT '[]',
+  attempts        INTEGER NOT NULL DEFAULT 0,
+  next_attempt_at TEXT,
+  created_at      TEXT NOT NULL DEFAULT (datetime('now')),
+  checked_at      TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_moderation_checks_content
+  ON moderation_checks(content_type, content_id);
+CREATE INDEX IF NOT EXISTS idx_moderation_checks_author ON moderation_checks(author_user_id);
+CREATE INDEX IF NOT EXISTS idx_moderation_checks_created ON moderation_checks(created_at);
+CREATE INDEX IF NOT EXISTS idx_moderation_checks_retry
+  ON moderation_checks(next_attempt_at) WHERE next_attempt_at IS NOT NULL;

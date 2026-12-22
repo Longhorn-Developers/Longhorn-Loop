@@ -304,6 +304,13 @@ const USER_OWNED_TABLES = [
 ];
 
 /**
+ * The moderation log keeps a copy of what they wrote (LOOP-402), and the
+ * privacy page promises no shadow copy of a deleted account. Its own statement
+ * because the column is author_user_id, not user_id.
+ */
+const DELETE_MODERATION_CHECKS = 'DELETE FROM moderation_checks WHERE author_user_id = ?';
+
+/**
  * The full cascade, in dependency order, as one list to hand to D1's batch()
  * — which wraps it in a transaction, so a failure part-way through cannot
  * leave a half-deleted account behind.
@@ -421,6 +428,7 @@ export function accountDeletionStatements(
   for (const table of USER_OWNED_TABLES) {
     statements.push({ sql: `DELETE FROM ${table} WHERE user_id = ?`, binds: [userId] });
   }
+  statements.push({ sql: DELETE_MODERATION_CHECKS, binds: [userId] });
 
   // Follows are directional, and both directions are this user's data: the
   // people they followed AND the people who followed them.

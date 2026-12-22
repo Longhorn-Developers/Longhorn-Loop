@@ -17,6 +17,7 @@
   "description": "",
   "dependencies": {
     "hono": "^4.12.26",
+    "obscenity": "^0.4.4",
     "xml-crypto": "^6.4.0"
   },
   "devDependencies": {
