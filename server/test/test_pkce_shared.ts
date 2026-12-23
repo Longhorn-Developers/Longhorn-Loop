@@ -11,6 +11,7 @@ import {
   pkceVerifierFromBytes,
   toBase64Url,
   UT_SIGN_IN_DUO_FAILED_CODES,
+  classifyUtError,
 } from '../../shared/pkce';
 import { isValidChallenge, isValidVerifier, pkceChallenge } from '../src/lib/samlFlow';
 
@@ -89,5 +90,15 @@ describe('parseUtRedirect', () => {
     expect(UT_SIGN_IN_DUO_FAILED_CODES.has('IDP_STATUS')).toBe(true);
     expect(UT_SIGN_IN_DUO_FAILED_CODES.has('SERVER_ERROR')).toBe(false);
     expect(UT_SIGN_IN_DUO_FAILED_CODES.has('NO_UT_EMAIL')).toBe(false);
+  });
+
+  it('gives each refusal the outcome its message depends on (LOOP-411)', () => {
+    expect(classifyUtError('EXPIRED')).toBe('DUO_FAILED');
+    expect(classifyUtError('NO_UT_EMAIL')).toBe('NO_UT_EMAIL');
+    expect(classifyUtError('ACCOUNT_CONFLICT')).toBe('ACCOUNT_CONFLICT');
+    expect(classifyUtError('SIGN_IN_PAUSED')).toBe('UT_SSO_UNAVAILABLE');
+    expect(classifyUtError('NOT_CONFIGURED')).toBe('UT_SSO_UNAVAILABLE');
+    expect(classifyUtError('SOMETHING_NEW')).toBe('FAILED');
+    expect(classifyUtError(undefined)).toBe('FAILED');
   });
 });
