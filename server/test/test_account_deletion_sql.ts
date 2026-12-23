@@ -150,6 +150,11 @@ describeOrSkip('account deletion cascade (LOOP-131)', () => {
       (${LEAVER}, 'event', ${EVENT_ORG}, 'home', 0),
       (${BYSTANDER}, 'event', ${EVENT_ORG}, 'home', 0)`);
 
+    // One they made, one ABOUT them, and one that has nothing to do with them.
+    db.exec(`INSERT INTO content_reports (user_id, target_type, target_id, reasons, description) VALUES
+      (${LEAVER}, 'user', ${BYSTANDER}, '["other"]', 'x'),
+      (${BYSTANDER}, 'user', ${LEAVER}, '["other"]', 'x'),
+      (${BYSTANDER}, 'org', ${LEAVER}, '["other"]', 'x')`);
     db.exec(`INSERT INTO event_reports (user_id, event_id, reasons, description) VALUES
       (${LEAVER}, ${EVENT_OTHER}, '["spam"]', 'nope'),
       (${BYSTANDER}, ${EVENT_SOLO}, '["spam"]', 'also nope')`);
@@ -213,6 +218,7 @@ describeOrSkip('account deletion cascade (LOOP-131)', () => {
         'event_views',
         'feed_impressions',
         'event_reports',
+        'content_reports',
         'notifications',
         'user_socials',
         'user_majors',
@@ -226,6 +232,12 @@ describeOrSkip('account deletion cascade (LOOP-131)', () => {
           rows: 0,
         });
       }
+    });
+
+    it('removes reports about them, but not one about an org with the same id', () => {
+      deleteLeaver();
+      expect(count(`content_reports WHERE target_type = 'user' AND target_id = ?`, LEAVER)).toBe(0);
+      expect(count(`content_reports WHERE target_type = 'org' AND target_id = ?`, LEAVER)).toBe(1);
     });
 
     it('removes follows in BOTH directions', () => {

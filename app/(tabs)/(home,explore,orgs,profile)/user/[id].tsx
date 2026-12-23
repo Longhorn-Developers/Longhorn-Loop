@@ -85,6 +85,7 @@ import { getSocialPlatformUI, type LinkedSocial } from '@/app/lib/socialPlatform
 import { hitSlopFor } from '@/app/lib/tapTarget';
 import { useThemeColors } from '@/app/lib/themeColors';
 import ArrowLeftIcon from '@/assets/images/arrow-left.svg';
+import FlagIcon from '@/assets/images/flag.svg';
 import type { AvatarConfig } from '@/shared/avatar';
 import {
   PUBLIC_PROFILE_TABS,
@@ -424,6 +425,18 @@ export default function PublicUserProfileScreen() {
             <CoverIconButton accessibilityLabel="Back" onPress={() => router.back()}>
               <ArrowLeftIcon width={18} height={18} color={colors.ink} />
             </CoverIconButton>
+          }
+          // Up here rather than beside Block: with three socials linked that
+          // row is already full on a small phone.
+          right={
+            profile ? (
+              <CoverIconButton
+                accessibilityLabel={`Report ${profile.first_name}`}
+                onPress={() => router.push(`/report/user/${profile.id}`)}
+              >
+                <FlagIcon width={12} height={14} />
+              </CoverIconButton>
+            ) : null
           }
         />
 

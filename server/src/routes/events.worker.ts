@@ -26,6 +26,7 @@ import { blockedAuthorFilter, blockedUserFilter, isBlockedBetween } from '../lib
 import { imageUploadProblem, isFileLike, putImageBytes } from '../lib/images';
 import { parsePointCategoryId } from '../lib/orgPoints';
 import { getAuthUser, getUserId } from '../lib/utils';
+import { sendReportAlert } from '../lib/reportAlert';
 import { checkinWindow } from '../lib/checkinToken';
 import { isCronAuthorized } from '../lib/cronAuth';
 import { notifyFollowersOfNewEvent } from '../lib/orgFollowerNotifications';
@@ -2961,6 +2962,17 @@ eventRoutes.post('/:id/report', async (c) => {
     }
     throw err;
   }
+
+  const reported = await c.env.DB.prepare('SELECT title FROM events WHERE id = ?')
+    .bind(eventId)
+    .first<{ title: string }>();
+  await sendReportAlert(c.env, {
+    target: 'event',
+    targetId: eventId,
+    reasons: cleanReasons,
+    description: description.trim(),
+    snapshot: reported?.title,
+  });
 
   return c.json({ ok: true });
 });
