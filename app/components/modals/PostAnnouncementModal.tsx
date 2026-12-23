@@ -106,7 +106,7 @@ export default function PostAnnouncementModal({
             <View style={styles.toggleRow}>
               <View style={styles.toggleLabel}>
                 <BellIcon width={15} height={15} color={colors.ink} />
-                <Text style={styles.toggleText}>Send a push notification</Text>
+                <Text style={styles.toggleText}>Send a notification</Text>
               </View>
               <Switch
                 value={notify}
@@ -118,7 +118,7 @@ export default function PostAnnouncementModal({
                 // the knob is white on it either way.
                 trackColor={{ false: colors.border, true: colors.brand }}
                 thumbColor="#FFFFFF"
-                accessibilityLabel="Send a push notification"
+                accessibilityLabel="Send a notification"
               />
             </View>
 

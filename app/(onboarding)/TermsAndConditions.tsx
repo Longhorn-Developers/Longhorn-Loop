@@ -1,4 +1,5 @@
-import { openPrivacyPolicy, PRIVACY_POLICY_URL, webAnchorProps } from '@/app/config/links';
+import { openSitePage, PRIVACY_POLICY_URL, TERMS_URL, webAnchorProps } from '@/app/config/links';
+import { markPolicySeen } from '@/app/lib/policyNotice';
 import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
@@ -59,6 +60,9 @@ export default function TermsAndConditions() {
 
   const handleSubmit = () => {
     if (allChecked) {
+      // They were just shown the current policy, so the in-app "we changed our
+      // policy" notice would be news about nothing.
+      void markPolicySeen();
       router.push('/OnboardingComplete');
     }
   };
@@ -129,40 +133,44 @@ export default function TermsAndConditions() {
           );
         })}
 
-        {/* Privacy policy, BEFORE the user agrees: App Store Review wants the
+        {/* Terms and privacy policy, BEFORE the user agrees: App Store Review wants the
             policy reachable in-app, and this is the screen where consent is
             given. Purely informational — opening it ticks nothing and does not
             gate Next.
 
-            The whole line is one Pressable rather than a nested <Text onPress>
-            on the words "Privacy Policy". A pressable span inside a Text is not
+            Each line is one Pressable rather than a nested <Text onPress>
+            on the document's name. A pressable span inside a Text is not
             a separate accessibility element on Android, so TalkBack users could
             not reach it; one element with role "link" works on VoiceOver,
             TalkBack, and — with webAnchorProps making it a real <a href> —
             as a keyboard-activatable link on web. ROW_MIN_HEIGHT keeps it at
             the same tap-target floor as the checkbox rows.
 
-            "Privacy Policy" is lhlAccent, not lhlBurntOrange: brand is the fill
+            The name is lhlAccent, not lhlBurntOrange: brand is the fill
             colour and is only ~3.8:1 as text on the dark page, under the 4.5:1
             AA floor; accent is the orange-text token (identical to brand in light).
             The underline and medium weight are what mark it as the link. */}
-        <Pressable
-          onPress={() => {
-            void openPrivacyPolicy();
-          }}
-          accessibilityRole="link"
-          accessibilityLabel="Read our Privacy Policy"
-          accessibilityHint="Opens in your web browser"
-          hitSlop={8}
-          className="mt-2 flex-row items-center"
-          style={{ minHeight: ROW_MIN_HEIGHT }}
-          {...webAnchorProps(PRIVACY_POLICY_URL)}
-        >
-          <Text className="font-roboto text-[15px] leading-[21px] text-lhlAccent">
-            Read our{' '}
-            <Text className="font-roboto-medium text-lhlAccent underline">Privacy Policy</Text>
-          </Text>
-        </Pressable>
+        {[
+          { name: 'Terms of Use', url: TERMS_URL },
+          { name: 'Privacy Policy', url: PRIVACY_POLICY_URL },
+        ].map(({ name, url }) => (
+          <Pressable
+            key={url}
+            onPress={() => {
+              void openSitePage(url);
+            }}
+            accessibilityRole="link"
+            accessibilityLabel={`Read our ${name}`}
+            accessibilityHint="Opens in your web browser"
+            className="flex-row items-center"
+            style={{ minHeight: ROW_MIN_HEIGHT }}
+            {...webAnchorProps(url)}
+          >
+            <Text className="font-roboto text-[15px] leading-[21px] text-lhlAccent">
+              Read our <Text className="font-roboto-medium text-lhlAccent underline">{name}</Text>
+            </Text>
+          </Pressable>
+        ))}
       </View>
     </FlowLayout>
   );

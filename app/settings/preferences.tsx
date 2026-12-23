@@ -18,7 +18,13 @@
 // this screen only opens the confirm dialog and requests an emailed code. The
 // code entry and the delete itself are app/settings/delete-account.tsx.
 
-import { openPrivacyPolicy, PRIVACY_POLICY_URL, webAnchorProps } from '@/app/config/links';
+import {
+  openSitePage,
+  PRIVACY_POLICY_URL,
+  SUPPORT_URL,
+  TERMS_URL,
+  webAnchorProps,
+} from '@/app/config/links';
 import ProfileModal, { ModalAction } from '@/app/components/modals/ProfileModal';
 import DeleteAccountModal from '@/app/components/modals/DeleteAccountModal';
 import TextInputField from '@/app/components/inputs/TextInputField';
@@ -124,6 +130,28 @@ const THEME_OPTIONS: {
   { value: 'dark', label: 'Dark', accessibilityLabel: 'Always use the dark theme' },
 ];
 
+/**
+ * Notification rows nothing acts on yet. They are stored and that is all: there
+ * is no push or email delivery, no weekly digest, no RSVP confirmation, and
+ * reminders always go out about two hours ahead. A switch that does nothing is
+ * worse than no switch, so they stay hidden until the sender exists. Remove a
+ * key from this list when it does; the row, storage and API are all still here.
+ */
+const NOT_BUILT_YET: ReadonlySet<ToggleKey | 'lead'> = new Set([
+  'weekly_digest',
+  'rsvp_confirmations',
+  'lead',
+  'channel_push',
+  'channel_email',
+  'channel_in_app',
+]);
+
+const isBuilt = (row: Row): boolean => {
+  if (row.kind === 'toggle') return !NOT_BUILT_YET.has(row.key);
+  if (row.kind === 'lead') return !NOT_BUILT_YET.has('lead');
+  return true;
+};
+
 const SECTIONS: { title: string; rows: Row[] }[] = [
   {
     title: 'Preferences',
@@ -149,8 +177,18 @@ const SECTIONS: { title: string; rows: Row[] }[] = [
   {
     title: 'Notifications',
     rows: [
-      { kind: 'toggle', key: 'event_reminders', label: 'Event reminders' },
-      { kind: 'toggle', key: 'new_events', label: 'New events' },
+      {
+        kind: 'toggle',
+        key: 'event_reminders',
+        label: 'Event reminders',
+        hint: 'When an event you saved is about to start',
+      },
+      {
+        kind: 'toggle',
+        key: 'new_events',
+        label: 'New events',
+        hint: 'From organizations you follow',
+      },
       { kind: 'toggle', key: 'weekly_digest', label: 'Weekly digest' },
       { kind: 'toggle', key: 'rsvp_confirmations', label: 'RSVP confirmations' },
       { kind: 'lead', label: 'Reminder timing' },
@@ -162,24 +200,17 @@ const SECTIONS: { title: string; rows: Row[] }[] = [
   {
     title: 'Support & About',
     rows: [
-      { kind: 'link', label: 'Help Center & FAQ', onPressKey: 'help' },
+      { kind: 'link', label: 'Help Center & FAQ', onPressKey: 'help', href: SUPPORT_URL },
       { kind: 'link', label: 'Send Feedback', onPressKey: 'feedback' },
       { kind: 'link', label: 'Report a Bug', onPressKey: 'bug' },
       { kind: 'link', label: 'Contact Support', onPressKey: 'support' },
-      { kind: 'link', label: "What's New", onPressKey: 'whats-new' },
       /**
        * Was "Terms & Privacy" and went nowhere. App Store Review requires a
        * working privacy policy link inside the app, so this now opens the
        * hosted policy.
-       *
-       * Terms are deliberately not a row yet. The only terms text is the
-       * onboarding step app/(onboarding)/TermsAndConditions.tsx, which is a
-       * checklist wired to the onboarding flow (progress bar, Next pushes
-       * /OnboardingComplete) rather than a document, and there is no hosted
-       * terms page. Reusing it read-only would mean forking that screen's
-       * behaviour; a "Terms of Use" row belongs here once a real page exists.
        */
       { kind: 'link', label: 'Privacy Policy', onPressKey: 'privacy', href: PRIVACY_POLICY_URL },
+      { kind: 'link', label: 'Terms of Use', onPressKey: 'terms', href: TERMS_URL },
     ],
   },
   {
@@ -274,12 +305,12 @@ export default function SettingsPreferencesScreen() {
   const visibleSections = useMemo(() => {
     // The tab bar switch would do nothing on iOS < 26, Android or web (they
     // only have the classic bar), so it isn't offered there at all.
-    const sections = GLASS_TAB_BAR_SUPPORTED
-      ? SECTIONS
-      : SECTIONS.map((section) => ({
-          ...section,
-          rows: section.rows.filter((row) => row.kind !== 'glassTabBar'),
-        }));
+    const sections = SECTIONS.map((section) => ({
+      ...section,
+      rows: section.rows.filter(
+        (row) => isBuilt(row) && (GLASS_TAB_BAR_SUPPORTED || row.kind !== 'glassTabBar'),
+      ),
+    }));
     const term = search.trim().toLowerCase();
     if (!term) return sections;
     return sections
@@ -296,6 +327,17 @@ export default function SettingsPreferencesScreen() {
   }, [search]);
 
   const isSearching = search.trim().length > 0;
+
+  // No modal is open on this screen when one of these rows is tapped, so the
+  // UIKit presentation race that useExternalLinkHandoff guards against can't
+  // happen here and a direct open is safe. On web this resolves true without
+  // opening anything: the row is an <a href> and the browser is already
+  // following it.
+  const openPage = (url: string) => {
+    void openSitePage(url).then((opened) => {
+      if (!opened) setError('Couldn’t open that page. Try again.');
+    });
+  };
 
   const handleLink = (key: string) => {
     setError(null);
@@ -319,20 +361,14 @@ export default function SettingsPreferencesScreen() {
         setConfirmDelete(true);
         break;
       case 'privacy':
-        // No modal is open on this screen when the row is tapped, so the
-        // UIKit presentation race that useExternalLinkHandoff guards against
-        // can't happen here and a direct open is safe. On web this resolves
-        // true without opening anything: the row is an <a href> and the
-        // browser is already following it.
-        void openPrivacyPolicy().then((opened) => {
-          if (!opened) setError('Couldn’t open the privacy policy. Try again.');
-        });
+        openPage(PRIVACY_POLICY_URL);
         break;
-      default:
-        // Help Center and What's New need real destinations
-        // (a hosted docs URL or in-app content) that don't exist yet. Showing
-        // a note beats a dead tap that looks broken.
-        setError('That page isn’t available yet.');
+      case 'terms':
+        openPage(TERMS_URL);
+        break;
+      case 'help':
+        openPage(SUPPORT_URL);
+        break;
     }
   };
 
