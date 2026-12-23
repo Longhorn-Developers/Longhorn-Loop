@@ -285,7 +285,11 @@ describeOrSkip('attendance + QR check-in (LOOP-363)', () => {
   });
 
   it('finds walk-ins by name or email for the team', async () => {
-    const res = await h.json(U.admin.email, 'GET', `/events/${LIVE}/attendance/search?q=walkin@`);
+    const res = await h.json(
+      U.admin.email,
+      'GET',
+      `/events/${LIVE}/attendance/search?q=${U.walkin.email}`,
+    );
     expect(res.body.users).toHaveLength(1);
     expect(res.body.users[0]).toMatchObject({
       id: U.walkin.id,
@@ -298,6 +302,35 @@ describeOrSkip('attendance + QR check-in (LOOP-363)', () => {
     expect(
       (await h.json(U.going.email, 'GET', `/events/${LIVE}/attendance/search?q=walk`)).status,
     ).toBe(403);
+  });
+
+  it('hides the email of people with no tie to the event or org', async () => {
+    const search = async (q: string) =>
+      (await h.json(U.admin.email, 'GET', `/events/${LIVE}/attendance/search?q=${q}`)).body
+        .users as { id: number; email: string }[];
+
+    // Found by name, but the address is not handed over.
+    const byName = (await search('walk')).find((u) => u.id === U.walkin.id);
+    expect(byName).toBeDefined();
+    expect(byName!.email).toBe('');
+    // A partial address must not confirm that the account exists.
+    expect((await search('walkin@')).map((u) => u.id)).not.toContain(U.walkin.id);
+
+    // Someone who RSVP'd is already on the roster with their email.
+    const going = (await search(U.going.email.slice(0, 6))).find((u) => u.id === U.going.id);
+    expect(going?.email).toBe(U.going.email);
+
+    // So is an active member of the host org, RSVP or not.
+    const org = h.db
+      .prepare('SELECT host_organization_id AS id FROM events WHERE id = ?')
+      .get(LIVE) as { id: number };
+    h.db
+      .prepare(`INSERT INTO org_memberships (org_id, user_id, source) VALUES (?, ?, 'request')`)
+      .run(org.id, U.walkin.id);
+    expect((await search('walkin@'))[0]).toMatchObject({
+      id: U.walkin.id,
+      email: U.walkin.email,
+    });
   });
 
   it('treats drafts as missing', async () => {

@@ -9,7 +9,7 @@ import { API_BASE_URL } from '@/app/config/api';
 import { EMAIL_INPUT, FAMILY_NAME_INPUT, GIVEN_NAME_INPUT } from '@/app/lib/inputPresets';
 import { useOnboarding } from '@/app/context/OnboardingContext';
 import { UT_EMAIL_ERROR, isAllowedUTEmail } from '@/shared/utEmail';
-import { RESEND_COOLDOWN_MS } from '@/shared/verificationCode';
+import { RESEND_COOLDOWN_MS, TOO_MANY_CODES_MESSAGE } from '@/shared/verificationCode';
 import { useRouter } from 'expo-router';
 import React, { useRef, useState } from 'react';
 import type { TextInputInstance } from 'react-native';
@@ -83,6 +83,8 @@ export default function RegisterPage() {
           setAlertMessage(UT_EMAIL_ERROR);
         } else if (data.error === 'SEND_FAILED') {
           setAlertMessage("We couldn't send your code right now. Please try again.");
+        } else if (data.error === 'TOO_MANY_CODES') {
+          setAlertMessage(TOO_MANY_CODES_MESSAGE);
         } else {
           setAlertMessage('Something went wrong. Please try again.');
         }

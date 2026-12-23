@@ -6,7 +6,7 @@ import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 import type { TextInputInstance } from 'react-native';
 import { useThemeColors } from '@/app/lib/themeColors';
 import { UT_EMAIL_ERROR } from '@/shared/utEmail';
-import { RESEND_COOLDOWN_MS } from '@/shared/verificationCode';
+import { RESEND_COOLDOWN_MS, TOO_MANY_CODES_MESSAGE } from '@/shared/verificationCode';
 import InlineAlert from '../components/alerts/InlineAlert';
 import PrimaryButton from '../components/buttons/PrimaryButton';
 import OtpInput from '../components/inputs/OtpInputField';
@@ -125,6 +125,8 @@ export default function AccountVerification() {
             handleTooSoon(result.retryAfterMs);
           } else if (result.error === 'INVALID_UT_EMAIL') {
             setError(UT_EMAIL_ERROR);
+          } else if (result.error === 'TOO_MANY_CODES') {
+            setError(TOO_MANY_CODES_MESSAGE);
           } else {
             // Never render result.error directly — it is a machine code like
             // MISSING_FIELDS, and testers were seeing it verbatim.
@@ -246,6 +248,8 @@ export default function AccountVerification() {
           handleTooSoon(result.retryAfterMs);
         } else if (result.error === 'INVALID_UT_EMAIL') {
           setError(UT_EMAIL_ERROR);
+        } else if (result.error === 'TOO_MANY_CODES') {
+          setError(TOO_MANY_CODES_MESSAGE);
         } else {
           setError('Failed to resend code. Please try again.');
         }

@@ -26,6 +26,12 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { authRoutes } from '../../src/routes/auth.worker';
 import type { Env } from '../../src/worker';
+import {
+  CODE_SEND_WINDOW_MS,
+  MAX_CODES_PER_EMAIL,
+  MAX_CODES_PER_IP,
+} from '../../src/lib/codeSendLimits';
+import { APP_REVIEW_EMAIL } from '../../../shared/utEmail';
 import { RESEND_COOLDOWN_MS } from '../../../shared/verificationCode';
 
 let DatabaseSync: (new (path: string) => any) | null = null;
@@ -259,6 +265,96 @@ describeOrSkip('verification code send failures (LOOP-255)', () => {
     // write and before the network call.
     expect(globalThis.fetch).not.toHaveBeenCalled();
     expect(db.prepare('SELECT COUNT(*) AS c FROM verification_codes').get().c).toBe(0);
+  });
+
+  // lib/codeSendLimits.ts. The cooldown only guards double taps; these stop a
+  // script filling one inbox or draining the email plan.
+  describe('hourly limits', () => {
+    const send = (email: string, ip?: string, path = '/send-code') =>
+      authRoutes.request(
+        `http://longhorn-loop.test${path}`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(ip ? { 'CF-Connecting-IP': ip } : {}),
+          },
+          body: JSON.stringify({ email }),
+        },
+        env,
+      );
+    const passCooldown = () => db.prepare('UPDATE verification_codes SET last_sent_at = 0').run();
+    const sends = () => db.prepare('SELECT COUNT(*) AS c FROM auth_code_sends').get().c;
+
+    it('stops one address after the hourly limit, across both routes', async () => {
+      workingResend();
+      for (let i = 0; i < MAX_CODES_PER_EMAIL; i++) {
+        const res = await send(EMAIL, undefined, i % 2 ? '/resend-code' : '/send-code');
+        expect(res.status).toBe(200);
+        passCooldown();
+      }
+      const res = await send(EMAIL);
+      expect(res.status).toBe(429);
+      const body = await res.json();
+      // The error shipped clients already turn into a locked Resend button.
+      expect(body.error).toBe('RESEND_TOO_SOON');
+      expect(body.retryAfterMs).toBeGreaterThan(CODE_SEND_WINDOW_MS - 60_000);
+      expect(globalThis.fetch).toHaveBeenCalledTimes(MAX_CODES_PER_EMAIL);
+      // Being refused must not push the wait further out.
+      expect(sends()).toBe(MAX_CODES_PER_EMAIL);
+
+      // Someone else is unaffected, and so is this address an hour later.
+      expect((await send('other@utexas.edu')).status).toBe(200);
+      db.prepare('UPDATE auth_code_sends SET sent_at = sent_at - ?').run(CODE_SEND_WINDOW_MS);
+      expect((await send(EMAIL)).status).toBe(200);
+    });
+
+    it('stops one network walking through many addresses', async () => {
+      workingResend();
+      for (let i = 0; i < MAX_CODES_PER_IP; i++) {
+        expect((await send(`made-up-${i}@utexas.edu`, '203.0.113.7')).status).toBe(200);
+      }
+      const res = await send('one-more@utexas.edu', '203.0.113.7');
+      expect(res.status).toBe(429);
+      expect((await res.json()).error).toBe('TOO_MANY_CODES');
+      expect((await send('one-more@utexas.edu', '203.0.113.8')).status).toBe(200);
+    });
+
+    it('does not count a send that failed', async () => {
+      breakResend();
+      for (let i = 0; i < MAX_CODES_PER_EMAIL + 2; i++) {
+        expect((await send(EMAIL, '203.0.113.7')).status).toBe(502);
+      }
+      expect(sends()).toBe(0);
+    });
+
+    it('stores no email or IP in the clear', async () => {
+      workingResend();
+      await send(EMAIL, '203.0.113.7');
+      const stored = JSON.stringify(db.prepare('SELECT key FROM auth_code_sends').all());
+      expect(sends()).toBe(2);
+      expect(stored).not.toContain('utexas');
+      expect(stored).not.toContain('203.0.113.7');
+    });
+
+    it('never limits the App Review address', async () => {
+      workingResend();
+      const reviewEnv = env;
+      env = { ...env, APP_REVIEW_CODE: '123456' } as Env;
+      for (let i = 0; i < MAX_CODES_PER_EMAIL + 2; i++) {
+        expect((await send(APP_REVIEW_EMAIL, '203.0.113.7')).status).toBe(200);
+        passCooldown();
+      }
+      env = reviewEnv;
+      expect(sends()).toBe(0);
+    });
+
+    it('still sends when the table is missing', async () => {
+      // The Worker deployed before migration 0051 must not break sign-in.
+      workingResend();
+      db.exec('DROP TABLE auth_code_sends');
+      expect((await send(EMAIL, '203.0.113.7')).status).toBe(200);
+    });
   });
 
   it('dev mode still short-circuits Resend entirely', async () => {
