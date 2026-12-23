@@ -127,8 +127,10 @@ import {
   viewerMembership,
 } from '../lib/orgMemberships';
 import { generateCode } from '../lib/generateCode';
+import { deleteOrg } from '../lib/orgDeletion';
 import { listTiers, memberPointTotals, pointsEnabled, userPointsInOrgs } from '../lib/orgPoints';
 import { tierProgress } from '../../../shared/orgPoints';
+import { orgNameMatches } from '../../../shared/orgDeletion';
 import { INSIGHT_RANGES, isInsightRange } from '../../../shared/orgInsights';
 import { computeInsights, eventFunnel } from '../lib/orgInsights';
 import {
@@ -215,7 +217,7 @@ orgRoutes.get('/mine', async (c) => {
               WHERE r.org_id = o.id AND r.status = 'pending') AS pending_join_requests
      FROM org_members m
      JOIN organizations o ON o.id = m.org_id
-     WHERE m.user_id = ?
+     WHERE m.user_id = ? AND o.deleted_at IS NULL
      ORDER BY o.name ASC`,
   )
     .bind(userId)
@@ -278,7 +280,7 @@ orgRoutes.get('/following', async (c) => {
                        AND r.status = 'pending') AS has_pending_request
        FROM org_followers f
        JOIN organizations o ON o.id = f.org_id
-      WHERE f.user_id = ?
+      WHERE f.user_id = ? AND o.deleted_at IS NULL
       ORDER BY o.name COLLATE NOCASE ASC`,
   )
     .bind(userId)
@@ -340,7 +342,7 @@ orgRoutes.get('/joined', async (c) => {
        FROM org_memberships ms
        JOIN organizations o ON o.id = ms.org_id
        LEFT JOIN org_members om ON om.org_id = ms.org_id AND om.user_id = ms.user_id
-      WHERE ms.user_id = ? AND ms.status = 'active'
+      WHERE ms.user_id = ? AND ms.status = 'active' AND o.deleted_at IS NULL
       ORDER BY o.name COLLATE NOCASE ASC`,
   )
     .bind(userId)
@@ -350,7 +352,7 @@ orgRoutes.get('/joined', async (c) => {
     `SELECT r.id AS request_id, r.org_id, r.created_at, r.source, o.name, o.profile_picture
        FROM org_join_requests r
        JOIN organizations o ON o.id = r.org_id
-      WHERE r.user_id = ? AND r.status = 'pending'
+      WHERE r.user_id = ? AND r.status = 'pending' AND o.deleted_at IS NULL
       ORDER BY r.created_at DESC`,
   )
     .bind(userId)
@@ -540,7 +542,7 @@ orgRoutes.get('/mine/dues', async (c) => {
        FROM org_memberships ms
        JOIN org_dues d      ON d.org_id = ms.org_id
        JOIN organizations o ON o.id = ms.org_id
-      WHERE ms.user_id = ? AND ms.status = 'active'
+      WHERE ms.user_id = ? AND ms.status = 'active' AND o.deleted_at IS NULL
         AND NOT EXISTS (SELECT 1 FROM org_dues_payments p
                          WHERE p.dues_id = d.id AND p.user_id = ms.user_id)
       ORDER BY d.due_date IS NULL, d.due_date ASC, o.name COLLATE NOCASE ASC`,
@@ -569,6 +571,7 @@ orgRoutes.get('/category-counts', async (c) => {
     `SELECT category, COUNT(*) AS n
        FROM organizations
       WHERE category IN (${ORG_CATEGORIES.map(() => '?').join(', ')})
+        AND deleted_at IS NULL
       GROUP BY category`,
   )
     .bind(...ORG_CATEGORIES)
@@ -680,7 +683,7 @@ orgRoutes.get('/search', async (c) => {
   // WHERE clause that decides eligibility in the first place.
   const selectExtra: string[] = [];
   const selectBinds: unknown[] = [];
-  const whereParts: string[] = [];
+  const whereParts: string[] = ['o.deleted_at IS NULL'];
   const whereBinds: unknown[] = [];
   if (searching) {
     const lowered = q.toLowerCase();
@@ -731,7 +734,7 @@ orgRoutes.get('/search', async (c) => {
                        WHERE f.org_id = o.id AND f.user_id = ?) AS is_following
               ${selectExtra.join('')}
          FROM organizations o
-         ${whereParts.length > 0 ? `WHERE ${whereParts.join(' AND ')}` : ''}
+         WHERE ${whereParts.join(' AND ')}
      )
      SELECT * FROM scored
      ${keyset ? `WHERE ${keyset.sql}` : ''}
@@ -891,7 +894,7 @@ orgRoutes.post('/register/verify-president', async (c) => {
   }
 
   const org = await c.env.DB.prepare(
-    'SELECT id, name, president_email FROM organizations WHERE id = ?',
+    'SELECT id, name, president_email FROM organizations WHERE id = ? AND deleted_at IS NULL',
   )
     .bind(orgId)
     .first();
@@ -1049,7 +1052,9 @@ orgRoutes.post('/register/confirm', async (c) => {
   // not, because it would be persisted and then rendered back as a label.
   if (category && !isOrgCategory(category)) return c.json({ error: 'INVALID_CATEGORY' }, 400);
 
-  const org = await c.env.DB.prepare('SELECT president_email FROM organizations WHERE id = ?')
+  const org = await c.env.DB.prepare(
+    'SELECT president_email FROM organizations WHERE id = ? AND deleted_at IS NULL',
+  )
     .bind(orgId)
     .first();
   if (!org || typeof org.president_email !== 'string') {
@@ -1307,6 +1312,33 @@ orgRoutes.patch('/:orgId', async (c) => {
   }
 
   return c.json({ org: { id: member.orgId, bio } });
+});
+
+// DELETE /orgs/:orgId -- an admin removes their org. Body: { confirm_name }.
+//
+// Hides it rather than erasing it, see lib/orgDeletion.ts. The name has to be
+// typed, and is checked here as well as in the app, because this is the one
+// console action that takes everyone else's work with it.
+orgRoutes.delete('/:orgId', async (c) => {
+  const member = await resolveMembership(c);
+  if (!member.ok) return c.json({ error: member.error }, member.status);
+  if (member.role !== 'admin') return c.json({ error: 'FORBIDDEN' }, 403);
+
+  const body = (await c.req.json().catch(() => null)) as { confirm_name?: unknown } | null;
+  const typed = typeof body?.confirm_name === 'string' ? body.confirm_name : '';
+  const org = await c.env.DB.prepare('SELECT name FROM organizations WHERE id = ?')
+    .bind(member.orgId)
+    .first<{ name: string }>();
+  if (!org) return c.json({ error: 'ORG_NOT_FOUND' }, 404);
+  if (!orgNameMatches(typed, org.name)) {
+    return c.json(
+      { error: 'NAME_MISMATCH', message: "That doesn't match the organization's name." },
+      400,
+    );
+  }
+
+  await deleteOrg(c.env.DB, member.orgId, member.userId);
+  return c.json({ deleted: true });
 });
 
 // GET /orgs/:orgId/members -- Members tab: "Team (N)" + rows with role badges.

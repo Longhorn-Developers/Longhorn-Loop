@@ -269,7 +269,7 @@ export async function listUserFollowing(
     SELECT ${ORG_COLUMNS('?')}, ofl.created_at AS followed_at
       FROM org_followers ofl
       JOIN organizations o ON o.id = ofl.org_id
-     WHERE ofl.user_id = ?
+     WHERE ofl.user_id = ? AND o.deleted_at IS NULL
        ${like ? `AND lower(o.name) LIKE ? ESCAPE '\\'` : ''}`;
   const page = pageQuery(inner, k);
 

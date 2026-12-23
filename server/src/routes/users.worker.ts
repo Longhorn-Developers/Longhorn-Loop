@@ -109,7 +109,8 @@ async function getFollowCounts(
       `SELECT
          (SELECT COUNT(*) FROM user_follows f
            WHERE f.follower_user_id = ?${notBlockedFollowed.sql})
-       + (SELECT COUNT(*) FROM org_followers WHERE user_id = ?) AS c`,
+       + (SELECT COUNT(*) FROM org_followers ofl JOIN organizations o ON o.id = ofl.org_id
+           WHERE ofl.user_id = ? AND o.deleted_at IS NULL) AS c`,
     )
     .bind(userId, ...notBlockedFollowed.params, userId)
     .first();

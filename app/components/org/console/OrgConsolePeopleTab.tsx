@@ -85,7 +85,7 @@ export default function OrgConsolePeopleTab({
       />
 
       {segment === 'officers' ? (
-        <OrgOfficersSection orgId={orgId} token={token} onLeft={onLeft} />
+        <OrgOfficersSection orgId={orgId} orgName={orgName} token={token} onLeft={onLeft} />
       ) : segment === 'members' ? (
         <OrgMembersSection orgId={orgId} orgName={orgName} token={token} />
       ) : (

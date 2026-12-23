@@ -602,6 +602,8 @@ export async function publishDuePosts(db: D1Database): Promise<{ published: numb
     .prepare(
       `SELECT id, org_id FROM org_posts
         WHERE published_at IS NULL AND publish_at IS NOT NULL AND publish_at <= ${NOW}
+          -- A deleted org's queue waits. If it is restored, they go out then.
+          AND org_id NOT IN (SELECT id FROM organizations WHERE deleted_at IS NOT NULL)
         ORDER BY publish_at ASC LIMIT 100`,
     )
     .all<{ id: number; org_id: number }>();

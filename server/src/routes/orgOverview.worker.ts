@@ -54,7 +54,7 @@ orgOverviewRoutes.get('/mine/attention', async (c) => {
     .prepare(
       `SELECT o.id, o.name, o.profile_picture, m.role
          FROM org_members m JOIN organizations o ON o.id = m.org_id
-        WHERE m.user_id = ?
+        WHERE m.user_id = ? AND o.deleted_at IS NULL
         ORDER BY o.name COLLATE NOCASE ASC, o.id ASC`,
     )
     .bind(userId)
