@@ -1,26 +1,20 @@
-// Press-and-hold a profile picture to see it big (the Instagram / LinkedIn
-// gesture). Used for every person's avatar and for org logos — see
-// usePhotoPreview / PreviewableAvatar below for how a call site opts in.
+// See a profile picture big. Used for every person's avatar and for org logos:
+// see usePhotoPreview / PreviewableAvatar below for how a call site opts in.
 //
 // ---------------------------------------------------------------------------
 // THE GESTURE.
 //
-// Hold ~300ms -> a large, rounded copy of the picture fades and scales in over
-// the scrim, with a haptic tick. Lift the finger -> it goes away. A plain tap
-// is untouched: it still does whatever the call site did before (open the
-// profile, nothing, ...), because the long press only ADDS onLongPress /
-// onPressOut to the existing pressable.
+// A large, rounded copy of the picture fades and scales in over the scrim, with
+// a haptic tick, and STAYS until you tap outside it (or press Android's Back).
+// Lifting the finger does not close it. It used to, Instagram-style, which gave
+// you no time to look and read as the picture dropping away.
 //
-// "Lift to close" works because a touch stays with the view it started on.
-// The preview is an RN <Modal>, i.e. a new view controller (iOS) / dialog
-// window (Android) on top, but the finger that is still down keeps reporting
-// to the avatar's pressable underneath, so that pressable's onPressOut is the
-// release. If a platform ever CANCELS the in-flight touch when the modal
-// appears instead, onPressOut would fire within a frame or two of opening and
-// slam the preview shut before anyone saw it. So an onPressOut that arrives
-// within STICKY_WINDOW_MS of opening is treated as that cancellation, and the
-// preview stays up until a tap on the backdrop — a degraded but usable
-// gesture rather than an invisible one.
+// Two ways in:
+//   - Tap, where the picture had no tap of its own (profile headers, org logos).
+//   - Hold ~300ms, everywhere. Where a tap already opens something (attendees,
+//     follower rows) that tap is untouched and holding is the only way in.
+//
+// Tapping the picture itself does nothing, so a stray touch can't dismiss it.
 //
 // Why a Modal and not an overlay at the app root: several avatars live inside
 // sheets that are themselves Modals (the followers / following sheet), and an
@@ -29,13 +23,13 @@
 // ---------------------------------------------------------------------------
 // ACCESSIBILITY.
 //
-// The avatar gets accessibilityHint "Long press to preview" and a `longpress`
+// Where a tap opens the preview, the avatar is a button that says so. Elsewhere
+// it gets accessibilityHint "Long press to preview" and a `longpress`
 // accessibility action (VoiceOver: double-tap and hold; TalkBack: the actions
-// menu). Opened that way there is no finger to lift, so it opens STICKY and
-// closes from the backdrop, which is labelled "Close preview".
+// menu). The backdrop is labelled "Close preview".
 //
 // Nothing to show (no photo, no Bevo, no logo — just initials) means no
-// preview: the hint isn't added and the long press does nothing, rather than
+// preview: the hint isn't added and neither gesture does anything, rather than
 // blowing up a monogram.
 
 import {
@@ -45,7 +39,7 @@ import {
 } from '@/app/components/profile/AvatarDisplay';
 import { useThemeColors } from '@/app/lib/themeColors';
 import * as Haptics from 'expo-haptics';
-import React, { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import React, { useCallback, useEffect, useState, type ReactNode } from 'react';
 import {
   Image,
   Modal,
@@ -79,9 +73,6 @@ export type PhotoPreviewSource =
 /** iOS's own long-press threshold is ~500ms; 300 matches Instagram's snappier feel. */
 const LONG_PRESS_MS = 300;
 
-/** See the header: a release this soon after opening is a cancelled touch, not a lift. */
-const STICKY_WINDOW_MS = 120;
-
 const OPEN_MS = 180;
 const CLOSE_MS = 140;
 
@@ -101,7 +92,6 @@ export function canPreview(source: PhotoPreviewSource | null | undefined): boole
 /** Props to spread onto the pressable that already wraps the thumbnail. */
 export interface PhotoPreviewPressProps {
   onLongPress?: () => void;
-  onPressOut?: () => void;
   delayLongPress?: number;
   accessibilityHint?: string;
   accessibilityActions?: { name: string; label?: string }[];
@@ -112,72 +102,46 @@ export interface PhotoPreviewPressProps {
  * The hook form, for call sites that already have their own Pressable /
  * TouchableOpacity (and its styling, onPress, label) around the thumbnail:
  * spread `pressProps` onto it and render `preview` anywhere next to it.
- *
- * Careful when the pressable has its own onPressOut: compose them, since the
- * spread would replace it. (None of the current call sites have one.)
+ * `show` opens it directly, for a call site whose tap should do that.
  */
 export function usePhotoPreview(source: PhotoPreviewSource | null | undefined): {
   pressProps: PhotoPreviewPressProps;
   preview: ReactNode;
+  show: () => void;
 } {
   const enabled = canPreview(source);
   const [open, setOpen] = useState(false);
   const [closing, setClosing] = useState(false);
-  // Refs alongside the state: onPressOut can run before React has re-rendered
-  // with open = true, and must see the live value either way.
-  const isOpen = useRef(false);
-  const openedAt = useRef(0);
-  const sticky = useRef(false);
 
-  const show = useCallback(
-    (stickyOpen: boolean) => {
-      if (!enabled) return;
-      openedAt.current = Date.now();
-      sticky.current = stickyOpen;
-      isOpen.current = true;
-      setClosing(false);
-      setOpen(true);
-      // Web has no haptics engine (expo-haptics is a no-op or throws there).
-      if (Platform.OS !== 'web') {
-        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
-      }
-    },
-    [enabled],
-  );
+  const show = useCallback(() => {
+    if (!enabled) return;
+    setClosing(false);
+    setOpen(true);
+    // Web has no haptics engine (expo-haptics is a no-op or throws there).
+    if (Platform.OS !== 'web') {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+    }
+  }, [enabled]);
 
   const requestClose = useCallback(() => setClosing(true), []);
 
-  const onPressOut = useCallback(() => {
-    // Also fires after every ordinary tap, when nothing is open.
-    if (!isOpen.current || sticky.current) return;
-    if (Date.now() - openedAt.current < STICKY_WINDOW_MS) {
-      sticky.current = true;
-      return;
-    }
-    requestClose();
-  }, [requestClose]);
-
   const onAccessibilityAction = useCallback(
     (event: AccessibilityActionEvent) => {
-      if (event.nativeEvent.actionName === 'longpress') show(true);
+      if (event.nativeEvent.actionName === 'longpress') show();
     },
     [show],
   );
 
-  const onLongPress = useCallback(() => show(false), [show]);
-
   // Stable, because the overlay's animation effect depends on it: a fresh
   // closure each render would restart the fade every time the parent did.
   const onClosed = useCallback(() => {
-    isOpen.current = false;
     setOpen(false);
     setClosing(false);
   }, []);
 
   const pressProps: PhotoPreviewPressProps = enabled
     ? {
-        onLongPress,
-        onPressOut,
+        onLongPress: show,
         delayLongPress: LONG_PRESS_MS,
         accessibilityHint: 'Long press to preview',
         accessibilityActions: [{ name: 'longpress', label: 'Preview photo' }],
@@ -195,13 +159,14 @@ export function usePhotoPreview(source: PhotoPreviewSource | null | undefined): 
       />
     ) : null;
 
-  return { pressProps, preview };
+  return { pressProps, preview, show };
 }
 
 /**
  * The wrapper form: put it around the thumbnail where nothing pressable was
- * there before (profile headers, the org logo), or pass the old tap as
- * `onPress`. Takes the thumbnail's frame as `style` / `className`.
+ * there before (profile headers, the org logo) and a tap opens the preview, or
+ * pass the old tap as `onPress` and only holding does. Takes the thumbnail's
+ * frame as `style` / `className`.
  */
 export function PreviewableAvatar({
   preview,
@@ -227,7 +192,7 @@ export function PreviewableAvatar({
    */
   pressedOpacity?: number;
 }) {
-  const { pressProps, preview: overlay } = usePhotoPreview(preview);
+  const { pressProps, preview: overlay, show } = usePhotoPreview(preview);
   const interactive = Boolean(onPress) || canPreview(preview);
 
   if (!interactive) {
@@ -241,12 +206,12 @@ export function PreviewableAvatar({
   return (
     <>
       <Pressable
-        onPress={onPress}
         {...pressProps}
-        // A picture with nothing but a preview is an image, not a button: a
-        // screen reader announcing "button" would promise a tap that does
-        // nothing.
-        accessibilityRole={onPress ? 'button' : 'image'}
+        onPress={onPress ?? show}
+        // With no tap of its own, a tap IS the preview, so "long press" would be
+        // the wrong instruction.
+        {...(onPress ? null : { accessibilityHint: 'Enlarges the picture' })}
+        accessibilityRole="button"
         accessibilityLabel={accessibilityLabel}
         style={
           pressedOpacity === undefined
@@ -315,8 +280,7 @@ function PhotoPreviewOverlay({
       <View style={StyleSheet.absoluteFill} accessibilityViewIsModal>
         <Animated.View style={[StyleSheet.absoluteFill, backdropStyle]}>
           {/* The theme scrim: dims whatever is behind in both themes (heavier in
-              dark, see themeColors). The backdrop is the tap-outside close, and
-              the only close when the preview opened sticky. */}
+              dark, see themeColors). Tapping it is what closes the preview. */}
           <Pressable
             style={[StyleSheet.absoluteFill, { backgroundColor: colors.scrim }]}
             onPress={onRequestClose}

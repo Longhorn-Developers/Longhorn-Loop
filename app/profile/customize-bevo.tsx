@@ -33,7 +33,7 @@ import {
 import { useRouter } from 'expo-router';
 import { ArrowClockwiseIcon, ArrowLeftIcon } from 'phosphor-react-native';
 import React, { useState } from 'react';
-import { Image, Pressable, ScrollView, Text, View } from 'react-native';
+import { Image, Pressable, ScrollView, Text, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Line, Path, Rect } from 'react-native-svg';
 
@@ -195,7 +195,9 @@ function PatternSwatch({ pattern }: { pattern: BevoPattern }) {
   if (pattern === 'none') return <NoneGlyph />;
   const tile = PATTERN_TILES[pattern];
   return (
-    <View style={{ width: '100%', height: '100%', borderRadius: 8, overflow: 'hidden' }}>
+    // Fills the tile to its edges, undoing the tile's padding. Inset, the repeat
+    // was cut off in mid-air and left sliced hearts and dots on white.
+    <View style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 }}>
       <Image
         accessible={false}
         importantForAccessibility="no"
@@ -309,6 +311,9 @@ function AccessoriesTabIcon({ color }: { color: string }) {
   );
 }
 
+/** The options panel's outline, and how far the tab row overlaps it. */
+const PANEL_BORDER = 2;
+
 function TabButton({
   label,
   icon,
@@ -320,12 +325,17 @@ function TabButton({
   active: boolean;
   onPress: () => void;
 }) {
+  // At 320pt (a small iPhone with Display Zoom on) the three tabs are wider than
+  // the panel, and the last one hung off its right edge.
+  const { width } = useWindowDimensions();
   return (
     // A file-folder tab: content-width (not flex:1 — that's what was
     // squeezing "Accessories" past its border before), rounded only at the
-    // top. The active tab drops its bottom border and sits flush on the
-    // panel below (via the negative marginBottom on the row that holds
-    // these), so tab and panel read as one continuous shape.
+    // top. The row that holds these overlaps the panel by PANEL_BORDER, and only
+    // the active tab uses that overlap: it covers the panel's top line, so tab
+    // and panel read as one continuous shape. Inactive tabs stop short of it and
+    // have no bottom border of their own, or their tan edge would paint over
+    // the panel's dark line and leave it broken into pieces.
     <Pressable
       accessibilityRole="tab"
       accessibilityState={{ selected: active }}
@@ -334,7 +344,7 @@ function TabButton({
         flexDirection: 'row',
         alignItems: 'center',
         gap: 5,
-        paddingHorizontal: 12,
+        paddingHorizontal: width < 360 ? 7 : 12,
         paddingTop: active ? 10 : 8,
         paddingBottom: active ? 12 : 8,
         // The tab-row floor (app/lib/sizing.ts): the inactive tab's padding
@@ -343,8 +353,9 @@ function TabButton({
         minHeight: CONTROL_HEIGHT.default,
         borderTopLeftRadius: 12,
         borderTopRightRadius: 12,
-        borderWidth: active ? 2 : 1.5,
-        borderBottomWidth: active ? 0 : 1.5,
+        borderWidth: active ? PANEL_BORDER : 1.5,
+        borderBottomWidth: 0,
+        marginBottom: active ? 0 : PANEL_BORDER,
         borderColor: active ? INK : TILE_BORDER, // theme-exempt: fixed Bevo-world tab border
         backgroundColor: CARD_BG, // theme-exempt: fixed Bevo-world tab chip, same as the panel it sits on
         zIndex: active ? 2 : 1,
@@ -453,7 +464,9 @@ export default function CustomizeBevo() {
       </View>
 
       <View
-        style={{ backgroundColor: TAN_BG, alignItems: 'center', paddingTop: 8, paddingBottom: 14 }}
+        // 20 on top: the tallest hat stands ~12 above Bevo's own box, and at 8 it
+        // poked out of this panel into the header.
+        style={{ backgroundColor: TAN_BG, alignItems: 'center', paddingTop: 20, paddingBottom: 14 }}
       >
         {/* zIndex keeps Bevo painting over the pedestal in the overlap zone
             below (Pedestal's own negative marginTop) — otherwise the
@@ -482,7 +495,7 @@ export default function CustomizeBevo() {
         showsVerticalScrollIndicator={false}
       >
         {/* The tab row sits above the card and overlaps its top border by
-            2px (matching the card's own border width) so the active tab's
+            PANEL_BORDER (the card's own border width) so the active tab's
             open bottom edge paints over that border segment — zIndex above
             the card (a plain sibling here) is what makes that overlap render
             on top instead of getting drawn over by the card. */}
@@ -491,7 +504,7 @@ export default function CustomizeBevo() {
             flexDirection: 'row',
             alignItems: 'flex-end',
             gap: 4,
-            marginBottom: -2,
+            marginBottom: -PANEL_BORDER,
             zIndex: 2,
           }}
         >
@@ -518,9 +531,13 @@ export default function CustomizeBevo() {
         <View
           style={{
             backgroundColor: CARD_BG, // theme-exempt: fixed Bevo-world card background
-            borderWidth: 2,
+            borderWidth: PANEL_BORDER,
             borderColor: INK, // theme-exempt: fixed Bevo-world card border
             borderRadius: 20,
+            // Square under the first tab. The tabs start at the panel's left edge,
+            // so a rounded corner here curved away beneath them and left a gap in
+            // the outline.
+            borderTopLeftRadius: 0,
             padding: 14,
           }}
         >

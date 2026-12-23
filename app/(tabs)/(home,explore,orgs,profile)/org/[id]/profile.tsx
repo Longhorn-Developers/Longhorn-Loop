@@ -742,12 +742,11 @@ export default function PublicOrgProfileScreen() {
 
           {/* --- Identity --- */}
           <View className="px-[20px]" style={{ marginTop: -AVATAR_OVERLAP }}>
-            {/* Hold the logo to see it big (app/components/PhotoPreview), the
+            {/* Tap or hold the logo to see it big (app/components/PhotoPreview), the
                 same gesture as a person's avatar. Only a real picture is
                 previewable; the monogram fallback stays hidden from screen
                 readers as before, since the name is the heading right below
-                it. A real logo is exposed as an image so its long-press
-                action (and hint) can be reached. */}
+                it. A real logo is a button, so the preview can be reached. */}
             <PreviewableAvatar
               preview={
                 org?.profile_picture
