@@ -36,6 +36,26 @@ function blockPairExists(otherColumn: string): string {
 }
 
 /**
+ * Everyone the viewer has blocked or been blocked by, for filtering rows that
+ * are already in memory (the cached feed pool, LOOP-351).
+ */
+export async function blockedUserIds(
+  db: D1Database,
+  viewerId: number | null,
+): Promise<Set<number>> {
+  if (viewerId === null) return new Set();
+  const { results } = await db
+    .prepare(
+      `SELECT blocked_user_id AS id FROM user_blocks WHERE blocker_user_id = ?
+       UNION
+       SELECT blocker_user_id AS id FROM user_blocks WHERE blocked_user_id = ?`,
+    )
+    .bind(viewerId, viewerId)
+    .all();
+  return new Set((results as { id: number }[]).map((r) => r.id));
+}
+
+/**
  * `AND NOT EXISTS (...)` for a query that must hide rows authored by someone
  * the viewer has blocked, or who has blocked the viewer.
  *
