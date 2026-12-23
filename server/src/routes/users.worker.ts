@@ -8,6 +8,7 @@ import {
   validateSocialUrl,
 } from '../lib/socialLinks';
 import { getAuthUser, getUserId } from '../lib/utils';
+import { generateCode } from '../lib/generateCode';
 import { InvalidCursorError, listUserFollowers, listUserFollowing } from '../lib/followLists';
 import { redeemPendingOrgInvites } from '../lib/orgInvites';
 import {
@@ -1317,7 +1318,7 @@ userRoutes.post('/me/delete/request', async (c) => {
     );
   }
 
-  const code = String(Math.floor(100000 + Math.random() * 900000));
+  const code = generateCode(6);
 
   await c.env.DB.prepare(
     `INSERT INTO verification_codes (email, code_hash, expires_at, verified, used_at, attempts, last_sent_at)
