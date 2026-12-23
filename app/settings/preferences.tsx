@@ -32,6 +32,14 @@ import { useOnboarding } from '@/app/context/OnboardingContext';
 import { ApiError, api } from '@/app/lib/api';
 import { settings as settingsKeys } from '@/app/lib/queryKeys';
 import { useAppTheme } from '@/app/context/ThemeContext';
+import {
+  getPushPermission,
+  pushAvailable,
+  registerForPush,
+  requestPushPermission,
+  unregisterPush,
+  type PushPermission,
+} from '@/app/lib/push';
 import { GLASS_TAB_BAR_SUPPORTED } from '@/app/lib/glassTabBar';
 import {
   setLiquidGlassTabBarPreference,
@@ -44,8 +52,18 @@ import { CONTROL_HEIGHT, hitSlopFor } from '@/app/lib/sizing';
 import LhlSearchIcon from '@/assets/icons/LhlSearchIcon';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
-import React, { useMemo, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, Switch, Text, View } from 'react-native';
+import React, { useMemo, useState, useEffect } from 'react';
+import {
+  ActivityIndicator,
+  AppState,
+  Linking,
+  Platform,
+  Pressable,
+  ScrollView,
+  Switch,
+  Text,
+  View,
+} from 'react-native';
 import LhlCaretDownIcon from '@/assets/icons/LhlCaretDownIcon';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useElevation } from '@/app/lib/elevation';
@@ -132,7 +150,7 @@ const THEME_OPTIONS: {
 
 /**
  * Notification rows nothing acts on yet. They are stored and that is all: there
- * is no push or email delivery, no weekly digest, no RSVP confirmation, and
+ * is no email delivery, no weekly digest, no RSVP confirmation, and
  * reminders always go out about two hours ahead. A switch that does nothing is
  * worse than no switch, so they stay hidden until the sender exists. Remove a
  * key from this list when it does; the row, storage and API are all still here.
@@ -141,7 +159,6 @@ const NOT_BUILT_YET: ReadonlySet<ToggleKey | 'lead'> = new Set([
   'weekly_digest',
   'rsvp_confirmations',
   'lead',
-  'channel_push',
   'channel_email',
   'channel_in_app',
 ]);
@@ -265,6 +282,18 @@ export default function SettingsPreferencesScreen() {
 
   const toggles = useInstantToggles();
 
+  // What the OS allows. The Push switch is only honest if both this and the
+  // stored setting say yes. Re-read on return from system settings.
+  const [pushPermission, setPushPermission] = useState<PushPermission>('undetermined');
+  useEffect(() => {
+    const read = () => void getPushPermission().then(setPushPermission);
+    read();
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') read();
+    });
+    return () => sub.remove();
+  }, []);
+
   const update = useMutation({
     mutationFn: (patch: Record<string, boolean | number>) =>
       api.patch<SettingsResponse>('/settings', { token, body: patch }),
@@ -308,7 +337,11 @@ export default function SettingsPreferencesScreen() {
     const sections = SECTIONS.map((section) => ({
       ...section,
       rows: section.rows.filter(
-        (row) => isBuilt(row) && (GLASS_TAB_BAR_SUPPORTED || row.kind !== 'glassTabBar'),
+        (row) =>
+          isBuilt(row) &&
+          (GLASS_TAB_BAR_SUPPORTED || row.kind !== 'glassTabBar') &&
+          // No push on web, so no switch that would do nothing.
+          (Platform.OS !== 'web' || !(row.kind === 'toggle' && row.key === 'channel_push')),
       ),
     }));
     const term = search.trim().toLowerCase();
@@ -485,6 +518,9 @@ export default function SettingsPreferencesScreen() {
                   <View className="border-t border-lhlMutedBorder">
                     {section.rows.map((row, index) => {
                       if (row.kind === 'toggle') {
+                        const isPush = row.key === 'channel_push' && pushAvailable;
+                        const blocked = isPush && pushPermission === 'denied';
+                        const stored = toggles.pending[row.key] ?? values?.[row.key] ?? false;
                         return (
                           <View
                             key={row.key}
@@ -501,15 +537,33 @@ export default function SettingsPreferencesScreen() {
                                   {row.hint}
                                 </Text>
                               ) : null}
+                              {blocked ? (
+                                <Pressable
+                                  accessibilityRole="link"
+                                  onPress={() => void Linking.openSettings()}
+                                >
+                                  <Text className="font-['Roboto-Flex'] mt-[2px] text-[11px] font-semibold text-lhlAccent">
+                                    Turn on in system settings
+                                  </Text>
+                                </Pressable>
+                              ) : null}
                             </View>
                             <Switch
                               accessibilityLabel={row.label}
-                              value={toggles.pending[row.key] ?? values?.[row.key] ?? false}
-                              onValueChange={(next) => {
+                              disabled={blocked}
+                              value={stored && (!isPush || pushPermission === 'granted')}
+                              onValueChange={async (next) => {
                                 haptics.select();
                                 setError(null);
+                                // The one place the OS prompt comes from here.
+                                if (isPush && next) {
+                                  const permission = await requestPushPermission();
+                                  setPushPermission(permission);
+                                  if (permission !== 'granted') return;
+                                }
                                 toggles.set(row.key, next);
                                 update.mutate({ [row.key]: next });
+                                if (isPush && next && token) void registerForPush(token);
                               }}
                               trackColor={{ false: colors.border, true: colors.brand }}
                               thumbColor={colors.surface}
@@ -772,6 +826,9 @@ export default function SettingsPreferencesScreen() {
               variant="brand"
               onPress={() => {
                 setConfirmLogout(false);
+                // Started before the session is cleared, and not awaited: a
+                // slow or offline server must not stop someone logging out.
+                if (token) void unregisterPush(token);
                 reset();
                 queryClient.clear();
                 // AuthGate (components/AuthGate.tsx) does the dismissAll +
