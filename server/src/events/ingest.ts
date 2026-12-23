@@ -82,6 +82,7 @@ function organizationUpsertStatement(
         -- that deletes its HornsLink text keeps our old copy; every org
         -- sampled had Summary at least, so that case is rare.
         description     = COALESCE(excluded.description, description),
+        -- deleted_at is absent too, so a scrape can't undo a deletion.
         -- bio is intentionally absent: officers edit it in the org console.
         updated_at      = datetime('now')`,
     )
@@ -216,6 +217,11 @@ function eventStatements(
     );
   }
 
+  // An org its admin deleted stays on HornsLink, so its events keep arriving.
+  // They are stored already cancelled, flagged so a restore revives them.
+  const hostDeleted =
+    'EXISTS (SELECT 1 FROM organizations WHERE id = ? AND deleted_at IS NOT NULL)';
+
   statements.push(
     db
       .prepare(
@@ -226,7 +232,7 @@ function eventStatements(
           event_url, rsvp_url,
           image_url, image_width, image_height,
           image_aspect_ratio, image_mime_type, image_alt_text,
-          theme, visibility, rsvp_total, expires_at, status
+          theme, visibility, rsvp_total, expires_at, cancelled_with_org, status
         ) VALUES (
           ?, ?, ?, ?,
           ?, ?, ?, ?, ?,
@@ -234,7 +240,7 @@ function eventStatements(
           ?, ?,
           ?, ?, ?,
           ?, ?, ?,
-          ?, ?, ?, ?, 'active'
+          ?, ?, ?, ?, ${hostDeleted}, CASE WHEN ${hostDeleted} THEN 'cancelled' ELSE 'active' END
         )
         ON CONFLICT(source, source_event_id) DO UPDATE SET
           title = excluded.title, description = excluded.description,
@@ -252,7 +258,8 @@ function eventStatements(
           image_alt_text = excluded.image_alt_text,
           theme = excluded.theme, visibility = excluded.visibility,
           rsvp_total = excluded.rsvp_total, expires_at = excluded.expires_at,
-          status = 'active', updated_at = datetime('now')`,
+          cancelled_with_org = excluded.cancelled_with_org,
+          status = excluded.status, updated_at = datetime('now')`,
       )
       .bind(
         event.source,
@@ -280,6 +287,8 @@ function eventStatements(
         event.visibility,
         event.rsvpTotal,
         computeExpiresAt(event.endDatetime, event.startDatetime),
+        event.organization.sourceOrgId,
+        event.organization.sourceOrgId,
       ),
   );
 

@@ -377,6 +377,10 @@ export function accountDeletionStatements(
     binds: [userId],
   });
   statements.push({
+    sql: 'UPDATE organizations SET deleted_by_user_id = NULL WHERE deleted_by_user_id = ?',
+    binds: [userId],
+  });
+  statements.push({
     sql: 'UPDATE event_attendance SET checked_in_by = NULL WHERE checked_in_by = ?',
     binds: [userId],
   });

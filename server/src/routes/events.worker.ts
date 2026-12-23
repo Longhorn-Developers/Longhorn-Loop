@@ -914,7 +914,7 @@ async function resolveHostOrganization(
       `SELECT o.id AS id, o.name AS name
          FROM org_members m
          JOIN organizations o ON o.id = m.org_id
-        WHERE m.org_id = ? AND m.user_id = ?`,
+        WHERE m.org_id = ? AND m.user_id = ? AND o.deleted_at IS NULL`,
     )
     .bind(orgId, userId)
     .first<{ id: number; name: string | null }>();
@@ -1567,7 +1567,10 @@ async function canEditEvent(
   if (event.host_organization_id === null) return false;
 
   const row = await db
-    .prepare('SELECT role FROM org_members WHERE org_id = ? AND user_id = ?')
+    .prepare(
+      `SELECT m.role FROM org_members m JOIN organizations o ON o.id = m.org_id
+        WHERE m.org_id = ? AND m.user_id = ? AND o.deleted_at IS NULL`,
+    )
     .bind(event.host_organization_id, userId)
     .first();
 

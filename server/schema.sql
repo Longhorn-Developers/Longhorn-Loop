@@ -157,7 +157,11 @@ CREATE TABLE IF NOT EXISTS organizations (
   notify_join_requests INTEGER NOT NULL DEFAULT 1,
   source TEXT NOT NULL DEFAULT 'hornslink',
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
-  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+  updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+  -- Set when an admin deletes the org (migration 0053). Hidden everywhere, and
+  -- every row kept, so it can be restored: lib/orgDeletion.ts.
+  deleted_at TEXT,
+  deleted_by_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL
 );
 
 -- Events -- scraped from HornsLink and other sources
@@ -240,6 +244,9 @@ CREATE TABLE IF NOT EXISTS events (
   -- Event series (LOOP-399, migration 0047): one opaque id shared by every
   -- row a single multi-date create wrote. NULL = a standalone event.
   series_id TEXT,
+  -- 1 = cancelled because its org was deleted (migration 0053), so restoring
+  -- the org knows which events to bring back.
+  cancelled_with_org INTEGER NOT NULL DEFAULT 0,
   UNIQUE(source, source_event_id)
 );
 

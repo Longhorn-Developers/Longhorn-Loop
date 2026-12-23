@@ -118,7 +118,8 @@ export async function requireEventTeam(
     return { ok: false, status: 403, error: 'NOT_AN_ORG_EVENT' };
   }
   const row = await c.env.DB.prepare(
-    'SELECT role FROM org_members WHERE org_id = ? AND user_id = ?',
+    `SELECT m.role FROM org_members m JOIN organizations o ON o.id = m.org_id
+      WHERE m.org_id = ? AND m.user_id = ? AND o.deleted_at IS NULL`,
   )
     .bind(event.host_organization_id, userId)
     .first<{ role: 'admin' | 'editor' }>();

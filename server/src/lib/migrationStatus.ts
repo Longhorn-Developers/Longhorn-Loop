@@ -80,6 +80,7 @@ export const EXPECTED_MIGRATIONS: readonly string[] = [
   '0050_add_user_ut_eppn.sql',
   '0051_add_auth_code_sends.sql',
   '0052_add_content_reports.sql',
+  '0053_add_org_soft_delete.sql',
 ];
 
 export type MigrationStatus =

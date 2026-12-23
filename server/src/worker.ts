@@ -22,6 +22,7 @@ import { userRoutes } from './routes/users.worker';
 import { hasCronSecret } from './lib/cronAuth';
 import { getMigrationStatus } from './lib/migrationStatus';
 import { sendDueFeedbackForms } from './lib/eventFeedback';
+import { blockDeletedOrgs } from './lib/orgDeletion';
 import { sendHeadcountSummaries } from './lib/orgHeadcountNotifications';
 import { publishDuePosts } from './lib/orgPosts';
 import { jobsDue } from './lib/schedule';
@@ -119,6 +120,8 @@ app.route('/events', eventRoutes);
 app.route('/feed', feedRoutes);
 app.route('/notifications', notificationRoutes);
 app.route('/saved', savedRoutes);
+// Before every /orgs mount: a deleted org is a 404 on all of its routes.
+app.use('/orgs/:orgId/*', blockDeletedOrgs);
 app.route('/orgs', orgRoutes);
 // Points program (LOOP-369). Every path is /:orgId/<two or more segments>, so
 // it never competes with orgRoutes.
