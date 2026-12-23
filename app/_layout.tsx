@@ -14,6 +14,7 @@ import { OnboardingProvider } from './context/OnboardingContext';
 import { ThemeProvider, useAppTheme } from './context/ThemeContext';
 import { initMonitoring } from './lib/monitoring';
 import PushRegistration from './components/PushRegistration';
+import PushTaps from './components/PushTaps';
 import { useThemeColors } from './lib/themeColors';
 import { useStackAnimation } from '@/app/lib/motion';
 
@@ -188,6 +189,7 @@ export default function RootLayout() {
             {showAnimatedSplash && <AnimatedSplash onFinish={() => setShowAnimatedSplash(false)} />}
             {/* After the splash: a modal would open on top of the video. */}
             {!showAnimatedSplash && <PolicyNotice />}
+            <PushTaps />
           </View>
         </ThemeProvider>
       </OnboardingProvider>

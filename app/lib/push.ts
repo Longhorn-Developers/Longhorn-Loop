@@ -91,3 +91,26 @@ export async function unregisterPush(authToken: string): Promise<void> {
     console.warn('[push] could not unregister:', err);
   }
 }
+
+/**
+ * Calls `onTap` with the payload of each push the user taps (LOOP-346),
+ * including the one that launched the app. Returns the unsubscribe.
+ */
+export function onPushTap(onTap: (data: Record<string, unknown>) => void): () => void {
+  if (!Notifications) return () => {};
+  const api = Notifications;
+  // The launching tap can reach both the stored response and the listener.
+  let handled: string | null = null;
+  const handle = (response: import('expo-notifications').NotificationResponse) => {
+    const { identifier, content } = response.notification.request;
+    if (identifier === handled) return;
+    handled = identifier;
+    // Cleared so the next launch doesn't replay it.
+    api.clearLastNotificationResponse();
+    onTap(content.data ?? {});
+  };
+  const sub = api.addNotificationResponseReceivedListener(handle);
+  const launched = api.getLastNotificationResponse();
+  if (launched) handle(launched);
+  return () => sub.remove();
+}
