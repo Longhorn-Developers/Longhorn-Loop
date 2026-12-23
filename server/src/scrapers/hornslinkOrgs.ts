@@ -1,18 +1,17 @@
 // HornsLink ORGANIZATION directory scraper (LOOP-241).
 //
 // This is deliberately NOT the event scraper in ./hornslink.ts, and it must
-// never become one. That scraper is commented out of the registry because
-// HornsLink's event firehose is too noisy for the feed; this one exists
-// because HornsLink is simultaneously the only usable directory of UT student
-// orgs. Orgs in, events not.
+// never become one. That one only sees orgs with an event coming up; this one
+// exists because HornsLink is the only usable directory of UT student orgs.
+// Orgs in, events not.
 //
 // WHY THIS EXISTS AT ALL
 //
 // Before this file, `organizations` rows were only ever created as a side
 // effect of event ingestion (src/events/ingest.ts), which
 // fires only for scrapers that supply a numeric `sourceOrgId`. HornsLink is
-// the only one of the eleven that does. With it disabled, no new org ever
-// entered the table, so:
+// the only one that does. While it was disabled, no new org ever entered the
+// table, so:
 //   - GET /orgs/search had nothing to find, and
 //   - `president_email` was never written by anything at all, so every claim
 //     in POST /orgs/register/verify-president failed on a null.
