@@ -263,6 +263,9 @@ const USER_OWNED_TABLES = [
   'event_rsvps',
   'saved_events',
   'event_views',
+  // Which events their feeds showed them (LOOP-350). Declared ON DELETE CASCADE,
+  // but listed here because D1 does not guarantee foreign keys are enforced.
+  'feed_impressions',
   'event_reports',
   'notifications',
   'user_socials',
