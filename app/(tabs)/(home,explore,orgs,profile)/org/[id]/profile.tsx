@@ -345,12 +345,20 @@ export default function PublicOrgProfileScreen() {
     COVER_HEIGHT,
     insets.top + 4 + MIN_TAP_TARGET + COVER_ROW_GAP + AVATAR_OVERLAP,
   );
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, tab: tabParam } = useLocalSearchParams<{ id: string; tab?: string }>();
   const orgId = Number(id);
   const { data: onboarding } = useOnboarding();
   const token = onboarding.token || null;
 
-  const [pageTab, setPageTab] = useState<PageTab>('events');
+  // `?tab=updates` is how a new-post notification lands on Updates (LOOP-346).
+  const [pageTab, setPageTab] = useState<PageTab>(tabParam === 'updates' ? 'updates' : 'events');
+  // The same page can already be on the stack when such a link arrives.
+  // Adjusted during render rather than in an effect, so no frame shows the old tab.
+  const [seenTabParam, setSeenTabParam] = useState(tabParam);
+  if (tabParam !== seenTabParam) {
+    setSeenTabParam(tabParam);
+    if (tabParam === 'updates') setPageTab('updates');
+  }
   const [eventTab, setEventTab] = useState<PublicProfileTab>('upcoming');
   const [actionError, setActionError] = useState<string | null>(null);
   const [notificationsOpen, setNotificationsOpen] = useState(false);

@@ -27,6 +27,7 @@ import { useElevation } from '@/app/lib/elevation';
 import { API_BASE_URL } from '@/app/config/api';
 import { api } from '@/app/lib/api';
 import { useOpenInTabs } from '@/app/lib/openInTabs';
+import { isOrgNotification, routeForNotification } from '@/app/lib/notificationRoutes';
 import { notifications as notificationKeys, org as orgKeys } from '@/app/lib/queryKeys';
 import { useQueryClient } from '@tanstack/react-query';
 import { hitSlopFor } from '@/app/lib/tapTarget';
@@ -81,53 +82,16 @@ function groupByDate(items: Notification[]): Section[] {
   return sections;
 }
 
-// ---------- Org notification targets (LOOP-367) ----------
+// ---------- Org lookup for old rows (LOOP-367) ----------
 
-/**
- * Where an org membership notification goes when tapped.
- *
- *   org_join_request   (to an admin)        People > Requests in the console
- *   org_role_change    (you're now admin)   the console
- *   org_join_approved  (to the requester)   the org page, now as a member
- *   org_point_request  (to the team)         Point Requests review (LOOP-379)
- *   org_point_request_decided (to the member) Your points (LOOP-380)
- *   org_points_awarded (to the member)  Your points: an officer's manual
- *                                        award / deduction (LOOP-383)
- *
- * Rows carry `org_id` since migration 0038, which is what is opened. Rows the
- * backfill could not match keep org_id null and fall back to resolving the
- * org by NAME: these types are written with the org's name as their title,
- * matched against the caller's own orgs — /orgs/mine for the officer-side
- * types, /orgs/joined for the member-side ones. Two orgs sharing a name in
- * one person's list is the only miss there, and it lands on the first.
- */
-const ORG_NOTIFICATION_TYPES = new Set([
-  'org_join_request',
-  'org_role_change',
-  'org_join_approved',
-  'org_point_request',
-  'org_point_request_decided',
-  'org_points_awarded',
-]);
+// Rows the org_id backfill (migration 0038) could not match are resolved by
+// NAME: these types are written with the org's name as their title, matched
+// against the caller's own orgs -- /orgs/mine for the officer-side types,
+// /orgs/joined for the member-side ones. Two orgs sharing a name in one
+// person's list is the only miss there, and it lands on the first.
 
 /** Officer-side types: the fallback looks the org up in /orgs/mine. */
 const OFFICER_SIDE_TYPES = new Set(['org_join_request', 'org_role_change', 'org_point_request']);
-
-function orgNotificationPath(type: string, orgId: number): string {
-  switch (type) {
-    case 'org_join_request':
-      return `/org/${orgId}?tab=people&segment=requests`;
-    case 'org_role_change':
-      return `/org/${orgId}`;
-    case 'org_point_request':
-      return `/org/${orgId}/point-requests`;
-    case 'org_point_request_decided':
-    case 'org_points_awarded':
-      return `/org/${orgId}/points`;
-    default:
-      return `/org/${orgId}/profile`;
-  }
-}
 
 interface OrgListRow {
   id: number;
@@ -147,7 +111,7 @@ function NotificationRow({
 }: {
   item: Notification;
   onDelete: (id: number) => void;
-  /** Set for notifications that lead somewhere (LOOP-367's org types). */
+  /** Set for notifications that lead somewhere (routeForNotification). */
   onPress?: () => void;
 }) {
   const colors = useThemeColors();
@@ -427,13 +391,9 @@ export default function NotificationsScreen() {
     fetchNotifications();
   }, [token]);
 
-  // LOOP-367: see ORG_NOTIFICATION_TYPES.
+  // LOOP-367: see OFFICER_SIDE_TYPES.
   const openOrgNotification = async (item: Notification) => {
     if (!token) return;
-    if (item.org_id) {
-      openInTabs(orgNotificationPath(item.type, item.org_id));
-      return;
-    }
     const officerSide = OFFICER_SIDE_TYPES.has(item.type);
     try {
       const list = officerSide
@@ -447,10 +407,25 @@ export default function NotificationsScreen() {
           });
       const match = list.organizations.find((o) => o.name === item.title);
       if (!match) return;
-      openInTabs(orgNotificationPath(item.type, match.id));
+      const path = routeForNotification({ type: item.type, orgId: match.id });
+      if (path) openInTabs(path);
     } catch {
       // Offline or the list failed: the tap just doesn't navigate.
     }
+  };
+
+  /** The tap action for a row, or undefined when there is nowhere to go. */
+  const pressHandler = (item: Notification) => {
+    const path = routeForNotification({
+      type: item.type,
+      eventId: item.event_id,
+      orgId: item.org_id,
+    });
+    if (path) return () => openInTabs(path);
+    if (isOrgNotification(item.type) && !item.org_id) {
+      return () => void openOrgNotification(item);
+    }
+    return undefined;
   };
 
   const sections = groupByDate(notifications);
@@ -608,18 +583,7 @@ export default function NotificationsScreen() {
               sections={sections}
               keyExtractor={(item) => item.id.toString()}
               renderItem={({ item }) => (
-                <NotificationRow
-                  item={item}
-                  onDelete={handleDelete}
-                  onPress={
-                    ORG_NOTIFICATION_TYPES.has(item.type)
-                      ? () => void openOrgNotification(item)
-                      : item.type === 'event_feedback_request' && item.event_id
-                        ? // LOOP-375: the invitation to answer the event's form.
-                          () => openInTabs(`/event/${item.event_id}/feedback`)
-                        : undefined
-                  }
-                />
+                <NotificationRow item={item} onDelete={handleDelete} onPress={pressHandler(item)} />
               )}
               renderSectionHeader={({ section: { title } }) => (
                 <Text className="text-[13px] font-semibold text-lhlAccent px-5 pt-4 pb-2 bg-lhlBackgroundColor">
