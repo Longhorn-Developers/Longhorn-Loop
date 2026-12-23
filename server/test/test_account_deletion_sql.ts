@@ -146,6 +146,10 @@ describeOrSkip('account deletion cascade (LOOP-131)', () => {
       (${LEAVER}, ${EVENT_ORG}), (${LEAVER}, ${EVENT_SOLO}),
       (${BYSTANDER}, ${EVENT_ORG}), (${BYSTANDER}, ${EVENT_OTHER})`);
 
+    db.exec(`INSERT INTO feed_impressions (user_id, item_type, item_id, surface, position) VALUES
+      (${LEAVER}, 'event', ${EVENT_ORG}, 'home', 0),
+      (${BYSTANDER}, 'event', ${EVENT_ORG}, 'home', 0)`);
+
     db.exec(`INSERT INTO event_reports (user_id, event_id, reasons, description) VALUES
       (${LEAVER}, ${EVENT_OTHER}, '["spam"]', 'nope'),
       (${BYSTANDER}, ${EVENT_SOLO}, '["spam"]', 'also nope')`);
@@ -207,6 +211,7 @@ describeOrSkip('account deletion cascade (LOOP-131)', () => {
         'event_rsvps',
         'saved_events',
         'event_views',
+        'feed_impressions',
         'event_reports',
         'notifications',
         'user_socials',
@@ -281,6 +286,7 @@ describeOrSkip('account deletion cascade (LOOP-131)', () => {
       expect(count('event_rsvps WHERE user_id = ?', BYSTANDER)).toBe(3);
       expect(count('saved_events WHERE user_id = ?', BYSTANDER)).toBe(2);
       expect(count('event_views WHERE user_id = ?', BYSTANDER)).toBe(2);
+      expect(count('feed_impressions WHERE user_id = ?', BYSTANDER)).toBe(1);
       expect(count('event_reports WHERE user_id = ?', BYSTANDER)).toBe(1);
       expect(count('user_socials WHERE user_id = ?', BYSTANDER)).toBe(1);
       expect(count('user_majors WHERE user_id = ?', BYSTANDER)).toBe(1);
