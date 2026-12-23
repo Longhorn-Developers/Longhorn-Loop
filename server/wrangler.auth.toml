@@ -117,3 +117,13 @@ SAML_SIGN_IN_ENABLED = "false"
 #   npx wrangler secret put SAML_SP_KEY  -c wrangler.auth.toml < .saml-keys/sp-key.pem
 # /saml/metadata answers 503 until SAML_SP_CERT is set; /saml/login, /acs and
 # /token answer 503 until SAML_SP_KEY and JWT_SECRET are set too.
+
+# Keeps our own log lines (sign-ins counted by outcome, LOOP-405; how to read
+# them is in docs/ut-saml-sp.md). Invocation logs stay OFF: they record request
+# URLs, and /saml/login's can carry the ISO tester key.
+[observability]
+enabled = true
+
+[observability.logs]
+enabled = true
+invocation_logs = false

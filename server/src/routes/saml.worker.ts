@@ -289,6 +289,16 @@ samlRoutes.get('/acs', (c) =>
   ),
 );
 
+/**
+ * One structured line per finished /saml/acs, so Workers Logs can count
+ * sign-ins by outcome and a UT outage shows up as a spike (LOOP-405; the query
+ * is in docs/ut-saml-sp.md). `outcome` is "ok" or one of our own error codes.
+ * Never add anything about the person: no email, name or EID.
+ */
+function logAcsOutcome(outcome: string): void {
+  console.log(JSON.stringify({ event: 'saml_acs', outcome }));
+}
+
 samlRoutes.post('/acs', async (c) => {
   const cfg = signInConfig(c.env);
   if (!cfg) return page(c, 503, 'UT sign-in is not available', 'Please try again later.');
@@ -298,6 +308,7 @@ samlRoutes.post('/acs', async (c) => {
   if (!state) {
     // No (valid) state: sign-in took over 10 minutes, cookies were blocked,
     // or this POST wasn't started by us. No trusted return URL to use.
+    logAcsOutcome('NO_STATE');
     return page(
       c,
       400,
@@ -306,7 +317,10 @@ samlRoutes.post('/acs', async (c) => {
     );
   }
 
-  const fail = (code: string) => c.redirect(withParams(state.ret, { error: code }), 302);
+  const fail = (code: string) => {
+    logAcsOutcome(code);
+    return c.redirect(withParams(state.ret, { error: code }), 302);
+  };
 
   // A sign-in started just before the pause flipped. The state is valid, so
   // send the app an error (older builds show their generic "couldn't sign you
@@ -366,6 +380,7 @@ samlRoutes.post('/acs', async (c) => {
     },
     cfg.secret,
   );
+  logAcsOutcome('ok');
   return c.redirect(withParams(state.ret, { code }), 302);
 });
 

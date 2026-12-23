@@ -87,6 +87,18 @@ there before public launch.**
 | SP private key in the team password manager                        | **To do**                      |
 | Contacts in metadata (`SAML_SP_CONTACT_EMAIL`) — UT must-have      | Done (2026-12-16)              |
 
+## Monitoring
+
+Each finished `/saml/acs` logs one line, `{"event":"saml_acs","outcome":"..."}`, where `outcome` is
+`ok` or an error code. To see sign-ins by result: Cloudflare dashboard → Workers → `loop-auth` →
+Observability, filter `event = saml_acs`, group by `outcome`.
+
+- `IDP_STATUS` alone is people declining or missing a Duo push. A jump in it means trouble at UT.
+- `BAD_SIGNATURE` on every attempt means UT rotated its certificate (`SAML_IDP_CERT`).
+- No lines at all while people are trying means UT never posts back: its login page is down.
+
+The lines never contain an email, name or EID. Keep it that way.
+
 ## Not built yet
 
 - The app side: a "Sign in with UT" button, PKCE, and handling `longhornloop://auth/ut`.
