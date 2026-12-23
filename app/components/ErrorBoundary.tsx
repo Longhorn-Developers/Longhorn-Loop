@@ -8,15 +8,13 @@ import { MIN_TAP_TARGET } from '@/app/lib/sizing';
  *
  * WHY THIS EXISTS. In a release build an unhandled JS exception during render
  * is not a red box — it reaches the native exception handler and the app dies.
- * That is what "the app broke when I typed X" looks like from the outside, and
- * with `app/lib/monitoring.ts` still a documented no-op there is no trace
- * afterwards either. A boundary converts a class of hard crashes into a screen
+ * That is what "the app broke when I typed X" looks like from the outside. A
+ * boundary converts a class of hard crashes into a screen
  * the tester can describe and recover from, which is worth having regardless of
  * whether any individual throw is ever found and fixed.
  *
  * It is NOT a substitute for fixing the throw. Anything that lands here is a
- * bug; `captureError` is called so it starts reporting the moment monitoring
- * stops being a stub.
+ * bug, which is why it goes to `captureError`.
  *
  * `resetKeys` exists because the interesting failures are input-driven: if the
  * subtree blew up on one search query, the next query should get a fresh
@@ -57,8 +55,8 @@ export default class ErrorBoundary extends React.Component<Props, State> {
 
   componentDidCatch(error: unknown, info: React.ErrorInfo) {
     captureError(this.props.label, error);
-    // Kept even though monitoring is a stub: on a dev/TestFlight build this is
-    // the only place the component stack is ever printed.
+    // Monitoring never runs in a dev build, so this is where the component
+    // stack shows up there.
     console.error(`[ErrorBoundary:${this.props.label}]`, error, info?.componentStack);
   }
 
