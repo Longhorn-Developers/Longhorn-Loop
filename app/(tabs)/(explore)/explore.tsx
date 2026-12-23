@@ -383,7 +383,7 @@ export default function ExploreScreen() {
    * The org directory, a page at a time.
    *
    * GET /orgs/search grew a browse-all mode in LOOP-264. An OMITTED query
-   * means "the whole directory" server-side; a query that is present but
+   * means "every active org" server-side; a query that is present but
    * shorter than ORG_SEARCH_MIN_QUERY returns nothing, so `q` is only ever set
    * once the user has typed enough to search.
    *
