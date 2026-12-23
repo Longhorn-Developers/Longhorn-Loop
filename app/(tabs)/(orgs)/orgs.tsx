@@ -6,14 +6,15 @@
 // Discover (the whole directory). The two panels live in components/orgs/;
 // this screen is the header, the toggle and the one scroll view they share.
 //
-// A sideways swipe anywhere on the page switches between the two, with the
-// same slide a tap on the toggle plays (lib/useSwipeSwitch.ts): swipe left
-// for Discover, right for My Orgs.
+// A sideways swipe anywhere on the page switches between the two
+// (lib/useSwipeSwitch.ts): swipe left for Discover, right for My Orgs. A tap
+// on the toggle switches straight away and plays only the slide in.
 //
 // Discover stays mounted once visited rather than unmounting on every toggle,
 // so a half-typed search or a "Show more"-expanded list survives a glance at
 // My Orgs. My Orgs is kept mounted too, so switching back is instant.
 
+import * as haptics from '@/app/lib/haptics';
 import ProfileTabRow from '@/app/components/profile/ProfileTabRow';
 import { useTabBarOverlap } from '@/app/lib/glassTabBar';
 import DiscoverPanel from '@/app/components/orgs/DiscoverPanel';
@@ -114,7 +115,15 @@ export default function OrgsScreen() {
                   rebuilding My Orgs on every return was part of the hitch as
                   it slid in. */}
               <View style={{ display: tab === 'mine' ? 'flex' : 'none' }}>
-                <MyOrgsPanel token={token} onDiscover={() => onToggle('discover')} />
+                <MyOrgsPanel
+                  token={token}
+                  // Its own tick: this button used to get one from the slide's
+                  // completion, which a tap no longer waits for (useSwipeSwitch).
+                  onDiscover={() => {
+                    haptics.select();
+                    onToggle('discover');
+                  }}
+                />
               </View>
               {discoverVisited ? (
                 <View style={{ display: tab === 'discover' ? 'flex' : 'none' }}>

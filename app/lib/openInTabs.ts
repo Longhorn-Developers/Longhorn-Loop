@@ -23,6 +23,24 @@
 // What you lose is the root screen itself in the history (Back from the event
 // returns to the tab, not to Notifications); keeping it would mean moving
 // Notifications and Settings into the tabs too.
+//
+// One caller is NOT on the root stack: Profile's settings drawer renders the
+// same Settings screen INSIDE the Profile tab, and its "Manage" button goes
+// through here. From there dismissTo is actively harmful. expo-router resolves
+// a POP_TO down the focused chain — root, then the tab navigator, then the
+// Profile stack — and hands it to that stack, which has no org console to pop
+// to. StackRouter's POP_TO then falls back to REPLACING the current route, so
+// the stack goes from [profile] to [console] and the Profile screen is gone.
+// The console's Back (router.back) finds nothing to pop, bubbles to the tab
+// navigator, and backBehavior="history" switches to whatever tab you were on
+// before — the "Back takes me to the Orgs tab and Profile is stuck on the
+// console" bug. Aimed at the tab navigator instead ('/(tabs)/create'), the
+// POP_TO is unhandled and nothing happens at all.
+//
+// So when the focused chain already runs through (tabs), this navigates
+// instead: a NAVIGATE pushes onto the current tab's stack ([profile, console])
+// or switches tab, which is what a plain push would have done before the
+// tabs grew their own stacks.
 
 import { type Href, useRootNavigationState, useRouter } from 'expo-router';
 import { useCallback } from 'react';
@@ -38,6 +56,8 @@ type RouteLike = {
   state?: { index?: number; routes: RouteLike[] };
 };
 
+type StateLike = { index?: number; routes: RouteLike[] };
+
 /** Depth-first search for the (tabs) route anywhere in the navigation tree. */
 function findTabsRoute(routes: readonly RouteLike[] | undefined): RouteLike | undefined {
   for (const route of routes ?? []) {
@@ -49,7 +69,22 @@ function findTabsRoute(routes: readonly RouteLike[] | undefined): RouteLike | un
 }
 
 /**
- * Returns `open(path)`, for use on root-stack screens only.
+ * True when the FOCUSED chain from the root reaches (tabs): the caller is
+ * rendered inside a tab (Profile's settings drawer), not on a root-stack screen
+ * above the tabs. Walks the chain rather than checking the root's focused route
+ * by name because the root state can be wrapped in expo-router's internal slot
+ * route, so (tabs) may sit one level down.
+ */
+function isTabsFocused(state: StateLike | undefined): boolean {
+  const route = state?.routes[state.index ?? state.routes.length - 1];
+  if (!route) return false;
+  if (route.name === '(tabs)') return true;
+  return isTabsFocused(route.state);
+}
+
+/**
+ * Returns `open(path)`, for root-stack screens and for the Settings screen
+ * when Profile's drawer embeds it inside the tabs (see the header comment).
  *
  * `path` is the same string you'd give router.push — '/event/5',
  * '/org/3?tab=events'. A path that already names a tab ('/(tabs)/create') is
@@ -57,7 +92,7 @@ function findTabsRoute(routes: readonly RouteLike[] | undefined): RouteLike | un
  */
 export function useOpenInTabs(): (path: string) => void {
   const router = useRouter();
-  const rootState = useRootNavigationState() as unknown as { routes: RouteLike[] } | undefined;
+  const rootState = useRootNavigationState() as unknown as StateLike | undefined;
 
   return useCallback(
     (path: string) => {
@@ -81,6 +116,8 @@ export function useOpenInTabs(): (path: string) => void {
       // to this screen). A replace can't duplicate a navigator that isn't
       // there, and it keeps Back from returning to this screen.
       if (!tabsRoute) router.replace(target as Href);
+      // Already inside the tabs: push onto this tab's stack (see header).
+      else if (isTabsFocused(rootState)) router.navigate(target as Href);
       else router.dismissTo(target as Href);
     },
     [router, rootState],

@@ -89,7 +89,7 @@ import EyeIcon from '@/assets/images/eye.svg';
 import MegaphoneLineIcon from '@/assets/images/megaphone-line.svg';
 import PencilIcon from '@/assets/images/pencil.svg';
 import VerifiedIcon from '@/assets/images/verified.svg';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -243,6 +243,7 @@ export default function OrgConsoleScreen() {
   }>();
   const orgId = Number(params.id);
   const router = useRouter();
+  const queryClient = useQueryClient();
   const { data: onboarding } = useOnboarding();
   const token = onboarding.token || null;
 
@@ -307,6 +308,32 @@ export default function OrgConsoleScreen() {
     const next = resolveTab(params.tab);
     if (next !== tabRef.current) commitTab(next, { scroll: true, writeParam: false });
   }, [params.tab, commitTab]);
+
+  // The same for `?segment=`. A join-request notification tapped while this
+  // console is already open in the tab's stack REUSES the screen (StackRouter
+  // matches it by name) with new params, and the tab effect above stays quiet
+  // when the tab is unchanged — so an officer left on People > Officers never
+  // saw the request. Segment changes made here are written back to the param
+  // (setSegmentParam below), so a later link to the SAME segment still counts
+  // as a change. The first run is the mount, which useState already seeded.
+  const segmentSynced = useRef(false);
+  useEffect(() => {
+    if (!segmentSynced.current) {
+      segmentSynced.current = true;
+      return;
+    }
+    const segmentTab = resolveTab(params.tab ?? tabRef.current);
+    if (segmentTab === 'people' && isPeopleSegment(params.segment)) {
+      setPeopleSegment(params.segment);
+      // A reused Requests list would otherwise show its cached answer
+      // (OrgJoinRequestsSection note 5).
+      if (params.segment === 'requests') {
+        queryClient.invalidateQueries({ queryKey: orgKeys.joinRequestsAll(orgId) });
+      }
+    } else if (segmentTab === 'events' && isOrgEventTab(params.segment)) {
+      setEventSegment(params.segment);
+    }
+  }, [params.segment, params.tab, orgId, queryClient]);
 
   // contentOffset is only the pager's STARTING page. It used to be
   // `TABS.indexOf(tab) * pageWidth`, so every tab change re-sent it, and
@@ -396,6 +423,14 @@ export default function OrgConsoleScreen() {
   const navigate = (destination: OverviewDestination) => {
     if (destination.tab === 'people' && destination.segment) {
       setPeopleSegment(destination.segment);
+      router.setParams({ segment: destination.segment });
+      // The Overview row counts requests from /overview; the Requests list is
+      // its own cache entry. If the Requests segment is already showing,
+      // nothing remounts it, so refetch here or the row's "1 join request"
+      // lands on a stale "No pending requests" (OrgJoinRequestsSection note 5).
+      if (destination.segment === 'requests') {
+        queryClient.invalidateQueries({ queryKey: orgKeys.joinRequestsAll(orgId) });
+      }
     }
     // "Insights ready" opens Insights on that event (LOOP-381).
     if (destination.tab === 'insights' && destination.eventId) {
@@ -503,7 +538,10 @@ export default function OrgConsoleScreen() {
             orgId={orgId}
             token={token}
             segment={eventSegment}
-            onSegmentChange={setEventSegment}
+            onSegmentChange={(next) => {
+              setEventSegment(next);
+              router.setParams({ segment: next });
+            }}
             onOpenInsights={(eventId) => {
               setInsightsFilter(eventId);
               selectTab('insights');
@@ -517,7 +555,10 @@ export default function OrgConsoleScreen() {
             orgName={org?.name ?? ''}
             token={token}
             segment={peopleSegment}
-            onSegmentChange={setPeopleSegment}
+            onSegmentChange={(next) => {
+              setPeopleSegment(next);
+              router.setParams({ segment: next });
+            }}
             onLeft={() => router.back()}
           />
         );

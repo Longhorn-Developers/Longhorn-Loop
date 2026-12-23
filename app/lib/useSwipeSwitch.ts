@@ -6,8 +6,17 @@
 // a pan that, past a threshold, asks the screen to switch, and a short
 // slide-through so the switch reads as travelling in the swipe's direction:
 // the current view follows the finger a little, slides out, and the other one
-// slides in from the opposite side. The same slide runs for a tap on the
-// screen's own toggle (slideTo), so both ways of switching look alike.
+// slides in from the opposite side.
+//
+// A TAP on the screen's own toggle (slideTo) switches at once and only plays
+// the slide IN. It used to run the full slide-out first and switch from the
+// animation's completion callback, but that callback only fires when the
+// slide-out finishes uninterrupted (`done`), so anything that touched dragX in
+// those 110ms -- a stray pan update, a second tap, the gesture settling --
+// dropped the switch silently: the panel twitched, the haptic ticked, and the
+// tab stayed put. Testers read that as "the labels don't work, you have to
+// swipe". A tap is an explicit choice; it should never depend on an animation
+// finishing.
 //
 // MADE TO BE DELIBERATE. A sideways flick while scrolling should not throw you
 // onto the other view. So:
@@ -32,6 +41,7 @@
 import { useWindowDimensions } from 'react-native';
 import { Gesture } from 'react-native-gesture-handler';
 import {
+  cancelAnimation,
   Easing,
   runOnJS,
   useAnimatedStyle,
@@ -61,7 +71,7 @@ export function useSwipeSwitch({
 }: {
   /** Whether there is a view to go to in this direction. Read on the JS thread at render. */
   canSwipe: (direction: SwipeDirection) => boolean;
-  /** Switch the screen's state. Called at the midpoint of the slide. */
+  /** Switch the screen's state. Called between the slide out and the slide in (a tap has no slide out). */
   onSwitch: (direction: SwipeDirection) => void;
   activateAfter?: number;
   commitFraction?: number;
@@ -75,6 +85,16 @@ export function useSwipeSwitch({
   // 0 while the incoming view is being built (see finish), so it is never
   // seen half-rendered or parked on the wrong side.
   const veil = useSharedValue(1);
+
+  // Which switch is current. A tap bumps it; anything queued by an earlier
+  // switch -- a swipe's slide-out that finished just as the tap landed, or a
+  // slide-in still waiting on its frames -- checks it and stands down, so the
+  // LAST choice always wins and an old slide-in never unveils the wrong view.
+  // A shared value rather than a ref: the slide-out worklet reads it on the UI
+  // thread, and the React Compiler forbids refs reachable from render (the
+  // gesture closes over finish). Reads from JS are synchronous (runOnUISync),
+  // and only happen on a tap or a switch, never per frame.
+  const generation = useSharedValue(0);
 
   // Plain booleans for the worklets: they cannot call canSwipe themselves.
   const canLeft = canSwipe(-1);
@@ -91,15 +111,27 @@ export function useSwipeSwitch({
   // frames ran while React was still building the incoming view, which is the
   // stutter as it settled. Two animation frames: the first lets React commit,
   // the second lets that commit reach the screen.
-  const finish = (direction: SwipeDirection) => {
+  const enter = (direction: SwipeDirection) => {
+    const mine = generation.get();
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        if (mine === generation.get()) slideIn(direction);
+      }),
+    );
+  };
+
+  const finish = (direction: SwipeDirection, startedUnder: number) => {
+    // A tap came in after this swipe started; the tap's switch stands.
+    if (startedUnder !== generation.get()) return;
     haptics.select();
     onSwitch(direction);
-    requestAnimationFrame(() => requestAnimationFrame(() => slideIn(direction)));
+    enter(direction);
   };
 
   // Out in the swipe's direction, switch, then in from the other side.
   const slide = (direction: SwipeDirection, from: number) => {
     'worklet';
+    const startedUnder = generation.value;
     dragX.value = from;
     dragX.value = withTiming(
       direction * width * SLIDE_FRACTION,
@@ -107,15 +139,36 @@ export function useSwipeSwitch({
       (done) => {
         if (!done) return;
         veil.value = 0;
-        runOnJS(finish)(direction);
+        runOnJS(finish)(direction, startedUnder);
       },
     );
   };
 
-  /** The same slide for a tap on the screen's own toggle. */
+  /**
+   * A tap on the screen's own toggle: switch NOW, then slide the new view in
+   * (see the header for why this no longer waits on the slide-out). No haptic
+   * here -- the toggle ticks on press itself, and a second tick would double it.
+   */
   const slideTo = (direction: SwipeDirection) => {
     if (direction === -1 ? !canLeft : !canRight) return;
-    slide(direction, dragX.value);
+    // This tap is now the current switch (see `generation`).
+    const mine = generation.get() + 1;
+    generation.set(mine);
+    // Stop a swipe's slide-out in flight; cancelling it reports done=false, so
+    // its finish never runs. The cancel is queued to the UI thread, so a
+    // slide-out on its very last frame can still finish -- its finish then
+    // sees a stale generation and does nothing.
+    cancelAnimation(dragX);
+    // Hide the current view, and switch only on the next frame: veil.set from
+    // JS reaches the screen on the UI thread's next frame, and switching in
+    // the same tick could let React show the incoming view, centred and
+    // opaque, for one frame before the veil lands.
+    veil.set(0);
+    requestAnimationFrame(() => {
+      if (mine !== generation.get()) return; // a newer tap took over
+      onSwitch(direction);
+      enter(direction);
+    });
   };
 
   const gesture = Gesture.Pan()
