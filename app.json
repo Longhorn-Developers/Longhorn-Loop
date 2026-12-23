@@ -9,7 +9,7 @@
     "userInterfaceStyle": "automatic",
     "primaryColor": "#BF5700",
     "ios": {
-      "supportsTablet": true,
+      "supportsTablet": false,
       "bundleIdentifier": "org.longhorndevelopers.longhornloop",
       "buildNumber": "1",
       "infoPlist": {
