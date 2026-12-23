@@ -9,6 +9,7 @@ import {
 } from '../../../shared/utEmail';
 import { RESEND_COOLDOWN_MS } from '../../../shared/verificationCode';
 import { DEFAULT_EMAIL_FROM, type EmailMessage, sendEmail } from '../email/send';
+import { generateCode } from '../lib/generateCode';
 import { generateSessionToken } from '../lib/sessionToken';
 
 const MAX_ATTEMPTS = 5;
@@ -37,10 +38,6 @@ async function hashCode(code: string): Promise<string> {
   const hashBuffer = await crypto.subtle.digest('SHA-256', data);
   const hashArray = Array.from(new Uint8Array(hashBuffer));
   return hashArray.map((b) => b.toString(16).padStart(2, '0')).join('');
-}
-
-function generateCode(): string {
-  return Math.floor(100000 + Math.random() * 900000).toString();
 }
 
 // `isValidUTEmail` used to live here as `endsWith('@utexas.edu')`, which
@@ -142,7 +139,7 @@ async function issueVerificationCode(email: string, env: Env): Promise<void> {
     throw new Error('APP_REVIEW_CODE secret is not set');
   }
 
-  const code = isAppReview ? (env.APP_REVIEW_CODE as string) : generateCode();
+  const code = isAppReview ? (env.APP_REVIEW_CODE as string) : generateCode(6);
   const codeHash = await hashCode(code);
   const now = Date.now();
 

@@ -126,6 +126,7 @@ import {
   officerMembershipStatement,
   viewerMembership,
 } from '../lib/orgMemberships';
+import { generateCode } from '../lib/generateCode';
 import { listTiers, memberPointTotals, pointsEnabled, userPointsInOrgs } from '../lib/orgPoints';
 import { tierProgress } from '../../../shared/orgPoints';
 import { INSIGHT_RANGES, isInsightRange } from '../../../shared/orgInsights';
@@ -938,7 +939,7 @@ orgRoutes.post('/register/verify-president', async (c) => {
     );
   }
 
-  const code = String(Math.floor(1000 + Math.random() * 9000));
+  const code = generateCode(4);
   const key = orgVerificationKey(orgId, email);
   const expiresAt = Date.now() + 10 * 60 * 1000;
 
