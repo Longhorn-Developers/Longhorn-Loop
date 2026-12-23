@@ -25,8 +25,12 @@ CREATE TABLE IF NOT EXISTS users (
   profile_photo_url TEXT,
   -- Home building code from lib/utBuildings.ts (LOOP-340, migration 0044),
   -- e.g. 'GDC'. NULL = unset. Drives My Orgs' "N min walk from GDC".
-  home_building TEXT
+  home_building TEXT,
+  -- UT eduPersonPrincipalName, lowercase (LOOP-408, migration 0050). Set by
+  -- loop-auth on UT sign-in; how it finds the account when the email changes.
+  ut_eppn TEXT
 );
+CREATE UNIQUE INDEX IF NOT EXISTS idx_users_ut_eppn ON users(ut_eppn);
 
 -- Linked socials -- up to MAX_LINKED_SOCIALS (3) per user (LOOP-181).
 -- One row per (user, platform); the 3-max cap is enforced in the route
