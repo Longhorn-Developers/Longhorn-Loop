@@ -2486,46 +2486,41 @@ eventRoutes.post('/:id/rsvp', async (c) => {
     return c.json({ error: 'EVENT_NOT_FOUND' }, 404);
   }
 
-  const inserted = await c.env.DB.prepare(
-    `INSERT OR IGNORE INTO event_rsvps (user_id, event_id, status) VALUES (?, ?, ?)`,
-  )
-    .bind(userId, eventId, status)
-    .run();
-
-  // Counter deltas, applied in one UPDATE so going and maybe can't drift
-  // apart between two statements. Only a NEW row or a real status change
-  // moves anything, so re-POSTing the same RSVP doesn't inflate either count.
-  let goingDelta = 0;
-  let maybeDelta = 0;
-  if (inserted.meta.changes > 0) {
-    if (status === 'going') goingDelta = 1;
-    else maybeDelta = 1;
-  } else {
-    // The `status <> ?` guard is the switch's idempotency: two racing requests
-    // for the same switch cannot both see a change and double-move the count.
-    const switched = await c.env.DB.prepare(
-      `UPDATE event_rsvps SET status = ? WHERE user_id = ? AND event_id = ? AND status <> ?`,
-    )
-      .bind(status, userId, eventId, status)
-      .run();
-    if (switched.meta.changes > 0) {
-      goingDelta = status === 'going' ? 1 : -1;
-      maybeDelta = -goingDelta;
-    }
-  }
-
-  if (goingDelta !== 0 || maybeDelta !== 0) {
-    await c.env.DB.prepare(
+  // One batch, so the RSVP row and both counters commit together or not at all
+  // (LOOP-353). A batch is a transaction, so racing requests can't both see the
+  // same change and double-move a count. ORDER MATTERS:
+  //   1. move the counters if this is a switch -- read from the row BEFORE 2
+  //      changes it
+  //   2. switch the row (`status <> ?` makes a repeat a no-op)
+  //   3. insert it if there was none
+  //   4. count it, only if 3 inserted (`changes()` is the statement just before)
+  // Re-POSTing the same RSVP therefore moves nothing.
+  const goingStep = status === 'going' ? 1 : -1;
+  const [switched, , , added] = await c.env.DB.batch([
+    c.env.DB.prepare(
       `UPDATE events
           SET rsvp_count  = MAX(rsvp_count + ?, 0),
               maybe_count = MAX(maybe_count + ?, 0)
-        WHERE id = ?`,
-    )
-      .bind(goingDelta, maybeDelta, eventId)
-      .run();
-  }
+        WHERE id = ?
+          AND EXISTS (SELECT 1 FROM event_rsvps
+                       WHERE user_id = ? AND event_id = ? AND status <> ?)`,
+    ).bind(goingStep, -goingStep, eventId, userId, eventId, status),
+    c.env.DB.prepare(
+      `UPDATE event_rsvps SET status = ? WHERE user_id = ? AND event_id = ? AND status <> ?`,
+    ).bind(status, userId, eventId, status),
+    c.env.DB.prepare(
+      `INSERT OR IGNORE INTO event_rsvps (user_id, event_id, status) VALUES (?, ?, ?)`,
+    ).bind(userId, eventId, status),
+    c.env.DB.prepare(
+      `UPDATE events
+          SET rsvp_count  = rsvp_count + ?,
+              maybe_count = maybe_count + ?
+        WHERE id = ? AND changes() > 0`,
+    ).bind(status === 'going' ? 1 : 0, status === 'maybe' ? 1 : 0, eventId),
+  ]);
+  const nowGoing = status === 'going' && (switched.meta.changes > 0 || added.meta.changes > 0);
 
-  if (goingDelta > 0) {
+  if (nowGoing) {
     // Headcount milestones for the hosting org's officers (LOOP-345). Here,
     // where rsvp_count was just raised, and only when it was -- a repeat RSVP
     // changes nothing an officer needs to hear. Never fails the RSVP: the
@@ -2554,27 +2549,22 @@ eventRoutes.delete('/:id/rsvp', async (c) => {
   }
 
   // Which counter this RSVP sits in (LOOP-360): a Maybe leaving must not take
-  // a Going with it.
-  const current = await c.env.DB.prepare(
-    'SELECT status FROM event_rsvps WHERE user_id = ? AND event_id = ?',
-  )
-    .bind(userId, eventId)
-    .first<{ status: string | null }>();
-
-  const deleted = await c.env.DB.prepare(
-    `DELETE FROM event_rsvps WHERE user_id = ? AND event_id = ?`,
-  )
-    .bind(userId, eventId)
-    .run();
-
-  // Only decrement when a row was actually removed, so a repeat DELETE can't
-  // drive a count negative.
-  if (deleted.meta.changes > 0) {
-    const counter = current?.status === 'maybe' ? 'maybe_count' : 'rsvp_count';
-    await c.env.DB.prepare(`UPDATE events SET ${counter} = MAX(${counter} - 1, 0) WHERE id = ?`)
-      .bind(eventId)
-      .run();
-  }
+  // a Going with it. The counters are read off the row and moved BEFORE it is
+  // deleted, in one batch (LOOP-353). No row means no update, so a repeat
+  // DELETE can't drive a count negative.
+  await c.env.DB.batch([
+    c.env.DB.prepare(
+      `UPDATE events
+          SET rsvp_count = MAX(rsvp_count - (r.status IS NOT 'maybe'), 0),
+              maybe_count = MAX(maybe_count - (r.status IS 'maybe'), 0)
+         FROM (SELECT status FROM event_rsvps WHERE user_id = ? AND event_id = ?) AS r
+        WHERE events.id = ?`,
+    ).bind(userId, eventId, eventId),
+    c.env.DB.prepare(`DELETE FROM event_rsvps WHERE user_id = ? AND event_id = ?`).bind(
+      userId,
+      eventId,
+    ),
+  ]);
 
   return c.json({ ok: true });
 });
@@ -2686,17 +2676,15 @@ eventRoutes.post('/:id/view', async (c) => {
         ? rawSource
         : 'other';
 
-  const inserted = await c.env.DB.prepare(
-    `INSERT OR IGNORE INTO event_views (user_id, event_id, source) VALUES (?, ?, ?)`,
-  )
-    .bind(userId, eventId, source)
-    .run();
-
-  if (inserted.meta.changes > 0) {
-    await c.env.DB.prepare(`UPDATE events SET view_count = view_count + 1 WHERE id = ?`)
-      .bind(eventId)
-      .run();
-  }
+  // Batched so the view and its count commit together (LOOP-353).
+  await c.env.DB.batch([
+    c.env.DB.prepare(
+      `INSERT OR IGNORE INTO event_views (user_id, event_id, source) VALUES (?, ?, ?)`,
+    ).bind(userId, eventId, source),
+    c.env.DB.prepare(
+      `UPDATE events SET view_count = view_count + 1 WHERE id = ? AND changes() > 0`,
+    ).bind(eventId),
+  ]);
 
   return c.json({ ok: true });
 });

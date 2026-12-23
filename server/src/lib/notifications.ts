@@ -8,8 +8,8 @@
 //   notificationStatement   one row as a statement, for a caller whose row has
 //                           to commit or roll back with its own writes
 //
-// The one exception is lib/orgDeletion.ts, which derives its recipients and
-// rows in a single INSERT ... SELECT.
+// The exceptions are lib/orgDeletion.ts and the reminder job in worker.ts,
+// which derive their recipients and rows in a single INSERT ... SELECT.
 //
 // SETTINGS are not checked here. Each caller's recipient query already applies
 // the ones that exist, joined against the data it is selecting from.
