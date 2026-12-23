@@ -124,7 +124,7 @@ taxonomy vectors in Vectorize) with `lib/classifier.ts` keyword matching as the 
 record `source` (`semantic` | `keyword`) and `score`.
 
 Scrapers are registered in `server/src/scrapers/registry.ts` — adding one is a new file plus a line
-there. `hornslink` (events) is currently disabled as too noisy; `hornslinkOrgs` is a separate
+there. `hornslink` (events) stores one date per series to cut noise; `hornslinkOrgs` is a separate
 orgs-only scraper on the daily cron. `manual` entries are exposed at `POST /events/scrape/:name` for
 testing and should not be called in production.
 

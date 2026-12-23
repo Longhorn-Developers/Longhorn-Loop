@@ -9,10 +9,9 @@
 // CREATION ONLY. An edit to an event is LOOP-320's "event changed" notification,
 // not a new post, so PATCH /events/:id never calls this.
 //
-// SCRAPED EVENTS DON'T FIRE THIS (LOOP-310). Only the disabled HornsLink
-// scraper ever set host_organization_id, so today an event has an org only when
-// an org member posts it in the app. That is correct, not a gap in this file,
-// but it means the feature is quiet until LOOP-310 is decided.
+// SCRAPED EVENTS DON'T FIRE THIS (LOOP-310). HornsLink events do have a host
+// org, but they arrive in bulk every six hours and through ingest, not the
+// create route. Followers hear about what the org posts in the app itself.
 //
 // NOT YET: collapsing several posts within an hour into one "posted 3 new
 // events" notification (LOOP-344 step 5, which the ticket allows to follow
