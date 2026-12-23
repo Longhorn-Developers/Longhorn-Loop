@@ -55,7 +55,11 @@ export default function SettingsEntryScreen({ onBack }: SettingsEntryScreenProps
   const router = useRouter();
   // /settings is a root-stack screen, so tab routes open via useOpenInTabs,
   // not router.push (app/lib/openInTabs.ts: a push would duplicate the tabs).
-  // In Profile's drawer it resolves to the Profile tab's own stack.
+  // In Profile's drawer this screen is INSIDE the Profile tab, and the helper
+  // pushes onto that tab's stack instead of dismissing — dismissTo from here
+  // replaced the Profile screen with the console, so Back jumped to another
+  // tab. Back from the console returns to this drawer, like the drawer's other
+  // links.
   const openInTabs = useOpenInTabs();
   const { data: onboarding } = useOnboarding();
   const token = onboarding.token || null;

@@ -1,12 +1,12 @@
 import AuthGate from './components/AuthGate';
 import { Baloo2_400Regular, Baloo2_700Bold } from '@expo-google-fonts/baloo-2';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { focusManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
 import * as NativeSplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
-import { View } from 'react-native';
+import { AppState, Platform, View } from 'react-native';
 import './globals.css';
 import AnimatedSplash from './components/AnimatedSplash';
 import { OnboardingProvider } from './context/OnboardingContext';
@@ -26,6 +26,23 @@ const queryClient = new QueryClient({
     },
   },
 });
+
+// Refetch stale queries when the app comes back to the foreground.
+//
+// TanStack's focus signal is the browser's `visibilitychange`, which does not
+// exist on iOS / Android, so on native nothing on screen ever refreshed after
+// the app sat in the background: an officer who reopened the app to a "1 join
+// request" push still saw the list cached before the request existed. This is
+// TanStack's documented React Native wiring; web keeps its default listener.
+// Only queries past staleTime refetch, so a quick app switch costs nothing.
+if (Platform.OS !== 'web') {
+  focusManager.setEventListener((handleFocus) => {
+    const subscription = AppState.addEventListener('change', (status) => {
+      handleFocus(status === 'active');
+    });
+    return () => subscription.remove();
+  });
+}
 
 // Prevent the native splash screen from auto-hiding before assets are loaded
 NativeSplashScreen.preventAutoHideAsync();

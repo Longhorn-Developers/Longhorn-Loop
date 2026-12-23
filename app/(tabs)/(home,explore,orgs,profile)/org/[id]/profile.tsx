@@ -98,6 +98,7 @@ import OpenLinkModal, { useOpenLinkGuard } from '@/app/components/modals/OpenLin
 import { getSocialPlatformUI, type LinkedSocial } from '@/app/lib/socialPlatforms';
 import ArrowLeftIcon from '@/assets/images/arrow-left.svg';
 import CheckmarkIcon from '@/assets/images/checkmark.svg';
+import ClockIcon from '@/assets/images/clock.svg';
 import FollowCheckIcon from '@/assets/images/check-selected.svg';
 import VerifiedIcon from '@/assets/images/verified.svg';
 import {
@@ -658,17 +659,33 @@ export default function PublicOrgProfileScreen() {
   // whether they were following.
   const primaryIsFollowing = !isTeam && membershipPrimary === null && isFollowing;
   const followCheck = <FollowCheckIcon width={12} height={9} color={colors.accent} />;
+  // "Pending" (a join request waiting on an admin) gets the same brand tint
+  // and accent text, so it reads as "you did this" rather than as a dead grey
+  // button — on dark mode the grey outline was close to invisible and testers
+  // couldn't tell their request had gone through. It stops short of
+  // Following's look on purpose: no orange border, and a clock instead of the
+  // check, because nothing has been confirmed yet. The border stays (in the
+  // tint colour) so the button keeps the same box as every other state.
+  const primaryIsPending = !isTeam && membershipState === 'pending' && membershipPrimary !== null;
+  const pendingClock = <ClockIcon width={14} height={14} color={colors.accent} />;
   const primaryBox = primaryIsFollowing
     ? 'border border-lhlBurntOrange bg-lhlBrandTint'
-    : primary.filled
-      ? 'bg-lhlBurntOrange'
-      : 'border border-lhlDivider bg-lhlSurface';
-  const primaryText = primaryIsFollowing
-    ? 'text-lhlAccent'
-    : primary.filled
-      ? 'text-white'
-      : 'text-lhlSecondaryTextGrey';
-  const primaryIcon = primaryIsFollowing ? followCheck : primary.icon;
+    : primaryIsPending
+      ? 'border border-lhlBrandTint bg-lhlBrandTint'
+      : primary.filled
+        ? 'bg-lhlBurntOrange'
+        : 'border border-lhlDivider bg-lhlSurface';
+  const primaryText =
+    primaryIsFollowing || primaryIsPending
+      ? 'text-lhlAccent'
+      : primary.filled
+        ? 'text-white'
+        : 'text-lhlSecondaryTextGrey';
+  const primaryIcon = primaryIsFollowing
+    ? followCheck
+    : primaryIsPending
+      ? pendingClock
+      : primary.icon;
   // Secondary Follow: orange outline while unfollowed, so it reads as an
   // action next to a grey Share/Member button; tinted with a check once
   // followed.

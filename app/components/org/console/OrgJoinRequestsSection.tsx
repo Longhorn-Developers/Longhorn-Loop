@@ -27,6 +27,20 @@
 // 4. The question shown above each answer is the org's CURRENT question —
 //    requests do not store the question they answered. If an admin rewords it
 //    mid-term, old answers sit under the new wording.
+//
+// 5. THE QUEUE IS REFETCHED EVERY TIME IT IS SHOWN. Requests are created by
+//    OTHER people, so nothing on the officer's device ever invalidates this
+//    list -- only their own approve/decline did. Meanwhile the "1 join
+//    request" badge (OfficerSummaryCard, My Orgs, the Overview row) reads a
+//    different cache entry, GET /orgs/:id/overview, which refetches whenever
+//    it is stale. So the badge showed the new request and tapping it opened
+//    this list straight from a cached empty answer: "No pending requests".
+//    React Query on native has no window-focus signal to fix that on its own.
+//    Hence refetchOnMount: 'always' (switching to the Requests segment mounts
+//    this section) and a refetch when the console screen regains focus (Back
+//    from Join method, or a notification reopening the same console). And a
+//    refetch that is still running, or failed, is never shown as an empty
+//    queue: that is a spinner or an error with Retry.
 
 import { ConsoleButton, InitialsAvatar, Pill } from '@/app/components/org/console/ConsoleUi';
 import { describeError } from '@/app/components/org/console/OrgOfficersSection';
@@ -44,8 +58,8 @@ import { useThemeColors } from '@/app/lib/themeColors';
 import ChevronRightIcon from '@/assets/images/chevron-right.svg';
 import PeopleIcon from '@/assets/images/people.svg';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useRouter } from 'expo-router';
-import React, { useState } from 'react';
+import { useFocusEffect, useRouter } from 'expo-router';
+import React, { useCallback, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 
 /** "In-app request · 1 question" — the Join method row's summary line. */
@@ -179,7 +193,22 @@ export default function OrgJoinRequestsSection({
     queryKey: orgKeys.joinRequests(orgId, 'pending'),
     queryFn: () => fetchStatus('pending'),
     enabled,
+    // Note 5.
+    refetchOnMount: 'always',
   });
+
+  // Note 5. useFocusEffect also fires on the first focus, which the mount
+  // fetch above already covers, so the first call is skipped.
+  const focusedOnce = useRef(false);
+  useFocusEffect(
+    useCallback(() => {
+      if (!focusedOnce.current) {
+        focusedOnce.current = true;
+        return;
+      }
+      if (enabled) queryClient.invalidateQueries({ queryKey: orgKeys.joinRequestsAll(orgId) });
+    }, [enabled, orgId, queryClient]),
+  );
   const approved = useQuery({
     queryKey: orgKeys.joinRequests(orgId, 'approved'),
     queryFn: () => fetchStatus('approved'),
@@ -225,7 +254,28 @@ export default function OrgJoinRequestsSection({
     (a, b) => (b.reviewed_at ?? '').localeCompare(a.reviewed_at ?? ''),
   );
   const list = view === 'pending' ? (pending.data?.requests ?? []) : history;
-  const loading = view === 'pending' ? pending.isLoading : approved.isLoading || declined.isLoading;
+  // Note 5: an empty answer still being refetched -- or paused, waiting for
+  // the network or for the app to come back to the foreground -- is not
+  // "no requests" yet. (In React Query v5 a paused fetch is neither isLoading
+  // nor isFetching.)
+  const unsettled = (q: { isFetching: boolean; fetchStatus: string }) =>
+    q.isFetching || q.fetchStatus === 'paused';
+  const loading =
+    view === 'pending'
+      ? pending.isLoading || (unsettled(pending) && list.length === 0)
+      : approved.isLoading ||
+        declined.isLoading ||
+        ((unsettled(approved) || unsettled(declined)) && list.length === 0);
+  // Note 5: a failed fetch used to fall through to the empty state.
+  const loadFailed = view === 'pending' ? pending.isError : approved.isError || declined.isError;
+  const loadError = view === 'pending' ? pending.error : (approved.error ?? declined.error);
+  const retryLoad = () => {
+    if (view === 'pending') pending.refetch();
+    else {
+      approved.refetch();
+      declined.refetch();
+    }
+  };
   const question = settings.data?.settings.join_question ?? null;
 
   return (
@@ -281,6 +331,22 @@ export default function OrgJoinRequestsSection({
 
         {loading ? (
           <ActivityIndicator color={colors.brand} />
+        ) : loadFailed && list.length === 0 ? (
+          <View
+            className="items-center rounded-[16px] border border-lhlBorderSoft bg-lhlSurface px-[16px] py-[24px]"
+            style={elevation.card}
+          >
+            <Text className="font-roboto-semibold text-center text-[16px] text-lhlInk">
+              {describeError(loadError, 'Could not load requests.')}
+            </Text>
+            <Pressable
+              accessibilityRole="button"
+              onPress={retryLoad}
+              className="mt-[8px] min-h-tap justify-center"
+            >
+              <Text className="font-roboto text-control text-lhlAccent">Try again</Text>
+            </Pressable>
+          </View>
         ) : list.length === 0 ? (
           <View
             className="items-center rounded-[16px] border border-lhlBorderSoft bg-lhlSurface px-[16px] py-[24px]"
