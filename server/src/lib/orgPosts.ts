@@ -141,11 +141,15 @@ function visibility(viewer: PostViewer): { sql: string; binds: unknown[] } {
     return { sql: `p.published_at IS NOT NULL AND p.audience = 'all'`, binds: [] };
   }
   return {
-    sql: `p.published_at IS NOT NULL AND (p.audience = 'all'
+    // A post this person reported leaves their feed at once (routes/reports).
+    sql: `p.published_at IS NOT NULL AND NOT EXISTS (
+                  SELECT 1 FROM content_reports cr
+                   WHERE cr.target_type = 'post' AND cr.target_id = p.id AND cr.user_id = ?)
+            AND (p.audience = 'all'
             OR (p.audience = 'going' AND EXISTS (
                   SELECT 1 FROM event_rsvps r
                    WHERE r.event_id = p.event_id AND r.user_id = ? AND r.status = 'going')))`,
-    binds: [viewer.userId],
+    binds: [viewer.userId, viewer.userId],
   };
 }
 

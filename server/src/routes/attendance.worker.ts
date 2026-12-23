@@ -416,9 +416,17 @@ attendanceRoutes.get('/:id/attendance', async (c) => {
 
 // GET /events/:id/attendance/search?q= -- find a walk-in to check in.
 //
-// Walk-ins must be existing Loop users, found by name or UT email. Team-only,
-// like the roster, because it returns emails. At least two characters, at
-// most 20 results: this is a picker, not a directory.
+// Walk-ins must be existing Loop users, found by name or UT email. At least
+// two characters, at most 20 results: this is a picker, not a directory.
+//
+// It searches EVERY Loop user, so what it reveals depends on whether the
+// person already has something to do with this org: an RSVP or check-in for
+// this event, or an active membership or officer role. Those are people whose
+// email the team can already see on the roster and the People tab. For anyone
+// else the email comes back empty, and only the complete address matches them
+// by email -- otherwise two typed letters hand any officer of any org a list
+// of students' addresses, and a partial match confirms one a letter at a time.
+// Name, class year and major are still enough to pick the right person.
 attendanceRoutes.get('/:id/attendance/search', async (c) => {
   const team = await requireEventTeam(c);
   if (!team.ok) return c.json({ error: team.error }, team.status);
@@ -426,21 +434,45 @@ attendanceRoutes.get('/:id/attendance/search', async (c) => {
   const q = (c.req.query('q') ?? '').trim().toLowerCase();
   if (q.length < 2) return c.json({ users: [] });
   const needle = `%${escapeLike(q)}%`;
+  const orgId = team.event.host_organization_id;
 
   const { results } = await c.env.DB.prepare(
-    `SELECT u.id, u.first_name, u.last_name, u.email, u.avatar, u.avatar_config,
+    `WITH known AS (
+       SELECT user_id FROM event_rsvps WHERE event_id = ?
+       UNION
+       SELECT user_id FROM event_attendance WHERE event_id = ?
+       UNION
+       SELECT user_id FROM org_memberships WHERE org_id = ? AND status = 'active'
+       UNION
+       SELECT user_id FROM org_members WHERE org_id = ?
+     )
+     SELECT u.id, u.first_name, u.last_name,
+            CASE WHEN k.user_id IS NULL THEN '' ELSE u.email END AS email,
+            u.avatar, u.avatar_config,
             u.profile_photo_url, ${USER_YEAR_AND_MAJOR_SQL},
             r.status AS rsvp_status,
             a.checked_in_at
        FROM users u
+       LEFT JOIN known k ON k.user_id = u.id
        LEFT JOIN event_rsvps r ON r.event_id = ? AND r.user_id = u.id
        LEFT JOIN event_attendance a ON a.event_id = ? AND a.user_id = u.id
       WHERE lower(u.first_name || ' ' || u.last_name) LIKE ? ESCAPE '\\'
-         OR lower(u.email) LIKE ? ESCAPE '\\'
+         OR lower(u.email) = ?
+         OR (k.user_id IS NOT NULL AND lower(u.email) LIKE ? ESCAPE '\\')
       ORDER BY u.first_name COLLATE NOCASE ASC, u.last_name COLLATE NOCASE ASC, u.id ASC
       LIMIT 20`,
   )
-    .bind(team.event.id, team.event.id, needle, needle)
+    .bind(
+      team.event.id,
+      team.event.id,
+      orgId,
+      orgId,
+      team.event.id,
+      team.event.id,
+      needle,
+      q,
+      needle,
+    )
     .all();
 
   return c.json({

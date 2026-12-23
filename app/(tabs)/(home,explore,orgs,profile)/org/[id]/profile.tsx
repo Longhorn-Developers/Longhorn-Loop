@@ -45,7 +45,7 @@
 //     private needs abuse limits and an officer delivery path decided first
 //     (LOOP-337). The social squares, "Email the org" and officer titles from
 //     the same ticket ARE built -- see SocialSquares and OrgPeopleTab.
-//   * Hide / Report / Block in the ••• sheet (LOOP-339; Mute is built, see
+//   * Hide / Block in the ••• sheet (LOOP-339; Mute and Report are built, see
 //     OrgActionSheet).
 //
 // The Updates tab (LOOP-338) is built: OrgUpdatesTab. It shows only once
@@ -1129,6 +1129,7 @@ export default function PublicOrgProfileScreen() {
           org={org ? { id: org.id, name: org.name } : undefined}
           onOpenNotifications={() => setNotificationsOpen(true)}
           mute={muteControl}
+          onReport={token && !isTeam ? () => router.push(`/report/org/${orgId}`) : undefined}
         />
 
         <OpenLinkModal {...openLink.modalProps} />

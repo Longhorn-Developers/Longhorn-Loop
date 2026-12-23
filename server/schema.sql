@@ -104,6 +104,17 @@ CREATE TABLE IF NOT EXISTS verification_codes (
   last_sent_at INTEGER NOT NULL
 );
 
+-- Sign-in code sends in the last hour, for the per-address and per-network
+-- limits (migration 0051, src/lib/codeSendLimits.ts). `key` is an HMAC, never
+-- the email or IP itself.
+CREATE TABLE IF NOT EXISTS auth_code_sends (
+  id      INTEGER PRIMARY KEY AUTOINCREMENT,
+  key     TEXT    NOT NULL,
+  sent_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_auth_code_sends_key ON auth_code_sends(key, sent_at);
+CREATE INDEX IF NOT EXISTS idx_auth_code_sends_sent ON auth_code_sends(sent_at);
+
 -- Organizations -- scraped from HornsLink
 CREATE TABLE IF NOT EXISTS organizations (
   id INTEGER PRIMARY KEY,
@@ -839,6 +850,22 @@ CREATE TABLE IF NOT EXISTS event_reports (
 );
 
 CREATE INDEX IF NOT EXISTS idx_event_reports_event ON event_reports(event_id);
+
+-- Reports about people, organizations and org posts (migration 0052,
+-- routes/reports.worker.ts). target_id has no foreign key: it points at three
+-- tables. `snapshot` is what the target said when it was reported.
+CREATE TABLE IF NOT EXISTS content_reports (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  target_type TEXT    NOT NULL CHECK (target_type IN ('user', 'org', 'post')),
+  target_id   INTEGER NOT NULL,
+  reasons     TEXT    NOT NULL,  -- JSON array of codes from shared/reports.ts
+  description TEXT    NOT NULL,
+  snapshot    TEXT,
+  created_at  TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  UNIQUE (user_id, target_type, target_id)
+);
+CREATE INDEX IF NOT EXISTS idx_content_reports_target ON content_reports(target_type, target_id);
 
 -- LOOP-350: one row per item a feed response returned. This is the
 -- denominator for click-through rate and the source of negative examples.

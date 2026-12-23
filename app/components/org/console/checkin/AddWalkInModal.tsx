@@ -2,8 +2,9 @@
 //
 // Walk-ins must be existing Loop users (LOOP-359 brief), found by name or UT
 // email through GET /events/:id/attendance/search — at least two characters,
-// at most 20 results, team-only because it returns emails. The server picks
-// the method: 'manual' for someone with an RSVP, 'walk_in' for someone
+// at most 20 results, team-only. The server leaves the email empty for people
+// with no RSVP, check-in or membership here, and matches them by email only on
+// the complete address. The server picks the method: 'manual' for someone with an RSVP, 'walk_in' for someone
 // without, so the picker does not ask.
 //
 // Each result reads "Computer Science · Senior · email" (personLine): two
@@ -75,13 +76,13 @@ export default function AddWalkInModal({
       onDismiss={onClose}
       wide
       title="Add walk-in"
-      body="Search by name or UT email. They need a Loop account."
+      body="Search by name or full UT email. They need a Loop account."
       actions={<ModalAction label="Done" variant="outline" fullWidth onPress={onClose} />}
     >
       <TextInputField
         value={query}
         onChangeText={setQuery}
-        placeholder="Name or email"
+        placeholder="Name or full email"
         autoCapitalize="none"
         autoCorrect={false}
         height={44}

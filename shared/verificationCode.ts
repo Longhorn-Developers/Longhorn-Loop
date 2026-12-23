@@ -16,10 +16,13 @@
  * explaining it is what made testers tap Resend, hit the cooldown again, and
  * conclude the app was broken. At 10 the wait is barely noticeable.
  *
- * At 10s this is a double-tap guard, not much of an email-abuse control: one
- * address can be sent ~6 codes a minute. That matters more than usual on a
- * channel where UT's Proofpoint gateway has already rejected one sending
- * domain. If sends need capping, add a per-address hourly limit rather than
- * raising this — a longer wait is exactly what LOOP-302 was about.
+ * At 10s this is a double-tap guard, not an email-abuse control. The hourly
+ * limits per address and per network are in server/src/lib/codeSendLimits.ts;
+ * tighten those rather than raising this — a longer wait is exactly what
+ * LOOP-302 was about.
  */
 export const RESEND_COOLDOWN_MS = 10 * 1000;
+
+/** Shown for TOO_MANY_CODES: the hourly limit for this network, not this person. */
+export const TOO_MANY_CODES_MESSAGE =
+  'Too many codes were requested from this network. Please try again in a little while.';

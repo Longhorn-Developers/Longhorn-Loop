@@ -9,6 +9,7 @@ import {
 } from '../../../shared/utEmail';
 import { RESEND_COOLDOWN_MS } from '../../../shared/verificationCode';
 import { DEFAULT_EMAIL_FROM, type EmailMessage, sendEmail } from '../email/send';
+import { claimCodeSend } from '../lib/codeSendLimits';
 import { generateCode } from '../lib/generateCode';
 import { generateSessionToken } from '../lib/sessionToken';
 
@@ -204,6 +205,22 @@ async function issueVerificationCode(email: string, env: Env): Promise<void> {
   }
 }
 
+/**
+ * The 429 for a spent hourly limit (lib/codeSendLimits.ts).
+ *
+ * Per address it reuses RESEND_TOO_SOON: this person has already been sent
+ * several codes, and every shipped client answers that error by opening the
+ * code screen with Resend locked for retryAfterMs. Per IP nothing has been
+ * sent to them, so that screen would be a lie, and it gets its own error.
+ */
+function codeLimitResponse(claim: {
+  limit: 'email' | 'ip';
+  retryAfterMs: number;
+}): [{ error: string; retryAfterMs: number }, 429] {
+  const error = claim.limit === 'email' ? 'RESEND_TOO_SOON' : 'TOO_MANY_CODES';
+  return [{ error, retryAfterMs: claim.retryAfterMs }, 429];
+}
+
 // POST /auth/send-code
 authRoutes.post('/send-code', async (c) => {
   const { email, mode } = await c.req.json();
@@ -262,9 +279,24 @@ authRoutes.post('/send-code', async (c) => {
     return c.json({ error: 'RESEND_TOO_SOON', retryAfterMs: remainingMs }, 429);
   }
 
+  // The reviewer address is never emailed, so there is nothing to limit.
+  const claim =
+    normalizedEmail === APP_REVIEW_EMAIL
+      ? null
+      : await claimCodeSend(
+          c.env.DB,
+          c.env.JWT_SECRET,
+          normalizedEmail,
+          c.req.header('CF-Connecting-IP'),
+        );
+  if (claim && !claim.allowed) return c.json(...codeLimitResponse(claim));
+
   try {
     await issueVerificationCode(normalizedEmail, c.env);
   } catch (error) {
+    // Nothing was delivered, so it must not count (LOOP-255: an outage of ours
+    // never locks someone out).
+    await claim?.release();
     console.error('Could not send verification code to', normalizedEmail, error);
     return c.json(
       {
@@ -380,9 +412,24 @@ authRoutes.post('/resend-code', async (c) => {
     return c.json({ error: 'RESEND_TOO_SOON', retryAfterMs: remainingMs }, 429);
   }
 
+  // The reviewer address is never emailed, so there is nothing to limit.
+  const claim =
+    normalizedEmail === APP_REVIEW_EMAIL
+      ? null
+      : await claimCodeSend(
+          c.env.DB,
+          c.env.JWT_SECRET,
+          normalizedEmail,
+          c.req.header('CF-Connecting-IP'),
+        );
+  if (claim && !claim.allowed) return c.json(...codeLimitResponse(claim));
+
   try {
     await issueVerificationCode(normalizedEmail, c.env);
   } catch (error) {
+    // Nothing was delivered, so it must not count (LOOP-255: an outage of ours
+    // never locks someone out).
+    await claim?.release();
     console.error('Could not resend verification code to', normalizedEmail, error);
     return c.json(
       {
