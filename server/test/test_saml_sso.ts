@@ -19,7 +19,7 @@ import {
   createCipheriv,
 } from 'node:crypto';
 import { inflateRawSync } from 'node:zlib';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { SignedXml } from 'xml-crypto';
 import { samlRoutes, type SamlEnv } from '../src/routes/saml.worker';
 import { openState, pkceChallenge, STATE_COOKIE } from '../src/lib/samlFlow';
@@ -652,6 +652,31 @@ describe('POST /saml/acs rejects', () => {
   it('a forged state cookie', async () => {
     const res = await postAcs(shibbolethResponse({ requestId: '_x' }), `${STATE_COOKIE}=e30.AAAA`);
     expect(res.status).toBe(400);
+  });
+});
+
+describe('outcome logging (LOOP-405)', () => {
+  const outcomes = async (run: () => Promise<unknown>) => {
+    const spy = vi.spyOn(console, 'log').mockImplementation(() => {});
+    try {
+      await run();
+      return spy.mock.calls.map((args) => args.join(' '));
+    } finally {
+      spy.mockRestore();
+    }
+  };
+
+  // Exact strings on purpose: anything extra on the line could be identity.
+  it('logs one line per sign-in, with the outcome and nothing about the person', async () => {
+    expect(
+      await outcomes(() => signInWith((rid) => shibbolethResponse({ requestId: rid }))),
+    ).toEqual(['{"event":"saml_acs","outcome":"ok"}']);
+    expect(
+      await outcomes(() => signInWith((rid) => shibbolethResponse({ requestId: rid, mail: null }))),
+    ).toEqual(['{"event":"saml_acs","outcome":"NO_UT_EMAIL"}']);
+    expect(await outcomes(() => postAcs('<x/>', null))).toEqual([
+      '{"event":"saml_acs","outcome":"NO_STATE"}',
+    ]);
   });
 });
 
