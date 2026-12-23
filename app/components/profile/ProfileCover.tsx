@@ -43,7 +43,7 @@ export interface ProfileCoverProps {
   /** The avatar graphic. Wrapped here in the circular frame. */
   avatar: React.ReactNode;
   /**
-   * What press-and-hold on the avatar enlarges (app/components/PhotoPreview).
+   * What tapping (or holding) the avatar enlarges (app/components/PhotoPreview).
    * Passed separately from `avatar` because that is just the graphic; null or
    * omitted (still loading, or nothing set) leaves the avatar inert.
    */
@@ -81,9 +81,8 @@ export default function ProfileCover({ avatar, preview, left, right }: ProfileCo
         className="items-center"
         style={{ marginTop: insets.top + AVATAR_TOP_BELOW_INSET - coverHeight }}
       >
-        {/* The frame itself is the long-press target, so the whole 115pt disc
-            responds, not just the graphic inside it. No onPress: the header
-            avatar never had a tap action, so a tap still does nothing. */}
+        {/* The frame itself is the target, so the whole 115pt disc responds, not
+            just the graphic inside it. No onPress, so a tap opens the preview. */}
         <PreviewableAvatar
           preview={preview}
           accessibilityLabel="Profile picture"

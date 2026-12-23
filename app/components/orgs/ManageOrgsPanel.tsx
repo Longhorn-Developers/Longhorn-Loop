@@ -49,9 +49,12 @@ type EventRef = { id: number; title: string; start_datetime: string | null };
 export type AttentionKind =
   'join_requests' | 'point_requests' | 'feedback_not_sent' | 'insights_ready';
 
+/**
+ * The org is `org.id`. This route sends no `org_id` (the console's own
+ * /overview rows do); reading one opened /org/undefined from every row.
+ */
 export interface AttentionRow {
   kind: AttentionKind;
-  org_id: number;
   count: number;
   oldest_at: string | null;
   event: EventRef | null;
@@ -160,27 +163,27 @@ export function describeAttention(row: AttentionRow, now: Date) {
       return {
         title: `${row.count} join request${plural}`,
         subtitle: withOrg(oldest(row.oldest_at, now)),
-        href: `/org/${row.org_id}?tab=people&segment=requests`,
+        href: `/org/${row.org.id}?tab=people&segment=requests`,
       };
     case 'point_requests':
       return {
         title: `${row.count} point review${plural}`,
         subtitle: withOrg(oldest(row.oldest_at, now)),
-        href: `/org/${row.org_id}/point-requests`,
+        href: `/org/${row.org.id}/point-requests`,
       };
     case 'feedback_not_sent':
       return {
         title: row.count === 1 ? 'Feedback form not sent' : `${row.count} feedback forms not sent`,
         subtitle: withOrg(row.event?.title ?? null),
         href: row.event
-          ? `/org/${row.org_id}/feedback/${row.event.id}`
-          : `/org/${row.org_id}?tab=events&segment=past`,
+          ? `/org/${row.org.id}/feedback/${row.event.id}`
+          : `/org/${row.org.id}?tab=events&segment=past`,
       };
     case 'insights_ready':
       return {
         title: `${row.event?.title ?? 'Your last event'} insights ready`,
         subtitle: withOrg('see who came'),
-        href: `/org/${row.org_id}?tab=insights${row.event ? `&event=${row.event.id}` : ''}`,
+        href: `/org/${row.org.id}?tab=insights${row.event ? `&event=${row.event.id}` : ''}`,
       };
   }
 }
@@ -341,7 +344,7 @@ export default function ManageOrgsPanel({ token }: { token: string | null }) {
                 const d = describeAttention(row, now);
                 return (
                   <GroupRow
-                    key={`${row.kind}-${row.org_id}`}
+                    key={`${row.kind}-${row.org.id}`}
                     org={row.org}
                     title={d.title}
                     subtitle={d.subtitle}

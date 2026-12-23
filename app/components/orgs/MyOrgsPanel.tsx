@@ -713,10 +713,10 @@ export default function MyOrgsPanel({
           })}
           {nudges.map((row) => {
             const d = describeAttention(row, now);
-            const role = roles.get(row.org_id);
+            const role = roles.get(row.org.id);
             return (
               <RowCard
-                key={`${row.kind}-${row.org_id}`}
+                key={`${row.kind}-${row.org.id}`}
                 accessibilityLabel={`${d.title}, ${row.org.name}. Review`}
                 onPress={() => router.push(d.href)}
               >
