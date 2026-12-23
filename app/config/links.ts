@@ -1,4 +1,4 @@
-// Public URLs the app links out to, and the one way to open the privacy policy.
+// Public URLs the app links out to, and the one way to open them.
 //
 // PRIVACY_POLICY_URL is not a free choice. App Store Review (guideline 5.1.1)
 // and Google Play both require the privacy policy to be reachable from INSIDE
@@ -17,11 +17,14 @@ import { openExternalUrl } from '@/app/lib/externalLink';
 import { Platform } from 'react-native';
 
 export const PRIVACY_POLICY_URL = 'https://loop.longhorndevelopers.org/privacy';
+/** site/public/terms.html and support.html, same Worker. */
+export const TERMS_URL = 'https://loop.longhorndevelopers.org/terms';
+export const SUPPORT_URL = 'https://loop.longhorndevelopers.org/support';
 
 /**
  * Web only: the props that turn a Pressable into a real `<a href>` that opens
  * `url` in a new tab. Spread onto the same Pressable that calls
- * openPrivacyPolicy; on iOS/Android this is `{}` and changes nothing.
+ * openSitePage; on iOS/Android this is `{}` and changes nothing.
  *
  * Why this exists: react-native-web renders `accessibilityRole="link"` WITHOUT
  * an href as `<div role="link" tabindex="0">`, and its PressResponder
@@ -42,7 +45,8 @@ export function webAnchorProps(url: string): object {
 }
 
 /**
- * Open the privacy policy from Settings or the onboarding terms step.
+ * Open one of our own pages (privacy, terms, support) from Settings, the
+ * onboarding terms step or the policy notice.
  *
  * Native goes through openExternalUrl: an in-app browser sheet
  * (SFSafariViewController / Chrome Custom Tab) so the user is one swipe from
@@ -50,7 +54,7 @@ export function webAnchorProps(url: string): object {
  * refuses (e.g. a double tap while one is already presenting).
  *
  * Web does NOTHING here, on purpose: the pressable carries
- * webAnchorProps(PRIVACY_POLICY_URL), so the browser is already following the
+ * webAnchorProps(url), so the browser is already following the
  * anchor when onPress fires (PressResponder calls onPress from the same click
  * without preventDefault). Opening it here as well would open two tabs. (Not
  * expo-web-browser on web either: its openBrowserAsync opens a small sized
@@ -60,7 +64,7 @@ export function webAnchorProps(url: string): object {
  * Resolves false if nothing would open it, so the caller can say so. Never
  * throws.
  */
-export async function openPrivacyPolicy(): Promise<boolean> {
+export async function openSitePage(url: string): Promise<boolean> {
   if (Platform.OS === 'web') return true;
-  return openExternalUrl(PRIVACY_POLICY_URL);
+  return openExternalUrl(url);
 }

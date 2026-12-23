@@ -1,13 +1,19 @@
 # site/
 
-The public pages for `loop.longhorndevelopers.org`. Two files, no build step, no
-dependencies — deliberately. This exists to satisfy two hard requirements and
+The public pages for `loop.longhorndevelopers.org`: `index`, `privacy`, `terms`
+and `support`. Plain HTML, no build step, no dependencies — deliberately. This exists to satisfy two hard requirements and
 one soft one, and adding a framework would make it worse at all three.
 
 ## Why this exists
 
 **The App Store and Play Store both require a public privacy policy URL.** Not
-having one blocks submission entirely. `privacy.html` is that URL.
+having one blocks submission entirely. `privacy.html` is that URL. App Store
+Connect also asks for a support URL: `support.html`.
+
+**The app links to `privacy`, `terms` and `support`** (`app/config/links.ts`).
+When you change what `privacy.html` says about data we collect or who sees it,
+bump `POLICY_VERSION` in `app/lib/policyNotice.ts` so people are told in the app,
+which the policy promises.
 
 **The domain had nothing behind it.** The apex A record pointed at `192.0.2.1`,
 a reserved documentation address, so `longhorndevelopers.org` resolved to
@@ -38,7 +44,7 @@ even though the zone is in the account — don't click "Onboard domain", it trie
 to add the zone again. Declaring it in `wrangler.jsonc` (or
 `wrangler deploy --domain ...`) attaches it fine.
 
-`/privacy.html` is served at both `/privacy.html` and `/privacy`
+Each page is served with and without `.html`, so `/privacy.html` and `/privacy` both work
 (`html_handling: auto-trailing-slash`), so either URL is safe to submit to the
 stores.
 

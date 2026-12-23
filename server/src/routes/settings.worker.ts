@@ -46,6 +46,27 @@ function shapeSettings(row: Record<string, unknown> | null) {
   return out;
 }
 
+/**
+ * One user's settings. With no row yet, "Event reminders" is what they answered
+ * at sign-up rather than the default, so someone who declined doesn't find it
+ * switched on here (and saving any other toggle doesn't switch it on for them).
+ */
+async function readSettings(db: D1Database, userId: number) {
+  const row = await db
+    .prepare('SELECT * FROM user_settings WHERE user_id = ?')
+    .bind(userId)
+    .first<Record<string, unknown>>();
+  const settings = shapeSettings(row);
+  if (!row) {
+    const user = await db
+      .prepare('SELECT notifications_enabled FROM users WHERE id = ?')
+      .bind(userId)
+      .first<{ notifications_enabled: number }>();
+    settings.event_reminders = Number(user?.notifications_enabled) === 1;
+  }
+  return settings;
+}
+
 // GET /settings -- current user's settings, or the defaults if none saved.
 settingsRoutes.get('/', async (c) => {
   const auth = await getAuthUser(c.req.header('Authorization'), c.env.JWT_SECRET);
@@ -54,12 +75,8 @@ settingsRoutes.get('/', async (c) => {
   const userId = await getUserId(c.env.DB, auth.email);
   if (!userId) return c.json({ error: 'USER_NOT_FOUND' }, 404);
 
-  const row = await c.env.DB.prepare('SELECT * FROM user_settings WHERE user_id = ?')
-    .bind(userId)
-    .first();
-
   return c.json({
-    settings: shapeSettings(row as Record<string, unknown> | null),
+    settings: await readSettings(c.env.DB, userId),
     reminder_options: REMINDER_LEAD_OPTIONS,
   });
 });
@@ -86,10 +103,7 @@ settingsRoutes.patch('/', async (c) => {
     }
   }
 
-  const existing = await c.env.DB.prepare('SELECT * FROM user_settings WHERE user_id = ?')
-    .bind(userId)
-    .first();
-  const current = shapeSettings(existing as Record<string, unknown> | null);
+  const current = await readSettings(c.env.DB, userId);
 
   // Merge over the current values (or the defaults) so a PATCH of one toggle
   // can't silently reset the rest to their defaults.

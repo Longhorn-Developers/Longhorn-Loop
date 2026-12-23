@@ -160,7 +160,9 @@ async function sendEventReminders(env: Env): Promise<void> {
   const windowEnd = new Date(now.getTime() + REMINDER_LEAD_TIME_MS);
 
   // Find saved events starting within the reminder window that haven't
-  // had a reminder sent yet.
+  // had a reminder sent yet, for people who want reminders: the Settings switch
+  // if they ever saved one, otherwise what they chose at sign-up. Neither was
+  // read here before, so turning reminders off did nothing.
   const { results } = await env.DB.prepare(
     `SELECT
        s.id as saved_id,
@@ -172,8 +174,11 @@ async function sendEventReminders(env: Env): Promise<void> {
        o.profile_picture as org_profile_picture
      FROM saved_events s
      JOIN events e ON e.id = s.event_id
+     JOIN users u ON u.id = s.user_id
+     LEFT JOIN user_settings us ON us.user_id = s.user_id
      LEFT JOIN organizations o ON e.host_organization_id = o.id
      WHERE s.reminder_sent_at IS NULL
+       AND COALESCE(us.event_reminders, u.notifications_enabled) = 1
        AND e.start_datetime > ?
        AND e.start_datetime <= ?
        AND e.status = 'active'`,
