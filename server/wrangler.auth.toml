@@ -24,6 +24,14 @@ routes = [{ pattern = "auth.longhorndevelopers.org", custom_domain = true }]
 # Nothing should call this Worker except via the domain above.
 workers_dev = false
 
+# loop-db's database, so a UT sign-in can be linked to its account by EPPN
+# (src/lib/utAccount.ts, LOOP-408). Same database_id as wrangler.toml. The
+# Worker only reads users and writes users.email / users.ut_eppn.
+[[d1_databases]]
+binding = "DB"
+database_name = "loop-db"
+database_id = "dc2be36a-b3b9-45a5-9fc8-fb223eb336bf"
+
 [vars]
 # Given to UT. Must NEVER change after they register it: every assertion they
 # issue is addressed to it. It is a name, not a page — nothing serves it.

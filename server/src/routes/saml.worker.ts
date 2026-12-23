@@ -44,6 +44,7 @@ import {
 } from '../lib/samlFlow';
 import { SamlError, verifySamlResponse, type SamlConfig } from '../lib/samlResponse';
 import { generateSessionToken } from '../lib/sessionToken';
+import { resolveUtAccount } from '../lib/utAccount';
 
 export type SamlEnv = {
   // [vars] in wrangler.auth.toml. ENTITY_ID must NEVER change once UT has it.
@@ -75,6 +76,11 @@ export type SamlEnv = {
   // (only UT ISO's test build carries it) is let through. Delete the secret to
   // shut that build out again, sign-ins in progress included.
   SAML_TESTER_KEY?: string;
+  // loop-db's D1 (same database_id), for linking a UT sign-in to its account
+  // by EPPN (lib/utAccount.ts). Optional so the crypto-only tests and a
+  // half-configured deploy still work: without it sign-in is keyed by email
+  // alone, as it was before LOOP-408.
+  DB?: D1Database;
 };
 
 type C = Context<{ Bindings: SamlEnv }>;
@@ -332,7 +338,20 @@ samlRoutes.post('/acs', async (c) => {
     console.warn('[saml] no usable UT email in assertion');
     return fail('NO_UT_EMAIL');
   }
-  const email = normalizeUTEmail(identity.mail);
+  let email = normalizeUTEmail(identity.mail);
+
+  // Find the account by UT's stable EPPN first (LOOP-408); the token is minted
+  // for whatever email that account has. A database hiccup falls back to the
+  // email-only behaviour rather than failing a sign-in UT already approved.
+  if (c.env.DB) {
+    try {
+      const account = await resolveUtAccount(c.env.DB, identity.eppn, email);
+      if (!account.ok) return fail(account.error);
+      email = account.email;
+    } catch (err) {
+      console.error('[saml] account lookup failed; using email only', err);
+    }
+  }
 
   const token = await generateSessionToken(email, cfg.secret);
   const code = await sealHandoff(
