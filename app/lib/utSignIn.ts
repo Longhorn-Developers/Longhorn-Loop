@@ -31,8 +31,8 @@ import { useOnboarding } from '@/app/context/OnboardingContext';
 import * as haptics from '@/app/lib/haptics';
 import {
   PKCE_VERIFIER_BYTES,
-  UT_SIGN_IN_DUO_FAILED_CODES,
   UT_SIGN_IN_RETURN_URL,
+  classifyUtError,
   parseUtRedirect,
   pkceS256Challenge,
   pkceVerifierFromBytes,
@@ -48,14 +48,16 @@ import { Platform } from 'react-native';
 export const UT_RETURN_URL = UT_SIGN_IN_RETURN_URL;
 
 export type UtSignInError =
-  /** No allowlisted return URL for this platform (web), so UT can't hand back. */
+  /** No allowlisted return URL (web), or UT sign-in is switched off on the server. */
   | 'UT_SSO_UNAVAILABLE'
   /** The person closed UT's page. Not an error to them: show nothing. */
   | 'CANCELLED'
-  /** UT refused: Duo denied / timed out, or the handoff expired. → Duo Failed screen. */
+  /** UT refused (Duo denied / timed out), or the handoff expired twice. → Duo Failed screen. */
   | 'DUO_FAILED'
   /** UT released no @utexas.edu address for this EID. */
   | 'NO_UT_EMAIL'
+  /** This UT email's Loop account belongs to a different EID (LOOP-408). */
+  | 'ACCOUNT_CONFLICT'
   /** Couldn't reach loop-auth or loop-db. */
   | 'NETWORK'
   /** Anything else: our Worker rejected the assertion, a config problem, a bug. */
@@ -76,8 +78,10 @@ export function utSignInErrorMessage(error: UtSignInError): string | null {
       return 'Log in with Duo isn\u2019t available here yet. Email yourself a code instead.';
     case 'NO_UT_EMAIL':
       return 'UT didn\u2019t share a @utexas.edu email for your EID, so we can\u2019t sign you in with Duo. Email yourself a code instead.';
+    case 'ACCOUNT_CONFLICT':
+      return 'This UT email is already linked to a different EID on Loop. Email privacy@longhorndevelopers.org and we\u2019ll sort it out.';
     case 'NETWORK':
-      return 'Network error. Please check your connection and try again.';
+      return 'We couldn\u2019t reach the sign-in service. Check your connection and try again.';
     case 'FAILED':
       return 'We couldn\u2019t sign you in with UT. Please try again.';
   }
@@ -150,12 +154,60 @@ type TokenResponse = {
   error?: string;
 };
 
+type ProfileResponse = {
+  user?: {
+    onboarding_completed?: number | boolean;
+    first_name?: string | null;
+    last_name?: string | null;
+  };
+};
+
 type Outcome =
   | { ok: true; token: string; email: string; firstName: string; lastName: string }
-  | { ok: false; error: UtSignInError };
+  // HANDOFF_EXPIRED never leaves this file: signIn() restarts on it once, then
+  // reports DUO_FAILED.
+  | { ok: false; error: UtSignInError | 'HANDOFF_EXPIRED' };
+
+const PREFLIGHT_TIMEOUT_MS = 6_000;
+const REQUEST_TIMEOUT_MS = 15_000;
+
+/**
+ * fetch + JSON with a deadline (LOOP-411). React Native's fetch has none of its
+ * own worth relying on, so a stalled campus Wi-Fi left the button spinning.
+ * The timer covers the body too. Throws on timeout or no connection.
+ */
+async function fetchJson<T>(
+  url: string,
+  timeoutMs: number,
+  init?: RequestInit,
+): Promise<{ ok: boolean; status: number; body: Partial<T> }> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetch(url, { ...init, signal: controller.signal });
+    const body = (await res.json().catch((err) => {
+      // Aborted mid-body is a timeout; anything else is just not JSON.
+      if (controller.signal.aborted) throw err;
+      return {};
+    })) as Partial<T>;
+    return { ok: res.ok, status: res.status, body };
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 /** Steps 1–4 above. Pure of React so the hook stays about state and routing. */
 async function runUtSignIn(): Promise<Outcome> {
+  // Is loop-auth reachable at all? Asked BEFORE opening the browser, because a
+  // failure inside it shows the system's own error page, and closing that
+  // reads as CANCELLED, which says nothing. Any HTTP answer counts as
+  // reachable; /saml/login explains its own refusals.
+  try {
+    await fetchJson(`${AUTH_BASE_URL}/health`, PREFLIGHT_TIMEOUT_MS);
+  } catch {
+    return { ok: false, error: 'NETWORK' };
+  }
+
   const verifier = pkceVerifierFromBytes(Crypto.getRandomBytes(PKCE_VERIFIER_BYTES));
   const challenge = await pkceS256Challenge(verifier, sha256);
 
@@ -188,15 +240,13 @@ async function runUtSignIn(): Promise<Outcome> {
     // The code is safe to log (a machine word, never identity); it is the
     // only clue to which check in samlResponse.ts refused.
     console.warn('[utSignIn] UT sign-in refused:', redirect.error);
-    if (UT_SIGN_IN_DUO_FAILED_CODES.has(redirect.error)) return { ok: false, error: 'DUO_FAILED' };
-    if (redirect.error === 'NO_UT_EMAIL') return { ok: false, error: 'NO_UT_EMAIL' };
-    return { ok: false, error: 'FAILED' };
+    return { ok: false, error: classifyUtError(redirect.error) };
   }
   if (redirect.kind !== 'code') return { ok: false, error: 'FAILED' };
 
-  let res: Response;
+  let res: { ok: boolean; status: number; body: TokenResponse };
   try {
-    res = await fetch(`${AUTH_BASE_URL}/saml/token`, {
+    res = await fetchJson<TokenResponse>(`${AUTH_BASE_URL}/saml/token`, REQUEST_TIMEOUT_MS, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ code: redirect.code, code_verifier: verifier }),
@@ -204,16 +254,15 @@ async function runUtSignIn(): Promise<Outcome> {
   } catch {
     return { ok: false, error: 'NETWORK' };
   }
-  const body = (await res.json().catch(() => ({}))) as TokenResponse;
+  const { body } = res;
 
   if (!res.ok || !body.token || !body.user?.email) {
     // INVALID_CODE is one answer for expired, forged and wrong-verifier. The
     // only one a real person hits is expiry — the handoff lives 2 minutes and
-    // a slow Duo approval or a backgrounded app eats it — so it gets the same
-    // Try Again screen as a timed-out push.
-    if (body.error === 'INVALID_CODE') return { ok: false, error: 'DUO_FAILED' };
+    // a backgrounded app eats it — so signIn() starts over for them once.
+    if (body.error === 'INVALID_CODE') return { ok: false, error: 'HANDOFF_EXPIRED' };
     console.warn('[utSignIn] token exchange failed:', res.status, body.error);
-    return { ok: false, error: 'FAILED' };
+    return { ok: false, error: classifyUtError(body.error) };
   }
 
   return {
@@ -241,11 +290,21 @@ export function useUtSignIn(): UtSignIn {
     setIsLoading(true);
 
     try {
-      const outcome = await runUtSignIn();
+      let outcome = await runUtSignIn();
+      // Expired handoff: restart once without asking (LOOP-411). Only once — a
+      // second expiry means something is wrong (a phone clock can't cause it,
+      // the Worker times it), and looping would reopen UT's page forever.
+      if (!outcome.ok && outcome.error === 'HANDOFF_EXPIRED') {
+        console.warn('[utSignIn] handoff expired; restarting once');
+        outcome = await runUtSignIn();
+      }
       // Failures go back to the caller, DUO_FAILED included: LoginPage pushes
       // Duo Failed, while Duo Failed's own Try Again just stays put — the hook
       // pushing it would stack a second copy on every retry.
-      if (!outcome.ok) return outcome;
+      if (!outcome.ok) {
+        const { error } = outcome;
+        return { ok: false, error: error === 'HANDOFF_EXPIRED' ? 'DUO_FAILED' : error };
+      }
 
       // Same order as Log Out (settings/preferences.tsx): drop any cached data
       // BEFORE the new session lands, so no screen renders another user's
@@ -264,17 +323,19 @@ export function useUtSignIn(): UtSignIn {
       // overwrite their saved name, year and avatar (LOOP-401). On those,
       // drop the half-made session and report the failure instead.
       let onboarded = false;
-      let profileRes: Response;
+      let profileRes: { ok: boolean; status: number; body: ProfileResponse };
       try {
-        profileRes = await fetch(`${API_BASE_URL}/users/me`, {
-          headers: { Authorization: `Bearer ${outcome.token}` },
-        });
+        profileRes = await fetchJson<ProfileResponse>(
+          `${API_BASE_URL}/users/me`,
+          REQUEST_TIMEOUT_MS,
+          { headers: { Authorization: `Bearer ${outcome.token}` } },
+        );
       } catch {
         update({ token: '' });
         return { ok: false, error: 'NETWORK' };
       }
       if (profileRes.ok) {
-        const profile = await profileRes.json().catch(() => ({}));
+        const profile = profileRes.body;
         if (profile.user?.onboarding_completed) {
           onboarded = true;
           update({

@@ -106,6 +106,27 @@ export const UT_SIGN_IN_DUO_FAILED_CODES: ReadonlySet<string> = new Set([
   'EXPIRED',
 ]);
 
+/** What a refusal from the auth Worker means to the person signing in. */
+export type UtRefusal =
+  'DUO_FAILED' | 'NO_UT_EMAIL' | 'ACCOUNT_CONFLICT' | 'UT_SSO_UNAVAILABLE' | 'FAILED';
+
+/**
+ * Sort a Worker error code (from the redirect or from /saml/token) into the
+ * few outcomes worth different words. Unknown codes are FAILED, so a code added
+ * on the server later still gets a sane message in builds already installed.
+ */
+export function classifyUtError(code: string | undefined): UtRefusal {
+  if (code === undefined) return 'FAILED';
+  if (UT_SIGN_IN_DUO_FAILED_CODES.has(code)) return 'DUO_FAILED';
+  if (code === 'NO_UT_EMAIL') return 'NO_UT_EMAIL';
+  // This UT email's Loop account is tied to a different EID (LOOP-408).
+  // "Try again" would be a lie: only we can untangle it.
+  if (code === 'ACCOUNT_CONFLICT') return 'ACCOUNT_CONFLICT';
+  // Switched off on the server (SAML_SIGN_IN_ENABLED) or not configured.
+  if (code === 'SIGN_IN_PAUSED' || code === 'NOT_CONFIGURED') return 'UT_SSO_UNAVAILABLE';
+  return 'FAILED';
+}
+
 export type UtRedirect =
   | { kind: 'code'; code: string }
   | { kind: 'error'; error: string }
