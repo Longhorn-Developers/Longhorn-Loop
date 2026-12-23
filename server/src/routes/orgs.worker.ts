@@ -127,6 +127,7 @@ import {
   viewerMembership,
 } from '../lib/orgMemberships';
 import { generateCode } from '../lib/generateCode';
+import { orgIsActiveSql } from '../lib/orgActivity';
 import { deleteOrg } from '../lib/orgDeletion';
 import { listTiers, memberPointTotals, pointsEnabled, userPointsInOrgs } from '../lib/orgPoints';
 import { tierProgress } from '../../../shared/orgPoints';
@@ -569,9 +570,10 @@ orgRoutes.get('/category-counts', async (c) => {
 
   const { results } = await c.env.DB.prepare(
     `SELECT category, COUNT(*) AS n
-       FROM organizations
+       FROM organizations o
       WHERE category IN (${ORG_CATEGORIES.map(() => '?').join(', ')})
         AND deleted_at IS NULL
+        AND ${orgIsActiveSql('o')}
       GROUP BY category`,
   )
     .bind(...ORG_CATEGORIES)
@@ -592,10 +594,8 @@ orgRoutes.get('/category-counts', async (c) => {
 //
 // MUST stay above /:orgId (see above).
 //
-// KNOWN LIMITATION, unchanged since LOOP-141: `organizations` is populated as
-// a side effect of event ingestion (src/events/ingest.ts), so an org that has
-// never posted an event is not in the table and cannot be found here. This
-// endpoint searches what we have; it is not a HornsLink directory lookup.
+// Browsing leaves out orgs that have been quiet for a year; a keyword search
+// finds every org. See lib/orgActivity.ts.
 //
 // Query params, all optional:
 //   q                  keyword search on org name. OMITTED means "no search"
@@ -700,6 +700,7 @@ orgRoutes.get('/search', async (c) => {
     whereParts.push(`lower(o.name) LIKE ? ESCAPE '\\'`);
     whereBinds.push(`%${needle}%`);
   }
+  if (!searching) whereParts.push(orgIsActiveSql('o'));
   if (verifiedOnly) whereParts.push('o.verified = 1');
   if (rawCategories.length > 0) {
     whereParts.push(`o.category IN (${rawCategories.map(() => '?').join(', ')})`);

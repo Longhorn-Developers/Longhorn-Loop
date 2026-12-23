@@ -161,7 +161,10 @@ CREATE TABLE IF NOT EXISTS organizations (
   -- Set when an admin deletes the org (migration 0053). Hidden everywhere, and
   -- every row kept, so it can be restored: lib/orgDeletion.ts.
   deleted_at TEXT,
-  deleted_by_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL
+  deleted_by_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  -- When it last hosted a HornsLink event (migration 0054), ISO UTC. Orgs quiet
+  -- for a year are left out of the org lists: lib/orgActivity.ts.
+  last_event_at TEXT
 );
 
 -- Events -- scraped from HornsLink and other sources
