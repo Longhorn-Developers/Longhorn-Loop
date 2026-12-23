@@ -104,6 +104,17 @@ CREATE TABLE IF NOT EXISTS verification_codes (
   last_sent_at INTEGER NOT NULL
 );
 
+-- Sign-in code sends in the last hour, for the per-address and per-network
+-- limits (migration 0051, src/lib/codeSendLimits.ts). `key` is an HMAC, never
+-- the email or IP itself.
+CREATE TABLE IF NOT EXISTS auth_code_sends (
+  id      INTEGER PRIMARY KEY AUTOINCREMENT,
+  key     TEXT    NOT NULL,
+  sent_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_auth_code_sends_key ON auth_code_sends(key, sent_at);
+CREATE INDEX IF NOT EXISTS idx_auth_code_sends_sent ON auth_code_sends(sent_at);
+
 -- Organizations -- scraped from HornsLink
 CREATE TABLE IF NOT EXISTS organizations (
   id INTEGER PRIMARY KEY,
