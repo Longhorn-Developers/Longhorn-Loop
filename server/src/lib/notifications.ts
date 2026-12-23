@@ -1,17 +1,18 @@
-// Batched notification inserts (LOOP-344).
+// The shared notification creator (LOOP-306, batching from LOOP-344).
 //
-// Every notification in the codebase before this was one INSERT per row, which
-// is fine for a reminder or an invite (one recipient) and not fine for a fan-out
-// to an org's followers, where a popular org has hundreds. One statement per
-// follower is hundreds of D1 round trips inside a request the poster is waiting
-// on.
+// Notification rows are written through here, so that there is one place to
+// hang delivery off (push, LOOP-342) instead of a column list per call site.
 //
-// RELATIONSHIP TO LOOP-306. That ticket owns the shared notification creator
-// (settings checks, mark-as-read, one helper for every call site). It had not
-// landed when this was written, and LOOP-344 needed batching now. This is
-// deliberately only the write half -- no settings logic, which belongs to each
-// caller's own recipient query -- so LOOP-306 can absorb it or wrap it without
-// untangling policy from storage.
+//   createNotification      one row, written now
+//   insertNotifications     many rows, written now, in one batch
+//   notificationStatement   one row as a statement, for a caller whose row has
+//                           to commit or roll back with its own writes
+//
+// The one exception is lib/orgDeletion.ts, which derives its recipients and
+// rows in a single INSERT ... SELECT.
+//
+// SETTINGS are not checked here. Each caller's recipient query already applies
+// the ones that exist, joined against the data it is selecting from.
 //
 // CHUNKING. D1 caps a statement at 100 bound parameters (the same limit the feed
 // works around in lib/scoring.ts). Eight columns per row (org_id joined in
@@ -34,8 +35,43 @@ export type NotificationRow = {
   orgId: number | null;
 };
 
+const COLUMNS = 'user_id, type, title, subtitle, avatar_url, thumbnail_url, event_id, org_id';
 const COLUMNS_PER_ROW = 8;
 export const NOTIFICATION_ROWS_PER_STATEMENT = 12;
+
+function values(r: NotificationRow) {
+  return [r.userId, r.type, r.title, r.subtitle, r.avatarUrl, r.thumbnailUrl, r.eventId, r.orgId];
+}
+
+const ONE_ROW = Array(COLUMNS_PER_ROW).fill('?').join(', ');
+
+/**
+ * One notification as an unexecuted statement, to put in the caller's batch.
+ *
+ * `onlyIf` is a SELECT that must return a row for the notification to be
+ * written, so a guarded write that matched nothing doesn't announce itself.
+ */
+export function notificationStatement(
+  db: D1Database,
+  row: NotificationRow,
+  onlyIf?: { sql: string; params: unknown[] },
+): D1PreparedStatement {
+  if (!onlyIf) {
+    return db
+      .prepare(`INSERT INTO notifications (${COLUMNS}) VALUES (${ONE_ROW})`)
+      .bind(...values(row));
+  }
+  return db
+    .prepare(
+      `INSERT INTO notifications (${COLUMNS}) SELECT ${ONE_ROW} WHERE EXISTS (${onlyIf.sql})`,
+    )
+    .bind(...values(row), ...onlyIf.params);
+}
+
+/** Write one notification. */
+export async function createNotification(db: D1Database, row: NotificationRow): Promise<void> {
+  await notificationStatement(db, row).run();
+}
 
 /**
  * Insert every row, NOTIFICATION_ROWS_PER_STATEMENT at a time, in one D1 batch.
@@ -55,21 +91,11 @@ export async function insertNotifications(
   for (let i = 0; i < rows.length; i += NOTIFICATION_ROWS_PER_STATEMENT) {
     const chunk = rows.slice(i, i + NOTIFICATION_ROWS_PER_STATEMENT);
     const placeholders = chunk.map(() => `(${Array(COLUMNS_PER_ROW).fill('?').join(', ')})`);
-    const params = chunk.flatMap((r) => [
-      r.userId,
-      r.type,
-      r.title,
-      r.subtitle,
-      r.avatarUrl,
-      r.thumbnailUrl,
-      r.eventId,
-      r.orgId,
-    ]);
+    const params = chunk.flatMap(values);
     statements.push(
       db
         .prepare(
-          `INSERT INTO notifications
-             (user_id, type, title, subtitle, avatar_url, thumbnail_url, event_id, org_id)
+          `INSERT INTO notifications (${COLUMNS})
            VALUES ${placeholders.join(', ')}`,
         )
         .bind(...params),

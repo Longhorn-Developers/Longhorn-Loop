@@ -111,6 +111,12 @@ class SqliteD1 {
   prepare(sql: string): SqliteD1Statement {
     return new SqliteD1Statement(this.db, sql);
   }
+
+  async batch(statements: SqliteD1Statement[]) {
+    const out: unknown[] = [];
+    for (const s of statements) out.push(await s.run());
+    return out;
+  }
 }
 
 async function signJwt(email: string): Promise<string> {
