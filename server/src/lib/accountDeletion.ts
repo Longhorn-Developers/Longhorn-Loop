@@ -267,6 +267,8 @@ const USER_OWNED_TABLES = [
   // but listed here because D1 does not guarantee foreign keys are enforced.
   'feed_impressions',
   'event_reports',
+  // Reports they made about people, orgs and posts.
+  'content_reports',
   'notifications',
   'user_socials',
   'user_majors',
@@ -431,6 +433,13 @@ export function accountDeletionStatements(
   statements.push({
     sql: 'DELETE FROM user_blocks WHERE blocker_user_id = ? OR blocked_user_id = ?',
     binds: [userId, userId],
+  });
+
+  // Reports ABOUT this user. The snapshot holds their name and bio, so it goes
+  // with them.
+  statements.push({
+    sql: `DELETE FROM content_reports WHERE target_type = 'user' AND target_id = ?`,
+    binds: [userId],
   });
 
   // Invites are keyed by email, not user_id — they are written before the

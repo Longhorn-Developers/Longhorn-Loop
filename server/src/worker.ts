@@ -16,6 +16,7 @@ import { orgRoutes } from './routes/orgs.worker';
 import { pointRequestRoutes } from './routes/pointRequests.worker';
 import { pointsRoutes } from './routes/points.worker';
 import { savedRoutes } from './routes/saved.worker';
+import { reportRoutes } from './routes/reports.worker';
 import { settingsRoutes } from './routes/settings.worker';
 import { userRoutes } from './routes/users.worker';
 import { hasCronSecret } from './lib/cronAuth';
@@ -64,6 +65,9 @@ export type Env = {
   // secret, never committed, so the public bypass address alone isn't enough to
   // sign in. Unset in local dev -- the bypass address just 400s there.
   APP_REVIEW_CODE?: string;
+  // Where reports are emailed (lib/reportAlert.ts). A secret so the inbox isn't
+  // published in this repo. Unset means reports are only logged and stored.
+  MODERATION_EMAIL?: string;
 };
 
 const app = new Hono<{ Bindings: Env }>();
@@ -129,6 +133,7 @@ app.route('/orgs', orgExportRoutes);
 // /orgs/mine/attention.
 app.route('/orgs', orgOverviewRoutes);
 app.route('/settings', settingsRoutes);
+app.route('/reports', reportRoutes);
 
 // Cron: ONE trigger, "*/15 * * * *" in wrangler.toml [triggers] (LOOP-295).
 // Which jobs run on a tick is decided from its scheduled time by jobsDue() in
