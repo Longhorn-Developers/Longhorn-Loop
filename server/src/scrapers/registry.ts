@@ -16,8 +16,7 @@ import { run as runCs, scrapeCs } from './cs';
 import { run as runEducation, scrapeEducation } from './education';
 import { run as runFineArts, scrapeFineArts } from './finearts';
 import { run as runGeosciences, scrapeGeosciences } from './geosciences';
-// disabled to remove noisy events
-// import { run as runHornsLink, scrapeHornsLink } from './hornslink';
+import { run as runHornsLink, scrapeHornsLink } from './hornslink';
 // NOT the same thing as the line above: this one ingests ORGS only and never
 // touches the events table. See scrapers/hornslinkOrgs.ts. It runs on its own
 // daily cron, not the 6-hour event sweep, so it is absent from SCRAPERS.
@@ -42,13 +41,11 @@ export interface ScraperEntry {
 }
 
 export const SCRAPERS: ScraperEntry[] = [
-  // Disabled to remove noisy events. THIS ALSO TURNS OFF ORG PAGES (LOOP-310):
-  // hornslink is the only scraper that sets organization.sourceOrgId, so it is
-  // the only source of events.host_organization_id. With it off, no scraped
-  // event has a host org, and GET /orgs/:orgId/events, org profile events and
-  // org avatars on event cards come up empty for every scraped org. Re-enabling
-  // it, or resolving hosts some other way, is the open decision on LOOP-310.
-  // { name: 'hornslink', run: runHornsLink, manual: scrapeHornsLink },
+  // Too noisy? Tighten its filter (see the top of hornslink.ts) rather than
+  // removing this line: it is the only scraper that sets
+  // organization.sourceOrgId, so without it org pages have no events and event
+  // cards have no org picture (LOOP-310).
+  { name: 'hornslink', run: runHornsLink, manual: scrapeHornsLink },
   { name: 'texasToday', run: runTexasToday },
   { name: 'mccombs', run: runMccombs, manual: scrapeMccombs },
   { name: 'moody', run: runMoody, manual: scrapeMoody },

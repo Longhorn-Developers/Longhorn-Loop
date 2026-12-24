@@ -20,9 +20,10 @@
 //    member from People > Members instead.
 //
 // 3. AFTER A DECISION, joinRequestsAll(id) is dropped (it moves a row between
-//    lists and changes the pending count the Overview and the segment label
-//    read), and an approval also drops membershipsAll(id): the person is now a
-//    member.
+//    lists and changes the segment label's count), and so are overview(id) and
+//    mineAttention(), which the "1 join request" rows elsewhere count from --
+//    otherwise they still say 1 when you go back. An approval also drops
+//    membershipsAll(id): the person is now a member.
 //
 // 4. The question shown above each answer is the org's CURRENT question —
 //    requests do not store the question they answered. If an admin rewords it
@@ -227,6 +228,13 @@ export default function OrgJoinRequestsSection({
 
   const canManage = pending.data?.can_manage ?? false;
 
+  // Note 3.
+  const refreshCounts = () => {
+    queryClient.invalidateQueries({ queryKey: orgKeys.joinRequestsAll(orgId) });
+    queryClient.invalidateQueries({ queryKey: orgKeys.overview(orgId) });
+    queryClient.invalidateQueries({ queryKey: orgKeys.mineAttention() });
+  };
+
   const decide = useMutation({
     mutationFn: ({ id, status }: { id: number; status: 'approved' | 'declined' }) =>
       api.patch(`/orgs/${orgId}/join-requests/${id}`, { token, body: { status } }),
@@ -235,8 +243,7 @@ export default function OrgJoinRequestsSection({
       setDeciding(id);
     },
     onSuccess: (_data, { status }) => {
-      // Note 3.
-      queryClient.invalidateQueries({ queryKey: orgKeys.joinRequestsAll(orgId) });
+      refreshCounts();
       if (status === 'approved') {
         queryClient.invalidateQueries({ queryKey: orgKeys.membershipsAll(orgId) });
       }
@@ -244,7 +251,7 @@ export default function OrgJoinRequestsSection({
     onError: (err) => {
       setError(describeError(err, 'Could not save that decision.'));
       // A 409 ALREADY_REVIEWED means another admin got there first; refresh.
-      queryClient.invalidateQueries({ queryKey: orgKeys.joinRequestsAll(orgId) });
+      refreshCounts();
     },
     onSettled: () => setDeciding(null),
   });

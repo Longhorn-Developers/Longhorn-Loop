@@ -3,7 +3,7 @@
 // Runs the event classifier (semanticTags.ts) over orgs whose text changed and
 // stores the result in org_tags. Which orgs those are is decided by the code
 // that writes the text -- the directory scrape and PATCH /orgs/:orgId set
-// organizations.tags_stale (migration 0051) -- so this file only works through
+// organizations.tags_stale (migration 0055) -- so this file only works through
 // the queue.
 
 import type { Env } from '../worker';
@@ -120,7 +120,8 @@ function fallbackTagStatements(
 
 /**
  * Tag up to `limit` queued orgs, least recently attempted first (never
- * attempted sorts first: SQLite orders NULL before everything).
+ * attempted sorts first: SQLite orders NULL before everything). Orgs their
+ * admin deleted are left out but keep their place, so a restored one is tagged.
  */
 export async function tagStaleOrgs(env: Env, limit: number): Promise<OrgTagResult> {
   const db = env.DB;
@@ -131,6 +132,7 @@ export async function tagStaleOrgs(env: Env, limit: number): Promise<OrgTagResul
       `SELECT id, name, bio, description
          FROM organizations
         WHERE tags_stale = 1
+          AND deleted_at IS NULL
         ORDER BY tags_checked_at, id
         LIMIT ?`,
     )
@@ -166,7 +168,7 @@ export async function tagStaleOrgs(env: Env, limit: number): Promise<OrgTagResul
   }
 
   const left = await db
-    .prepare('SELECT COUNT(*) AS n FROM organizations WHERE tags_stale = 1')
+    .prepare('SELECT COUNT(*) AS n FROM organizations WHERE tags_stale = 1 AND deleted_at IS NULL')
     .first<{ n: number }>();
   result.remaining = left?.n ?? 0;
 

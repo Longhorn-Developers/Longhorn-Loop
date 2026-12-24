@@ -1,4 +1,4 @@
--- Migration 0051: taxonomy tags on organizations (LOOP-348)
+-- Migration 0055: taxonomy tags on organizations (LOOP-348)
 --
 -- org_tags mirrors event_tags (0005 + 0012): one row per (bucket, tag), values
 -- from shared/taxonomy.ts, assigned by the same classifier. Orgs had no tags,

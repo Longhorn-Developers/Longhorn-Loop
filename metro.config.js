@@ -1,7 +1,12 @@
-const { getDefaultConfig } = require('expo/metro-config');
 const { withNativeWind } = require('nativewind/metro');
+const { getSentryExpoConfig } = require('@sentry/react-native/metro');
 
-const config = getDefaultConfig(__dirname);
+// Expo's default config plus the ids that match an uploaded source map to the
+// bundle it came from. Without them Sentry traces stay minified.
+// Don't pass includeWebFeedback: false to drop the widget we don't use. The SDK
+// still calls it while loading, and the web build dies on
+// "buildFeedbackIntegration is not a function".
+const config = getSentryExpoConfig(__dirname);
 
 config.transformer = {
   ...config.transformer,

@@ -177,6 +177,13 @@ export default function OrgUpdatesTab({
             orgPicture={orgPicture}
             onTogglePin={canPost ? () => pin.mutate(p) : undefined}
             onDelete={canPost ? () => setDeleting(p) : undefined}
+            // The team deletes instead. Signed-out viewers have no account to
+            // report from.
+            onReport={
+              !canPost && token
+                ? () => router.push(`/report/post/${p.id}?orgId=${orgId}`)
+                : undefined
+            }
             busy={
               (pin.isPending && pin.variables?.id === p.id) ||
               (remove.isPending && remove.variables?.id === p.id)
@@ -239,6 +246,7 @@ function PostCard({
   orgPicture,
   onTogglePin,
   onDelete,
+  onReport,
   busy,
 }: {
   post: OrgPost;
@@ -248,6 +256,7 @@ function PostCard({
   orgPicture: string | null;
   onTogglePin?: () => void;
   onDelete?: () => void;
+  onReport?: () => void;
   busy: boolean;
 }) {
   const elevation = useElevation();
@@ -292,7 +301,7 @@ function PostCard({
       {post.event ? <PostEventRow event={post.event} /> : null}
       {post.file ? <PostFileRow file={post.file} token={token} /> : null}
 
-      {onTogglePin || onDelete ? (
+      {onTogglePin || onDelete || onReport ? (
         <View className="flex-row justify-end gap-[20px]">
           {onTogglePin ? (
             <Pressable
@@ -320,6 +329,16 @@ function PostCard({
               <Text className="font-roboto-semibold text-control text-lhlDestructiveRed">
                 Delete
               </Text>
+            </Pressable>
+          ) : null}
+          {onReport ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Report this update"
+              onPress={onReport}
+              className="min-h-tap min-w-tap items-center justify-center"
+            >
+              <Text className="font-roboto text-control text-lhlSecondaryTextGrey">Report</Text>
             </Pressable>
           ) : null}
         </View>

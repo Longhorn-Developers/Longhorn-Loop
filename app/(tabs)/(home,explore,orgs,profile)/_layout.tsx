@@ -75,6 +75,8 @@ export default function TabStackLayout() {
       <Stack.Screen name="event/[id]/index" />
       <Stack.Screen name="event/[id]/report" />
       <Stack.Screen name="event/[id]/report-success" />
+      {/* Report a person, org or org post. */}
+      <Stack.Screen name="report/[type]/[id]" />
       {/* The attendee's feedback form (LOOP-375). */}
       <Stack.Screen name="event/[id]/feedback" />
 

@@ -38,6 +38,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { orgIsActiveSql } from '../src/lib/orgActivity';
 import {
   ORG_SEARCH_LIMIT,
   ORG_SEARCH_MIN_QUERY,
@@ -167,6 +168,7 @@ describeOrSkip('org search SQL (LOOP-141, LOOP-264)', () => {
       whereParts.push(`lower(o.name) LIKE ? ESCAPE '\\'`);
       whereBinds.push(`%${needle}%`);
     }
+    if (!searching) whereParts.push(orgIsActiveSql('o'));
     if (opts.verified) whereParts.push('o.verified = 1');
     if (opts.category && opts.category.length > 0) {
       whereParts.push(`o.category IN (${opts.category.map(() => '?').join(', ')})`);

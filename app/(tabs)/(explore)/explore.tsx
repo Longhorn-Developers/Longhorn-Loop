@@ -1,6 +1,7 @@
 import * as haptics from '@/app/lib/haptics';
 import Spinner from '@/app/components/Spinner';
 import ResultsErrorBoundary from '@/app/components/ErrorBoundary';
+import { captureError } from '@/app/lib/monitoring';
 import { ApiEvent } from '@/app/components/EventCard';
 import EventMiniCard from '@/app/components/EventMiniCard';
 import MapViewWrapper, { LocatedEvent, MapRegion } from '@/app/components/MapViewWrapper';
@@ -180,13 +181,14 @@ function createdAtMs(event: ApiEvent): number {
  * throw in its own parent's render, and ExploreScreen does real work before it
  * mounts anything (the search filter, the located-events narrowing). Without
  * this, that class of throw escapes to the native handler, which in a release
- * build is a hard crash with no trace — `app/lib/monitoring.ts` is still a
- * documented no-op, so there would be nothing to symbolicate afterwards.
+ * build is a hard crash.
  *
  * `retry` remounts the route, which resets the query to empty.
  */
 export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
   const colors = useThemeColors();
+  // expo-router caught it, so it never reaches the crash handler by itself.
+  useEffect(() => captureError('explore.route', error), [error]);
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }}>
       <View
@@ -201,7 +203,7 @@ export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
         <Text
           style={[TYPE.body, { color: colors.inkSecondary, textAlign: 'center', marginTop: 8 }]}
           // Shown, not hidden: TestFlight feedback is the only crash channel
-          // this app has while monitoring is stubbed, and a tester who can read
+          // this app has until crash reporting has a DSN, and a tester who can read
           // the message can paste it into a report.
           selectable
         >
@@ -381,7 +383,7 @@ export default function ExploreScreen() {
    * The org directory, a page at a time.
    *
    * GET /orgs/search grew a browse-all mode in LOOP-264. An OMITTED query
-   * means "the whole directory" server-side; a query that is present but
+   * means "every active org" server-side; a query that is present but
    * shorter than ORG_SEARCH_MIN_QUERY returns nothing, so `q` is only ever set
    * once the user has typed enough to search.
    *

@@ -26,6 +26,7 @@ import { blockedAuthorFilter, blockedUserFilter, isBlockedBetween } from '../lib
 import { imageUploadProblem, isFileLike, putImageBytes } from '../lib/images';
 import { parsePointCategoryId } from '../lib/orgPoints';
 import { getAuthUser, getUserId } from '../lib/utils';
+import { sendReportAlert } from '../lib/reportAlert';
 import { checkinWindow } from '../lib/checkinToken';
 import { isCronAuthorized } from '../lib/cronAuth';
 import { notifyFollowersOfNewEvent } from '../lib/orgFollowerNotifications';
@@ -913,7 +914,7 @@ async function resolveHostOrganization(
       `SELECT o.id AS id, o.name AS name
          FROM org_members m
          JOIN organizations o ON o.id = m.org_id
-        WHERE m.org_id = ? AND m.user_id = ?`,
+        WHERE m.org_id = ? AND m.user_id = ? AND o.deleted_at IS NULL`,
     )
     .bind(orgId, userId)
     .first<{ id: number; name: string | null }>();
@@ -1566,7 +1567,10 @@ async function canEditEvent(
   if (event.host_organization_id === null) return false;
 
   const row = await db
-    .prepare('SELECT role FROM org_members WHERE org_id = ? AND user_id = ?')
+    .prepare(
+      `SELECT m.role FROM org_members m JOIN organizations o ON o.id = m.org_id
+        WHERE m.org_id = ? AND m.user_id = ? AND o.deleted_at IS NULL`,
+    )
     .bind(event.host_organization_id, userId)
     .first();
 
@@ -2961,6 +2965,17 @@ eventRoutes.post('/:id/report', async (c) => {
     }
     throw err;
   }
+
+  const reported = await c.env.DB.prepare('SELECT title FROM events WHERE id = ?')
+    .bind(eventId)
+    .first<{ title: string }>();
+  await sendReportAlert(c.env, {
+    target: 'event',
+    targetId: eventId,
+    reasons: cleanReasons,
+    description: description.trim(),
+    snapshot: reported?.title,
+  });
 
   return c.json({ ok: true });
 });

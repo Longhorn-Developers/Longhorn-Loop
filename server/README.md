@@ -139,6 +139,19 @@ to log what would be written without touching D1, or omit it (or set
 `false`) to upsert for real. `maxEvents` caps how many events are processed
 (default 500).
 
+```bash
+curl -X POST http://localhost:8787/events/scrape/hornslinkOrgs \
+  -H "Authorization: Bearer dev-cron-secret" \
+  -H "Content-Type: application/json" \
+  -d '{"tagOnly":true,"limit":50}'
+```
+
+Tags organizations waiting in the queue (`organizations.tags_stale = 1`)
+without scraping HornsLink; `limit` is 100 at most. The response's `remaining`
+is how many are still queued. The daily org job does this too, after its
+scrape. Local dev has no AI binding, so there you only get keyword tags and
+`remaining` never falls.
+
 ## Secrets
 
 - `.dev.vars` — used by `wrangler dev`. Git-ignored. Copy `.dev.vars.example` to start.

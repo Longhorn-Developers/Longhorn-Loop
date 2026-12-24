@@ -13,10 +13,13 @@
 //                        followers -- the server 409s anyone else, and there
 //                        is nothing to mute without a follow. Flips to
 //                        "Unmute updates" while muted.
-//   Hide this org, Report org, Block
+//   Report organization  built: opens /report/org/:id. A person reads it;
+//                        reports never hide an org on their own. Left out for
+//                        the org's own team.
+//   Hide this org, Block
 //                        NOT RENDERED. Each needs rules nobody has decided yet
 //                        (what a block does to feeds, how Hide differs from
-//                        Block, whether reports auto-hide), and a Block row
+//                        Block), and a Block row
 //                        that does nothing is worse than no row -- someone
 //                        reaching for it is usually trying to get away from
 //                        something.
@@ -26,6 +29,7 @@ import { canCopyOrgLink, copyOrgLink, shareOrg } from '@/app/lib/shareOrg';
 import { useThemeColors } from '@/app/lib/themeColors';
 import { LinkIcon } from '@/assets/icons/LhlOrgsIcons';
 import BellIcon from '@/assets/images/bell.svg';
+import FlagIcon from '@/assets/images/flag.svg';
 import ShareIcon from '@/assets/images/share.svg';
 import React, { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
@@ -108,6 +112,7 @@ export default function OrgActionSheet({
   org,
   onOpenNotifications,
   mute,
+  onReport,
 }: {
   visible: boolean;
   onClose: () => void;
@@ -115,6 +120,8 @@ export default function OrgActionSheet({
   onOpenNotifications: () => void;
   /** Present only when the viewer follows the org; see the file header. */
   mute?: OrgMuteControl;
+  /** Absent for the org's own team. */
+  onReport?: () => void;
 }) {
   const colors = useThemeColors();
   const [notice, setNotice] = useState<string | null>(null);
@@ -165,12 +172,23 @@ export default function OrgActionSheet({
             icon={<BellIcon width={14} height={14} color={colors.ink} />}
             label="Notification settings"
             detail="What the orgs you follow can notify you about"
-            last
+            last={!onReport}
             onPress={() => {
               close();
               onOpenNotifications();
             }}
           />
+          {onReport ? (
+            <SheetRow
+              icon={<FlagIcon width={12} height={14} />}
+              label="Report organization"
+              last
+              onPress={() => {
+                close();
+                onReport();
+              }}
+            />
+          ) : null}
           {notice ? (
             <Text
               accessibilityLiveRegion="polite"

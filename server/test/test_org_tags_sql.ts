@@ -169,6 +169,18 @@ describeOrSkip('tagStaleOrgs (LOOP-348)', () => {
     expect(run).toHaveBeenCalledTimes(2); // 10 + 5
   });
 
+  it('skips deleted orgs, and tags them once restored', async () => {
+    addOrg(1);
+    h.db.exec("UPDATE organizations SET deleted_at = '2026-12-24 00:00:00'");
+    const run = useLlm(() => [tagId(bucketA)]);
+
+    expect(await tagStaleOrgs(h.env, 10)).toMatchObject({ tagged: 0, remaining: 0 });
+    expect(run).not.toHaveBeenCalled();
+
+    h.db.exec('UPDATE organizations SET deleted_at = NULL');
+    expect(await tagStaleOrgs(h.env, 10)).toMatchObject({ tagged: 1 });
+  });
+
   it('moves an org that keeps failing behind the ones not tried yet', async () => {
     addOrg(1);
     addOrg(2);

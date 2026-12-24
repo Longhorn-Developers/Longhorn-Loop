@@ -1,18 +1,18 @@
 // HornsLink ORGANIZATION directory scraper (LOOP-241).
 //
 // This is deliberately NOT the event scraper in ./hornslink.ts, and it must
-// never become one. That scraper is commented out of the registry because
-// HornsLink's event firehose is too noisy for the feed; this one exists
-// because HornsLink is simultaneously the only usable directory of UT student
-// orgs. Orgs in, events not.
+// never become one. That one only sees orgs with an event coming up; this one
+// exists because HornsLink is the only usable directory of UT student orgs.
+// Orgs in, events not. It does read past events, but only to note when each org
+// last hosted one (readLastEventDates); none of them are stored.
 //
 // WHY THIS EXISTS AT ALL
 //
 // Before this file, `organizations` rows were only ever created as a side
 // effect of event ingestion (src/events/ingest.ts), which
 // fires only for scrapers that supply a numeric `sourceOrgId`. HornsLink is
-// the only one of the eleven that does. With it disabled, no new org ever
-// entered the table, so:
+// the only one that does. While it was disabled, no new org ever entered the
+// table, so:
 //   - GET /orgs/search had nothing to find, and
 //   - `president_email` was never written by anything at all, so every claim
 //     in POST /orgs/register/verify-president failed on a null.
@@ -35,6 +35,8 @@
 import { upsertOrganizations } from '../events/ingest';
 import { buildAbsoluteUrl } from '../events/normalize';
 import { fetchWithRetry, sleep } from '../events/polite-fetch';
+import { ORG_ACTIVE_DAYS, hasLastEventDates, saveLastEventDates } from '../lib/orgActivity';
+import { tagStaleOrgs } from '../lib/orgTags';
 import type { Env } from '../worker';
 import { htmlToText } from './helpers';
 
@@ -43,14 +45,16 @@ import { htmlToText } from './helpers';
 const MAX_DIRECTORY_BATCH_SIZE = 100;
 const DETAIL_FETCH_CONCURRENCY = 5;
 const DETAIL_CHUNK_DELAY_MS = 250;
-/** Pause between directory pages in the daily sweep. */
-const DIRECTORY_PAGE_DELAY_MS = 250;
+
 /**
- * Stop for the daily sweep if HornsLink never says "done" (a page that ignores
- * `skip` would otherwise loop until the Worker is killed). The directory is
- * about 12 pages; this leaves room for it to grow fourfold.
+ * Orgs tagged after each daily scrape, and the most one manual tagOnly call
+ * may do (LOOP-348). 100 orgs is about ten LLM calls. A normal day changes far
+ * fewer; the cap is for the days that don't, like the first run, when every
+ * org is queued. Whatever is left waits for the next run.
  */
-const MAX_DIRECTORY_PAGES = 50;
+const MAX_ORGS_TAGGED_PER_RUN = 100;
+/** Default for a manual tagOnly call. */
+const DEFAULT_MANUAL_TAG_LIMIT = 50;
 
 const ENGAGE_BASE = 'https://utexas.campuslabs.com/engage';
 
@@ -59,6 +63,18 @@ export const ORG_DIRECTORY_ENDPOINT = `${ENGAGE_BASE}/api/discovery/search/organ
 
 /** Public org page, keyed by websiteKey. */
 export const ORG_DETAIL_BASE = `${ENGAGE_BASE}/organization`;
+
+/** Event search, read only for who hosted and when. */
+const EVENT_SEARCH_ENDPOINT = `${ENGAGE_BASE}/api/discovery/event/search`;
+
+const EVENT_PAGE_SIZE = 100;
+const EVENT_PAGE_DELAY_MS = 200;
+/** A year is ~7,300 events (73 pages). Only a guard against paging forever. */
+const MAX_EVENT_PAGES = 200;
+/** Once the first full year is in, each day only looks back this far. */
+const RECENT_EVENT_DAYS = 30;
+
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 const IMAGE_BASE_URL = 'https://se-images.campuslabs.com/clink/images/';
 
@@ -205,6 +221,37 @@ export function parseDirectoryPage(payload: unknown): HornsLinkOrgSummary[] {
   }
 
   return orgs;
+}
+
+/**
+ * Notes the latest event of every org on one page of event results, into
+ * `latest`. Co-hosts count as hosting.
+ *
+ * An event still to come is noted as `now`: having one planned means the org is
+ * active today, and a typo'd event in 2035 must not keep it listed until then.
+ */
+export function collectLastEventDates(
+  payload: unknown,
+  now: Date,
+  latest: Map<number, string>,
+): number {
+  const rawList = pick((payload ?? {}) as Record<string, unknown>, 'value', 'Value');
+  if (!Array.isArray(rawList)) return 0;
+
+  for (const entry of rawList) {
+    if (!entry || typeof entry !== 'object') continue;
+    const raw = entry as Record<string, unknown>;
+    const ended = new Date(String(pick(raw, 'endsOn', 'startsOn') ?? '')).getTime();
+    if (Number.isNaN(ended)) continue;
+    const at = new Date(Math.min(ended, now.getTime())).toISOString();
+
+    const coHosts = Array.isArray(raw.organizationIds) ? raw.organizationIds : [];
+    for (const host of [raw.organizationId, ...coHosts]) {
+      const id = asOrgId(host);
+      if (id !== null && at > (latest.get(id) ?? '')) latest.set(id, at);
+    }
+  }
+  return rawList.length;
 }
 
 /** Total org count reported by the directory, or null if absent. */
@@ -663,55 +710,88 @@ export async function scrapeHornsLinkOrgs(
 }
 
 /**
- * Cron entrypoint: sweep the WHOLE directory. Matches the ScraperEntry.run
- * signature in registry.ts.
+ * Read recent HornsLink events and save when each org last hosted one.
  *
- * WHY THE LOOP (LOOP-348). This used to be a single scrapeHornsLinkOrgs(env)
- * call, which reads one page from skip=0 and reports the next offset in
- * `nextSkip`. Nothing read it, so every daily run refreshed the same first 100
- * orgs and the other ~1,080 never got a description to tag from.
+ * The first run reads the whole past year; later ones only the last month and
+ * whatever is coming up, since older dates are already saved.
  *
- * Roster pages (contact emails) are still read for the first page only, as
- * before. That pass costs one fetch per org with no email on file, and orgs
- * that publish none are retried every run, so doing it for the whole directory
- * would mean hundreds of extra requests to HornsLink a day. Orgs further down
- * still get their slug here, which is all POST /orgs/:orgId/refresh needs to
- * look an email up when someone claims the org.
- *
- * A failed page ends the sweep: fetchWithRetry has already retried it, and the
- * pages before it are saved. The next daily run starts over.
+ * Nothing is saved unless every page was read. On the first run a partial save
+ * would hide every org whose events were on the pages that failed.
  */
-export async function run(env: Env): Promise<void> {
-  let skip = 0;
-  let pages = 0;
-  let orgs = 0;
-  let done = false;
-  const errors: string[] = [];
+export async function updateLastEventDates(
+  env: Env,
+  now: Date = new Date(),
+): Promise<{ eventsRead: number; orgsWithEvents: number; days: number }> {
+  const days = (await hasLastEventDates(env.DB)) ? RECENT_EVENT_DAYS : ORG_ACTIVE_DAYS;
+  const latest = new Map<number, string>();
+  let eventsRead = 0;
+  let finished = false;
 
-  while (pages < MAX_DIRECTORY_PAGES) {
-    if (pages > 0) await sleep(DIRECTORY_PAGE_DELAY_MS);
+  for (let page = 0; page < MAX_EVENT_PAGES; page++) {
+    const params = new URLSearchParams({
+      endsAfter: new Date(now.getTime() - days * DAY_MS).toISOString(),
+      orderByField: 'endsOn',
+      orderByDirection: 'ascending',
+      status: 'Approved',
+      take: String(EVENT_PAGE_SIZE),
+      skip: String(eventsRead),
+    });
+    const res = await fetchWithRetry(`${EVENT_SEARCH_ENDPOINT}?${params.toString()}`);
+    const payload = await res.json();
+    const count = collectLastEventDates(payload, now, latest);
+    eventsRead += count;
 
-    const page = await scrapeHornsLinkOrgs(env, { skip, skipDetails: pages > 0 });
-    pages++;
-    orgs += page.orgsInserted;
-    errors.push(...page.errors);
-    done = page.done;
+    const total = parseDirectoryCount(payload);
+    if (total === null) throw new Error('event search returned no total');
+    if (eventsRead >= total) {
+      finished = true;
+      break;
+    }
+    if (count === 0) break;
+    await sleep(EVENT_PAGE_DELAY_MS);
+  }
+  if (!finished) throw new Error(`event search stopped early, after ${eventsRead} events`);
 
-    // Null both when the directory is finished and when the page failed.
-    if (page.nextSkip === null) break;
-    skip = page.nextSkip;
+  await saveLastEventDates(env.DB, latest);
+  console.log(
+    `[hornslinkOrgs] activity: ${latest.size} orgs hosted, from ${eventsRead} events over ${days} days`,
+  );
+  return { eventsRead, orgsWithEvents: latest.size, days };
+}
+
+/**
+ * Cron entrypoint. Matches the ScraperEntry.run signature in registry.ts.
+ *
+ * This used to read one page, so only the first 100 orgs A-Z were ever
+ * refreshed. Now every page is, and then:
+ *   - contact emails are looked up for ONE page of orgs, a different one each
+ *     day. Each lookup is its own request, so doing all ~1,150 orgs at once
+ *     could pass the Worker's request limit. Someone claiming an org doesn't
+ *     wait for it: POST /orgs/:orgId/refresh looks theirs up on the spot.
+ *   - each org's last event date is updated.
+ *   - orgs whose name, bio or description changed are re-tagged (LOOP-348).
+ */
+export async function run(env: Env, now: Date = new Date()): Promise<void> {
+  const size = MAX_DIRECTORY_BATCH_SIZE;
+  const first = await scrapeHornsLinkOrgs(env, { skip: 0, skipDetails: true });
+  const pages = Math.max(1, Math.ceil((first.total ?? 0) / size));
+  // One failed page is logged and skipped; the rest still get refreshed.
+  for (let page = 1; page < pages; page++) {
+    await sleep(DETAIL_CHUNK_DELAY_MS);
+    await scrapeHornsLinkOrgs(env, { skip: page * size, skipDetails: true });
   }
 
-  const summary = `[hornslinkOrgs] sweep: ${orgs} orgs saved from ${pages} page(s)`;
-  if (done && errors.length === 0) {
-    console.log(summary);
-  } else {
-    // The messages, not just a count: a sweep that stops early looks like a
-    // success from outside, which is how the one-page bug went unnoticed.
-    console.error(
-      `${summary}, ${done ? 'finished' : `STOPPED EARLY at skip=${skip}`}, ` +
-        `${errors.length} error(s): ${errors.slice(0, 5).join(' | ')}`,
-    );
+  const todaysPage = Math.floor(now.getTime() / DAY_MS) % pages;
+  await scrapeHornsLinkOrgs(env, { skip: todaysPage * size });
+
+  // After the directory, so an org that is new today can be given a date.
+  try {
+    await updateLastEventDates(env, now);
+  } finally {
+    // Even when HornsLink is down and the line above throws. Tagging works
+    // from the queue in our database, which also holds bio edits and
+    // yesterday's leftovers.
+    await tagStaleOrgs(env, MAX_ORGS_TAGGED_PER_RUN);
   }
 }
 
@@ -721,6 +801,22 @@ export async function manual(env: Env, options: Record<string, unknown>): Promis
     const orgId = Math.trunc(options.refreshOrgId);
 
     return refreshOrgContactEmail(env.DB, orgId);
+  }
+
+  // {"lastEvents": true}: only the event dates, to fill them in right after a
+  // deploy instead of waiting for the morning.
+  if (options.lastEvents === true) return updateLastEventDates(env);
+
+  // Work through the tagging queue without scraping (LOOP-348). For the first
+  // backfill: repeat until `remaining` stops falling. It may never reach 0,
+  // because orgs the LLM has no answer for stay queued.
+  if (options.tagOnly === true) {
+    const limit =
+      typeof options.limit === 'number' && Number.isFinite(options.limit)
+        ? Math.min(MAX_ORGS_TAGGED_PER_RUN, Math.max(1, Math.trunc(options.limit)))
+        : DEFAULT_MANUAL_TAG_LIMIT;
+
+    return tagStaleOrgs(env, limit);
   }
 
   if (typeof options.testContactSlug === 'string') {

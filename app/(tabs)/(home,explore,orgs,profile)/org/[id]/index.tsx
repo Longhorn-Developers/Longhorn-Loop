@@ -648,7 +648,10 @@ export default function OrgConsoleScreen() {
           <ActivityIndicator color={colors.brand} />
         </View>
       ) : (
-        <View className="flex-1" onLayout={onPagerLayout}>
+        // The key keeps React from reusing the spinner's View here. On web, onLayout
+        // added to a View that is already mounted never fires, so pageWidth stayed 0
+        // and the whole console was blank.
+        <View key="pager" className="flex-1" onLayout={onPagerLayout}>
           {pageWidth > 0 ? (
             <ScrollView
               ref={pagerRef}

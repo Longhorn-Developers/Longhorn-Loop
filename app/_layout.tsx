@@ -9,6 +9,7 @@ import { useEffect, useState } from 'react';
 import { AppState, Platform, View } from 'react-native';
 import './globals.css';
 import AnimatedSplash from './components/AnimatedSplash';
+import PolicyNotice from './components/modals/PolicyNotice';
 import { OnboardingProvider } from './context/OnboardingContext';
 import { ThemeProvider, useAppTheme } from './context/ThemeContext';
 import { initMonitoring } from './lib/monitoring';
@@ -183,6 +184,8 @@ export default function RootLayout() {
             </AuthGate>
 
             {showAnimatedSplash && <AnimatedSplash onFinish={() => setShowAnimatedSplash(false)} />}
+            {/* After the splash: a modal would open on top of the video. */}
+            {!showAnimatedSplash && <PolicyNotice />}
           </View>
         </ThemeProvider>
       </OnboardingProvider>

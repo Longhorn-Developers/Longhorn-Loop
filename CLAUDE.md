@@ -124,7 +124,7 @@ taxonomy vectors in Vectorize) with `lib/classifier.ts` keyword matching as the 
 record `source` (`semantic` | `keyword`) and `score`.
 
 Scrapers are registered in `server/src/scrapers/registry.ts` — adding one is a new file plus a line
-there. `hornslink` (events) is currently disabled as too noisy; `hornslinkOrgs` is a separate
+there. `hornslink` (events) stores one date per series to cut noise; `hornslinkOrgs` is a separate
 orgs-only scraper on the daily cron. `manual` entries are exposed at `POST /events/scrape/:name` for
 testing and should not be called in production.
 
@@ -149,7 +149,8 @@ Schema of record: `server/schema.sql`; incremental changes go in `server/migrati
   `event_reports` (5 reports hides an event from everyone)
 - **Orgs**: `organizations` (verification via president email claim), `org_members`
   (`admin` | `editor`), `org_invites` (keyed by email — invitee may not have an account yet),
-  `org_followers`, `org_follows`, `org_notification_settings`,
+  `org_tags` (like `event_tags`; `organizations.tags_stale` queues re-tagging), `org_followers`,
+  `org_follows`, `org_notification_settings`,
   `followed_org_notification_settings`
 - **Other**: `notifications`, `feedback` (`ON DELETE SET NULL` so bug reports survive account
   deletion), `categories`

@@ -12,7 +12,7 @@ import { EMAIL_INPUT } from '@/app/lib/inputPresets';
 import { useThemeColors } from '@/app/lib/themeColors';
 import { useUtSignIn, utSignInErrorMessage } from '@/app/lib/utSignIn';
 import { UT_EMAIL_ERROR, isAllowedUTEmail } from '@/shared/utEmail';
-import { RESEND_COOLDOWN_MS } from '@/shared/verificationCode';
+import { RESEND_COOLDOWN_MS, TOO_MANY_CODES_MESSAGE } from '@/shared/verificationCode';
 import { useRouter } from 'expo-router';
 import { ArrowLeftIcon, WarningCircleIcon } from 'phosphor-react-native';
 import React, { useState } from 'react';
@@ -108,6 +108,8 @@ export default function LoginPage() {
           // The server rolled its write back, so "try again" is honest advice
           // here — there is no cooldown standing in the way.
           setError("We couldn't send your code right now. Please try again.");
+        } else if (result.error === 'TOO_MANY_CODES') {
+          setError(TOO_MANY_CODES_MESSAGE);
         } else if (result.error === 'RESEND_TOO_SOON') {
           // A code from a moment ago is still valid, so this is not a failure
           // worth stopping on — send them to type the one they already have.

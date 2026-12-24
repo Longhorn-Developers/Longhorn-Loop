@@ -169,10 +169,9 @@ export function userOwnedR2Keys(db: KeyDb, userId: number): Promise<string[]> {
  * image_url and are still served. If a future org-delete handler archives or
  * deletes the org's events, it must add their images itself.
  *
- * There is no org-delete endpoint today (as of LOOP-382): orgs are scraped
- * from HornsLink and the last admin leaving returns the org to unclaimed
- * rather than deleting it (lib/accountDeletion.ts). This is the piece such an
- * endpoint must call, tested against the schema so it can't miss a table.
+ * NOT CALLED YET. DELETE /orgs/:orgId only hides the org (lib/orgDeletion.ts),
+ * and a restored org needs its files back. This is for the day deleted orgs are
+ * erased for good, tested against the schema so it can't miss a table.
  */
 export async function orgR2Keys(db: KeyDb, orgId: number): Promise<string[]> {
   const [files, photos, posts] = await Promise.all([

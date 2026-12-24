@@ -60,7 +60,8 @@ export async function redeemPendingOrgInvites(
          JOIN organizations o ON o.id = i.org_id
         WHERE LOWER(i.email) = ?
           AND i.status = 'pending'
-          AND i.expires_at > datetime('now')`,
+          AND i.expires_at > datetime('now')
+          AND o.deleted_at IS NULL`,
     )
     .bind(normalized)
     .all<{

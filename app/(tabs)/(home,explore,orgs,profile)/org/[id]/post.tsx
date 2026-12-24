@@ -722,7 +722,7 @@ function PostComposer({
         {/* Note 3. */}
         <View className="gap-[12px]">
           <RowCard
-            title="Send push notification"
+            title="Send a notification"
             caption={
               effectiveAudience === 'going'
                 ? 'Notify everyone going'
@@ -735,7 +735,7 @@ function PostComposer({
                 size="small"
                 value={push}
                 onChange={setPush}
-                accessibilityLabel="Send push notification"
+                accessibilityLabel="Send a notification"
               />
             }
           />

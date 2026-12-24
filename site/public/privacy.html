@@ -164,6 +164,13 @@
           <td>To verify you are a UT student and to sign you in. It is your account identifier.</td>
         </tr>
         <tr>
+          <td>A scrambled form of your email and IP address when you ask for a sign-in code</td>
+          <td>
+            To stop someone from flooding inboxes with codes. We only count the last hour, and
+            delete older entries the next time anyone asks for a code.
+          </td>
+        </tr>
+        <tr>
           <td>UT EID (only if you sign in with UT)</td>
           <td>
             To recognize your account if your UT email address changes. It is not shown to other
@@ -219,8 +226,17 @@
         <tr>
           <td>Reports, bug reports and messages you send us</td>
           <td>
-            To review the problem and fix it. Bug reports include your device type and system
+            To review the problem and fix it. A report keeps a copy of what was reported and is
+            emailed to our team without your name. Bug reports include your device type and system
             version.
+          </td>
+        </tr>
+        <tr>
+          <td>Crash reports</td>
+          <td>
+            To find and fix crashes. When the app crashes or hits an error, it sends what went
+            wrong, your device model and system version, and which screens and requests came just
+            before. It does not include your name, email or what you typed.
           </td>
         </tr>
         <tr>
@@ -254,7 +270,8 @@
         Your data is stored in Cloudflare D1 and Cloudflare R2 (for images), hosted in the United
         States. Verification-code emails are sent through
         <a href="https://resend.com/legal/privacy-policy">Resend</a>, which processes your email
-        address solely to deliver that message.
+        address solely to deliver that message. Crash reports are processed by
+        <a href="https://sentry.io/privacy/">Sentry</a>.
       </p>
       <p>
         We do not sell your data, and we do not share it with advertisers or data brokers. Ever.
@@ -272,10 +289,13 @@
         <strong>organization officers can see it</strong>, along with your name, year and major:
       </p>
       <ul>
-        <li>when you join or ask to join their organization, or send them a points request;</li>
-        <li>when you RSVP to or check in at one of their events;</li>
-        <li>when they search for you by name or email to check you in at an event.</li>
+        <li>when you join or ask to join their organization, or send them a points request; or</li>
+        <li>when you RSVP to or check in at one of their events.</li>
       </ul>
+      <p>
+        To check in someone who did not RSVP, officers can search Loop by name. That search shows
+        your name, photo, year and major, but not your email address.
+      </p>
       <p>
         Officers can also see their members' attendance, points and dues status. An organization's
         admins can export its member list, including email addresses.
@@ -294,6 +314,11 @@
           events, RSVPs, check-ins, viewing history, organization activity, follows and blocks.
           Events you created are removed or unattributed. Bug reports and messages you sent us are
           kept without your name attached.
+        </li>
+        <li>
+          <strong>Delete an organization</strong> you are an admin of, from its Officers page. It is
+          hidden from everyone, but we keep its data so that it can be restored. Email us to have it
+          erased.
         </li>
         <li><strong>Request a copy</strong> of your data by emailing us at the address below.</li>
       </ul>

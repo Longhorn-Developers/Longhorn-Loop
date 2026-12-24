@@ -16,11 +16,13 @@ import { orgRoutes } from './routes/orgs.worker';
 import { pointRequestRoutes } from './routes/pointRequests.worker';
 import { pointsRoutes } from './routes/points.worker';
 import { savedRoutes } from './routes/saved.worker';
+import { reportRoutes } from './routes/reports.worker';
 import { settingsRoutes } from './routes/settings.worker';
 import { userRoutes } from './routes/users.worker';
 import { hasCronSecret } from './lib/cronAuth';
 import { getMigrationStatus } from './lib/migrationStatus';
 import { sendDueFeedbackForms } from './lib/eventFeedback';
+import { blockDeletedOrgs } from './lib/orgDeletion';
 import { sendHeadcountSummaries } from './lib/orgHeadcountNotifications';
 import { publishDuePosts } from './lib/orgPosts';
 import { jobsDue } from './lib/schedule';
@@ -64,6 +66,9 @@ export type Env = {
   // secret, never committed, so the public bypass address alone isn't enough to
   // sign in. Unset in local dev -- the bypass address just 400s there.
   APP_REVIEW_CODE?: string;
+  // Where reports are emailed (lib/reportAlert.ts). A secret so the inbox isn't
+  // published in this repo. Unset means reports are only logged and stored.
+  MODERATION_EMAIL?: string;
 };
 
 const app = new Hono<{ Bindings: Env }>();
@@ -115,6 +120,8 @@ app.route('/events', eventRoutes);
 app.route('/feed', feedRoutes);
 app.route('/notifications', notificationRoutes);
 app.route('/saved', savedRoutes);
+// Before every /orgs mount: a deleted org is a 404 on all of its routes.
+app.use('/orgs/:orgId/*', blockDeletedOrgs);
 app.route('/orgs', orgRoutes);
 // Points program (LOOP-369). Every path is /:orgId/<two or more segments>, so
 // it never competes with orgRoutes.
@@ -129,6 +136,7 @@ app.route('/orgs', orgExportRoutes);
 // /orgs/mine/attention.
 app.route('/orgs', orgOverviewRoutes);
 app.route('/settings', settingsRoutes);
+app.route('/reports', reportRoutes);
 
 // Cron: ONE trigger, "*/15 * * * *" in wrangler.toml [triggers] (LOOP-295).
 // Which jobs run on a tick is decided from its scheduled time by jobsDue() in
@@ -155,7 +163,9 @@ async function sendEventReminders(env: Env): Promise<void> {
   const windowEnd = new Date(now.getTime() + REMINDER_LEAD_TIME_MS);
 
   // Find saved events starting within the reminder window that haven't
-  // had a reminder sent yet.
+  // had a reminder sent yet, for people who want reminders: the Settings switch
+  // if they ever saved one, otherwise what they chose at sign-up. Neither was
+  // read here before, so turning reminders off did nothing.
   const { results } = await env.DB.prepare(
     `SELECT
        s.id as saved_id,
@@ -167,8 +177,11 @@ async function sendEventReminders(env: Env): Promise<void> {
        o.profile_picture as org_profile_picture
      FROM saved_events s
      JOIN events e ON e.id = s.event_id
+     JOIN users u ON u.id = s.user_id
+     LEFT JOIN user_settings us ON us.user_id = s.user_id
      LEFT JOIN organizations o ON e.host_organization_id = o.id
      WHERE s.reminder_sent_at IS NULL
+       AND COALESCE(us.event_reminders, u.notifications_enabled) = 1
        AND e.start_datetime > ?
        AND e.start_datetime <= ?
        AND e.status = 'active'`,

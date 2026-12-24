@@ -35,13 +35,20 @@
 // management control is gated on it. The server re-checks each mutation, so
 // hiding a button is presentation only.
 
+import DeleteOrgModal from '@/app/components/org/console/DeleteOrgModal';
 import InviteEditorModal from '@/app/components/modals/InviteEditorModal';
 import ProfileModal, { ModalAction } from '@/app/components/modals/ProfileModal';
 import TextInputField from '@/app/components/inputs/TextInputField';
 import { InitialsAvatar, Pill } from '@/app/components/org/console/ConsoleUi';
 import { ApiError, api } from '@/app/lib/api';
 import { useElevation } from '@/app/lib/elevation';
-import { org as orgKeys, user as userKeys } from '@/app/lib/queryKeys';
+import {
+  events as eventKeys,
+  feed as feedKeys,
+  org as orgKeys,
+  saved as savedKeys,
+  user as userKeys,
+} from '@/app/lib/queryKeys';
 import { CONTROL_HEIGHT, hitSlopFor } from '@/app/lib/sizing';
 import { useThemeColors } from '@/app/lib/themeColors';
 import TransferIcon from '@/assets/images/transfer.svg';
@@ -187,11 +194,14 @@ function transferErrorMessage(err: unknown): string {
 
 export default function OrgOfficersSection({
   orgId,
+  orgName,
   token,
   onLeft,
 }: {
   orgId: number;
+  orgName: string;
   token: string | null;
+  /** The caller no longer has a console here: they left, or deleted the org. */
   onLeft: () => void;
 }) {
   const elevation = useElevation();
@@ -199,6 +209,7 @@ export default function OrgOfficersSection({
   const queryClient = useQueryClient();
   const [showInvite, setShowInvite] = useState(false);
   const [confirmLeave, setConfirmLeave] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [acting, setActing] = useState<Officer | null>(null);
   const [titling, setTitling] = useState<Officer | null>(null);
@@ -286,6 +297,20 @@ export default function OrgOfficersSection({
       // The common case is LAST_ADMIN, whose message tells the user to promote
       // someone first — surfacing it verbatim beats a generic failure.
       setActionError(describeError(err, 'Could not leave this organization.'));
+    },
+  });
+
+  const deleteOrg = useMutation({
+    mutationFn: (typedName: string) =>
+      api.delete(`/orgs/${orgId}`, { token, body: { confirm_name: typedName } }),
+    onSuccess: () => {
+      setConfirmDelete(false);
+      // Leave first: refetching this org's own queries now would 404 on screen.
+      onLeft();
+      // Its events were cancelled too, so everything that lists events is stale.
+      for (const key of [orgKeys.all, feedKeys.all, eventKeys.all, savedKeys.all, userKeys.all]) {
+        queryClient.invalidateQueries({ queryKey: key });
+      }
     },
   });
 
@@ -419,6 +444,21 @@ export default function OrgOfficersSection({
               Leave Organization
             </Text>
           </Pressable>
+
+          {canManage ? (
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => {
+                deleteOrg.reset();
+                setConfirmDelete(true);
+              }}
+              className="min-h-control items-center justify-center py-[12px]"
+            >
+              <Text className="font-roboto-semibold text-control text-lhlDestructiveRed">
+                Delete organization
+              </Text>
+            </Pressable>
+          ) : null}
         </>
       )}
 
@@ -558,6 +598,19 @@ export default function OrgOfficersSection({
             throw new Error(describeError(err, 'That invite could not be sent.'));
           }
         }}
+      />
+
+      <DeleteOrgModal
+        visible={confirmDelete}
+        orgName={orgName}
+        deleting={deleteOrg.isPending}
+        error={
+          deleteOrg.error
+            ? describeError(deleteOrg.error, 'Could not delete this organization.')
+            : null
+        }
+        onConfirm={(typedName) => deleteOrg.mutate(typedName)}
+        onClose={() => setConfirmDelete(false)}
       />
 
       <ProfileModal

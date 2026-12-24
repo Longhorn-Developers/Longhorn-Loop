@@ -45,7 +45,7 @@
 //     private needs abuse limits and an officer delivery path decided first
 //     (LOOP-337). The social squares, "Email the org" and officer titles from
 //     the same ticket ARE built -- see SocialSquares and OrgPeopleTab.
-//   * Hide / Report / Block in the ••• sheet (LOOP-339; Mute is built, see
+//   * Hide / Block in the ••• sheet (LOOP-339; Mute and Report are built, see
 //     OrgActionSheet).
 //
 // The Updates tab (LOOP-338) is built: OrgUpdatesTab. It shows only once
@@ -742,12 +742,11 @@ export default function PublicOrgProfileScreen() {
 
           {/* --- Identity --- */}
           <View className="px-[20px]" style={{ marginTop: -AVATAR_OVERLAP }}>
-            {/* Hold the logo to see it big (app/components/PhotoPreview), the
+            {/* Tap or hold the logo to see it big (app/components/PhotoPreview), the
                 same gesture as a person's avatar. Only a real picture is
                 previewable; the monogram fallback stays hidden from screen
                 readers as before, since the name is the heading right below
-                it. A real logo is exposed as an image so its long-press
-                action (and hint) can be reached. */}
+                it. A real logo is a button, so the preview can be reached. */}
             <PreviewableAvatar
               preview={
                 org?.profile_picture
@@ -1129,6 +1128,7 @@ export default function PublicOrgProfileScreen() {
           org={org ? { id: org.id, name: org.name } : undefined}
           onOpenNotifications={() => setNotificationsOpen(true)}
           mute={muteControl}
+          onReport={token && !isTeam ? () => router.push(`/report/org/${orgId}`) : undefined}
         />
 
         <OpenLinkModal {...openLink.modalProps} />

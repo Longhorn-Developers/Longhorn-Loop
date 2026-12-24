@@ -104,6 +104,17 @@ CREATE TABLE IF NOT EXISTS verification_codes (
   last_sent_at INTEGER NOT NULL
 );
 
+-- Sign-in code sends in the last hour, for the per-address and per-network
+-- limits (migration 0051, src/lib/codeSendLimits.ts). `key` is an HMAC, never
+-- the email or IP itself.
+CREATE TABLE IF NOT EXISTS auth_code_sends (
+  id      INTEGER PRIMARY KEY AUTOINCREMENT,
+  key     TEXT    NOT NULL,
+  sent_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_auth_code_sends_key ON auth_code_sends(key, sent_at);
+CREATE INDEX IF NOT EXISTS idx_auth_code_sends_sent ON auth_code_sends(sent_at);
+
 -- Organizations -- scraped from HornsLink
 CREATE TABLE IF NOT EXISTS organizations (
   id INTEGER PRIMARY KEY,
@@ -130,7 +141,7 @@ CREATE TABLE IF NOT EXISTS organizations (
   -- directory scrape (LOOP-347, migration 0049). Separate from `bio` on
   -- purpose: the scraper must never overwrite what officers wrote.
   description TEXT,
-  -- Tagging queue for org_tags (LOOP-348, migration 0051). tags_stale 1 = the
+  -- Tagging queue for org_tags (LOOP-348, migration 0055). tags_stale 1 = the
   -- name, bio or description changed since the LLM last tagged this org, or it
   -- never has. tags_checked_at = last attempt, so failing orgs can't starve
   -- the rest. updated_at can't do this job: every scrape bumps it.
@@ -152,7 +163,14 @@ CREATE TABLE IF NOT EXISTS organizations (
   notify_join_requests INTEGER NOT NULL DEFAULT 1,
   source TEXT NOT NULL DEFAULT 'hornslink',
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
-  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+  updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+  -- Set when an admin deletes the org (migration 0053). Hidden everywhere, and
+  -- every row kept, so it can be restored: lib/orgDeletion.ts.
+  deleted_at TEXT,
+  deleted_by_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  -- When it last hosted a HornsLink event (migration 0054), ISO UTC. Orgs quiet
+  -- for a year are left out of the org lists: lib/orgActivity.ts.
+  last_event_at TEXT
 );
 
 -- Events -- scraped from HornsLink and other sources
@@ -235,6 +253,9 @@ CREATE TABLE IF NOT EXISTS events (
   -- Event series (LOOP-399, migration 0047): one opaque id shared by every
   -- row a single multi-date create wrote. NULL = a standalone event.
   series_id TEXT,
+  -- 1 = cancelled because its org was deleted (migration 0053), so restoring
+  -- the org knows which events to bring back.
+  cancelled_with_org INTEGER NOT NULL DEFAULT 0,
   UNIQUE(source, source_event_id)
 );
 
@@ -802,7 +823,7 @@ CREATE TABLE IF NOT EXISTS event_tags (
 CREATE INDEX IF NOT EXISTS idx_event_tags_event  ON event_tags(event_id);
 CREATE INDEX IF NOT EXISTS idx_event_tags_bucket ON event_tags(bucket_id);
 
--- Org tags -- event_tags for organizations (LOOP-348, migration 0051)
+-- Org tags -- event_tags for organizations (LOOP-348, migration 0055)
 CREATE TABLE IF NOT EXISTS org_tags (
   org_id    INTEGER NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
   bucket_id TEXT    NOT NULL,
@@ -852,6 +873,22 @@ CREATE TABLE IF NOT EXISTS event_reports (
 );
 
 CREATE INDEX IF NOT EXISTS idx_event_reports_event ON event_reports(event_id);
+
+-- Reports about people, organizations and org posts (migration 0052,
+-- routes/reports.worker.ts). target_id has no foreign key: it points at three
+-- tables. `snapshot` is what the target said when it was reported.
+CREATE TABLE IF NOT EXISTS content_reports (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  target_type TEXT    NOT NULL CHECK (target_type IN ('user', 'org', 'post')),
+  target_id   INTEGER NOT NULL,
+  reasons     TEXT    NOT NULL,  -- JSON array of codes from shared/reports.ts
+  description TEXT    NOT NULL,
+  snapshot    TEXT,
+  created_at  TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  UNIQUE (user_id, target_type, target_id)
+);
+CREATE INDEX IF NOT EXISTS idx_content_reports_target ON content_reports(target_type, target_id);
 
 -- LOOP-350: one row per item a feed response returned. This is the
 -- denominator for click-through rate and the source of negative examples.
