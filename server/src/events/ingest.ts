@@ -82,6 +82,16 @@ function organizationUpsertStatement(
         -- that deletes its HornsLink text keeps our old copy; every org
         -- sampled had Summary at least, so that case is rare.
         description     = COALESCE(excluded.description, description),
+        -- Queue the org for re-tagging only when its text really changed
+        -- (LOOP-348). Every scrape rewrites every org, so marking them all
+        -- would re-run the LLM over the whole directory daily. Unqualified
+        -- columns are the values BEFORE this update. A null description keeps
+        -- the stored text (above), so it is not a change. ELSE keeps the flag:
+        -- an org still waiting for its first tagging must not lose its place.
+        tags_stale      = CASE
+          WHEN excluded.name IS NOT name
+            OR (excluded.description IS NOT NULL AND excluded.description IS NOT description)
+          THEN 1 ELSE tags_stale END,
         -- bio is intentionally absent: officers edit it in the org console.
         updated_at      = datetime('now')`,
     )

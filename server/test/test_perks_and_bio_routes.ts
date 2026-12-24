@@ -253,6 +253,29 @@ describeOrSkip('perks + org bio, through the real routes', () => {
     expect((await patchOrg(authorToken, { bio: 'x'.repeat(300) })).status).toBe(400);
   });
 
+  it('queues the org for re-tagging only when the bio really changed (LOOP-348)', async () => {
+    const stale = () =>
+      raw.prepare('SELECT tags_stale FROM organizations WHERE id = 1').get().tags_stale;
+    const markTagged = () => raw.exec('UPDATE organizations SET tags_stale = 0');
+
+    markTagged();
+    await patchOrg(authorToken, { bio: 'We row at dawn.' });
+    expect(stale()).toBe(1);
+
+    // Same text once normalized: nothing for the tagger to redo.
+    markTagged();
+    await patchOrg(authorToken, { bio: 'We row at dawn.  ' });
+    expect(stale()).toBe(0);
+
+    // A refused edit changes nothing.
+    await patchOrg(editorToken, { bio: 'Sneaky rewrite.' });
+    expect(stale()).toBe(0);
+
+    // Clearing it is a change: tagging falls back to the description.
+    await patchOrg(authorToken, { bio: null });
+    expect(stale()).toBe(1);
+  });
+
   it('returns the stored description on the console header read', async () => {
     await patchOrg(authorToken, { bio: 'We row at dawn.' });
 

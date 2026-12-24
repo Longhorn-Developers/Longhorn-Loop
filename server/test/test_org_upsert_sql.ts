@@ -10,6 +10,10 @@
  *      daily scrape runs over every org, so one stray `bio = ...` in the
  *      upsert would silently erase every org's own words each morning.
  *
+ * Also pins when the upsert queues an org for re-tagging (tags_stale,
+ * LOOP-348): too eager and the daily scrape re-runs the LLM over every org,
+ * too shy and an org keeps tags for text it no longer has.
+ *
  * Skips below Node 22 (node:sqlite), like test_ingest_batched_sql.ts.
  */
 
@@ -108,6 +112,56 @@ describeOrSkip('upsertOrganizations: description (LOOP-347)', () => {
     expect(row()).toEqual({
       description: 'Newer scraped text.',
       bio: 'Written by our officers.',
+    });
+  });
+
+  describe('tags_stale (LOOP-348)', () => {
+    const stale = () =>
+      db.raw.prepare('SELECT tags_stale FROM organizations WHERE id = 408667').get().tags_stale;
+    // What the tagger does once the LLM has tagged an org.
+    const markTagged = () => db.raw.exec('UPDATE organizations SET tags_stale = 0');
+
+    beforeEach(async () => {
+      await upsert({ description: 'We make perfumes.' });
+    });
+
+    it('queues a new org, and keeps it queued through an unchanged scrape', async () => {
+      expect(stale()).toBe(1);
+      await upsert({ description: 'We make perfumes.' });
+      expect(stale()).toBe(1);
+    });
+
+    it('does not re-queue a tagged org when its text is unchanged', async () => {
+      markTagged();
+      await upsert({ description: 'We make perfumes.' });
+      // Fields the tags don't come from.
+      await upsert({ description: 'We make perfumes.', slug: 'pulse', profilePicture: 'p.png' });
+      expect(stale()).toBe(0);
+    });
+
+    it('does not treat a missing description as a change', async () => {
+      markTagged();
+      await upsert({});
+      await upsert({ description: null });
+      expect(stale()).toBe(0);
+    });
+
+    it('re-queues when the description changes', async () => {
+      markTagged();
+      await upsert({ description: 'We make candles.' });
+      expect(stale()).toBe(1);
+    });
+
+    it('re-queues when the name changes', async () => {
+      markTagged();
+      await upsert({ name: 'Official Candle Club' });
+      expect(stale()).toBe(1);
+    });
+
+    it('re-queues when an org gets its first description', async () => {
+      db.raw.exec('UPDATE organizations SET description = NULL, tags_stale = 0');
+      await upsert({ description: 'We make perfumes.' });
+      expect(stale()).toBe(1);
     });
   });
 });
