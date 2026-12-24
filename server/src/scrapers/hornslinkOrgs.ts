@@ -43,6 +43,14 @@ import { htmlToText } from './helpers';
 const MAX_DIRECTORY_BATCH_SIZE = 100;
 const DETAIL_FETCH_CONCURRENCY = 5;
 const DETAIL_CHUNK_DELAY_MS = 250;
+/** Pause between directory pages in the daily sweep. */
+const DIRECTORY_PAGE_DELAY_MS = 250;
+/**
+ * Stop for the daily sweep if HornsLink never says "done" (a page that ignores
+ * `skip` would otherwise loop until the Worker is killed). The directory is
+ * about 12 pages; this leaves room for it to grow fourfold.
+ */
+const MAX_DIRECTORY_PAGES = 50;
 
 const ENGAGE_BASE = 'https://utexas.campuslabs.com/engage';
 
@@ -654,9 +662,57 @@ export async function scrapeHornsLinkOrgs(
   return result;
 }
 
-/** Cron entrypoint. Matches the ScraperEntry.run signature in registry.ts. */
+/**
+ * Cron entrypoint: sweep the WHOLE directory. Matches the ScraperEntry.run
+ * signature in registry.ts.
+ *
+ * WHY THE LOOP (LOOP-348). This used to be a single scrapeHornsLinkOrgs(env)
+ * call, which reads one page from skip=0 and reports the next offset in
+ * `nextSkip`. Nothing read it, so every daily run refreshed the same first 100
+ * orgs and the other ~1,080 never got a description to tag from.
+ *
+ * Roster pages (contact emails) are still read for the first page only, as
+ * before. That pass costs one fetch per org with no email on file, and orgs
+ * that publish none are retried every run, so doing it for the whole directory
+ * would mean hundreds of extra requests to HornsLink a day. Orgs further down
+ * still get their slug here, which is all POST /orgs/:orgId/refresh needs to
+ * look an email up when someone claims the org.
+ *
+ * A failed page ends the sweep: fetchWithRetry has already retried it, and the
+ * pages before it are saved. The next daily run starts over.
+ */
 export async function run(env: Env): Promise<void> {
-  await scrapeHornsLinkOrgs(env);
+  let skip = 0;
+  let pages = 0;
+  let orgs = 0;
+  let done = false;
+  const errors: string[] = [];
+
+  while (pages < MAX_DIRECTORY_PAGES) {
+    if (pages > 0) await sleep(DIRECTORY_PAGE_DELAY_MS);
+
+    const page = await scrapeHornsLinkOrgs(env, { skip, skipDetails: pages > 0 });
+    pages++;
+    orgs += page.orgsInserted;
+    errors.push(...page.errors);
+    done = page.done;
+
+    // Null both when the directory is finished and when the page failed.
+    if (page.nextSkip === null) break;
+    skip = page.nextSkip;
+  }
+
+  const summary = `[hornslinkOrgs] sweep: ${orgs} orgs saved from ${pages} page(s)`;
+  if (done && errors.length === 0) {
+    console.log(summary);
+  } else {
+    // The messages, not just a count: a sweep that stops early looks like a
+    // success from outside, which is how the one-page bug went unnoticed.
+    console.error(
+      `${summary}, ${done ? 'finished' : `STOPPED EARLY at skip=${skip}`}, ` +
+        `${errors.length} error(s): ${errors.slice(0, 5).join(' | ')}`,
+    );
+  }
 }
 
 /** Manual entrypoint for POST /events/scrape/hornslinkOrgs. */
