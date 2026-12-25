@@ -186,10 +186,8 @@ export default function HomeScreen() {
   // unread sign even though there are no notifications". GET /notifications
   // already returns read_at per row, so the real number is one filter away.
   //
-  // Caveat: nothing marks a notification read yet (LOOP-213 owns
-  // PATCH /notifications/:id/read), so in practice this counts everything the
-  // user has. That is still honest — it matches what the screen shows, and it
-  // hits zero when the screen is empty, which the literal never did.
+  // Opening the notifications screen marks everything read (LOOP-306) and
+  // invalidates this query, which is what clears the badge.
   const notificationsQuery = useQuery({
     queryKey: notificationKeys.list(),
     queryFn: () => api.get<NotificationsResponse>('/notifications', { token }),
