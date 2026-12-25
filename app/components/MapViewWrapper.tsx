@@ -45,6 +45,11 @@ export type LocatedEvent = ApiEvent & { latitude: number; longitude: number };
  */
 const ZOOM_SUPPRESS_MS = 300;
 
+// How long after a marker press a map press is treated as that press's echo.
+// Short on purpose: the echo, where it exists, arrives within the same touch,
+// and anything later is a genuine tap on empty map.
+const MARKER_ECHO_MS = 250;
+
 export interface MapRegion {
   latitude: number;
   longitude: number;
@@ -107,7 +112,13 @@ function NativeMapViewWrapper({
   // Apple's Legal link and the camera's centre above the bar.
   // Hook must be called before any conditional return to satisfy the
   // rules of hooks.
-  const pinJustPressed = useRef(false);
+  // When a pin/cluster was last pressed (ms), not a boolean. Some platforms fire
+  // the map's onPress right after a marker press, and that echo must not count as
+  // "tapped empty map" (it would deselect the pin just selected). But the echo is
+  // not guaranteed to arrive -- on iOS it doesn't -- and a boolean that only the
+  // map press clears stays armed, so the user's NEXT real empty-map tap was
+  // swallowed (pin stayed selected until a second tap). A timestamp expires.
+  const lastMarkerPressAt = useRef(0);
   const suppressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [zoomSuppressed, setZoomSuppressed] = useState(false);
   const colors = useThemeColors();
@@ -193,10 +204,7 @@ function NativeMapViewWrapper({
         zoomEnabled={!zoomSuppressed}
         moveOnMarkerPress={false}
         onPress={() => {
-          if (pinJustPressed.current) {
-            pinJustPressed.current = false;
-            return;
-          }
+          if (Date.now() - lastMarkerPressAt.current < MARKER_ECHO_MS) return;
           onMapPress();
         }}
       >
@@ -223,7 +231,7 @@ function NativeMapViewWrapper({
               coordinate={marker.coordinate}
               pinColor={selectedEventId === marker.event.id ? SELECTED_ORANGE : BURNT_ORANGE}
               onPress={() => {
-                pinJustPressed.current = true;
+                lastMarkerPressAt.current = Date.now();
                 suppressZoomBriefly();
                 onPinPress(marker.event.id);
               }}
@@ -235,7 +243,7 @@ function NativeMapViewWrapper({
             key={cluster.key}
             cluster={cluster}
             onPress={() => {
-              pinJustPressed.current = true;
+              lastMarkerPressAt.current = Date.now();
               suppressZoomBriefly();
               onClusterPress?.(cluster);
             }}
@@ -315,6 +323,15 @@ function ClusterBubble({
 
   const reduceMotion = useReduceMotion();
 
+  // Which press owns the pulse right now. pulse.setValue(0) below stops any
+  // animation still running, and a stopped animation still fires its completion
+  // callback (with finished: false). On a second tap inside the ~500ms pulse,
+  // that stale callback used to run setAnimating(false) AFTER the new press had
+  // set it true, switching tracking off mid-pulse: the marker bitmap froze at
+  // whatever scale it had reached -- a bubble stuck shrunk or overshot. Only the
+  // newest press may end the tracking window, and only if it ran to completion.
+  const pressId = useRef(0);
+
   const handlePress = useCallback(() => {
     haptics.tap();
     // Reduce Motion: no press pulse. The tap still does its job.
@@ -322,6 +339,7 @@ function ClusterBubble({
       onPress();
       return;
     }
+    const myPress = ++pressId.current;
     setAnimating(true);
     pulse.setValue(0);
     Animated.sequence([
@@ -337,7 +355,9 @@ function ClusterBubble({
         tension: 140,
         useNativeDriver: false,
       }),
-    ]).start(() => setAnimating(false));
+    ]).start(({ finished }) => {
+      if (finished && pressId.current === myPress) setAnimating(false);
+    });
 
     onPress();
   }, [onPress, pulse, reduceMotion]);
