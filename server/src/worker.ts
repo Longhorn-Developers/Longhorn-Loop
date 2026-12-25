@@ -27,7 +27,6 @@ import { sendHeadcountSummaries } from './lib/orgHeadcountNotifications';
 import { publishDuePosts } from './lib/orgPosts';
 import { jobsDue } from './lib/schedule';
 import { ORG_DIRECTORY_SCRAPER, SCRAPERS } from './scrapers/registry';
-import { createNotification } from './lib/notifications';
 
 export type Env = {
   DB: D1Database;
@@ -158,25 +157,23 @@ const REMINDER_LEAD_TIME_MS = 2 * 60 * 60 * 1000; // 2 hours
 /**
  * Scans saved (bookmarked) events that are starting soon and haven't been
  * reminded about yet, and inserts a notification row for each one.
+ *
+ * Two set-based statements in one batch (LOOP-353). As a loop, a failed UPDATE
+ * after a successful INSERT sent the same reminder again 15 minutes later. The
+ * INSERT has to run first: the UPDATE is what makes rows stop matching. It
+ * writes notifications itself rather than through lib/notifications.ts, because
+ * the rows come straight from the SELECT.
  */
 async function sendEventReminders(env: Env): Promise<void> {
   const now = new Date();
-  const windowEnd = new Date(now.getTime() + REMINDER_LEAD_TIME_MS);
+  const nowIso = now.toISOString();
+  const windowEnd = new Date(now.getTime() + REMINDER_LEAD_TIME_MS).toISOString();
 
-  // Find saved events starting within the reminder window that haven't
-  // had a reminder sent yet, for people who want reminders: the Settings switch
-  // if they ever saved one, otherwise what they chose at sign-up. Neither was
-  // read here before, so turning reminders off did nothing.
-  const { results } = await env.DB.prepare(
-    `SELECT
-       s.id as saved_id,
-       s.user_id,
-       e.id as event_id,
-       e.title,
-       e.start_datetime,
-       e.image_url,
-       o.profile_picture as org_profile_picture
-     FROM saved_events s
+  // Saved events starting within the reminder window that haven't had a
+  // reminder sent yet, for people who want reminders: the Settings switch if
+  // they ever saved one, otherwise what they chose at sign-up. Shared by both
+  // statements so they can't disagree about who is due. Binds: now, windowEnd.
+  const due = `FROM saved_events s
      JOIN events e ON e.id = s.event_id
      JOIN users u ON u.id = s.user_id
      LEFT JOIN user_settings us ON us.user_id = s.user_id
@@ -185,33 +182,24 @@ async function sendEventReminders(env: Env): Promise<void> {
        AND COALESCE(us.event_reminders, u.notifications_enabled) = 1
        AND e.start_datetime > ?
        AND e.start_datetime <= ?
-       AND e.status = 'active'`,
-  )
-    .bind(now.toISOString(), windowEnd.toISOString())
-    .all();
+       AND e.status = 'active'`;
+  // Whole hours until the start, never less than 1.
+  const hours = `MAX(1, CAST(ROUND((julianday(e.start_datetime) - julianday(?)) * 24) AS INTEGER))`;
 
-  for (const row of results as any[]) {
-    const hoursUntil = Math.max(
-      1,
-      Math.round((new Date(row.start_datetime).getTime() - now.getTime()) / (60 * 60 * 1000)),
-    );
-    const hourWord = hoursUntil === 1 ? 'hour' : 'hours';
-
-    await createNotification(env.DB, {
-      userId: row.user_id,
-      type: 'event_reminder',
-      title: row.title,
-      subtitle: `is happening in ${hoursUntil} ${hourWord}!`,
-      avatarUrl: row.org_profile_picture ?? null,
-      thumbnailUrl: row.image_url ?? null,
-      eventId: row.event_id,
-      orgId: null,
-    });
-
-    await env.DB.prepare('UPDATE saved_events SET reminder_sent_at = ? WHERE id = ?')
-      .bind(now.toISOString(), row.saved_id)
-      .run();
-  }
+  await env.DB.batch([
+    env.DB.prepare(
+      `INSERT INTO notifications
+         (user_id, type, title, subtitle, avatar_url, thumbnail_url, event_id)
+       SELECT s.user_id, 'event_reminder', e.title,
+              'is happening in ' || ${hours} || CASE ${hours} WHEN 1 THEN ' hour!' ELSE ' hours!' END,
+              o.profile_picture, e.image_url, e.id
+       ${due}`,
+    ).bind(nowIso, nowIso, nowIso, windowEnd),
+    env.DB.prepare(
+      `UPDATE saved_events SET reminder_sent_at = ?
+        WHERE id IN (SELECT s.id ${due})`,
+    ).bind(nowIso, nowIso, windowEnd),
+  ]);
 }
 
 // The 6-hour scrape. Fires every scraper in the registry, each in its
