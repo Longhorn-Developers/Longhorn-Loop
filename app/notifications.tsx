@@ -379,7 +379,21 @@ export default function NotificationsScreen() {
         });
         if (res.ok) {
           const result = await res.json();
-          setNotifications(result.notifications ?? []);
+          const rows: Notification[] = result.notifications ?? [];
+          setNotifications(rows);
+          // LOOP-306: opening the screen is what marks them read. Local state is
+          // left alone on purpose, so the dots still show what was new on this
+          // visit; the bell reads the query cache, so that is what gets refreshed.
+          // Not awaited: the list should not wait on it, and a failure only
+          // means they are still unread next time.
+          if (rows.some((n) => !n.read_at)) {
+            fetch(`${API_BASE_URL}/notifications/read`, {
+              method: 'PATCH',
+              headers: { Authorization: `Bearer ${token}` },
+            })
+              .then(() => queryClient.invalidateQueries({ queryKey: notificationKeys.list() }))
+              .catch(() => {});
+          }
         }
       } catch {
         // Silently fail — show empty state
@@ -389,7 +403,7 @@ export default function NotificationsScreen() {
     };
 
     fetchNotifications();
-  }, [token]);
+  }, [token, queryClient]);
 
   // LOOP-367: see OFFICER_SIDE_TYPES.
   const openOrgNotification = async (item: Notification) => {

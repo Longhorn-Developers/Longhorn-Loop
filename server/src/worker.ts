@@ -27,6 +27,7 @@ import { sendHeadcountSummaries } from './lib/orgHeadcountNotifications';
 import { publishDuePosts } from './lib/orgPosts';
 import { jobsDue } from './lib/schedule';
 import { ORG_DIRECTORY_SCRAPER, SCRAPERS } from './scrapers/registry';
+import { checkPushReceipts, sendPendingPushes } from './lib/push';
 
 export type Env = {
   DB: D1Database;
@@ -91,6 +92,18 @@ app.use(
   }),
 );
 
+// Send push for whatever the request just wrote (LOOP-342, lib/push.ts). After
+// the response, so a slow Expo never delays the person who triggered it.
+app.use('*', async (c, next) => {
+  await next();
+  if (['GET', 'HEAD', 'OPTIONS'].includes(c.req.method) || !c.res.ok) return;
+  try {
+    c.executionCtx.waitUntil(pushPending(c.env.DB));
+  } catch {
+    // No execution context (a test calling the app directly). The cron sends it.
+  }
+});
+
 // Health check. Deliberately touches nothing: it answers "is the Worker up".
 app.get('/health', (c) => c.json({ status: 'ok' }));
 
@@ -151,31 +164,38 @@ app.route('/reports', reportRoutes);
 //                 nobody engaged with and archives (soft-deletes) expired
 //                 events a user created, RSVP'd to, or saved.
 
+/** Never rejects: push is extra, and must not fail the work that caused it. */
+async function pushPending(db: D1Database): Promise<void> {
+  try {
+    await sendPendingPushes(db);
+  } catch (err) {
+    console.error('[push] sweep failed:', err);
+  }
+}
+
 // Lead time before an event starts at which we send a reminder notification.
 const REMINDER_LEAD_TIME_MS = 2 * 60 * 60 * 1000; // 2 hours
 
 /**
  * Scans saved (bookmarked) events that are starting soon and haven't been
  * reminded about yet, and inserts a notification row for each one.
+ *
+ * Two set-based statements in one batch (LOOP-353). As a loop, a failed UPDATE
+ * after a successful INSERT sent the same reminder again 15 minutes later. The
+ * INSERT has to run first: the UPDATE is what makes rows stop matching. It
+ * writes notifications itself rather than through lib/notifications.ts, because
+ * the rows come straight from the SELECT.
  */
 async function sendEventReminders(env: Env): Promise<void> {
   const now = new Date();
-  const windowEnd = new Date(now.getTime() + REMINDER_LEAD_TIME_MS);
+  const nowIso = now.toISOString();
+  const windowEnd = new Date(now.getTime() + REMINDER_LEAD_TIME_MS).toISOString();
 
-  // Find saved events starting within the reminder window that haven't
-  // had a reminder sent yet, for people who want reminders: the Settings switch
-  // if they ever saved one, otherwise what they chose at sign-up. Neither was
-  // read here before, so turning reminders off did nothing.
-  const { results } = await env.DB.prepare(
-    `SELECT
-       s.id as saved_id,
-       s.user_id,
-       e.id as event_id,
-       e.title,
-       e.start_datetime,
-       e.image_url,
-       o.profile_picture as org_profile_picture
-     FROM saved_events s
+  // Saved events starting within the reminder window that haven't had a
+  // reminder sent yet, for people who want reminders: the Settings switch if
+  // they ever saved one, otherwise what they chose at sign-up. Shared by both
+  // statements so they can't disagree about who is due. Binds: now, windowEnd.
+  const due = `FROM saved_events s
      JOIN events e ON e.id = s.event_id
      JOIN users u ON u.id = s.user_id
      LEFT JOIN user_settings us ON us.user_id = s.user_id
@@ -184,37 +204,24 @@ async function sendEventReminders(env: Env): Promise<void> {
        AND COALESCE(us.event_reminders, u.notifications_enabled) = 1
        AND e.start_datetime > ?
        AND e.start_datetime <= ?
-       AND e.status = 'active'`,
-  )
-    .bind(now.toISOString(), windowEnd.toISOString())
-    .all();
+       AND e.status = 'active'`;
+  // Whole hours until the start, never less than 1.
+  const hours = `MAX(1, CAST(ROUND((julianday(e.start_datetime) - julianday(?)) * 24) AS INTEGER))`;
 
-  for (const row of results as any[]) {
-    const hoursUntil = Math.max(
-      1,
-      Math.round((new Date(row.start_datetime).getTime() - now.getTime()) / (60 * 60 * 1000)),
-    );
-    const hourWord = hoursUntil === 1 ? 'hour' : 'hours';
-
-    await env.DB.prepare(
+  await env.DB.batch([
+    env.DB.prepare(
       `INSERT INTO notifications
          (user_id, type, title, subtitle, avatar_url, thumbnail_url, event_id)
-       VALUES (?, 'event_reminder', ?, ?, ?, ?, ?)`,
-    )
-      .bind(
-        row.user_id,
-        row.title,
-        `is happening in ${hoursUntil} ${hourWord}!`,
-        row.org_profile_picture ?? null,
-        row.image_url ?? null,
-        row.event_id,
-      )
-      .run();
-
-    await env.DB.prepare('UPDATE saved_events SET reminder_sent_at = ? WHERE id = ?')
-      .bind(now.toISOString(), row.saved_id)
-      .run();
-  }
+       SELECT s.user_id, 'event_reminder', e.title,
+              'is happening in ' || ${hours} || CASE ${hours} WHEN 1 THEN ' hour!' ELSE ' hours!' END,
+              o.profile_picture, e.image_url, e.id
+       ${due}`,
+    ).bind(nowIso, nowIso, nowIso, windowEnd),
+    env.DB.prepare(
+      `UPDATE saved_events SET reminder_sent_at = ?
+        WHERE id IN (SELECT s.id ${due})`,
+    ).bind(nowIso, nowIso, windowEnd),
+  ]);
 }
 
 // The 6-hour scrape. Fires every scraper in the registry, each in its
@@ -298,40 +305,53 @@ export default {
     // should be in the logs every 15 minutes until someone fixes it (LOOP-308).
     ctx.waitUntil(warnIfSchemaBehind(env.DB));
 
+    ctx.waitUntil(
+      checkPushReceipts(env.DB).catch((err) => console.error('[cron] push receipts failed:', err)),
+    );
+    // Each job that writes notifications ends with a push sweep, so its rows
+    // don't wait for the next tick. Claiming makes overlapping sweeps safe.
+    const push = () => pushPending(env.DB);
+
     // Every job due at this tick, each in its own waitUntil with its own
     // catch, so one failing job can't take the others down with it.
     for (const job of jobsDue(event.scheduledTime)) {
       switch (job) {
         case 'reminders':
           ctx.waitUntil(
-            sendEventReminders(env).catch((err) => console.error('[cron] reminders failed:', err)),
+            sendEventReminders(env)
+              .catch((err) => console.error('[cron] reminders failed:', err))
+              .finally(push),
           );
           // Feedback forms (LOOP-368) ride the every-tick job rather than
           // adding a ScheduledJob: same cadence, and a form due at 18:07 is
           // sent at 18:15 at the latest, which is all "2 hours after" needs.
           // Own waitUntil + catch so a failure here can't cost the reminders.
           ctx.waitUntil(
-            sendDueFeedbackForms(env.DB).then(
-              (r) => {
-                if (r.forms > 0) {
-                  console.log(
-                    `[cron] feedback forms: ${r.forms} sent, ${r.notifications} notification(s)`,
-                  );
-                }
-              },
-              (err) => console.error('[cron] feedback forms failed:', err),
-            ),
+            sendDueFeedbackForms(env.DB)
+              .then(
+                (r) => {
+                  if (r.forms > 0) {
+                    console.log(
+                      `[cron] feedback forms: ${r.forms} sent, ${r.notifications} notification(s)`,
+                    );
+                  }
+                },
+                (err) => console.error('[cron] feedback forms failed:', err),
+              )
+              .finally(push),
           );
           // Scheduled Updates posts (LOOP-372), same reasoning as feedback
           // forms: every tick, so a post set for 18:00 is out by 18:15.
           ctx.waitUntil(
-            publishDuePosts(env.DB).then(
-              (r) => {
-                if (r.published > 0)
-                  console.log(`[cron] scheduled posts: ${r.published} published`);
-              },
-              (err) => console.error('[cron] scheduled posts failed:', err),
-            ),
+            publishDuePosts(env.DB)
+              .then(
+                (r) => {
+                  if (r.published > 0)
+                    console.log(`[cron] scheduled posts: ${r.published} published`);
+                },
+                (err) => console.error('[cron] scheduled posts failed:', err),
+              )
+              .finally(push),
           );
           break;
         case 'orgDirectory':
@@ -359,13 +379,15 @@ export default {
           // 08:00 Austin: "N going today" to the officers of each org-hosted
           // event happening today (LOOP-345).
           ctx.waitUntil(
-            sendHeadcountSummaries(env.DB, event.scheduledTime).then(
-              (r) =>
-                console.log(
-                  `[cron] headcount summary: ${r.events} event(s), ${r.notifications} notification(s)`,
-                ),
-              (err) => console.error('[cron] headcount summary failed:', err),
-            ),
+            sendHeadcountSummaries(env.DB, event.scheduledTime)
+              .then(
+                (r) =>
+                  console.log(
+                    `[cron] headcount summary: ${r.events} event(s), ${r.notifications} notification(s)`,
+                  ),
+                (err) => console.error('[cron] headcount summary failed:', err),
+              )
+              .finally(push),
           );
           break;
       }

@@ -265,6 +265,9 @@ CREATE INDEX IF NOT EXISTS idx_events_host_status ON events(host_organization_id
 CREATE INDEX IF NOT EXISTS idx_events_point_category ON events(point_category_id);
 -- Finding a series' sibling dates (LOOP-399)
 CREATE INDEX IF NOT EXISTS idx_events_series_id ON events(series_id);
+-- The feed's candidate pool: filter on status and is_archived, order by start
+-- (LOOP-351)
+CREATE INDEX IF NOT EXISTS idx_events_feed ON events(status, is_archived, start_datetime);
 
 -- User settings -- preferences, notification toggles, delivery channels
 -- (LOOP-184). Created lazily; absent row means "all defaults".
@@ -832,12 +835,33 @@ CREATE TABLE IF NOT EXISTS notifications (
   -- rows with no org (reminders, personal events).
   org_id INTEGER REFERENCES organizations(id) ON DELETE SET NULL,
   read_at TEXT,
+  -- Set when the push sender takes the row (LOOP-342, migration 0055).
+  push_claimed_at TEXT,
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
 -- The only read this table has is "WHERE user_id = ? ORDER BY created_at
 -- DESC", so the index carries both halves of it.
 CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications(user_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_notifications_unpushed
+  ON notifications(id) WHERE push_claimed_at IS NULL;
+
+-- Push delivery (LOOP-342). See migration 0055.
+CREATE TABLE IF NOT EXISTS push_tokens (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  token TEXT NOT NULL UNIQUE,
+  platform TEXT NOT NULL CHECK (platform IN ('ios', 'android')),
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  last_seen_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_push_tokens_user ON push_tokens(user_id);
+
+CREATE TABLE IF NOT EXISTS push_tickets (
+  ticket_id TEXT PRIMARY KEY,
+  token TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
 
 -- Event reports -- user-submitted moderation reports. Once an event has
 -- REPORT_HIDE_THRESHOLD (5) reports it is filtered from feeds for everyone.
@@ -885,4 +909,4 @@ CREATE TABLE IF NOT EXISTS feed_impressions (
   shown_at     TEXT NOT NULL DEFAULT (datetime('now'))
 );
 CREATE INDEX IF NOT EXISTS idx_feed_impr_user_time ON feed_impressions(user_id, shown_at);
-CREATE INDEX IF NOT EXISTS idx_feed_impr_item ON feed_impressions(item_type, item_id);
+CREATE INDEX IF NOT EXISTS idx_feed_impr_item ON feed_impressions(item_type, item_id);

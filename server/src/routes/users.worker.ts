@@ -382,6 +382,60 @@ userRoutes.get('/buildings', async (c) => {
   return c.json({ buildings: listBuildings().map((b) => ({ code: b.code, name: b.name })) });
 });
 
+// POST /users/me/push-token -- register this phone for push (LOOP-342).
+// Body: { token: string, platform: 'ios' | 'android' }
+//
+// Upserts on the token: the app re-registers on every launch, and a phone that
+// signs into another account must stop getting the last one's notifications.
+userRoutes.post('/me/push-token', async (c) => {
+  const user = await getAuthUser(c.req.header('Authorization'), c.env.JWT_SECRET);
+  if (!user) return c.json({ error: 'UNAUTHORIZED' }, 401);
+
+  const userId = await getUserId(c.env.DB, user.email);
+  if (!userId) return c.json({ error: 'USER_NOT_FOUND' }, 404);
+
+  const body = await c.req.json().catch(() => null);
+  const token = typeof body?.token === 'string' ? body.token : '';
+  const platform = body?.platform;
+  if (!/^Expo(nent)?PushToken\[[^\]\s]{1,200}\]$/.test(token)) {
+    return c.json({ error: 'INVALID_TOKEN' }, 400);
+  }
+  if (platform !== 'ios' && platform !== 'android') {
+    return c.json({ error: 'INVALID_PLATFORM' }, 400);
+  }
+
+  await c.env.DB.prepare(
+    `INSERT INTO push_tokens (user_id, token, platform) VALUES (?, ?, ?)
+     ON CONFLICT(token) DO UPDATE SET
+       user_id = excluded.user_id,
+       platform = excluded.platform,
+       last_seen_at = datetime('now')`,
+  )
+    .bind(userId, token, platform)
+    .run();
+
+  return c.json({ success: true });
+});
+
+// DELETE /users/me/push-token -- on sign out. Body: { token: string }
+userRoutes.delete('/me/push-token', async (c) => {
+  const user = await getAuthUser(c.req.header('Authorization'), c.env.JWT_SECRET);
+  if (!user) return c.json({ error: 'UNAUTHORIZED' }, 401);
+
+  const userId = await getUserId(c.env.DB, user.email);
+  if (!userId) return c.json({ error: 'USER_NOT_FOUND' }, 404);
+
+  const body = await c.req.json().catch(() => null);
+  const token = typeof body?.token === 'string' ? body.token : '';
+  if (!token) return c.json({ error: 'INVALID_TOKEN' }, 400);
+
+  await c.env.DB.prepare('DELETE FROM push_tokens WHERE token = ? AND user_id = ?')
+    .bind(token, userId)
+    .run();
+
+  return c.json({ success: true });
+});
+
 // GET /users/me -- get current user profile
 userRoutes.get('/me', async (c) => {
   const user = await getAuthUser(c.req.header('Authorization'), c.env.JWT_SECRET);
