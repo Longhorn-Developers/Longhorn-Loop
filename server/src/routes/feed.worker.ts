@@ -7,7 +7,7 @@
 
 import { Hono, type Context } from 'hono';
 import { BUCKET_ID_SET, TAXONOMY_BUCKETS } from '../../../shared/taxonomy';
-import { blockedAuthorFilter } from '../lib/blocks';
+import { blockedUserIds } from '../lib/blocks';
 import { SQL_NOW_ISO } from '../lib/eventDatetime';
 import {
   rankEvents,
@@ -65,7 +65,7 @@ async function queryByEventIds(
  */
 async function queryByUser(
   db: D1Database,
-  table: 'saved_events' | 'event_rsvps' | 'event_views',
+  table: 'saved_events' | 'event_rsvps' | 'event_views' | 'event_reports',
   userId: number | null,
 ): Promise<Record<string, unknown>[]> {
   if (userId === null) return [];
@@ -146,46 +146,39 @@ async function runAfterResponse(c: Context, task: Promise<void>): Promise<void> 
   }
 }
 
-// A feed event = the full events row + org picture, enriched with the derived
-// arrays the app expects, plus is_saved/is_rsvped and the scoring fields.
-type FeedEvent = Record<string, unknown> &
+// The part of a feed event that is the same for every viewer: the full events
+// row + org picture, enriched with the derived arrays the app expects, plus the
+// scoring fields. FeedEvent adds the viewer's own flags.
+type PoolEvent = Record<string, unknown> &
   ScorableEvent & {
     tags: string[]; // app-facing tag names (scoredTags carries scores for ranking)
     categories: { id: string; name: string }[];
     benefits: string[];
-    is_saved: boolean;
-    is_rsvped: boolean;
-    has_seen: boolean;
     org_profile_picture: string | null;
   };
 
-/**
- * Load the event pool once: all active, upcoming, visible events plus the
- * per-event tag/category/benefit arrays and the caller's saved/rsvp state.
- * Batched (a handful of queries total)
- */
-async function loadCandidates(db: D1Database, userId: number | null): Promise<FeedEvent[]> {
-  const params: unknown[] = [REPORT_HIDE_THRESHOLD];
-  let visibilitySql = `
-    AND (SELECT COUNT(*) FROM event_reports er WHERE er.event_id = e.id) < ?
-  `;
-  if (userId !== null) {
-    visibilitySql += `
-      AND NOT EXISTS (
-        SELECT 1 FROM event_reports er2 WHERE er2.event_id = e.id AND er2.user_id = ?
-      )
-    `;
-    params.push(userId);
-  }
+type FeedEvent = PoolEvent & { is_saved: boolean; is_rsvped: boolean; has_seen: boolean };
 
-  // Blocking (LOOP-180) hides a blocked user's events from the feed in BOTH
-  // directions. Applied to the candidate pool rather than after ranking, so a
-  // blocked author's event can't occupy a slot in a carousel and then be
-  // filtered out, leaving the row short. Scraped events (created_by_user_id
-  // NULL) belong to no user and are never hidden.
-  const blocked = blockedAuthorFilter(userId);
-  visibilitySql += blocked.sql;
-  params.push(...blocked.params);
+// How long the shared pool is reused (LOOP-351). Until it expires, other
+// people's new and edited events don't show, and a cancelled, removed or newly
+// report-hidden one can linger.
+export const FEED_POOL_TTL_MS = 5 * 60 * 1000;
+
+// Held in the isolate's memory, so each isolate has its own. Keyed by the
+// database binding so that separate test databases never share a pool. Holds
+// finished rows, never a promise: a Worker can't await I/O that another request
+// started.
+const poolCache = new WeakMap<D1Database, { loadedAt: number; events: PoolEvent[] }>();
+
+/**
+ * Active, upcoming events that aren't hidden for everyone, soonest first, with
+ * their tag/category/benefit arrays. `authorId` narrows it to one person's own
+ * events.
+ */
+async function loadEvents(db: D1Database, authorId?: number): Promise<PoolEvent[]> {
+  const authorSql = authorId === undefined ? '' : 'AND e.created_by_user_id = ?';
+  const params: unknown[] = [REPORT_HIDE_THRESHOLD];
+  if (authorId !== undefined) params.push(authorId);
 
   const rows = await db
     .prepare(
@@ -200,7 +193,8 @@ async function loadCandidates(db: D1Database, userId: number | null): Promise<Fe
          -- silently dropped from all three feeds -- while still appearing under
          -- Profile > My Events, which already coalesces.
          AND COALESCE(e.end_datetime, e.start_datetime) > ${SQL_NOW_ISO}
-         ${visibilitySql}
+         AND (SELECT COUNT(*) FROM event_reports er WHERE er.event_id = e.id) < ?
+         ${authorSql}
        ORDER BY e.start_datetime ASC
        LIMIT ?`,
     )
@@ -212,15 +206,12 @@ async function loadCandidates(db: D1Database, userId: number | null): Promise<Fe
 
   const ids = events.map((e) => e.id as number);
 
-  // Batch-fetch the per-event arrays for the whole pool. D1 caps bound params
-  // at 100 per statement, so IN-list queries are chunked (see queryByEventIds).
-  const [tagRows, catRows, benefitRows, savedRows, rsvpRows, viewedRows] = await Promise.all([
+  // Batch-fetch the per-event arrays. D1 caps bound params at 100 per
+  // statement, so IN-list queries are chunked (see queryByEventIds).
+  const [tagRows, catRows, benefitRows] = await Promise.all([
     queryByEventIds(db, 'SELECT event_id, bucket_id, tag, score FROM event_tags', ids),
     queryByEventIds(db, 'SELECT event_id, category_id, category_name FROM event_categories', ids),
     queryByEventIds(db, 'SELECT event_id, benefit_name FROM event_benefits', ids),
-    queryByUser(db, 'saved_events', userId),
-    queryByUser(db, 'event_rsvps', userId),
-    queryByUser(db, 'event_views', userId),
   ]);
 
   // Index the arrays by event_id. We keep two tag shapes: `tags` (plain names)
@@ -253,11 +244,7 @@ async function loadCandidates(db: D1Database, userId: number | null): Promise<Fe
     benefitsByEvent.get(eid)!.push(r.benefit_name as string);
   }
 
-  const savedSet = new Set((savedRows as any[]).map((r) => r.event_id as number));
-  const rsvpSet = new Set((rsvpRows as any[]).map((r) => r.event_id as number));
-  const viewedSet = new Set((viewedRows as any[]).map((r) => r.event_id as number));
-
-  const enriched: FeedEvent[] = events.map((e) => {
+  return events.map((e) => {
     const id = e.id as number;
     return {
       ...e,
@@ -272,14 +259,73 @@ async function loadCandidates(db: D1Database, userId: number | null): Promise<Fe
       bucketIds: Array.from(bucketsByEvent.get(id) ?? []),
       categories: catsByEvent.get(id) ?? [],
       benefits: benefitsByEvent.get(id) ?? [],
-      is_saved: savedSet.has(id),
-      is_rsvped: rsvpSet.has(id),
-      has_seen: viewedSet.has(id),
       org_profile_picture: (e.org_profile_picture as string | null) ?? null,
     };
   });
+}
 
-  return dedupeRecurring(enriched);
+async function loadSharedPool(db: D1Database): Promise<PoolEvent[]> {
+  const cached = poolCache.get(db);
+  if (cached && Date.now() - cached.loadedAt < FEED_POOL_TTL_MS) return cached.events;
+
+  const loadedAt = Date.now();
+  const events = await loadEvents(db);
+  poolCache.set(db, { loadedAt, events });
+  return events;
+}
+
+/**
+ * The events this viewer can see, with their saved/rsvp/viewed state. The pool
+ * is shared and cached; everything about the viewer is read fresh.
+ */
+async function loadCandidates(db: D1Database, userId: number | null): Promise<FeedEvent[]> {
+  const [pool, own, savedRows, rsvpRows, viewedRows, reportedRows, blockedRows] = await Promise.all(
+    [
+      loadSharedPool(db),
+      // Fresh, so that publishing, editing or cancelling your own event shows
+      // at once instead of looking like it failed.
+      userId === null ? Promise.resolve([] as PoolEvent[]) : loadEvents(db, userId),
+      queryByUser(db, 'saved_events', userId),
+      queryByUser(db, 'event_rsvps', userId),
+      queryByUser(db, 'event_views', userId),
+      queryByUser(db, 'event_reports', userId),
+      blockedUserIds(db, userId),
+    ],
+  );
+
+  const savedSet = new Set(savedRows.map((r) => r.event_id as number));
+  const rsvpSet = new Set(rsvpRows.map((r) => r.event_id as number));
+  const viewedSet = new Set(viewedRows.map((r) => r.event_id as number));
+  const reportedSet = new Set(reportedRows.map((r) => r.event_id as number));
+
+  // Drop the cached copies of the viewer's own events: the fresh read is the
+  // truth, including for one that is no longer there.
+  const others = userId === null ? pool : pool.filter((e) => e.created_by_user_id !== userId);
+  const merged = [...others, ...own].sort((a, b) =>
+    a.start_datetime < b.start_datetime ? -1 : a.start_datetime > b.start_datetime ? 1 : 0,
+  );
+
+  const now = new Date().toISOString();
+  const visible = merged.filter(
+    (e) =>
+      // Again here: a cached event can end before the pool is next loaded.
+      ((e.end_datetime as string | null) ?? e.start_datetime) > now &&
+      !reportedSet.has(e.id) &&
+      // Blocking (LOOP-180) hides a blocked user's events in BOTH directions.
+      // Scraped events (created_by_user_id NULL) are never hidden.
+      !blockedRows.has(e.created_by_user_id as number),
+  );
+
+  // Collapse series only now, so that hiding one date brings up the next. The
+  // copy matters: the pool's objects are shared between viewers.
+  return dedupeRecurring(
+    visible.map((e) => ({
+      ...e,
+      is_saved: savedSet.has(e.id),
+      is_rsvped: rsvpSet.has(e.id),
+      has_seen: viewedSet.has(e.id),
+    })),
+  );
 }
 
 /**
