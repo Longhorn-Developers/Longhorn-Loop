@@ -35,6 +35,7 @@ import { isNonPhysicalLocation, resolveBuilding } from '../lib/utBuildings';
 import { getManualScraper, SCRAPERS } from '../scrapers/registry';
 import type { Env } from '../worker';
 import { SQL_NOW_ISO } from '../lib/eventDatetime';
+import { insertNotifications } from '../lib/notifications';
 
 export const eventRoutes = new Hono<{ Bindings: Env }>();
 
@@ -1946,7 +1947,7 @@ async function getEventAudience(db: D1Database, eventId: number): Promise<number
   return rows.results.map((r) => r.user_id);
 }
 
-/** Fan a notification out to a set of users. Best-effort, one row each. */
+/** Fan one notification out to a set of users, all or none. */
 async function notifyUsers(
   db: D1Database,
   userIds: number[],
@@ -1958,23 +1959,10 @@ async function notifyUsers(
     thumbnailUrl: string | null;
   },
 ): Promise<void> {
-  for (const userId of userIds) {
-    await db
-      .prepare(
-        `INSERT INTO notifications
-           (user_id, type, title, subtitle, thumbnail_url, event_id)
-         VALUES (?, ?, ?, ?, ?, ?)`,
-      )
-      .bind(
-        userId,
-        notification.type,
-        notification.title,
-        notification.subtitle,
-        notification.thumbnailUrl,
-        notification.eventId,
-      )
-      .run();
-  }
+  await insertNotifications(
+    db,
+    userIds.map((userId) => ({ ...notification, userId, avatarUrl: null, orgId: null })),
+  );
 }
 
 // DELETE /events/:id -- the host removes their own event.

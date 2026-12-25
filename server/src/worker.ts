@@ -27,6 +27,7 @@ import { sendHeadcountSummaries } from './lib/orgHeadcountNotifications';
 import { publishDuePosts } from './lib/orgPosts';
 import { jobsDue } from './lib/schedule';
 import { ORG_DIRECTORY_SCRAPER, SCRAPERS } from './scrapers/registry';
+import { createNotification } from './lib/notifications';
 
 export type Env = {
   DB: D1Database;
@@ -196,20 +197,16 @@ async function sendEventReminders(env: Env): Promise<void> {
     );
     const hourWord = hoursUntil === 1 ? 'hour' : 'hours';
 
-    await env.DB.prepare(
-      `INSERT INTO notifications
-         (user_id, type, title, subtitle, avatar_url, thumbnail_url, event_id)
-       VALUES (?, 'event_reminder', ?, ?, ?, ?, ?)`,
-    )
-      .bind(
-        row.user_id,
-        row.title,
-        `is happening in ${hoursUntil} ${hourWord}!`,
-        row.org_profile_picture ?? null,
-        row.image_url ?? null,
-        row.event_id,
-      )
-      .run();
+    await createNotification(env.DB, {
+      userId: row.user_id,
+      type: 'event_reminder',
+      title: row.title,
+      subtitle: `is happening in ${hoursUntil} ${hourWord}!`,
+      avatarUrl: row.org_profile_picture ?? null,
+      thumbnailUrl: row.image_url ?? null,
+      eventId: row.event_id,
+      orgId: null,
+    });
 
     await env.DB.prepare('UPDATE saved_events SET reminder_sent_at = ? WHERE id = ?')
       .bind(now.toISOString(), row.saved_id)
