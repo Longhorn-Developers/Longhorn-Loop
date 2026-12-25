@@ -140,6 +140,7 @@ import {
   socialUrlErrorMessage,
   validateSocialUrl,
 } from '../lib/socialLinks';
+import { notificationStatement } from '../lib/notifications';
 
 export const orgRoutes = new Hono<{ Bindings: Env }>();
 
@@ -1479,22 +1480,25 @@ orgRoutes.post('/:orgId/members', async (c) => {
     ).bind(member.orgId, targetId, role, member.orgId, targetId),
     // Same type and copy style as the transfer route's notification, so the
     // activity list needs no new case.
-    c.env.DB.prepare(
-      `INSERT INTO notifications (user_id, type, title, subtitle, avatar_url, org_id)
-       SELECT ?, 'org_role_change', ?, ?, ?, ?
-        WHERE EXISTS (SELECT 1 FROM org_members
-                       WHERE org_id = ? AND user_id = ? AND role = ?)`,
-    ).bind(
-      targetId,
-      org?.name ?? 'Your organization',
-      role === 'admin'
-        ? 'You are now an admin of this organization.'
-        : 'You are now an editor of this organization.',
-      org?.profile_picture ?? null,
-      member.orgId,
-      member.orgId,
-      targetId,
-      role,
+    notificationStatement(
+      c.env.DB,
+      {
+        userId: targetId,
+        type: 'org_role_change',
+        title: org?.name ?? 'Your organization',
+        subtitle:
+          role === 'admin'
+            ? 'You are now an admin of this organization.'
+            : 'You are now an editor of this organization.',
+        avatarUrl: org?.profile_picture ?? null,
+        thumbnailUrl: null,
+        eventId: null,
+        orgId: member.orgId,
+      },
+      {
+        sql: 'SELECT 1 FROM org_members WHERE org_id = ? AND user_id = ? AND role = ?',
+        params: [member.orgId, targetId, role],
+      },
     ),
   ])) as { meta: { changes?: number } }[];
   if ((inserted?.meta?.changes ?? 0) === 0) return c.json({ error: 'PROMOTE_FAILED' }, 409);
@@ -1631,18 +1635,22 @@ orgRoutes.post('/:orgId/transfer', async (c) => {
     ).bind(member.orgId, member.userId, member.orgId, targetId),
     // Tell the new admin, in the same transaction so a failed transfer can't
     // announce itself. Guarded the same way.
-    c.env.DB.prepare(
-      `INSERT INTO notifications (user_id, type, title, subtitle, avatar_url, org_id)
-       SELECT ?, 'org_role_change', ?, 'You are now an admin of this organization.', ?, ?
-        WHERE EXISTS (SELECT 1 FROM org_members t
-                       WHERE t.org_id = ? AND t.user_id = ? AND t.role = 'admin')`,
-    ).bind(
-      targetId,
-      org?.name ?? 'Your organization',
-      org?.profile_picture ?? null,
-      member.orgId,
-      member.orgId,
-      targetId,
+    notificationStatement(
+      c.env.DB,
+      {
+        userId: targetId,
+        type: 'org_role_change',
+        title: org?.name ?? 'Your organization',
+        subtitle: 'You are now an admin of this organization.',
+        avatarUrl: org?.profile_picture ?? null,
+        thumbnailUrl: null,
+        eventId: null,
+        orgId: member.orgId,
+      },
+      {
+        sql: `SELECT 1 FROM org_members WHERE org_id = ? AND user_id = ? AND role = 'admin'`,
+        params: [member.orgId, targetId],
+      },
     ),
   ]);
 

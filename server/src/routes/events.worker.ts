@@ -30,11 +30,13 @@ import { sendReportAlert } from '../lib/reportAlert';
 import { checkinWindow } from '../lib/checkinToken';
 import { isCronAuthorized } from '../lib/cronAuth';
 import { notifyFollowersOfNewEvent } from '../lib/orgFollowerNotifications';
+import { describeEventChanges, notifyEventChanged } from '../lib/eventChangeNotifications';
 import { notifyHeadcountMilestone } from '../lib/orgHeadcountNotifications';
 import { isNonPhysicalLocation, resolveBuilding } from '../lib/utBuildings';
 import { getManualScraper, SCRAPERS } from '../scrapers/registry';
 import type { Env } from '../worker';
 import { SQL_NOW_ISO } from '../lib/eventDatetime';
+import { insertNotifications } from '../lib/notifications';
 
 export const eventRoutes = new Hono<{ Bindings: Env }>();
 
@@ -1589,7 +1591,7 @@ eventRoutes.patch('/:id', async (c) => {
 
   const existing = await c.env.DB.prepare(
     `SELECT id, start_datetime, end_datetime, host_organization_id, created_by_user_id, status,
-            location_full, location_short, previous_location
+            location_full, location_short, previous_location, title, image_url
        FROM events WHERE id = ?`,
   )
     .bind(eventId)
@@ -1922,9 +1924,49 @@ eventRoutes.patch('/:id', async (c) => {
     }
   }
 
+  // Tell attendees about a new date, time or place (LOOP-343). Only for an event
+  // that was already live -- a draft has no audience -- and not one that is
+  // over, where an edit is tidying the record. Never fails the edit.
+  const endsAt = effectiveEnd || effectiveStart;
+  if (existing.status !== 'draft' && existing.status !== 'cancelled' && !hasEnded(endsAt)) {
+    const locationOf = (row: Record<string, unknown>) =>
+      (row.location_full as string | null) || (row.location_short as string | null);
+    const changes = describeEventChanges(
+      {
+        start: existing.start_datetime as string | null,
+        end: existing.end_datetime as string | null,
+        location: locationOf(existing),
+      },
+      {
+        start: effectiveStart,
+        end: effectiveEnd,
+        location: locationOf('location_full' in updates ? updates : existing),
+      },
+    );
+    try {
+      await notifyEventChanged(
+        c.env.DB,
+        {
+          id: eventId,
+          title: (updates.title ?? existing.title) as string,
+          imageUrl: (existing.image_url as string | null) ?? null,
+          orgId: (existing.host_organization_id as number | null) ?? null,
+        },
+        user.id,
+        changes,
+      );
+    } catch (err) {
+      console.error(`[events] change notifications failed for event ${eventId}:`, err);
+    }
+  }
+
   const event = await getCreatedEvent(c.env.DB, eventId);
   return c.json({ event });
 });
+
+function hasEnded(end: string): boolean {
+  return !!end && new Date(end).getTime() < Date.now();
+}
 
 /**
  * Everyone attached to an event: RSVP'd or saved, deduped.
@@ -1946,7 +1988,7 @@ async function getEventAudience(db: D1Database, eventId: number): Promise<number
   return rows.results.map((r) => r.user_id);
 }
 
-/** Fan a notification out to a set of users. Best-effort, one row each. */
+/** Fan one notification out to a set of users, all or none. */
 async function notifyUsers(
   db: D1Database,
   userIds: number[],
@@ -1958,23 +2000,10 @@ async function notifyUsers(
     thumbnailUrl: string | null;
   },
 ): Promise<void> {
-  for (const userId of userIds) {
-    await db
-      .prepare(
-        `INSERT INTO notifications
-           (user_id, type, title, subtitle, thumbnail_url, event_id)
-         VALUES (?, ?, ?, ?, ?, ?)`,
-      )
-      .bind(
-        userId,
-        notification.type,
-        notification.title,
-        notification.subtitle,
-        notification.thumbnailUrl,
-        notification.eventId,
-      )
-      .run();
-  }
+  await insertNotifications(
+    db,
+    userIds.map((userId) => ({ ...notification, userId, avatarUrl: null, orgId: null })),
+  );
 }
 
 // DELETE /events/:id -- the host removes their own event.
@@ -2498,46 +2527,41 @@ eventRoutes.post('/:id/rsvp', async (c) => {
     return c.json({ error: 'EVENT_NOT_FOUND' }, 404);
   }
 
-  const inserted = await c.env.DB.prepare(
-    `INSERT OR IGNORE INTO event_rsvps (user_id, event_id, status) VALUES (?, ?, ?)`,
-  )
-    .bind(userId, eventId, status)
-    .run();
-
-  // Counter deltas, applied in one UPDATE so going and maybe can't drift
-  // apart between two statements. Only a NEW row or a real status change
-  // moves anything, so re-POSTing the same RSVP doesn't inflate either count.
-  let goingDelta = 0;
-  let maybeDelta = 0;
-  if (inserted.meta.changes > 0) {
-    if (status === 'going') goingDelta = 1;
-    else maybeDelta = 1;
-  } else {
-    // The `status <> ?` guard is the switch's idempotency: two racing requests
-    // for the same switch cannot both see a change and double-move the count.
-    const switched = await c.env.DB.prepare(
-      `UPDATE event_rsvps SET status = ? WHERE user_id = ? AND event_id = ? AND status <> ?`,
-    )
-      .bind(status, userId, eventId, status)
-      .run();
-    if (switched.meta.changes > 0) {
-      goingDelta = status === 'going' ? 1 : -1;
-      maybeDelta = -goingDelta;
-    }
-  }
-
-  if (goingDelta !== 0 || maybeDelta !== 0) {
-    await c.env.DB.prepare(
+  // One batch, so the RSVP row and both counters commit together or not at all
+  // (LOOP-353). A batch is a transaction, so racing requests can't both see the
+  // same change and double-move a count. ORDER MATTERS:
+  //   1. move the counters if this is a switch -- read from the row BEFORE 2
+  //      changes it
+  //   2. switch the row (`status <> ?` makes a repeat a no-op)
+  //   3. insert it if there was none
+  //   4. count it, only if 3 inserted (`changes()` is the statement just before)
+  // Re-POSTing the same RSVP therefore moves nothing.
+  const goingStep = status === 'going' ? 1 : -1;
+  const [switched, , , added] = await c.env.DB.batch([
+    c.env.DB.prepare(
       `UPDATE events
           SET rsvp_count  = MAX(rsvp_count + ?, 0),
               maybe_count = MAX(maybe_count + ?, 0)
-        WHERE id = ?`,
-    )
-      .bind(goingDelta, maybeDelta, eventId)
-      .run();
-  }
+        WHERE id = ?
+          AND EXISTS (SELECT 1 FROM event_rsvps
+                       WHERE user_id = ? AND event_id = ? AND status <> ?)`,
+    ).bind(goingStep, -goingStep, eventId, userId, eventId, status),
+    c.env.DB.prepare(
+      `UPDATE event_rsvps SET status = ? WHERE user_id = ? AND event_id = ? AND status <> ?`,
+    ).bind(status, userId, eventId, status),
+    c.env.DB.prepare(
+      `INSERT OR IGNORE INTO event_rsvps (user_id, event_id, status) VALUES (?, ?, ?)`,
+    ).bind(userId, eventId, status),
+    c.env.DB.prepare(
+      `UPDATE events
+          SET rsvp_count  = rsvp_count + ?,
+              maybe_count = maybe_count + ?
+        WHERE id = ? AND changes() > 0`,
+    ).bind(status === 'going' ? 1 : 0, status === 'maybe' ? 1 : 0, eventId),
+  ]);
+  const nowGoing = status === 'going' && (switched.meta.changes > 0 || added.meta.changes > 0);
 
-  if (goingDelta > 0) {
+  if (nowGoing) {
     // Headcount milestones for the hosting org's officers (LOOP-345). Here,
     // where rsvp_count was just raised, and only when it was -- a repeat RSVP
     // changes nothing an officer needs to hear. Never fails the RSVP: the
@@ -2566,27 +2590,22 @@ eventRoutes.delete('/:id/rsvp', async (c) => {
   }
 
   // Which counter this RSVP sits in (LOOP-360): a Maybe leaving must not take
-  // a Going with it.
-  const current = await c.env.DB.prepare(
-    'SELECT status FROM event_rsvps WHERE user_id = ? AND event_id = ?',
-  )
-    .bind(userId, eventId)
-    .first<{ status: string | null }>();
-
-  const deleted = await c.env.DB.prepare(
-    `DELETE FROM event_rsvps WHERE user_id = ? AND event_id = ?`,
-  )
-    .bind(userId, eventId)
-    .run();
-
-  // Only decrement when a row was actually removed, so a repeat DELETE can't
-  // drive a count negative.
-  if (deleted.meta.changes > 0) {
-    const counter = current?.status === 'maybe' ? 'maybe_count' : 'rsvp_count';
-    await c.env.DB.prepare(`UPDATE events SET ${counter} = MAX(${counter} - 1, 0) WHERE id = ?`)
-      .bind(eventId)
-      .run();
-  }
+  // a Going with it. The counters are read off the row and moved BEFORE it is
+  // deleted, in one batch (LOOP-353). No row means no update, so a repeat
+  // DELETE can't drive a count negative.
+  await c.env.DB.batch([
+    c.env.DB.prepare(
+      `UPDATE events
+          SET rsvp_count = MAX(rsvp_count - (r.status IS NOT 'maybe'), 0),
+              maybe_count = MAX(maybe_count - (r.status IS 'maybe'), 0)
+         FROM (SELECT status FROM event_rsvps WHERE user_id = ? AND event_id = ?) AS r
+        WHERE events.id = ?`,
+    ).bind(userId, eventId, eventId),
+    c.env.DB.prepare(`DELETE FROM event_rsvps WHERE user_id = ? AND event_id = ?`).bind(
+      userId,
+      eventId,
+    ),
+  ]);
 
   return c.json({ ok: true });
 });
@@ -2698,17 +2717,15 @@ eventRoutes.post('/:id/view', async (c) => {
         ? rawSource
         : 'other';
 
-  const inserted = await c.env.DB.prepare(
-    `INSERT OR IGNORE INTO event_views (user_id, event_id, source) VALUES (?, ?, ?)`,
-  )
-    .bind(userId, eventId, source)
-    .run();
-
-  if (inserted.meta.changes > 0) {
-    await c.env.DB.prepare(`UPDATE events SET view_count = view_count + 1 WHERE id = ?`)
-      .bind(eventId)
-      .run();
-  }
+  // Batched so the view and its count commit together (LOOP-353).
+  await c.env.DB.batch([
+    c.env.DB.prepare(
+      `INSERT OR IGNORE INTO event_views (user_id, event_id, source) VALUES (?, ?, ?)`,
+    ).bind(userId, eventId, source),
+    c.env.DB.prepare(
+      `UPDATE events SET view_count = view_count + 1 WHERE id = ? AND changes() > 0`,
+    ).bind(eventId),
+  ]);
 
   return c.json({ ok: true });
 });

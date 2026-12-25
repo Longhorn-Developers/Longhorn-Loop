@@ -3,7 +3,7 @@
 // Runs the event classifier (semanticTags.ts) over orgs whose text changed and
 // stores the result in org_tags. Which orgs those are is decided by the code
 // that writes the text -- the directory scrape and PATCH /orgs/:orgId set
-// organizations.tags_stale (migration 0055) -- so this file only works through
+// organizations.tags_stale (migration 0057) -- so this file only works through
 // the queue.
 
 import type { Env } from '../worker';

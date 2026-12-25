@@ -7,7 +7,7 @@
 // the org, officers included (migration 0030).
 
 import { ACTIVITY_WINDOW_DAYS, type MembershipState } from '../../../shared/orgMembership';
-import { insertNotifications } from './notifications';
+import { insertNotifications, notificationStatement } from './notifications';
 
 export const ORG_JOIN_REQUEST_NOTIFICATION = 'org_join_request';
 export const ORG_JOIN_APPROVED_NOTIFICATION = 'org_join_approved';
@@ -155,19 +155,16 @@ export function joinApprovedNotificationStatement(
   userId: number,
   org: { id: number; name: string; profile_picture: string | null },
 ): D1PreparedStatement {
-  return db
-    .prepare(
-      `INSERT INTO notifications (user_id, type, title, subtitle, avatar_url, org_id)
-       VALUES (?, ?, ?, ?, ?, ?)`,
-    )
-    .bind(
-      userId,
-      ORG_JOIN_APPROVED_NOTIFICATION,
-      org.name,
-      'Your request to join was approved',
-      org.profile_picture,
-      org.id,
-    );
+  return notificationStatement(db, {
+    userId,
+    type: ORG_JOIN_APPROVED_NOTIFICATION,
+    title: org.name,
+    subtitle: 'Your request to join was approved',
+    avatarUrl: org.profile_picture,
+    thumbnailUrl: null,
+    eventId: null,
+    orgId: org.id,
+  });
 }
 
 /**

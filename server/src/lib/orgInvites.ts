@@ -20,6 +20,7 @@
 // silently isn't.
 
 import { officerMembershipStatement } from './orgMemberships';
+import { notificationStatement } from './notifications';
 
 /** Membership levels an invite can grant. Mirrors the org_invites CHECK. */
 export type OrgRole = 'admin' | 'editor';
@@ -104,20 +105,19 @@ export async function redeemPendingOrgInvites(
     // invited person has that it happened at all -- the invite email is the
     // admin's side of the conversation, not ours.
     statements.push(
-      db
-        .prepare(
-          `INSERT INTO notifications (user_id, type, title, subtitle, avatar_url, org_id)
-           VALUES (?, 'org_invite', ?, ?, ?, ?)`,
-        )
-        .bind(
-          userId,
-          `You joined ${invite.org_name}`,
+      notificationStatement(db, {
+        userId,
+        type: 'org_invite',
+        title: `You joined ${invite.org_name}`,
+        subtitle:
           invite.role === 'admin'
             ? 'You can manage this organization and its events.'
             : 'You can post and edit events for this organization.',
-          invite.profile_picture,
-          invite.org_id,
-        ),
+        avatarUrl: invite.profile_picture,
+        thumbnailUrl: null,
+        eventId: null,
+        orgId: invite.org_id,
+      }),
     );
   }
 

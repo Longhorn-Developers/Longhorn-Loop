@@ -13,6 +13,8 @@ import PolicyNotice from './components/modals/PolicyNotice';
 import { OnboardingProvider } from './context/OnboardingContext';
 import { ThemeProvider, useAppTheme } from './context/ThemeContext';
 import { initMonitoring } from './lib/monitoring';
+import PushRegistration from './components/PushRegistration';
+import PushTaps from './components/PushTaps';
 import { useThemeColors } from './lib/themeColors';
 import { useStackAnimation } from '@/app/lib/motion';
 
@@ -173,6 +175,7 @@ export default function RootLayout() {
   return (
     <QueryClientProvider client={queryClient}>
       <OnboardingProvider>
+        <PushRegistration />
         <ThemeProvider>
           {/* The splash floats OVER the navigator rather than replacing it. As
               a ternary it faded out over nothing and the first screen mounted
@@ -186,6 +189,7 @@ export default function RootLayout() {
             {showAnimatedSplash && <AnimatedSplash onFinish={() => setShowAnimatedSplash(false)} />}
             {/* After the splash: a modal would open on top of the video. */}
             {!showAnimatedSplash && <PolicyNotice />}
+            <PushTaps />
           </View>
         </ThemeProvider>
       </OnboardingProvider>

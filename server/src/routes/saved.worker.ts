@@ -73,21 +73,19 @@ savedRoutes.post('/:eventId', async (c) => {
     .first<{ status: string | null }>();
   if (!event || event.status === 'draft') return c.json({ error: 'EVENT_NOT_FOUND' }, 404);
 
-  const inserted = await c.env.DB.prepare(
-    `INSERT INTO saved_events (user_id, event_id)
-     VALUES (?, ?)
-     ON CONFLICT(user_id, event_id) DO NOTHING`,
-  )
-    .bind(userId, eventId)
-    .run();
-
-  // Keep the denormalized counter in sync, but only for a genuinely new
-  // bookmark so re-saving doesn't inflate save_count.
-  if (inserted.meta.changes > 0) {
-    await c.env.DB.prepare('UPDATE events SET save_count = save_count + 1 WHERE id = ?')
-      .bind(eventId)
-      .run();
-  }
+  // One batch, so the bookmark and the counter commit together or not at all
+  // (LOOP-353). `changes()` is what the statement just before touched: a
+  // re-save inserts nothing and so doesn't inflate save_count.
+  await c.env.DB.batch([
+    c.env.DB.prepare(
+      `INSERT INTO saved_events (user_id, event_id)
+       VALUES (?, ?)
+       ON CONFLICT(user_id, event_id) DO NOTHING`,
+    ).bind(userId, eventId),
+    c.env.DB.prepare(
+      'UPDATE events SET save_count = save_count + 1 WHERE id = ? AND changes() > 0',
+    ).bind(eventId),
+  ]);
 
   return c.json({ saved: true });
 });
@@ -103,19 +101,17 @@ savedRoutes.delete('/:eventId', async (c) => {
   const eventId = parseInt(c.req.param('eventId'), 10);
   if (isNaN(eventId)) return c.json({ error: 'INVALID_EVENT_ID' }, 400);
 
-  const deleted = await c.env.DB.prepare(
-    'DELETE FROM saved_events WHERE user_id = ? AND event_id = ?',
-  )
-    .bind(userId, eventId)
-    .run();
-
-  // Only decrement when a bookmark was actually removed, so a repeat DELETE
-  // can't drive save_count negative.
-  if (deleted.meta.changes > 0) {
-    await c.env.DB.prepare('UPDATE events SET save_count = save_count - 1 WHERE id = ?')
-      .bind(eventId)
-      .run();
-  }
+  // Batched like the save above. Only decrements when a bookmark was actually
+  // removed, so a repeat DELETE can't drive save_count negative.
+  await c.env.DB.batch([
+    c.env.DB.prepare('DELETE FROM saved_events WHERE user_id = ? AND event_id = ?').bind(
+      userId,
+      eventId,
+    ),
+    c.env.DB.prepare(
+      'UPDATE events SET save_count = save_count - 1 WHERE id = ? AND changes() > 0',
+    ).bind(eventId),
+  ]);
 
   return c.json({ saved: false });
 });
