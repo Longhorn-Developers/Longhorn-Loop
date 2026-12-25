@@ -34,36 +34,54 @@ const MIN_CAROUSEL_SIZE = 3; // hide near-empty personalized rows
 const ID_CHUNK_SIZE = 90;
 
 /**
- * Run `${baseSql} WHERE [user_id = ? AND] event_id IN (...)` across the event
- * id list in chunks and return the concatenated rows. Pass `userId` to prepend
- * the `user_id = ?` filter (for saved_events / event_rsvps).
+ * Run `${baseSql} WHERE event_id IN (...)` across the event id list in chunks
+ * and return the concatenated rows.
  */
 async function queryByEventIds(
   db: D1Database,
   baseSql: string,
   ids: number[],
-  userId?: number,
 ): Promise<Record<string, unknown>[]> {
-  const chunkParamBudget = userId === undefined ? ID_CHUNK_SIZE : ID_CHUNK_SIZE - 1;
   const out: Record<string, unknown>[] = [];
 
-  for (let i = 0; i < ids.length; i += chunkParamBudget) {
-    const chunk = ids.slice(i, i + chunkParamBudget);
+  for (let i = 0; i < ids.length; i += ID_CHUNK_SIZE) {
+    const chunk = ids.slice(i, i + ID_CHUNK_SIZE);
     const placeholders = chunk.map(() => '?').join(',');
-    const where =
-      userId === undefined
-        ? `WHERE event_id IN (${placeholders})`
-        : `WHERE user_id = ? AND event_id IN (${placeholders})`;
-    const binds = userId === undefined ? chunk : [userId, ...chunk];
 
     const res = await db
-      .prepare(`${baseSql} ${where}`)
-      .bind(...binds)
+      .prepare(`${baseSql} WHERE event_id IN (${placeholders})`)
+      .bind(...chunk)
       .all();
     out.push(...(res.results as Record<string, unknown>[]));
   }
 
   return out;
+}
+
+/**
+ * Every event_id the viewer has in one of their own tables. One query by
+ * user_id (LOOP-351): filtering by the candidate ids as well took a statement
+ * per 90 of them, for each of the three tables.
+ */
+async function queryByUser(
+  db: D1Database,
+  table: 'saved_events' | 'event_rsvps' | 'event_views',
+  userId: number | null,
+): Promise<Record<string, unknown>[]> {
+  if (userId === null) return [];
+  const res = await db
+    .prepare(`SELECT event_id FROM ${table} WHERE user_id = ?`)
+    .bind(userId)
+    .all();
+  return res.results as Record<string, unknown>[];
+}
+
+/**
+ * Drop `description` from events going to a screen that only draws cards
+ * (LOOP-351). /feed/explore keeps it: Explore's search reads it on the phone.
+ */
+function withoutDescription(events: FeedEvent[]): FeedEvent[] {
+  return events.map(({ description: _description, ...card }) => card as FeedEvent);
 }
 
 // feed_impressions has 6 bound columns per row, so 16 rows = 96 params stays
@@ -200,15 +218,9 @@ async function loadCandidates(db: D1Database, userId: number | null): Promise<Fe
     queryByEventIds(db, 'SELECT event_id, bucket_id, tag, score FROM event_tags', ids),
     queryByEventIds(db, 'SELECT event_id, category_id, category_name FROM event_categories', ids),
     queryByEventIds(db, 'SELECT event_id, benefit_name FROM event_benefits', ids),
-    userId === null
-      ? Promise.resolve([] as Record<string, unknown>[])
-      : queryByEventIds(db, 'SELECT event_id FROM saved_events', ids, userId),
-    userId === null
-      ? Promise.resolve([] as Record<string, unknown>[])
-      : queryByEventIds(db, 'SELECT event_id FROM event_rsvps', ids, userId),
-    userId === null
-      ? Promise.resolve([] as Record<string, unknown>[])
-      : queryByEventIds(db, 'SELECT event_id FROM event_views', ids, userId),
+    queryByUser(db, 'saved_events', userId),
+    queryByUser(db, 'event_rsvps', userId),
+    queryByUser(db, 'event_views', userId),
   ]);
 
   // Index the arrays by event_id. We keep two tag shapes: `tags` (plain names)
@@ -384,7 +396,12 @@ feedRoutes.get('/home', async (c) => {
   ];
 
   await runAfterResponse(c, logImpressions(c.env.DB, userId, 'home', sections));
-  return c.json({ sections });
+  return c.json({
+    sections: sections.map((section) => ({
+      ...section,
+      events: withoutDescription(section.events),
+    })),
+  });
 });
 
 // GET /feed/explore: one ranked list across all buckets.
@@ -441,5 +458,5 @@ feedRoutes.get('/bucket/:id', async (c) => {
     c,
     logImpressions(c.env.DB, userId, 'bucket', [{ key: `bucket:${bucketId}`, events: ranked }]),
   );
-  return c.json({ bucketId, label, events: ranked, total: ranked.length });
+  return c.json({ bucketId, label, events: withoutDescription(ranked), total: ranked.length });
 });

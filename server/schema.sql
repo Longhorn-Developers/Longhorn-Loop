@@ -265,6 +265,9 @@ CREATE INDEX IF NOT EXISTS idx_events_host_status ON events(host_organization_id
 CREATE INDEX IF NOT EXISTS idx_events_point_category ON events(point_category_id);
 -- Finding a series' sibling dates (LOOP-399)
 CREATE INDEX IF NOT EXISTS idx_events_series_id ON events(series_id);
+-- The feed's candidate pool: filter on status and is_archived, order by start
+-- (LOOP-351)
+CREATE INDEX IF NOT EXISTS idx_events_feed ON events(status, is_archived, start_datetime);
 
 -- User settings -- preferences, notification toggles, delivery channels
 -- (LOOP-184). Created lazily; absent row means "all defaults".
