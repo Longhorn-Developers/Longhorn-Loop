@@ -149,7 +149,8 @@ Schema of record: `server/schema.sql`; incremental changes go in `server/migrati
   `event_reports` (5 reports hides an event from everyone)
 - **Orgs**: `organizations` (verification via president email claim), `org_members`
   (`admin` | `editor`), `org_invites` (keyed by email — invitee may not have an account yet),
-  `org_followers`, `org_follows`, `org_notification_settings`,
+  `org_tags` (like `event_tags`; `organizations.tags_stale` queues re-tagging), `org_followers`,
+  `org_follows`, `org_notification_settings`,
   `followed_org_notification_settings`
 - **Other**: `notifications`, `feedback` (`ON DELETE SET NULL` so bug reports survive account
   deletion), `categories`

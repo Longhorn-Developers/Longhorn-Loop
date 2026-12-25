@@ -1305,8 +1305,17 @@ orgRoutes.patch('/:orgId', async (c) => {
     );
   }
 
-  const result = await c.env.DB.prepare('UPDATE organizations SET bio = ? WHERE id = ?')
-    .bind(bio, member.orgId)
+  // An org's tags come partly from its bio, so a changed bio queues it for the
+  // daily tagging run (LOOP-348). Not tagged here: that is an LLM call, and an
+  // officer pressing Save shouldn't wait on it. SQLite evaluates the CASE
+  // against the old bio, so saving without edits doesn't re-queue the org.
+  const result = await c.env.DB.prepare(
+    `UPDATE organizations
+        SET bio = ?,
+            tags_stale = CASE WHEN bio IS NOT ? THEN 1 ELSE tags_stale END
+      WHERE id = ?`,
+  )
+    .bind(bio, bio, member.orgId)
     .run();
 
   if ((result.meta as { changes?: number }).changes === 0) {

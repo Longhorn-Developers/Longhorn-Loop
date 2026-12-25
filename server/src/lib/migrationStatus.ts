@@ -84,6 +84,7 @@ export const EXPECTED_MIGRATIONS: readonly string[] = [
   '0054_add_org_last_event_at.sql',
   '0055_add_push_delivery.sql',
   '0056_add_feed_index.sql',
+  '0057_add_org_tags.sql',
 ];
 
 export type MigrationStatus =

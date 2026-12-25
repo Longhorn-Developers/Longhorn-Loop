@@ -36,6 +36,7 @@ import { upsertOrganizations } from '../events/ingest';
 import { buildAbsoluteUrl } from '../events/normalize';
 import { fetchWithRetry, sleep } from '../events/polite-fetch';
 import { ORG_ACTIVE_DAYS, hasLastEventDates, saveLastEventDates } from '../lib/orgActivity';
+import { tagStaleOrgs } from '../lib/orgTags';
 import type { Env } from '../worker';
 import { htmlToText } from './helpers';
 
@@ -44,6 +45,16 @@ import { htmlToText } from './helpers';
 const MAX_DIRECTORY_BATCH_SIZE = 100;
 const DETAIL_FETCH_CONCURRENCY = 5;
 const DETAIL_CHUNK_DELAY_MS = 250;
+
+/**
+ * Orgs tagged after each daily scrape, and the most one manual tagOnly call
+ * may do (LOOP-348). 100 orgs is about ten LLM calls. A normal day changes far
+ * fewer; the cap is for the days that don't, like the first run, when every
+ * org is queued. Whatever is left waits for the next run.
+ */
+const MAX_ORGS_TAGGED_PER_RUN = 100;
+/** Default for a manual tagOnly call. */
+const DEFAULT_MANUAL_TAG_LIMIT = 50;
 
 const ENGAGE_BASE = 'https://utexas.campuslabs.com/engage';
 
@@ -758,6 +769,7 @@ export async function updateLastEventDates(
  *     could pass the Worker's request limit. Someone claiming an org doesn't
  *     wait for it: POST /orgs/:orgId/refresh looks theirs up on the spot.
  *   - each org's last event date is updated.
+ *   - orgs whose name, bio or description changed are re-tagged (LOOP-348).
  */
 export async function run(env: Env, now: Date = new Date()): Promise<void> {
   const size = MAX_DIRECTORY_BATCH_SIZE;
@@ -773,7 +785,14 @@ export async function run(env: Env, now: Date = new Date()): Promise<void> {
   await scrapeHornsLinkOrgs(env, { skip: todaysPage * size });
 
   // After the directory, so an org that is new today can be given a date.
-  await updateLastEventDates(env, now);
+  try {
+    await updateLastEventDates(env, now);
+  } finally {
+    // Even when HornsLink is down and the line above throws. Tagging works
+    // from the queue in our database, which also holds bio edits and
+    // yesterday's leftovers.
+    await tagStaleOrgs(env, MAX_ORGS_TAGGED_PER_RUN);
+  }
 }
 
 /** Manual entrypoint for POST /events/scrape/hornslinkOrgs. */
@@ -787,6 +806,18 @@ export async function manual(env: Env, options: Record<string, unknown>): Promis
   // {"lastEvents": true}: only the event dates, to fill them in right after a
   // deploy instead of waiting for the morning.
   if (options.lastEvents === true) return updateLastEventDates(env);
+
+  // Work through the tagging queue without scraping (LOOP-348). For the first
+  // backfill: repeat until `remaining` stops falling. It may never reach 0,
+  // because orgs the LLM has no answer for stay queued.
+  if (options.tagOnly === true) {
+    const limit =
+      typeof options.limit === 'number' && Number.isFinite(options.limit)
+        ? Math.min(MAX_ORGS_TAGGED_PER_RUN, Math.max(1, Math.trunc(options.limit)))
+        : DEFAULT_MANUAL_TAG_LIMIT;
+
+    return tagStaleOrgs(env, limit);
+  }
 
   if (typeof options.testContactSlug === 'string') {
     const slug = options.testContactSlug;

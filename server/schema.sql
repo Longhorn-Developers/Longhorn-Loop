@@ -141,6 +141,12 @@ CREATE TABLE IF NOT EXISTS organizations (
   -- directory scrape (LOOP-347, migration 0049). Separate from `bio` on
   -- purpose: the scraper must never overwrite what officers wrote.
   description TEXT,
+  -- Tagging queue for org_tags (LOOP-348, migration 0057). tags_stale 1 = the
+  -- name, bio or description changed since the LLM last tagged this org, or it
+  -- never has. tags_checked_at = last attempt, so failing orgs can't starve
+  -- the rest. updated_at can't do this job: every scrape bumps it.
+  tags_stale INTEGER NOT NULL DEFAULT 1,
+  tags_checked_at TEXT,
   -- Public "Email the org" address the org chooses (LOOP-337, migration
   -- 0024). Never president_email, which is the private claim address.
   contact_email TEXT,
@@ -819,6 +825,20 @@ CREATE TABLE IF NOT EXISTS event_tags (
 );
 CREATE INDEX IF NOT EXISTS idx_event_tags_event  ON event_tags(event_id);
 CREATE INDEX IF NOT EXISTS idx_event_tags_bucket ON event_tags(bucket_id);
+
+-- Org tags -- event_tags for organizations (LOOP-348, migration 0057)
+CREATE TABLE IF NOT EXISTS org_tags (
+  org_id    INTEGER NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  bucket_id TEXT    NOT NULL,
+  tag       TEXT    NOT NULL,
+  -- 'semantic' (the LLM picked it) or 'keyword' (the classifier fallback).
+  source    TEXT    NOT NULL DEFAULT 'keyword',
+  -- Ranking confidence for semantic tags; NULL for keyword tags.
+  score     REAL,
+  PRIMARY KEY (org_id, bucket_id, tag)
+);
+-- By bucket only: lookups by org_id already use the primary key's prefix.
+CREATE INDEX IF NOT EXISTS idx_org_tags_bucket ON org_tags(bucket_id);
 
 -- Notifications -- activity center entries per user
 CREATE TABLE IF NOT EXISTS notifications (
