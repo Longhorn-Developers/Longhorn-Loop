@@ -1,6 +1,6 @@
 // Where a notification leads when it is tapped (LOOP-346).
 //
-// One function so the in-app list and, later, push taps (LOOP-341/342) can't
+// One function so the in-app list and push taps (components/PushTaps.tsx) can't
 // disagree. No imports, so it can be checked outside the app.
 
 export type NotificationTarget = {
