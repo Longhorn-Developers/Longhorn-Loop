@@ -92,16 +92,16 @@ top level that's needed at request time must be repeated under `env.local`.
 
 **Routes** (`server/src/routes/*.worker.ts`, mounted in `worker.ts`):
 
-| Mount            | File                      | Notable endpoints                                                                                                                                                                    |
-| ---------------- | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `/auth`          | `auth.worker.ts`          | `send-code`, `verify-code`, `resend-code`, `me`                                                                                                                                      |
-| `/users`         | `users.worker.ts`         | `me`, `me/profile`, `me/socials`, `me/events`, `me/past-events`, `me/delete/*`, `:userId/profile`, `:userId/follow`, `:userId/block`                                                 |
-| `/events`        | `events.worker.ts`        | `create`, `PATCH /:id`, `/:id`, `/:id/rsvp`, `/:id/attendees`, `/:id/view`, `/:id/report`, `scrape/:name`, `reclassify`, `seed-tag-vectors`                                          |
-| `/feed`          | `feed.worker.ts`          | `home`, `explore`, `bucket/:id`                                                                                                                                                      |
-| `/orgs`          | `orgs.worker.ts`          | `mine`, `search`, `register/*`, `:orgId`, `:orgId/members`, `:orgId/invites`, `:orgId/events`, `:orgId/analytics`, `:orgId/profile`, `:orgId/follow`, `:orgId/notification-settings` |
-| `/saved`         | `saved.worker.ts`         | list, `POST/DELETE /:eventId`                                                                                                                                                        |
-| `/settings`      | `settings.worker.ts`      | get/patch settings, `followed-orgs`, `feedback`                                                                                                                                      |
-| `/notifications` | `notifications.worker.ts` | list, delete one, delete all                                                                                                                                                         |
+| Mount            | File                      | Notable endpoints                                                                                                                                                                                   |
+| ---------------- | ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/auth`          | `auth.worker.ts`          | `send-code`, `verify-code`, `resend-code`, `me`                                                                                                                                                     |
+| `/users`         | `users.worker.ts`         | `me`, `me/profile`, `me/socials`, `me/events`, `me/past-events`, `me/delete/*`, `:userId/profile`, `:userId/follow`, `:userId/block`                                                                |
+| `/events`        | `events.worker.ts`        | `create`, `PATCH /:id`, `/:id`, `/:id/rsvp`, `/:id/attendees`, `/:id/view`, `/:id/report`, `scrape/:name`, `reclassify`, `seed-tag-vectors`                                                         |
+| `/feed`          | `feed.worker.ts`          | `home`, `explore`, `bucket/:id`                                                                                                                                                                     |
+| `/orgs`          | `orgs.worker.ts`          | `mine`, `search`, `recommended`, `register/*`, `:orgId`, `:orgId/members`, `:orgId/invites`, `:orgId/events`, `:orgId/analytics`, `:orgId/profile`, `:orgId/follow`, `:orgId/notification-settings` |
+| `/saved`         | `saved.worker.ts`         | list, `POST/DELETE /:eventId`                                                                                                                                                                       |
+| `/settings`      | `settings.worker.ts`      | get/patch settings, `followed-orgs`, `feedback`                                                                                                                                                     |
+| `/notifications` | `notifications.worker.ts` | list, delete one, delete all                                                                                                                                                                        |
 
 CORS must list `PATCH` — most partial updates use it and the preflight fails otherwise.
 
@@ -133,6 +133,10 @@ testing and should not be called in production.
 ~[0,1]. Popularity blends rsvp:3 / save:2 / view:1 with a log squash (midpoint 20); timeliness has a
 72h half-life. Candidate pool capped at 500; D1 allows 100 bound params per statement, so id lists
 are chunked at 90.
+
+Orgs (`GET /orgs/recommended`, scored in the same file):
+`org_score = 0.6*interest + 0.3*social_proof + 0.1*verified`. `server/src/lib/orgRecommendations.ts`
+picks the candidates and caps each interest bucket at 3 while the user's other buckets have orgs.
 
 ## Database
 

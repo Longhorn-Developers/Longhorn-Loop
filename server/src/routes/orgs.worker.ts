@@ -128,6 +128,8 @@ import {
 } from '../lib/orgMemberships';
 import { generateCode } from '../lib/generateCode';
 import { orgIsActiveSql } from '../lib/orgActivity';
+import { orgListColumnsSql } from '../lib/orgListSql';
+import { recommendOrgs } from '../lib/orgRecommendations';
 import { deleteOrg } from '../lib/orgDeletion';
 import { listTiers, memberPointTotals, pointsEnabled, userPointsInOrgs } from '../lib/orgPoints';
 import { tierProgress } from '../../../shared/orgPoints';
@@ -430,6 +432,51 @@ function claimStateOf(row: {
   return 'available';
 }
 
+/** One org in a list response, from a row with the orgListColumnsSql columns. */
+function toOrgListItem(o: Record<string, unknown>) {
+  const claim_state = claimStateOf(
+    o as { verified: unknown; verification_status: unknown; admin_count: unknown },
+  );
+  return {
+    id: o.id,
+    name: o.name,
+    profile_picture: o.profile_picture,
+    category: o.category,
+    // Returned so org search can preview and, once LOOP-257 lands, match
+    // on it. NULL on every row until an admin writes one via PATCH.
+    bio: o.bio,
+    // All-time, for the Explore card's meta line (LOOP-293). Distinct
+    // from trending_score, which only counts the past 7 days.
+    follower_count: Number(o.follower_count ?? 0),
+    // The 7-day follow count `trending` already ranks by, exposed for the
+    // Orgs tab's "+142 this week" chip (LOOP-332). The same number, so the
+    // chip can never disagree with the order the cards came back in.
+    followers_this_week: Number(o.trending_score ?? 0),
+    // Whether the caller follows this org, so a Follow button can start in
+    // the right state instead of always reading "Follow".
+    is_following: Number(o.is_following) === 1,
+    // "Joined <Mon YYYY>" on the Explore card (LOOP-293). This is when
+    // Loop first saw the org, not when it was founded -- for scraped orgs
+    // that's the scrape that found them. Agreed with Matthew as the
+    // honest reading of "joined"; never derived from event dates.
+    created_at: o.created_at,
+    verified: Number(o.verified) === 1,
+    verification_status: o.verification_status,
+    claim_state,
+    // The client disables Send Email on this; the two register routes
+    // below enforce it again, because a disabled button is not a check.
+    claimable: claim_state === 'available',
+  };
+}
+
+/** ?limit= for the org lists: default ORG_SEARCH_LIMIT, 1 to ORG_SEARCH_MAX_LIMIT. */
+function orgListLimit(raw: string | undefined): number {
+  const n = Number(raw);
+  return Number.isFinite(n)
+    ? Math.min(Math.max(Math.trunc(n), 1), ORG_SEARCH_MAX_LIMIT)
+    : ORG_SEARCH_LIMIT;
+}
+
 /** One ORDER BY column, shared between the query's ORDER BY and its keyset WHERE. */
 type SortKey = { expr: string; dir: 'ASC' | 'DESC'; field: string };
 
@@ -637,10 +684,7 @@ orgRoutes.get('/search', async (c) => {
     return c.json({ query: q, sort, organizations: [], nextCursor: null });
   }
 
-  const rawLimit = Number(c.req.query('limit'));
-  const limit = Number.isFinite(rawLimit)
-    ? Math.min(Math.max(Math.trunc(rawLimit), 1), ORG_SEARCH_MAX_LIMIT)
-    : ORG_SEARCH_LIMIT;
+  const limit = orgListLimit(c.req.query('limit'));
 
   const isTruthyFlag = (v: string | undefined) => v === 'true' || v === '1';
   const verifiedOnly = isTruthyFlag(c.req.query('verified'));
@@ -723,14 +767,7 @@ orgRoutes.get('/search', async (c) => {
   // keyset WHERE below, instead of repeating the subqueries in three places.
   const { results } = await c.env.DB.prepare(
     `WITH scored AS (
-       SELECT o.id, o.name, o.profile_picture, o.category, o.verified,
-              o.verification_status, o.bio, o.created_at,
-              (SELECT COUNT(*) FROM org_followers f
-                WHERE f.org_id = o.id) AS follower_count,
-              (SELECT COUNT(*) FROM org_members m
-                WHERE m.org_id = o.id AND m.role = 'admin') AS admin_count,
-              (SELECT COUNT(*) FROM org_followers f
-                WHERE f.org_id = o.id AND f.created_at >= datetime('now', '-7 days')) AS trending_score,
+       SELECT ${orgListColumnsSql('o')},
               -- Primary-key lookup on (org_id, user_id), so one cheap probe per row.
               EXISTS (SELECT 1 FROM org_followers f
                        WHERE f.org_id = o.id AND f.user_id = ?) AS is_following
@@ -763,42 +800,33 @@ orgRoutes.get('/search', async (c) => {
   return c.json({
     query: q,
     sort,
-    organizations: page.map((o) => {
-      const claim_state = claimStateOf(
-        o as { verified: unknown; verification_status: unknown; admin_count: unknown },
-      );
-      return {
-        id: o.id,
-        name: o.name,
-        profile_picture: o.profile_picture,
-        category: o.category,
-        // Returned so org search can preview and, once LOOP-257 lands, match
-        // on it. NULL on every row until an admin writes one via PATCH.
-        bio: o.bio,
-        // All-time, for the Explore card's meta line (LOOP-293). Distinct
-        // from trending_score, which only counts the past 7 days.
-        follower_count: Number(o.follower_count ?? 0),
-        // The 7-day follow count `trending` already ranks by, exposed for the
-        // Orgs tab's "+142 this week" chip (LOOP-332). The same number, so the
-        // chip can never disagree with the order the cards came back in.
-        followers_this_week: Number(o.trending_score ?? 0),
-        // Whether the caller follows this org, so a Follow button can start in
-        // the right state instead of always reading "Follow".
-        is_following: Number(o.is_following) === 1,
-        // "Joined <Mon YYYY>" on the Explore card (LOOP-293). This is when
-        // Loop first saw the org, not when it was founded -- for scraped orgs
-        // that's the scrape that found them. Agreed with Matthew as the
-        // honest reading of "joined"; never derived from event dates.
-        created_at: o.created_at,
-        verified: Number(o.verified) === 1,
-        verification_status: o.verification_status,
-        claim_state,
-        // The client disables Send Email on this; the two register routes
-        // below enforce it again, because a disabled button is not a check.
-        claimable: claim_state === 'available',
-      };
-    }),
+    organizations: page.map(toOrgListItem),
     nextCursor,
+  });
+});
+
+// GET /orgs/recommended -- orgs this user might want to follow (LOOP-349).
+//
+// MUST stay above /:orgId (see above).
+//
+// Ranked by interest match, followers and verification (lib/scoring.ts). Leaves
+// out deleted and quiet orgs, and any the caller follows or belongs to. A
+// caller with no interests saved gets the most followed orgs instead.
+//
+//   limit   default ORG_SEARCH_LIMIT, max ORG_SEARCH_MAX_LIMIT.
+//
+// Same org fields as /orgs/search, so a list can switch between the two. Not
+// paged: it is a short suggestion list, and /orgs/search is the directory.
+orgRoutes.get('/recommended', async (c) => {
+  const auth = await getAuthUser(c.req.header('Authorization'), c.env.JWT_SECRET);
+  if (!auth) return c.json({ error: 'UNAUTHORIZED' }, 401);
+
+  // 0 matches nobody, as in /search.
+  const viewerId = (await getUserId(c.env.DB, auth.email)) ?? 0;
+  const rows = await recommendOrgs(c.env.DB, viewerId, orgListLimit(c.req.query('limit')));
+  return c.json({
+    // Followed orgs are never in here, so is_following is always false.
+    organizations: rows.map((row) => toOrgListItem({ ...row, is_following: 0 })),
   });
 });
 
