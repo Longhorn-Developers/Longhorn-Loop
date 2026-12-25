@@ -27,6 +27,7 @@ import { sendHeadcountSummaries } from './lib/orgHeadcountNotifications';
 import { publishDuePosts } from './lib/orgPosts';
 import { jobsDue } from './lib/schedule';
 import { ORG_DIRECTORY_SCRAPER, SCRAPERS } from './scrapers/registry';
+import { checkPushReceipts, sendPendingPushes } from './lib/push';
 
 export type Env = {
   DB: D1Database;
@@ -91,6 +92,18 @@ app.use(
   }),
 );
 
+// Send push for whatever the request just wrote (LOOP-342, lib/push.ts). After
+// the response, so a slow Expo never delays the person who triggered it.
+app.use('*', async (c, next) => {
+  await next();
+  if (['GET', 'HEAD', 'OPTIONS'].includes(c.req.method) || !c.res.ok) return;
+  try {
+    c.executionCtx.waitUntil(pushPending(c.env.DB));
+  } catch {
+    // No execution context (a test calling the app directly). The cron sends it.
+  }
+});
+
 // Health check. Deliberately touches nothing: it answers "is the Worker up".
 app.get('/health', (c) => c.json({ status: 'ok' }));
 
@@ -150,6 +163,15 @@ app.route('/reports', reportRoutes);
 //   eventCleanup  09:00 UTC daily (LOOP-150). Hard-deletes expired events
 //                 nobody engaged with and archives (soft-deletes) expired
 //                 events a user created, RSVP'd to, or saved.
+
+/** Never rejects: push is extra, and must not fail the work that caused it. */
+async function pushPending(db: D1Database): Promise<void> {
+  try {
+    await sendPendingPushes(db);
+  } catch (err) {
+    console.error('[push] sweep failed:', err);
+  }
+}
 
 // Lead time before an event starts at which we send a reminder notification.
 const REMINDER_LEAD_TIME_MS = 2 * 60 * 60 * 1000; // 2 hours
@@ -283,40 +305,53 @@ export default {
     // should be in the logs every 15 minutes until someone fixes it (LOOP-308).
     ctx.waitUntil(warnIfSchemaBehind(env.DB));
 
+    ctx.waitUntil(
+      checkPushReceipts(env.DB).catch((err) => console.error('[cron] push receipts failed:', err)),
+    );
+    // Each job that writes notifications ends with a push sweep, so its rows
+    // don't wait for the next tick. Claiming makes overlapping sweeps safe.
+    const push = () => pushPending(env.DB);
+
     // Every job due at this tick, each in its own waitUntil with its own
     // catch, so one failing job can't take the others down with it.
     for (const job of jobsDue(event.scheduledTime)) {
       switch (job) {
         case 'reminders':
           ctx.waitUntil(
-            sendEventReminders(env).catch((err) => console.error('[cron] reminders failed:', err)),
+            sendEventReminders(env)
+              .catch((err) => console.error('[cron] reminders failed:', err))
+              .finally(push),
           );
           // Feedback forms (LOOP-368) ride the every-tick job rather than
           // adding a ScheduledJob: same cadence, and a form due at 18:07 is
           // sent at 18:15 at the latest, which is all "2 hours after" needs.
           // Own waitUntil + catch so a failure here can't cost the reminders.
           ctx.waitUntil(
-            sendDueFeedbackForms(env.DB).then(
-              (r) => {
-                if (r.forms > 0) {
-                  console.log(
-                    `[cron] feedback forms: ${r.forms} sent, ${r.notifications} notification(s)`,
-                  );
-                }
-              },
-              (err) => console.error('[cron] feedback forms failed:', err),
-            ),
+            sendDueFeedbackForms(env.DB)
+              .then(
+                (r) => {
+                  if (r.forms > 0) {
+                    console.log(
+                      `[cron] feedback forms: ${r.forms} sent, ${r.notifications} notification(s)`,
+                    );
+                  }
+                },
+                (err) => console.error('[cron] feedback forms failed:', err),
+              )
+              .finally(push),
           );
           // Scheduled Updates posts (LOOP-372), same reasoning as feedback
           // forms: every tick, so a post set for 18:00 is out by 18:15.
           ctx.waitUntil(
-            publishDuePosts(env.DB).then(
-              (r) => {
-                if (r.published > 0)
-                  console.log(`[cron] scheduled posts: ${r.published} published`);
-              },
-              (err) => console.error('[cron] scheduled posts failed:', err),
-            ),
+            publishDuePosts(env.DB)
+              .then(
+                (r) => {
+                  if (r.published > 0)
+                    console.log(`[cron] scheduled posts: ${r.published} published`);
+                },
+                (err) => console.error('[cron] scheduled posts failed:', err),
+              )
+              .finally(push),
           );
           break;
         case 'orgDirectory':
@@ -344,13 +379,15 @@ export default {
           // 08:00 Austin: "N going today" to the officers of each org-hosted
           // event happening today (LOOP-345).
           ctx.waitUntil(
-            sendHeadcountSummaries(env.DB, event.scheduledTime).then(
-              (r) =>
-                console.log(
-                  `[cron] headcount summary: ${r.events} event(s), ${r.notifications} notification(s)`,
-                ),
-              (err) => console.error('[cron] headcount summary failed:', err),
-            ),
+            sendHeadcountSummaries(env.DB, event.scheduledTime)
+              .then(
+                (r) =>
+                  console.log(
+                    `[cron] headcount summary: ${r.events} event(s), ${r.notifications} notification(s)`,
+                  ),
+                (err) => console.error('[cron] headcount summary failed:', err),
+              )
+              .finally(push),
           );
           break;
       }
