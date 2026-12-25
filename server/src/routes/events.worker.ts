@@ -30,6 +30,7 @@ import { sendReportAlert } from '../lib/reportAlert';
 import { checkinWindow } from '../lib/checkinToken';
 import { isCronAuthorized } from '../lib/cronAuth';
 import { notifyFollowersOfNewEvent } from '../lib/orgFollowerNotifications';
+import { describeEventChanges, notifyEventChanged } from '../lib/eventChangeNotifications';
 import { notifyHeadcountMilestone } from '../lib/orgHeadcountNotifications';
 import { isNonPhysicalLocation, resolveBuilding } from '../lib/utBuildings';
 import { getManualScraper, SCRAPERS } from '../scrapers/registry';
@@ -1590,7 +1591,7 @@ eventRoutes.patch('/:id', async (c) => {
 
   const existing = await c.env.DB.prepare(
     `SELECT id, start_datetime, end_datetime, host_organization_id, created_by_user_id, status,
-            location_full, location_short, previous_location
+            location_full, location_short, previous_location, title, image_url
        FROM events WHERE id = ?`,
   )
     .bind(eventId)
@@ -1923,9 +1924,49 @@ eventRoutes.patch('/:id', async (c) => {
     }
   }
 
+  // Tell attendees about a new date, time or place (LOOP-343). Only for an event
+  // that was already live -- a draft has no audience -- and not one that is
+  // over, where an edit is tidying the record. Never fails the edit.
+  const endsAt = effectiveEnd || effectiveStart;
+  if (existing.status !== 'draft' && existing.status !== 'cancelled' && !hasEnded(endsAt)) {
+    const locationOf = (row: Record<string, unknown>) =>
+      (row.location_full as string | null) || (row.location_short as string | null);
+    const changes = describeEventChanges(
+      {
+        start: existing.start_datetime as string | null,
+        end: existing.end_datetime as string | null,
+        location: locationOf(existing),
+      },
+      {
+        start: effectiveStart,
+        end: effectiveEnd,
+        location: locationOf('location_full' in updates ? updates : existing),
+      },
+    );
+    try {
+      await notifyEventChanged(
+        c.env.DB,
+        {
+          id: eventId,
+          title: (updates.title ?? existing.title) as string,
+          imageUrl: (existing.image_url as string | null) ?? null,
+          orgId: (existing.host_organization_id as number | null) ?? null,
+        },
+        user.id,
+        changes,
+      );
+    } catch (err) {
+      console.error(`[events] change notifications failed for event ${eventId}:`, err);
+    }
+  }
+
   const event = await getCreatedEvent(c.env.DB, eventId);
   return c.json({ event });
 });
+
+function hasEnded(end: string): boolean {
+  return !!end && new Date(end).getTime() < Date.now();
+}
 
 /**
  * Everyone attached to an event: RSVP'd or saved, deduped.
