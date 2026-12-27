@@ -91,7 +91,10 @@ function tagConfidence(score: number | null): number {
  * noisy low-score tag barely moves ranking. Bucket-only matches are a weaker
  * fallback. Saturates so one strong match ranks well.
  */
-export function interestScore(event: ScorableEvent, user: UserInterest): number {
+export function interestScore(
+  event: Pick<ScorableEvent, 'scoredTags' | 'bucketIds'>,
+  user: UserInterest,
+): number {
   const matchConfidences = event.scoredTags
     .filter((t) => user.tags.has(t.tag))
     .map((t) => tagConfidence(t.score))
@@ -192,4 +195,109 @@ export function rankEvents<T extends ScorableEvent>(
       return a.event.id - b.event.id;
     })
     .map((entry) => entry.event);
+}
+
+// ---------------------------------------------------------------------------
+// Organizations (LOOP-349)
+//
+//   org_score = INTEREST*interest + SOCIAL*social_proof + VERIFIED*verified
+//
+// Nothing here is about time or events: an org doesn't expire, and whether it
+// is still active decides if it is a candidate, not where it ranks
+// (lib/orgRecommendations.ts).
+// ---------------------------------------------------------------------------
+
+export type OrgTag = ScorableTag & { bucketId: string };
+
+export type ScorableOrg = {
+  id: number;
+  name: string;
+  verified: boolean;
+  follower_count: number;
+  followers_this_week: number;
+  orgTags: OrgTag[];
+};
+
+// Starting guesses, like WEIGHTS above. Revisit once orgs have real LLM tags.
+export const ORG_WEIGHTS = { interest: 0.6, socialProof: 0.3, verified: 0.1 } as const;
+
+// follower_count already includes this week's followers, so a new follow is
+// worth 3 points in total. That lets a growing org pass a bigger, static one.
+const ORG_SOCIAL_SIGNAL_WEIGHTS = { follower: 1, thisWeek: 2 } as const;
+// ~ score of 0.5 at this many weighted points; 1.0 at 440.
+const ORG_SOCIAL_MIDPOINT = 20;
+
+function hasInterests(user: UserInterest): boolean {
+  return user.tags.size > 0 || user.bucketIds.size > 0;
+}
+
+function orgInterestScore(org: ScorableOrg, user: UserInterest): number {
+  return interestScore(
+    { scoredTags: org.orgTags, bucketIds: [...new Set(org.orgTags.map((t) => t.bucketId))] },
+    user,
+  );
+}
+
+/** Social proof in [0, 1]: followers on a log curve, recent ones counting more. */
+export function orgSocialProofScore(
+  org: Pick<ScorableOrg, 'follower_count' | 'followers_this_week'>,
+): number {
+  const points =
+    Math.max(0, org.follower_count) * ORG_SOCIAL_SIGNAL_WEIGHTS.follower +
+    Math.max(0, org.followers_this_week) * ORG_SOCIAL_SIGNAL_WEIGHTS.thisWeek;
+  // Capped, unlike popularityScore: a very big org must not be able to
+  // outgrow its 0.3 share and beat a real interest match.
+  return Math.min(1, Math.log1p(points) / (Math.log1p(ORG_SOCIAL_MIDPOINT) * 2));
+}
+
+/**
+ * Combined org score. Higher = ranked earlier.
+ *
+ * With no interests to match, social proof is the whole score. Keeping the
+ * verified term there would put every verified org nobody follows above
+ * unverified ones people do.
+ */
+export function scoreOrg(org: ScorableOrg, user: UserInterest): number {
+  const socialProof = orgSocialProofScore(org);
+  if (!hasInterests(user)) return socialProof;
+  return (
+    ORG_WEIGHTS.interest * orgInterestScore(org, user) +
+    ORG_WEIGHTS.socialProof * socialProof +
+    ORG_WEIGHTS.verified * (org.verified ? 1 : 0)
+  );
+}
+
+/**
+ * Sort by descending score. Ties (common while most orgs have no followers) go
+ * to verified orgs, then by name and id so the order is stable between
+ * requests. Returns a new array.
+ */
+export function rankOrgs<T extends ScorableOrg>(orgs: T[], user: UserInterest): T[] {
+  return orgs
+    .map((org) => ({ org, score: scoreOrg(org, user) }))
+    .sort(
+      (a, b) =>
+        b.score - a.score ||
+        Number(b.org.verified) - Number(a.org.verified) ||
+        a.org.name.localeCompare(b.org.name) ||
+        a.org.id - b.org.id,
+    )
+    .map((entry) => entry.org);
+}
+
+/**
+ * The one bucket an org is recommended under, for capping results per bucket.
+ * It is the bucket of its strongest tag the user picked, else of its strongest
+ * tag in a bucket they picked from. Null if it matches nothing. For a user with
+ * no interests it is simply the org's strongest tag.
+ */
+export function orgGroup(org: ScorableOrg, user: UserInterest): string | null {
+  const strongest = [...org.orgTags].sort(
+    (a, b) => tagConfidence(b.score) - tagConfidence(a.score),
+  );
+  const match = hasInterests(user)
+    ? (strongest.find((t) => user.tags.has(t.tag)) ??
+      strongest.find((t) => user.bucketIds.has(t.bucketId)))
+    : strongest[0];
+  return match?.bucketId ?? null;
 }
