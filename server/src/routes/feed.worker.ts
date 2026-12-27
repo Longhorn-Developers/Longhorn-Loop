@@ -16,6 +16,7 @@ import {
   type UserInterest,
 } from '../lib/scoring';
 import { selectUpcoming, selectWeeklyTop } from '../lib/homeSelection';
+import { loadUserInterest } from '../lib/userInterest';
 import { getAuthUser, getUserId } from '../lib/utils';
 import type { Env } from '../worker';
 
@@ -366,24 +367,6 @@ export function dedupeRecurring<T extends Record<string, unknown>>(events: T[]):
     out.push(e);
   }
   return out;
-}
-
-/** Build the caller's interest profile from user_tags + derived buckets. */
-async function loadUserInterest(db: D1Database, userId: number | null): Promise<UserInterest> {
-  if (userId === null) return { tags: new Set(), bucketIds: new Set() };
-
-  const tagRows = await db
-    .prepare('SELECT tag FROM user_tags WHERE user_id = ?')
-    .bind(userId)
-    .all();
-  const tags = new Set((tagRows.results as any[]).map((r) => r.tag as string));
-
-  // Derive the buckets those tags belong to, from the shared taxonomy.
-  const bucketIds = new Set<string>();
-  for (const bucket of TAXONOMY_BUCKETS) {
-    if (bucket.tags.some((t) => tags.has(t))) bucketIds.add(bucket.id);
-  }
-  return { tags, bucketIds };
 }
 
 // GET /feed/home: Upcoming + one ranked carousel per user-selected bucket.
