@@ -14,6 +14,8 @@
  * Dependency-free so both app/ and server/ can import it.
  */
 
+import type { ModerationState } from './moderation';
+
 /**
  * POST UPDATE V2 (LOOP-372, frame 10463:42203). A post gains a type, an
  * optional title, image, event and file, an audience, a push toggle, a 48 h
@@ -95,6 +97,8 @@ export interface OrgPostFileCard {
 }
 
 export interface OrgPost {
+  /** Present only while moderation holds the post back (LOOP-402). */
+  moderation_state?: ModerationState;
   id: number;
   org_id: number;
   body: string;

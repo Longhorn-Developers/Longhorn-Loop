@@ -1,3 +1,4 @@
+import type { ModerationResult } from '@/shared/moderation';
 import {
   expandSchedule,
   type DateKey,
@@ -168,6 +169,8 @@ export interface PostedSummary {
   occurrences: Occurrence[];
   allDay: boolean;
   repeat: RepeatRule | null;
+  /** Set when the post was held back (LOOP-402); the screen says so instead. */
+  moderation: ModerationResult | null;
 }
 
 interface CreateEventContextType {

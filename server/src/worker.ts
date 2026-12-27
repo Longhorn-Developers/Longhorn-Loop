@@ -22,6 +22,7 @@ import { userRoutes } from './routes/users.worker';
 import { hasCronSecret } from './lib/cronAuth';
 import { getMigrationStatus } from './lib/migrationStatus';
 import { purgeOldChecks, retryPending } from './lib/moderation';
+import { EVENT_NOT_HIDDEN } from './lib/moderation/visibility';
 import { sendDueFeedbackForms } from './lib/eventFeedback';
 import { blockDeletedOrgs } from './lib/orgDeletion';
 import { sendHeadcountSummaries } from './lib/orgHeadcountNotifications';
@@ -37,7 +38,8 @@ export type Env = {
   // Workers AI binding used for LLM event-tag classification. Optional so
   // tests/local dev still typecheck; tagging falls back to keywords when absent.
   AI?: Ai;
-  // 'log' runs the moderation checks and records them; anything else is off
+  // 'log' records what the moderation checks would do, 'enforce' does it;
+  // anything else is off
   // (LOOP-402, lib/moderation/config.ts).
   MODERATION_MODE?: string;
   JWT_SECRET: string;
@@ -208,7 +210,8 @@ async function sendEventReminders(env: Env): Promise<void> {
        AND COALESCE(us.event_reminders, u.notifications_enabled) = 1
        AND e.start_datetime > ?
        AND e.start_datetime <= ?
-       AND e.status = 'active'`;
+       AND e.status = 'active'
+       AND ${EVENT_NOT_HIDDEN}`;
   // Whole hours until the start, never less than 1.
   const hours = `MAX(1, CAST(ROUND((julianday(e.start_datetime) - julianday(?)) * 24) AS INTEGER))`;
 

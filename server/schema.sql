@@ -256,6 +256,9 @@ CREATE TABLE IF NOT EXISTS events (
   -- 1 = cancelled because its org was deleted (migration 0053), so restoring
   -- the org knows which events to bring back.
   cancelled_with_org INTEGER NOT NULL DEFAULT 0,
+  -- 'visible' | 'limited' | 'hidden' | 'pending' (LOOP-402, migration 0059);
+  -- shared/moderation.ts says what each means.
+  moderation_state TEXT NOT NULL DEFAULT 'visible',
   UNIQUE(source, source_event_id)
 );
 
@@ -621,7 +624,10 @@ CREATE TABLE IF NOT EXISTS org_posts (
   published_at TEXT,                          -- NULL = still scheduled
   -- Polls (LOOP-385, migration 0041); see the migration.
   poll_multi INTEGER NOT NULL DEFAULT 0,      -- 1 = several options per voter
-  poll_closes_at TEXT                         -- NULL = never closes
+  poll_closes_at TEXT,                        -- NULL = never closes
+  -- 'visible' | 'limited' | 'hidden' | 'pending' (LOOP-402, migration 0059);
+  -- shared/moderation.ts says what each means.
+  moderation_state TEXT NOT NULL DEFAULT 'visible'
 );
 
 CREATE INDEX IF NOT EXISTS idx_org_posts_org ON org_posts(org_id, id DESC);
@@ -714,7 +720,10 @@ CREATE TABLE IF NOT EXISTS event_announcements (
   -- the event page. Today that means rows in `notifications`; when push
   -- delivery exists it reads the same flag.
   notify INTEGER NOT NULL DEFAULT 1,
-  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  -- 'visible' | 'limited' | 'hidden' | 'pending' (LOOP-402, migration 0059);
+  -- shared/moderation.ts says what each means.
+  moderation_state TEXT NOT NULL DEFAULT 'visible'
 );
 CREATE INDEX IF NOT EXISTS idx_event_announcements_event
   ON event_announcements(event_id, created_at DESC);
@@ -951,7 +960,9 @@ CREATE TABLE IF NOT EXISTS moderation_checks (
   attempts        INTEGER NOT NULL DEFAULT 0,
   next_attempt_at TEXT,
   created_at      TEXT NOT NULL DEFAULT (datetime('now')),
-  checked_at      TEXT
+  checked_at      TEXT,
+  -- When followers were told (migration 0059). NULL = still owed.
+  announced_at    TEXT
 );
 
 CREATE INDEX IF NOT EXISTS idx_moderation_checks_content

@@ -53,6 +53,7 @@ import { buildingByCode, listBuildings } from '../lib/utBuildings';
 import { profileEventFilterClause } from '../lib/profileEventFilter';
 import { deleteUserR2Objects, runAfterResponse, userOwnedR2Keys } from '../lib/r2Cleanup';
 import { REPORT_HIDE_THRESHOLD } from './events.worker';
+import { EVENT_NOT_HIDDEN } from '../lib/moderation/visibility';
 
 export const userRoutes = new Hono<{ Bindings: Env }>();
 
@@ -910,6 +911,7 @@ function hiddenFromCollection(tab: MyEventTab, userId: number): { sql: string; p
   if (tab === 'posted') return { sql: '', params: [] };
   return {
     sql: `AND COALESCE(e.status, 'active') <> 'cancelled'
+          AND ${EVENT_NOT_HIDDEN}
           AND (SELECT COUNT(*) FROM event_reports er WHERE er.event_id = e.id) < ?
           AND NOT EXISTS (
             SELECT 1 FROM event_reports er2 WHERE er2.event_id = e.id AND er2.user_id = ?
@@ -1237,6 +1239,7 @@ async function fetchPastEvents(db: D1Database, userId: number, group: PastGroup,
        LEFT JOIN organizations o ON e.host_organization_id = o.id
        WHERE ${where}
          AND ${PAST_EVENT_CONDITION}
+         ${group === 'created' ? '' : `AND ${EVENT_NOT_HIDDEN}`}
          ${blocked.sql}
        ORDER BY COALESCE(e.end_datetime, e.start_datetime) DESC
        LIMIT ?`,
@@ -1760,6 +1763,7 @@ userRoutes.get('/:userId/profile/events', async (c) => {
        FROM events e
        LEFT JOIN organizations o ON e.host_organization_id = o.id
       WHERE e.created_by_user_id = ?
+        AND ${EVENT_NOT_HIDDEN}
         AND ${condition}
       ORDER BY COALESCE(e.start_datetime, e.end_datetime) ${order}
       LIMIT 100`,
@@ -1772,7 +1776,7 @@ userRoutes.get('/:userId/profile/events', async (c) => {
        SUM(CASE WHEN ${UPCOMING_CONDITION} THEN 1 ELSE 0 END) AS upcoming,
        SUM(CASE WHEN ${PAST_EVENT_CONDITION} THEN 1 ELSE 0 END) AS past
      FROM events e
-     WHERE e.created_by_user_id = ?`,
+     WHERE e.created_by_user_id = ? AND ${EVENT_NOT_HIDDEN}`,
   )
     .bind(targetId)
     .first();

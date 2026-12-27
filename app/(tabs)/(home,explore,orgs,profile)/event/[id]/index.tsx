@@ -59,6 +59,7 @@ import { useOrgFollow } from '@/app/lib/useOrgFollow';
 import { useSavedEvents } from '@/app/lib/useSavedEvents';
 import { USER_VIEW_ENABLED, USER_VIEW_UNAVAILABLE_MESSAGE } from '@/app/lib/userView';
 import type { AvatarConfig } from '@/shared/avatar';
+import { moderationNotice, type ModerationResult } from '@/shared/moderation';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
@@ -362,6 +363,8 @@ type EventDetail = ApiEvent & {
   viewer_checked_in?: boolean;
   /** events.status: 'active' | 'draft' | 'cancelled'. DELETE sets 'cancelled' (LOOP-277). */
   status?: string;
+  /** Editors only (LOOP-402): set while the event is limited or hidden. */
+  moderation?: ModerationResult | null;
 };
 
 export default function EventDetailScreen() {
@@ -815,6 +818,8 @@ export default function EventDetailScreen() {
   const isFollowingHost = event.is_following_org ?? false;
   const canFollowHost = canOpenHostOrg && !!token;
 
+  const held = moderationNotice(event.moderation);
+
   return (
     <View style={{ flex: 1, backgroundColor: colors.surface }}>
       <ScrollView
@@ -923,6 +928,15 @@ export default function EventDetailScreen() {
         </SafeAreaView>
 
         <View style={styles.sheet}>
+          {held ? (
+            <View className="mb-[16px] gap-[4px] rounded-[10px] bg-lhlBrandSoft p-[12px]">
+              <Text className="font-roboto-semibold text-[14px] text-lhlInk">{held.title}</Text>
+              <Text className="font-roboto text-[14px] leading-[20px] text-lhlInk">
+                {held.body}
+              </Text>
+            </View>
+          ) : null}
+
           {categoryLabels.length > 0 ? (
             <Text style={styles.categoryLine} numberOfLines={1}>
               {categoryLabels.join(' · ').toUpperCase()}

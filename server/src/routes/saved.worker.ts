@@ -1,6 +1,7 @@
 // Saved-events (bookmark) routes for Cloudflare Worker
 import { Hono } from 'hono';
 import { blockedAuthorFilter } from '../lib/blocks';
+import { EVENT_NOT_HIDDEN, isHiddenState } from '../lib/moderation/visibility';
 import { NOT_DRAFT_CONDITION } from '../lib/eventVisibility';
 import { getAuthUser, getUserId } from '../lib/utils';
 import type { Env } from '../worker';
@@ -32,6 +33,8 @@ savedRoutes.get('/', async (c) => {
        -- Defence in depth (LOOP-360): POST below refuses to save a draft, but
        -- a bookmark list is a public-facing read and must not depend on that.
        AND ${NOT_DRAFT_CONDITION}
+       -- Hidden by moderation (LOOP-402).
+       AND ${EVENT_NOT_HIDDEN}
        -- Deleted by its host (DELETE /events/:id sets status = 'cancelled',
        -- LOOP-277). The delete modal promises savers "will no longer see it",
        -- and the event page now 404s for them, so a card left here would open
@@ -68,10 +71,11 @@ savedRoutes.post('/:eventId', async (c) => {
   if (isNaN(eventId)) return c.json({ error: 'INVALID_EVENT_ID' }, 400);
 
   // A draft is not saveable (LOOP-360): same 404 as a missing id.
-  const event = await c.env.DB.prepare('SELECT status FROM events WHERE id = ?')
+  const event = await c.env.DB.prepare('SELECT status, moderation_state FROM events WHERE id = ?')
     .bind(eventId)
-    .first<{ status: string | null }>();
-  if (!event || event.status === 'draft') return c.json({ error: 'EVENT_NOT_FOUND' }, 404);
+    .first<{ status: string | null; moderation_state: string }>();
+  if (!event || event.status === 'draft' || isHiddenState(event.moderation_state))
+    return c.json({ error: 'EVENT_NOT_FOUND' }, 404);
 
   // One batch, so the bookmark and the counter commit together or not at all
   // (LOOP-353). `changes()` is what the statement just before touched: a

@@ -31,13 +31,17 @@ import { checkinWindow } from '../lib/checkinToken';
 import { isCronAuthorized } from '../lib/cronAuth';
 import { notifyFollowersOfNewEvent } from '../lib/orgFollowerNotifications';
 import { describeEventChanges, notifyEventChanged } from '../lib/eventChangeNotifications';
-import { queueModeration } from '../lib/moderation';
+import { getEventAudience, notifyUsers } from '../lib/eventAudience';
+import { moderate } from '../lib/moderation';
+import { initialState, isEnforcing } from '../lib/moderation/config';
+import { getState, moderationFor } from '../lib/moderation/state';
+import { EVENT_IN_FEEDS, EVENT_NOT_HIDDEN, isHiddenState } from '../lib/moderation/visibility';
+import type { ModerationResult, ModerationState } from '../../../shared/moderation';
 import { notifyHeadcountMilestone } from '../lib/orgHeadcountNotifications';
 import { isNonPhysicalLocation, resolveBuilding } from '../lib/utBuildings';
 import { getManualScraper, SCRAPERS } from '../scrapers/registry';
 import type { Env } from '../worker';
 import { SQL_NOW_ISO } from '../lib/eventDatetime';
-import { insertNotifications } from '../lib/notifications';
 
 export const eventRoutes = new Hono<{ Bindings: Env }>();
 
@@ -1034,12 +1038,13 @@ type EventInsertRow = {
   status: string;
   capacity: number | null;
   pointCategoryId: number | null;
+  moderationState: ModerationState;
 };
 
 /**
- * The events INSERT for one row. 30 bound parameters -- well inside D1's 100
+ * The events INSERT for one row. 31 bound parameters -- well inside D1's 100
  * per statement -- which is why a series is N of these in a batch rather than
- * one multi-row VALUES list (52 rows x 30 would be 1,560).
+ * one multi-row VALUES list (52 rows x 31 would be 1,612).
  *
  * Every row gets its own source_event_id: UNIQUE(source, source_event_id) is
  * the scrapers' upsert key and must stay one-per-row.
@@ -1068,7 +1073,7 @@ function eventInsertStatement(
          image_aspect_ratio, image_mime_type, image_alt_text,
          theme, visibility, rsvp_total, expires_at,
          created_by_user_id, event_type, status, capacity, point_category_id,
-         series_id
+         series_id, moderation_state
        ) VALUES (
          ?, ?, ?, ?,
          ?, ?, ?, ?, ?,
@@ -1078,7 +1083,7 @@ function eventInsertStatement(
          ?, ?, ?,
          ?, 'Public', 0, ?,
          ?, ?, ?, ?, ?,
-         ?
+         ?, ?
        )`,
     )
     .bind(
@@ -1112,6 +1117,7 @@ function eventInsertStatement(
       row.capacity,
       row.pointCategoryId,
       seriesId,
+      row.moderationState,
     );
 }
 
@@ -1392,6 +1398,8 @@ eventRoutes.post('/create', async (c) => {
     status,
     capacity,
     pointCategoryId,
+    // Private until published either way, so a draft has nothing to hide from.
+    moderationState: isDraft ? 'visible' : initialState(c.env),
   };
   const discoveryBucket = readStringField(body, ['discovery_bucket', 'discoveryBucket']);
   const tagMatches = userTagMatches(discoveryBucket, categories);
@@ -1413,7 +1421,9 @@ eventRoutes.post('/create', async (c) => {
     // first date is the one named, because it is the one that is soonest.
     // Same failure handling as the single path: never fails the request.
     // (A series is never a draft -- parseOccurrences' caller refuses that.)
-    if (hostOrg && eventIds.length > 0) {
+    //
+    // While moderation is enforcing, it sends this once the event is visible.
+    if (hostOrg && eventIds.length > 0 && !isEnforcing(c.env)) {
       try {
         await notifyFollowersOfNewEvent(c.env.DB, eventIds[0]);
       } catch (err) {
@@ -1422,8 +1432,9 @@ eventRoutes.post('/create', async (c) => {
     }
 
     // Checked once for the series: every date carries the same words (LOOP-402).
+    let moderation: ModerationResult | null = null;
     if (eventIds.length > 0) {
-      await queueModeration(c, {
+      moderation = await moderate(c, {
         contentType: 'event',
         contentId: eventIds[0],
         trigger: 'create',
@@ -1434,7 +1445,10 @@ eventRoutes.post('/create', async (c) => {
     // The first event in full (the shape single-event clients already read),
     // plus every id in date order so the client can link each one.
     const event = eventIds.length > 0 ? await getCreatedEvent(c.env.DB, eventIds[0]) : null;
-    return c.json({ event, event_ids: eventIds, series_id: seriesId }, 201);
+    return c.json(
+      { event, event_ids: eventIds, series_id: seriesId, ...(moderation && { moderation }) },
+      201,
+    );
   }
 
   const result = await eventInsertStatement(c.env.DB, row, startDatetime, endDatetime, null).run();
@@ -1470,7 +1484,8 @@ eventRoutes.post('/create', async (c) => {
   //
   // Not for a draft (LOOP-360): nothing has been announced yet. The fan-out
   // runs when PATCH /events/:id publishes it instead.
-  if (hostOrg && !isDraft) {
+  // Nor while moderation is enforcing: it sends this once the event is visible.
+  if (hostOrg && !isDraft && !isEnforcing(c.env)) {
     try {
       await notifyFollowersOfNewEvent(c.env.DB, eventId);
     } catch (err) {
@@ -1480,8 +1495,9 @@ eventRoutes.post('/create', async (c) => {
 
   // Moderation check (LOOP-402). A draft is private until it is published, so
   // it is checked then, not now.
+  let moderation: ModerationResult | null = null;
   if (!isDraft) {
-    await queueModeration(c, {
+    moderation = await moderate(c, {
       contentType: 'event',
       contentId: eventId,
       trigger: 'create',
@@ -1490,7 +1506,7 @@ eventRoutes.post('/create', async (c) => {
   }
 
   const event = await getCreatedEvent(c.env.DB, eventId);
-  return c.json({ event }, 201);
+  return c.json({ event, ...(moderation && { moderation }) }, 201);
 });
 
 // ---------------------------------------------------------------------------
@@ -1661,6 +1677,7 @@ eventRoutes.patch('/:id', async (c) => {
     } else if (requested === 'active' && wasDraft) {
       publishing = true;
       updates.status = 'active';
+      updates.moderation_state = initialState(c.env);
     }
   }
 
@@ -1941,7 +1958,8 @@ eventRoutes.patch('/:id', async (c) => {
   // (LOOP-360): create skipped this for the draft. After every write, so a
   // follower opening the notification finds the event as published. Same
   // never-fail rule as create -- the publish has already happened.
-  if (publishing && existing.host_organization_id !== null) {
+  // While moderation is enforcing, it sends this once the event is visible.
+  if (publishing && existing.host_organization_id !== null && !isEnforcing(c.env)) {
     try {
       await notifyFollowersOfNewEvent(c.env.DB, eventId);
     } catch (err) {
@@ -1949,11 +1967,29 @@ eventRoutes.patch('/:id', async (c) => {
     }
   }
 
+  // Moderation check (LOOP-402): on publish, or when an edit to something
+  // already public touched its words. A date or capacity change is not words.
+  const editsWords = patchesBenefits || MODERATED_EVENT_COLUMNS.some((column) => column in updates);
+  let moderation: ModerationResult | null = null;
+  if (publishing || (!wasDraft && editsWords)) {
+    moderation = await moderate(c, {
+      contentType: 'event',
+      contentId: eventId,
+      trigger: publishing ? 'publish' : 'edit',
+      authorUserId: user.id,
+    });
+  }
+
   // Tell attendees about a new date, time or place (LOOP-343). Only for an event
   // that was already live -- a draft has no audience -- and not one that is
-  // over, where an edit is tidying the record. Never fails the edit.
+  // over, where an edit is tidying the record. Never fails the edit. After the
+  // check above: an edit it just hid must not reach attendees (LOOP-402).
   const endsAt = effectiveEnd || effectiveStart;
-  if (existing.status !== 'draft' && existing.status !== 'cancelled' && !hasEnded(endsAt)) {
+  const live =
+    existing.status !== 'draft' &&
+    existing.status !== 'cancelled' &&
+    !isHiddenState(await getState(c.env.DB, 'event', eventId));
+  if (live && !hasEnded(endsAt)) {
     const locationOf = (row: Record<string, unknown>) =>
       (row.location_full as string | null) || (row.location_short as string | null);
     const changes = describeEventChanges(
@@ -1985,62 +2021,12 @@ eventRoutes.patch('/:id', async (c) => {
     }
   }
 
-  // Moderation check (LOOP-402): on publish, or when an edit to something
-  // already public touched its words. A date or capacity change is not words.
-  const editsWords = patchesBenefits || MODERATED_EVENT_COLUMNS.some((column) => column in updates);
-  if (publishing || (!wasDraft && editsWords)) {
-    await queueModeration(c, {
-      contentType: 'event',
-      contentId: eventId,
-      trigger: publishing ? 'publish' : 'edit',
-      authorUserId: user.id,
-    });
-  }
-
   const event = await getCreatedEvent(c.env.DB, eventId);
-  return c.json({ event });
+  return c.json({ event, ...(moderation && { moderation }) });
 });
 
 function hasEnded(end: string): boolean {
   return !!end && new Date(end).getTime() < Date.now();
-}
-
-/**
- * Everyone attached to an event: RSVP'd or saved, deduped.
- *
- * Both delete and announcements speak to the same audience — the people who
- * arranged their week around this event and would otherwise turn up to a
- * locked door. Saves count, not just RSVPs: saving is the weaker signal but
- * it is still someone planning to go.
- */
-async function getEventAudience(db: D1Database, eventId: number): Promise<number[]> {
-  const rows = await db
-    .prepare(
-      `SELECT user_id FROM event_rsvps WHERE event_id = ?
-       UNION
-       SELECT user_id FROM saved_events WHERE event_id = ?`,
-    )
-    .bind(eventId, eventId)
-    .all<{ user_id: number }>();
-  return rows.results.map((r) => r.user_id);
-}
-
-/** Fan one notification out to a set of users, all or none. */
-async function notifyUsers(
-  db: D1Database,
-  userIds: number[],
-  notification: {
-    type: string;
-    title: string;
-    subtitle: string | null;
-    eventId: number | null;
-    thumbnailUrl: string | null;
-  },
-): Promise<void> {
-  await insertNotifications(
-    db,
-    userIds.map((userId) => ({ ...notification, userId, avatarUrl: null, orgId: null })),
-  );
 }
 
 // DELETE /events/:id -- the host removes their own event.
@@ -2176,18 +2162,20 @@ eventRoutes.post('/:id/announcements', async (c) => {
   const notify = parsed.notify === undefined ? true : parsed.notify === true;
 
   const inserted = await c.env.DB.prepare(
-    `INSERT INTO event_announcements (event_id, author_user_id, body, notify)
-     VALUES (?, ?, ?, ?)`,
+    `INSERT INTO event_announcements (event_id, author_user_id, body, notify, moderation_state)
+     VALUES (?, ?, ?, ?, ?)`,
   )
-    .bind(eventId, user.id, body, notify ? 1 : 0)
+    .bind(eventId, user.id, body, notify ? 1 : 0, initialState(c.env))
     .run();
 
   // The toggle is real, and this is what it controls: off, the announcement
   // still exists on the event; on, everyone attached to the event gets a
   // notification. Push delivery does not exist server-side yet — when it does
   // it reads this same flag, so the switch does not change meaning.
+  //
+  // While moderation is enforcing, it sends these once the check has passed.
   let notified = 0;
-  if (notify) {
+  if (notify && !isEnforcing(c.env)) {
     const audience = await getEventAudience(c.env.DB, eventId);
     await notifyUsers(c.env.DB, audience, {
       type: 'event_announcement',
@@ -2199,7 +2187,7 @@ eventRoutes.post('/:id/announcements', async (c) => {
     notified = audience.length;
   }
 
-  await queueModeration(c, {
+  const moderation = await moderate(c, {
     contentType: 'announcement',
     contentId: Number(inserted.meta.last_row_id),
     trigger: 'create',
@@ -2214,6 +2202,7 @@ eventRoutes.post('/:id/announcements', async (c) => {
       notify,
     },
     notified,
+    ...(moderation && { moderation }),
   });
 });
 
@@ -2224,14 +2213,19 @@ eventRoutes.get('/:id/announcements', async (c) => {
   const eventId = parseInt(c.req.param('id'), 10);
   if (!Number.isFinite(eventId)) return c.json({ error: 'INVALID_EVENT_ID' }, 400);
 
+  const auth = await getAuthUser(c.req.header('Authorization'), c.env.JWT_SECRET);
+  const viewerId = auth ? await getUserId(c.env.DB, auth.email) : null;
+
   const rows = await c.env.DB.prepare(
     `SELECT a.id, a.body, a.created_at, u.first_name, u.last_name
        FROM event_announcements a
        JOIN users u ON u.id = a.author_user_id
       WHERE a.event_id = ?
+        -- Held back by moderation: only its author still sees it (LOOP-402).
+        AND (a.moderation_state IN ('visible', 'limited') OR a.author_user_id = ?)
       ORDER BY a.created_at DESC`,
   )
-    .bind(eventId)
+    .bind(eventId, viewerId ?? -1)
     .all();
 
   return c.json({ announcements: rows.results });
@@ -2270,6 +2264,8 @@ eventRoutes.get('/', async (c) => {
     LEFT JOIN organizations o ON e.host_organization_id = o.id
     WHERE e.status = 'active'
       AND e.is_archived = 0
+      -- An org's own list may include events kept out of feeds (LOOP-402).
+      AND ${orgId === null ? EVENT_IN_FEEDS : EVENT_NOT_HIDDEN}
       -- Nullable end_datetime: see the same filter in feed.worker.ts.
       AND COALESCE(e.end_datetime, e.start_datetime) > ${SQL_NOW_ISO}
       ${visibility.sql}
@@ -2398,6 +2394,12 @@ eventRoutes.get('/:id', async (c) => {
     return c.json({ error: 'EVENT_NOT_FOUND' }, 404);
   }
 
+  // Hidden by moderation (LOOP-402): the people who can edit it still get it,
+  // because editing it is how they fix it.
+  if (isHiddenState(event.moderation_state) && !canEdit) {
+    return c.json({ error: 'EVENT_NOT_FOUND' }, 404);
+  }
+
   // Hide events the caller already reported, or that crossed the global
   // report threshold. Treat as not-found so the UI handles it cleanly.
   const reportCount = await c.env.DB.prepare(
@@ -2506,6 +2508,10 @@ eventRoutes.get('/:id', async (c) => {
 
   return c.json({
     ...presentEventDates(event),
+    // Only for whoever can edit it: a reader has no use for knowing an event is
+    // being kept out of feeds (LOOP-402).
+    moderation_state: undefined,
+    moderation: canEdit ? await moderationFor(c.env.DB, 'event', Number(event.id)) : null,
     checkin,
     viewer_checked_in: viewerCheckedIn,
     // 0/1 in the row; a boolean on the wire, as on the org and user event lists.
@@ -2534,10 +2540,10 @@ eventRoutes.get('/:id', async (c) => {
  */
 export async function isPublicEvent(db: D1Database, eventId: number): Promise<boolean> {
   const row = await db
-    .prepare('SELECT status FROM events WHERE id = ?')
+    .prepare('SELECT status, moderation_state FROM events WHERE id = ?')
     .bind(eventId)
-    .first<{ status: string | null }>();
-  return !!row && row.status !== 'draft';
+    .first<{ status: string | null; moderation_state: string }>();
+  return !!row && row.status !== 'draft' && !isHiddenState(row.moderation_state);
 }
 
 // POST /events/:id/rsvp -- auth-gated, idempotent RSVP for an event.

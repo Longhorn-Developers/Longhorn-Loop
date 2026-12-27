@@ -23,6 +23,8 @@ import {
   type OrgPostAudience,
   type OrgPostType,
 } from '../../../shared/orgPosts';
+import type { ModerationState } from '../../../shared/moderation';
+import { EVENT_NOT_HIDDEN, POST_NOT_HIDDEN } from './moderation/visibility';
 import { notifyOrgPostAudience } from './orgFollowerNotifications';
 import { attachPolls, deletePollRows, insertPollOptions, pollStub } from './orgPolls';
 
@@ -66,12 +68,13 @@ export const ACTIVE_PIN = `(p.pinned_at IS NOT NULL AND (p.pinned_until IS NULL 
  * COALESCE because both columns are nullable in schema.sql.
  */
 const LINKABLE_EVENT = `AND (p.published_at IS NULL
-         OR (COALESCE(e.is_archived, 0) = 0 AND COALESCE(e.status, 'active') <> 'cancelled'))`;
+         OR (COALESCE(e.is_archived, 0) = 0 AND COALESCE(e.status, 'active') <> 'cancelled'
+             AND ${EVENT_NOT_HIDDEN}))`;
 
 const SELECT = `
   SELECT p.id, p.org_id, p.body, p.created_at, p.updated_at, p.type, p.title, p.image_key,
          p.audience, p.push, p.pinned_until, p.publish_at, p.published_at, p.pinned_at,
-         p.poll_multi, p.poll_closes_at,
+         p.poll_multi, p.poll_closes_at, p.moderation_state,
          CASE WHEN ${ACTIVE_PIN} THEN 1 ELSE 0 END AS pinned,
          p.event_id, e.title AS event_title, e.start_datetime AS event_start,
          e.image_url AS event_image_url,
@@ -129,20 +132,35 @@ export function toPost(r: Row): OrgPost {
       r.type === 'poll'
         ? pollStub(Number(r.poll_multi ?? 0) === 1, (r.poll_closes_at as string | null) ?? null)
         : null,
+    // Only when moderation is holding it back, which only the team can see
+    // (visibility() below), except 'limited', which readers are not told about.
+    ...(r.moderation_state && r.moderation_state !== 'visible'
+      ? { moderation_state: r.moderation_state as ModerationState }
+      : {}),
   };
 }
 
 export type PostViewer = { team: boolean; userId: number | null };
 
+/** toPost, minus what only the team is told: that a post is limited (LOOP-402). */
+export function postFor(r: Row, viewer: PostViewer): OrgPost {
+  const post = toPost(r);
+  if (!viewer.team) delete post.moderation_state;
+  return post;
+}
+
 /** The published posts `viewer` may read. Over alias `p`. */
 function visibility(viewer: PostViewer): { sql: string; binds: unknown[] } {
   if (viewer.team) return { sql: 'p.published_at IS NOT NULL', binds: [] };
   if (viewer.userId === null) {
-    return { sql: `p.published_at IS NOT NULL AND p.audience = 'all'`, binds: [] };
+    return {
+      sql: `p.published_at IS NOT NULL AND ${POST_NOT_HIDDEN} AND p.audience = 'all'`,
+      binds: [],
+    };
   }
   return {
     // A post this person reported leaves their feed at once (routes/reports).
-    sql: `p.published_at IS NOT NULL AND NOT EXISTS (
+    sql: `p.published_at IS NOT NULL AND ${POST_NOT_HIDDEN} AND NOT EXISTS (
                   SELECT 1 FROM content_reports cr
                    WHERE cr.target_type = 'post' AND cr.target_id = p.id AND cr.user_id = ?)
             AND (p.audience = 'all'
@@ -207,7 +225,7 @@ export async function listOrgPosts(
   const out: Awaited<ReturnType<typeof listOrgPosts>> = {
     posts: await attachPolls(
       db,
-      [...(pinned ? [toPost(pinned)] : []), ...page.map(toPost)],
+      [...(pinned ? [pinned] : []), ...page].map((r) => postFor(r, viewer)),
       viewer,
     ),
     total: Number(count?.c ?? 0),
@@ -300,6 +318,8 @@ export type CreatePostInput = {
   publishAt: string | null;
   /** LOOP-385: required when type is 'poll', ignored otherwise. */
   poll?: { options: string[]; multi: boolean; closesAt: string | null } | null;
+  /** LOOP-402. Omitted = 'visible'. */
+  moderationState?: ModerationState;
 };
 
 /**
@@ -326,8 +346,8 @@ export async function createOrgPost(
       `INSERT INTO org_posts
          (org_id, author_user_id, body, pinned_at, pinned_until, type, title, image_key,
           event_id, file_id, audience, push, publish_at, poll_multi, poll_closes_at,
-          published_at)
-       VALUES (?, ?, ?, ${pinnedAt}, ${pinnedUntil}, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+          moderation_state, published_at)
+       VALUES (?, ?, ?, ${pinnedAt}, ${pinnedUntil}, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
                ${live ? NOW : 'NULL'})`,
     )
     .bind(
@@ -345,6 +365,7 @@ export async function createOrgPost(
       input.publishAt,
       poll?.multi ? 1 : 0,
       poll?.closesAt ?? null,
+      input.moderationState ?? 'visible',
     )
     .run();
   const postId = Number(res.meta.last_row_id);
@@ -577,6 +598,18 @@ export async function notifyPublished(
   try {
     const row = await getOrgPostRow(db, orgId, postId);
     if (!row || Number(row.push) !== 1) return 0;
+    // Held back by moderation: release() in lib/moderation/state.ts calls this
+    // again if it is let out (LOOP-402).
+    if (row.moderation_state !== 'visible') return 0;
+    // This is the post's one announcement, however it got here, so a later
+    // release() must not send another.
+    await db
+      .prepare(
+        `UPDATE moderation_checks SET announced_at = datetime('now')
+          WHERE content_type = 'org_post' AND content_id = ? AND announced_at IS NULL`,
+      )
+      .bind(postId)
+      .run();
     return await notifyOrgPostAudience(
       db,
       {
