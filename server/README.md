@@ -185,6 +185,35 @@ notices prod is behind:
   while prod is missing any, 200 otherwise. Point an uptime monitor at it.
 - Every cron tick logs `[cron] database is behind the code: ...` while it is.
 
+## Moderation log
+
+LOOP-402. Every event, announcement and org post is checked by two Workers AI
+models, plus a larger third one when they disagree. The result goes in
+`moderation_checks`. **Nothing acts on it yet**: `decision` is what would have
+happened. Code and tunables are in `src/lib/moderation/`.
+
+- Turn it off: set `MODERATION_MODE = "off"` in `wrangler.toml` and deploy.
+- If Workers AI is down, posts still go through and the check is retried every
+  15 minutes, up to 8 times.
+- Rows hold a copy of the post. They are deleted after 90 days, or with the
+  author's account.
+
+```sql
+-- what would have been rejected or held back
+SELECT id, decision, reason, content_json, calls_json, created_at
+FROM moderation_checks WHERE decision <> 'publish' ORDER BY id DESC LIMIT 50;
+
+-- decisions per day
+SELECT date(created_at) AS day, decision, COUNT(*) AS n
+FROM moderation_checks GROUP BY day, decision ORDER BY day DESC;
+
+-- usage per day and model (10,000 neurons a day are free)
+SELECT date(m.created_at) AS day, j.value ->> 'model' AS model, COUNT(*) AS calls,
+       ROUND(SUM(j.value ->> 'neurons')) AS neurons
+FROM moderation_checks m, json_each(m.calls_json) j
+GROUP BY day, model ORDER BY day DESC;
+```
+
 ## Event Images
 
 User-created event uploads are stored in the `longhorn-loop-event-images`

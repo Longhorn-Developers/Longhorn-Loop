@@ -52,6 +52,10 @@ crons = ["*/15 * * * *"]
 [vars]
 WORKER_URL = "https://loop-db.longhorn-developers.workers.dev"
 EVENT_IMAGE_PUBLIC_BASE_URL = "https://pub-1fa687f6640643bc900bbbc25e3aba0c.r2.dev"
+# Moderation checks (LOOP-402). "log" checks every post with Workers AI and
+# records the decision without acting on it; "off" does nothing. Not set under
+# [env.local], which has no AI binding. See README.md, "Moderation log".
+MODERATION_MODE = "log"
 # Verification-code sender. Must be a domain verified with whichever provider
 # EMAIL_PROVIDER selects, or every send fails.
 #
