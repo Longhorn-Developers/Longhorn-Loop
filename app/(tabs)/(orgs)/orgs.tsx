@@ -20,7 +20,7 @@ import { useTabBarOverlap } from '@/app/lib/glassTabBar';
 import DiscoverPanel from '@/app/components/orgs/DiscoverPanel';
 import MyOrgsPanel, { useMyOrgs } from '@/app/components/orgs/MyOrgsPanel';
 import { useOnboarding } from '@/app/context/OnboardingContext';
-import { TYPE } from '@/app/lib/typography';
+import { PAGE_HEADER, TYPE } from '@/app/lib/typography';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useEffect, useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
@@ -88,7 +88,10 @@ export default function OrgsScreen() {
             keyboardShouldPersistTaps="handled"
           >
             <View className="px-[20px]">
-              <View className="gap-[4px] pb-[8px] pt-[12px]">
+              <View
+                className="pb-[8px]"
+                style={{ paddingTop: PAGE_HEADER.top, gap: PAGE_HEADER.eyebrowGap }}
+              >
                 {/* Home's page header (app/lib/typography.ts): brand, not accent, for
                 the eyebrow, and the 32pt Bold title, so every tab opens the same. */}
                 <Text style={TYPE.pageEyebrow} className="text-lhlAccent">

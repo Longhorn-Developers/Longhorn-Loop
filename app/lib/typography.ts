@@ -30,9 +30,23 @@ export const FONT = {
   bold: 'Roboto-Flex-Bold',
 } as const;
 
+/**
+ * Where Explore, Orgs and Create put their title, measured from the bottom of the
+ * status bar. One set of numbers, because each tab had its own and the title moved
+ * as you switched between them.
+ */
+export const PAGE_HEADER = {
+  /** Status bar to the eyebrow. */
+  top: 12,
+  /** Eyebrow to the title. */
+  eyebrowGap: 4,
+  /** Status bar to the title: `top`, the eyebrow's 18pt line, `eyebrowGap`. */
+  titleTop: 34,
+} as const;
+
 export const TYPE = {
   /** Small caps line above a tab's title ("GOOD MORNING,"). colors.accent, uppercased. */
-  pageEyebrow: { fontFamily: FONT.semibold, fontSize: 14, letterSpacing: 0.4 },
+  pageEyebrow: { fontFamily: FONT.semibold, fontSize: 14, lineHeight: 18, letterSpacing: 0.4 },
   /** A tab's own title (the user's name on Home). colors.ink. */
   pageTitle: { fontFamily: FONT.bold, fontSize: 32, lineHeight: 38 },
   /**

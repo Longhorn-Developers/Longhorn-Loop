@@ -38,7 +38,7 @@ import { feed as feedKeys, org as orgKeys, user as userKeys } from '@/app/lib/qu
 import { MIN_TAP_TARGET } from '@/app/lib/sizing';
 import { useThemeColors } from '@/app/lib/themeColors';
 import { useTabBarOverlap } from '@/app/lib/glassTabBar';
-import { TYPE } from '@/app/lib/typography';
+import { PAGE_HEADER, TYPE } from '@/app/lib/typography';
 import { useDebounced } from '@/app/lib/useDebounced';
 import { useSavedEvents } from '@/app/lib/useSavedEvents';
 import { EventGridSkeleton } from '@/app/components/Skeleton';
@@ -83,7 +83,7 @@ import {
   View,
   useWindowDimensions,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 // weeklyTop feeds the Trending this week carousel (LOOP-273). It is optional
 // so the screen still works against a Worker that predates it.
@@ -258,6 +258,7 @@ const COLUMN_GAP = 18;
 export default function ExploreScreen() {
   const colors = useThemeColors();
   const tabBarOverlap = useTabBarOverlap();
+  const insets = useSafeAreaInsets();
   const router = useRouter();
   const { data } = useOnboarding();
   const token = data.token || null;
@@ -897,14 +898,14 @@ export default function ExploreScreen() {
       <View
         style={{
           paddingHorizontal: 20,
-          paddingTop: 70,
+          paddingTop: insets.top + PAGE_HEADER.top,
           paddingBottom: 12,
           flexDirection: 'row',
           justifyContent: 'space-between',
           alignItems: 'center',
         }}
       >
-        <View style={{ gap: 2 }}>
+        <View style={{ gap: PAGE_HEADER.eyebrowGap }}>
           {/* Home's header treatment (TYPE.page*), so the tab titles match. */}
           <Text style={[TYPE.pageEyebrow, { color: colors.accent }]}>DISCOVER CAMPUS</Text>
           <Text style={[TYPE.pageTitle, { color: colors.ink }]}>Explore</Text>

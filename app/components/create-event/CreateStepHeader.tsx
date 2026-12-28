@@ -30,12 +30,13 @@ import * as haptics from '@/app/lib/haptics';
 import { useCreateEvent, CREATE_EVENT_STEPS } from '@/app/context/CreateEventContext';
 import StepIndicator from '@/app/components/create-event/StepIndicator';
 import { useThemeColors } from '@/app/lib/themeColors';
-import { TYPE } from '@/app/lib/typography';
+import { PAGE_HEADER, TYPE } from '@/app/lib/typography';
 import IconButton from '@/app/components/buttons/IconButton';
 import ArrowIcon from '@/assets/images/arrow-back.svg';
 import CancelCreateButton from '@/app/components/create-event/CancelCreateButton';
 import React from 'react';
-import { Text, View } from 'react-native';
+import { Platform, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 /** Figma "maki:arrow": a 15 x 15 slot in a 29pt-tall row, the title 29pt from its left edge. */
 const ARROW_SIZE = 15;
@@ -48,6 +49,9 @@ const ARROW_SIZE = 15;
  * does in the frame.
  */
 const ARROW_GLYPH = 11;
+
+/** Top padding every step's scroll view already has. */
+const STEP_PAD_TOP = 8;
 
 export type CreateStepHeaderVariant = 'kept' | 'refreshed' | 'review';
 
@@ -67,8 +71,13 @@ export type CreateStepHeaderVariant = 'kept' | 'refreshed' | 'review';
  */
 function HeaderRow({ onBack, busy }: { onBack: (() => void) | null; busy: boolean }) {
   const colors = useThemeColors();
+  const insets = useSafeAreaInsets();
+  // Puts the title at the height it has on Explore and Orgs. The steps use React
+  // Native's own SafeAreaView, which only clears the status bar on iOS.
+  const marginTop =
+    PAGE_HEADER.titleTop - STEP_PAD_TOP + (Platform.OS === 'android' ? insets.top : 0);
   return (
-    <View className="h-[38px] flex-row items-center">
+    <View className="h-[38px] flex-row items-center" style={{ marginTop }}>
       {onBack ? (
         // A 44 box (app/lib/sizing.ts) instead of a slop-padded 15pt slot:
         // Android drops the part of a hitSlop outside the row. The negative
