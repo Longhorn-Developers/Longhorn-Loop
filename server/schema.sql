@@ -907,6 +907,7 @@ CREATE TABLE IF NOT EXISTS event_reports (
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
   points REAL NOT NULL DEFAULT 1, -- what it was worth when made (migration 0060)
   outcome TEXT,                   -- NULL until reviewed: 'kept' | 'limited' | 'removed'
+  needs_person INTEGER NOT NULL DEFAULT 1, -- 1: the AI finding nothing wrong is no answer
   UNIQUE(user_id, event_id)     -- one report per user per event
 );
 
@@ -927,6 +928,7 @@ CREATE TABLE IF NOT EXISTS content_reports (
   -- As on event_reports (LOOP-402, migration 0060).
   points      REAL    NOT NULL DEFAULT 1,
   outcome     TEXT,
+  needs_person INTEGER NOT NULL DEFAULT 1,
   UNIQUE (user_id, target_type, target_id)
 );
 CREATE INDEX IF NOT EXISTS idx_content_reports_target ON content_reports(target_type, target_id);

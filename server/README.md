@@ -208,6 +208,11 @@ one has the AI check the post again, 5 points take it out of feeds while the
 larger model decides, and 10 keep it out of feeds whatever the AI says. Only the
 AI (or a moderator) can hide a post. In `off`, 5 reports hide it, as before.
 
+The AI only reads words. A report about a person, about anything with a picture,
+or for `misinformation` or `other` gets no "it doesn't break our rules" from it:
+`needs_person` is 1, `outcome` stays NULL, and the email to `MODERATION_EMAIL`
+says a person has to look.
+
 - If Workers AI is down, posts still go through (as `limited` in `enforce`) and
   the check is retried every 15 minutes, up to 8 times.
 - Rows hold a copy of the post. They are deleted after 90 days, or with the

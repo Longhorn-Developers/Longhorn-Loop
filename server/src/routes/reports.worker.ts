@@ -43,7 +43,7 @@ async function saveOrgReport(
   orgId: number,
   userId: number,
   input: ReportInput,
-): Promise<{ alreadyReported: boolean }> {
+): Promise<{ alreadyReported: boolean; needsPerson: boolean }> {
   const inserted = await db
     .prepare(
       `INSERT INTO content_reports (user_id, target_type, target_id, reasons, description, snapshot)
@@ -52,7 +52,7 @@ async function saveOrgReport(
     )
     .bind(userId, orgId, JSON.stringify(input.reasons), input.description, input.snapshot ?? null)
     .run();
-  return { alreadyReported: inserted.meta.changes === 0 };
+  return { alreadyReported: inserted.meta.changes === 0, needsPerson: true };
 }
 
 reportRoutes.post('/', async (c) => {
@@ -94,7 +94,7 @@ reportRoutes.post('/', async (c) => {
   // One report per person per thing. A repeat is a success to them, and sends
   // no second email.
   const input = { reasons, description, snapshot: row.snapshot };
-  const { alreadyReported } =
+  const { alreadyReported, needsPerson } =
     target === 'org'
       ? await saveOrgReport(c.env.DB, targetId, userId, input)
       : await fileReport(c, target === 'post' ? 'org_post' : 'profile', targetId, userId, input);
@@ -106,6 +106,7 @@ reportRoutes.post('/', async (c) => {
     reasons,
     description,
     snapshot: row.snapshot,
+    needsPerson,
   });
   return c.json({ ok: true }, 201);
 });

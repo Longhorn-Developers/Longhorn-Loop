@@ -35,7 +35,7 @@ export default function ReportSuccessScreen() {
         </View>
 
         <Text style={styles.body}>
-          Thanks for your report. We’re reviewing it, and you’ll get a notification.
+          Thanks for your report. We’re reviewing it, and we’ll let you know if we take it down.
         </Text>
 
         <Pressable accessibilityRole="button" onPress={goHome} style={styles.button}>

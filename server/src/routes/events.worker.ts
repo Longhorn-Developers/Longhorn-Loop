@@ -2981,7 +2981,13 @@ eventRoutes.post('/:id/report', async (c) => {
     return c.json({ error: 'EVENT_NOT_FOUND' }, 404);
   }
 
-  const { alreadyReported } = await fileReport(c, 'event', eventId, userId, report.value);
+  const { alreadyReported, needsPerson } = await fileReport(
+    c,
+    'event',
+    eventId,
+    userId,
+    report.value,
+  );
   if (alreadyReported) return c.json({ ok: true, alreadyReported });
 
   const reported = await c.env.DB.prepare('SELECT title FROM events WHERE id = ?')
@@ -2992,6 +2998,7 @@ eventRoutes.post('/:id/report', async (c) => {
     targetId: eventId,
     ...report.value,
     snapshot: reported?.title,
+    needsPerson,
   });
   return c.json({ ok: true });
 });

@@ -8,6 +8,10 @@
 // needs the AI (or a moderator) to agree that it breaks a rule. Otherwise ten
 // friends could delete anyone's event.
 //
+// The AI reads words and nothing else, so its "looks fine" only answers a report
+// about words (needsPerson). The rest stay open for a person, who is emailed
+// every report (lib/reportAlert.ts).
+//
 // With MODERATION_MODE = "off" there is no AI to ask, so the old rule stands:
 // OFF_MODE_HIDE_COUNT reports hide the post.
 
@@ -35,6 +39,13 @@ const ALL_REASONS = new Set([
   ...EVENT_REPORT_REASONS,
   ...Object.values(REPORT_REASONS_BY_TARGET).flatMap((reasons) => reasons.map((r) => r.code)),
 ]);
+
+/**
+ * Complaints the words alone can settle, because POLICY_PROMPT has a rule for
+ * them. Not 'misinformation' (the AI cannot know whether the room is really
+ * booked) or 'other' (the reason is in the description, which it never sees).
+ */
+const ANSWERED_BY_WORDS = new Set(['violent_harmful', 'harassment', 'troll_spam']);
 
 export type ReportInput = {
   reasons: string[];
@@ -67,6 +78,25 @@ export function reportsOf(type: ReportableType): { table: string; on: string } {
   return type === 'event'
     ? { table: 'event_reports', on: 'event_id = ?' }
     : { table: 'content_reports', on: `target_type = '${TARGETS[type]}' AND target_id = ?` };
+}
+
+/**
+ * Whether "the AI found nothing wrong" would be no answer to this report. For a
+ * profile it never is one: people are reported for how they behave, who they
+ * claim to be or their photo, and the AI sees a name and a bio.
+ */
+export function needsPerson(type: ReportableType, reasons: string[], hasPicture: boolean): boolean {
+  return type === 'profile' || hasPicture || !reasons.every((r) => ANSWERED_BY_WORDS.has(r));
+}
+
+async function hasPicture(db: D1Database, type: ReportableType, id: number): Promise<boolean> {
+  if (type === 'profile') return true; // a photo or a Bevo, never nothing
+  const sql =
+    type === 'event'
+      ? `SELECT COALESCE(image_url, '') <> '' AS yes FROM events WHERE id = ?`
+      : `SELECT COALESCE(image_key, '') <> '' AS yes FROM org_posts WHERE id = ?`;
+  const row = await db.prepare(sql).bind(id).first<{ yes: number }>();
+  return Number(row?.yes ?? 0) === 1;
 }
 
 /** Pure, so the three rules can be read and tested in one place. */
@@ -119,22 +149,24 @@ async function saveReport(
   id: number,
   userId: number,
   points: number,
+  forPerson: boolean,
   input: ReportInput,
 ): Promise<boolean> {
-  const values = [JSON.stringify(input.reasons), input.description, points];
+  const values = [JSON.stringify(input.reasons), input.description, points, forPerson ? 1 : 0];
   const insert =
     type === 'event'
       ? db
           .prepare(
-            `INSERT INTO event_reports (user_id, event_id, reasons, description, points)
-             VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`,
+            `INSERT INTO event_reports (user_id, event_id, reasons, description, points, needs_person)
+             VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`,
           )
           .bind(userId, id, ...values)
       : db
           .prepare(
             `INSERT INTO content_reports
-               (user_id, target_type, target_id, reasons, description, points, snapshot)
-             VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`,
+               (user_id, target_type, target_id, reasons, description, points, needs_person,
+                snapshot)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`,
           )
           .bind(userId, TARGETS[type], id, ...values, input.snapshot ?? null);
   return ((await insert.run()).meta.changes ?? 0) > 0;
@@ -165,17 +197,21 @@ export async function fileReport(
   id: number,
   reporterId: number,
   input: ReportInput,
-): Promise<{ alreadyReported: boolean }> {
+): Promise<{ alreadyReported: boolean; needsPerson: boolean }> {
   const db = c.env.DB;
   const points = await pointsFor(db, reporterId);
-  if (!(await saveReport(db, type, id, reporterId, points, input))) {
-    return { alreadyReported: true };
+  // Decided now and stored: the author may take the picture down before the
+  // review, and the report was still about the picture.
+  const forPerson = needsPerson(type, input.reasons, await hasPicture(db, type, id));
+  if (!(await saveReport(db, type, id, reporterId, points, forPerson, input))) {
+    return { alreadyReported: true, needsPerson: forPerson };
   }
+  const saved = { alreadyReported: false, needsPerson: forPerson };
   const total = await reportTotals(db, type, id);
 
   if (moderationMode(c.env) === 'off') {
     if (total.count >= OFF_MODE_HIDE_COUNT) await setState(db, type, id, 'hidden');
-    return { alreadyReported: false };
+    return saved;
   }
 
   const reached = (mark: number) => total.points >= mark && total.points - points < mark;
@@ -196,7 +232,7 @@ export async function fileReport(
       trigger: 'report_threshold',
       authorUserId,
     });
-    return { alreadyReported: false };
+    return saved;
   }
 
   const last = await lastReview(db, type, id);
@@ -206,7 +242,7 @@ export async function fileReport(
     // These exact words were just reviewed, so this reporter's answer is known.
     await settleReports(db, type, id, last.decision);
   }
-  return { alreadyReported: false };
+  return saved;
 }
 
 const OUTCOMES: Record<Decision, ReportOutcome> = {
@@ -225,6 +261,10 @@ const OUTCOME_TEXT: Record<ReportOutcome, string> = {
  * Records how a review came out on every report behind it, and tells each
  * reporter once. Someone told "it doesn't break our rules" hears again only if
  * a later review takes it down after all.
+ *
+ * "Nothing wrong" is not recorded on a report that needs a person: it would tell
+ * someone their harassment report was reviewed when nobody had looked, and count
+ * as a wrong report against them.
  */
 export async function settleReports(
   db: D1Database,
@@ -233,14 +273,17 @@ export async function settleReports(
   decision: Decision,
 ): Promise<void> {
   const outcome = OUTCOMES[decision];
+  // Bios are not in feeds, so "limited" changes nothing anyone could be told.
+  if (type === 'profile' && outcome === 'limited') return;
   const { table, on } = reportsOf(type);
   const { results } = await db
     .prepare(
       `UPDATE ${table} SET outcome = ?
         WHERE ${on} AND (outcome IS NULL OR (outcome <> ? AND ? <> 'kept'))
+          AND (needs_person = 0 OR ? <> 'kept')
         RETURNING user_id`,
     )
-    .bind(outcome, id, outcome, outcome)
+    .bind(outcome, id, outcome, outcome, outcome)
     .all<{ user_id: number }>();
   await insertNotifications(
     db,
@@ -248,7 +291,11 @@ export async function settleReports(
       userId: Number(r.user_id),
       type: 'report_outcome',
       title: 'Thanks for your report',
-      subtitle: OUTCOME_TEXT[outcome],
+      // Only the bio goes, and they can see that the person is still there.
+      subtitle:
+        type === 'profile'
+          ? 'Their bio broke our rules, so we’ve hidden it.'
+          : OUTCOME_TEXT[outcome],
       avatarUrl: null,
       thumbnailUrl: null,
       // No link: whatever they reported is hidden from them.

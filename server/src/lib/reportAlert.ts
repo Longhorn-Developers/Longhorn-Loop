@@ -19,6 +19,8 @@ export async function sendReportAlert(
     reasons: string[];
     description: string;
     snapshot?: string | null;
+    /** Nothing automatic will answer this one, so the reader has to. */
+    needsPerson: boolean;
   },
 ): Promise<void> {
   const what = `${report.target} ${report.targetId}`;
@@ -31,6 +33,7 @@ export async function sendReportAlert(
   const text = [
     `Reported: ${what}`,
     `Reasons: ${report.reasons.join(', ')}`,
+    ...(report.needsPerson ? ['The automatic check can’t judge this one. Please look at it.'] : []),
     '',
     'What they said:',
     report.description,
@@ -41,7 +44,7 @@ export async function sendReportAlert(
     await sendEmail(env, {
       to: env.MODERATION_EMAIL,
       from: env.EMAIL_FROM || DEFAULT_EMAIL_FROM,
-      subject: `Loop report: ${what}`,
+      subject: `Loop report${report.needsPerson ? ' (needs a person)' : ''}: ${what}`,
       text,
       html: `<pre style="white-space: pre-wrap; font-family: sans-serif">${text
         .replace(/&/g, '&amp;')
