@@ -177,6 +177,11 @@ export default function OrgUpdatesTab({
             orgPicture={orgPicture}
             onTogglePin={canPost ? () => pin.mutate(p) : undefined}
             onDelete={canPost ? () => setDeleting(p) : undefined}
+            onAppeal={
+              canPost
+                ? () => router.push(`/appeal?type=update&id=${p.id}&orgId=${orgId}`)
+                : undefined
+            }
             // The team deletes instead. Signed-out viewers have no account to
             // report from.
             onReport={
@@ -247,6 +252,7 @@ function PostCard({
   onTogglePin,
   onDelete,
   onReport,
+  onAppeal,
   busy,
 }: {
   post: OrgPost;
@@ -257,6 +263,7 @@ function PostCard({
   onTogglePin?: () => void;
   onDelete?: () => void;
   onReport?: () => void;
+  onAppeal?: () => void;
   busy: boolean;
 }) {
   const elevation = useElevation();
@@ -281,6 +288,15 @@ function PostCard({
             ? 'Live, but nobody was notified'
             : 'Not published: only officers can see this'}
         </Text>
+      ) : null}
+      {onAppeal && post.moderation_state && post.moderation_state !== 'visible' ? (
+        <Pressable
+          accessibilityRole="button"
+          onPress={onAppeal}
+          className="min-h-tap justify-center self-start"
+        >
+          <Text className="font-roboto-semibold text-control text-lhlAccent">Appeal</Text>
+        </Pressable>
       ) : null}
 
       <View className="flex-row items-center gap-[8px]">

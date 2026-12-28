@@ -269,6 +269,9 @@ const USER_OWNED_TABLES = [
   'event_reports',
   // Reports they made about people, orgs and posts.
   'content_reports',
+  'moderators',
+  'moderation_appeals',
+  'moderation_flags',
   'notifications',
   'user_socials',
   'user_majors',
@@ -422,6 +425,17 @@ export function accountDeletionStatements(
   // Requests they decided as an admin stay in the org's history (LOOP-336).
   statements.push({
     sql: 'UPDATE org_join_requests SET reviewed_by = NULL WHERE reviewed_by = ?',
+    binds: [userId],
+  });
+
+  // What moderators did about them goes too; what they did as one stays, unsigned.
+  statements.push({
+    sql: `DELETE FROM moderation_actions
+           WHERE content_type IN ('account', 'profile') AND content_id = ?`,
+    binds: [userId],
+  });
+  statements.push({
+    sql: 'UPDATE moderation_actions SET moderator_user_id = NULL WHERE moderator_user_id = ?',
     binds: [userId],
   });
 

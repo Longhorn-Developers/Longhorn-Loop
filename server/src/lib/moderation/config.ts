@@ -32,6 +32,10 @@ export const NEW_ACCOUNT_POINTS = 0.5;
 export const WRONG_STREAK = 3;
 export const OFF_MODE_HIDE_COUNT = 5;
 
+// Account flags (accounts.ts). A flag asks a person to look; nothing more.
+export const FLAG_STRIKES = 3;
+export const FLAG_WINDOW_DAYS = 30;
+
 /**
  *   off      nothing runs
  *   log      checks run behind the response and are only recorded. Reports are

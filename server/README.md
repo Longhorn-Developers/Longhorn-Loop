@@ -213,6 +213,28 @@ or for `misinformation` or `other` gets no "it doesn't break our rules" from it:
 `needs_person` is 1, `outcome` stays NULL, and the email to `MODERATION_EMAIL`
 says a person has to look.
 
+**Appeals** (`appeals.ts`): one per decision, answered by the larger model. It is
+not shown what the author wrote.
+
+**Accounts** (`accounts.ts`): three rejected posts in 30 days, or one threat,
+flags the account and emails moderators. Only a moderator can suspend anyone.
+
+Reports with `needs_person` = 1 wait at the top of the moderation screen. "Keep"
+closes them with nothing held against the reporters, "Dismiss reports" counts them
+as wrong. Reports about organizations are only emailed.
+
+**Moderators** use Settings > Moderation in the app, and get the emails (flags,
+threats, and a summary on Mondays at 9:00). While there are none, those go to
+`MODERATION_EMAIL`, which also gets an email for every report. Add one with:
+
+```bash
+npx wrangler d1 execute loop-db --remote --command \
+  "INSERT INTO moderators (user_id) SELECT id FROM users WHERE email = '...'"
+# and to remove one
+npx wrangler d1 execute loop-db --remote --command \
+  "DELETE FROM moderators WHERE user_id = (SELECT id FROM users WHERE email = '...')"
+```
+
 - If Workers AI is down, posts still go through (as `limited` in `enforce`) and
   the check is retried every 15 minutes, up to 8 times.
 - Rows hold a copy of the post. They are deleted after 90 days, or with the

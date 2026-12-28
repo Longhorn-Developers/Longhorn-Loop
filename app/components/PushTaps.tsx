@@ -8,7 +8,7 @@
 // inside the app, the held tap opens.
 
 import { useOnboarding } from '@/app/context/OnboardingContext';
-import { routeForNotification } from '@/app/lib/notificationRoutes';
+import { isRootScreen, routeForNotification } from '@/app/lib/notificationRoutes';
 import { useOpenInTabs } from '@/app/lib/openInTabs';
 import { onPushTap } from '@/app/lib/push';
 import { useRouter, useSegments } from 'expo-router';
@@ -45,8 +45,7 @@ export default function PushTaps() {
   useEffect(() => {
     if (!pending || !ready || opened.current === pending) return;
     opened.current = pending;
-    // The list is on the root stack; everything else lives inside a tab.
-    if (pending.path === '/notifications') router.navigate('/notifications');
+    if (isRootScreen(pending.path)) router.navigate(pending.path);
     else openInTabs(pending.path);
   }, [pending, ready, openInTabs, router]);
 

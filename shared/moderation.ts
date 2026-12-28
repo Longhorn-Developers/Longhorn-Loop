@@ -17,7 +17,12 @@
 export type ModerationState = 'visible' | 'limited' | 'hidden' | 'pending';
 
 /** Sent back with a post while moderation is acting on decisions. */
-export type ModerationResult = { state: ModerationState; reason: string | null };
+export type ModerationResult = {
+  state: ModerationState;
+  reason: string | null;
+  /** Whether the author can still ask for another look at this decision. */
+  can_appeal?: boolean;
+};
 
 const REASON_TEXT: Record<string, string> = {
   violence: 'It looks like it threatens or encourages violence.',
@@ -43,19 +48,58 @@ export function moderationNotice(
 ): ModerationNotice | null {
   if (!result || result.state === 'visible') return null;
   if (result.state === 'limited') {
-    return {
-      title: `Your ${noun} is live, but not in feeds`,
-      body:
-        result.reason === 'reported'
-          ? 'Anyone with the link can see it. Several people reported it, so we’re not ' +
-            'recommending it.'
-          : 'Anyone with the link can see it. Our automatic check wasn’t sure about it, ' +
-            'so we’re not recommending it for now. You can edit it to try again.',
-    };
+    const why =
+      result.reason === 'reported'
+        ? 'Several people reported it.'
+        : 'Our automatic check wasn’t sure about it. You can edit it to try again.';
+    // Feeds only carry events. For the rest, what limiting costs is the
+    // notification.
+    return noun === 'event'
+      ? {
+          title: 'Your event is live, but not in feeds',
+          body: `Anyone with the link can see it, but we’re not recommending it for now. ${why}`,
+        }
+      : {
+          title: `Your ${noun} is live, but nobody was notified`,
+          body: why,
+        };
   }
   return {
     // True whether it never went out or was taken down later.
     title: `Your ${noun} isn’t public`,
     body: `${moderationReasonText(result.reason)} Only you can see it. You can edit it to try again.`,
   };
+}
+
+export const MAX_APPEAL_LENGTH = 500;
+
+/** The rules a moderator can pick when removing something. */
+export const MODERATION_RULES: { code: string; label: string }[] = [
+  { code: 'violence', label: 'Violence' },
+  { code: 'hate', label: 'Hate' },
+  { code: 'sexual', label: 'Sexual' },
+  { code: 'harassment', label: 'Harassment' },
+  { code: 'scam', label: 'Scam' },
+  { code: 'fake_or_troll', label: 'Fake or troll' },
+  { code: 'self_harm', label: 'Self-harm' },
+  { code: 'other', label: 'Other' },
+];
+
+/** Suspended until a moderator says otherwise. */
+export const SUSPENDED_UNTIL_REVIEWED = '9999-12-31 00:00:00';
+
+/** `until` is the stored UTC value, 'YYYY-MM-DD HH:MM:SS'. */
+export function suspensionText(until: string, reason: string | null): string {
+  const length =
+    until === SUSPENDED_UNTIL_REVIEWED
+      ? 'until a moderator reviews your account'
+      : `until ${new Intl.DateTimeFormat('en-US', {
+          timeZone: 'America/Chicago',
+          dateStyle: 'long',
+          timeStyle: 'short',
+        }).format(new Date(`${until.replace(' ', 'T')}Z`))}`;
+  return (
+    `You can’t post ${length}.${reason ? ` Reason: ${reason.replace(/[.\s]+$/, '')}.` : ''} ` +
+    'You can still browse and RSVP, and ask for a review in Settings.'
+  );
 }

@@ -136,6 +136,10 @@ function ThemedStack() {
         <Stack.Screen name="settings/followed-orgs" />
         {/* Blocked accounts list with Unblock (Guideline 1.2: blocking must be reversible). */}
         <Stack.Screen name="settings/blocked" />
+        {/* LOOP-402 */}
+        <Stack.Screen name="settings/moderation" />
+        <Stack.Screen name="settings/suspension" />
+        <Stack.Screen name="appeal" />
       </Stack>
     </>
   );

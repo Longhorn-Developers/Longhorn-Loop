@@ -11,7 +11,7 @@
 import { useOnboarding } from '@/app/context/OnboardingContext';
 import { api } from '@/app/lib/api';
 import { useOpenInTabs } from '@/app/lib/openInTabs';
-import { org as orgKeys } from '@/app/lib/queryKeys';
+import { org as orgKeys, user as userKeys } from '@/app/lib/queryKeys';
 import ArrowLeftIcon from '@/assets/images/arrow-left.svg';
 import { useQuery } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
@@ -21,6 +21,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useElevation } from '@/app/lib/elevation';
 import { useThemeColors } from '@/app/lib/themeColors';
 import { CONTROL_HEIGHT, hitSlopFor } from '@/app/lib/sizing';
+import { ConsoleButton } from '@/app/components/org/console/ConsoleUi';
 import IconButton from '@/app/components/buttons/IconButton';
 import { useTabBarOverlap } from '@/app/lib/glassTabBar';
 
@@ -46,6 +47,14 @@ export interface SettingsEntryScreenProps {
   onBack?: () => void;
 }
 
+/** The part of GET /users/me this screen reads (LOOP-402). */
+type MeModeration = {
+  user: {
+    is_moderator?: boolean;
+    suspension?: { text: string; review_requested: boolean } | null;
+  };
+};
+
 export default function SettingsEntryScreen({ onBack }: SettingsEntryScreenProps = {}) {
   const elevation = useElevation();
   const colors = useThemeColors();
@@ -69,6 +78,12 @@ export default function SettingsEntryScreen({ onBack }: SettingsEntryScreenProps
     queryFn: () => api.get<MyOrgsResponse>('/orgs/mine', { token }),
     enabled: !!token,
   });
+  const me = useQuery({
+    queryKey: userKeys.me(),
+    queryFn: () => api.get<MeModeration>('/users/me', { token }),
+    enabled: !!token,
+  });
+  const suspension = me.data?.user.suspension;
 
   return (
     <SafeAreaView className="flex-1 bg-lhlBackgroundColor" edges={['top']}>
@@ -95,6 +110,28 @@ export default function SettingsEntryScreen({ onBack }: SettingsEntryScreenProps
         className="flex-1 px-[20px] bg-lhlBackgroundColor"
         contentContainerStyle={{ paddingBottom: 40 + tabBarOverlap }}
       >
+        {suspension ? (
+          <View className="mb-[10px] gap-[10px] rounded-[12px] bg-lhlDestructiveSoft p-[14px]">
+            <Text className="font-roboto-semibold text-[15px] text-lhlInk">
+              Your account is suspended
+            </Text>
+            <Text className="font-roboto text-[14px] leading-[20px] text-lhlInk">
+              {suspension.text}
+            </Text>
+            {suspension.review_requested ? (
+              <Text className="font-roboto text-[14px] text-lhlInk">
+                You asked for a review. A moderator will look at it.
+              </Text>
+            ) : (
+              <ConsoleButton
+                label="Ask for a review"
+                grow={false}
+                onPress={() => router.push('/settings/suspension')}
+              />
+            )}
+          </View>
+        ) : null}
+
         <Pressable
           accessibilityRole="button"
           onPress={() => router.push('/settings/preferences')}
@@ -132,6 +169,23 @@ export default function SettingsEntryScreen({ onBack }: SettingsEntryScreenProps
           </View>
           <Text className="font-['Roboto-Flex'] text-[18px] text-lhlSecondaryTextGrey">›</Text>
         </Pressable>
+
+        {me.data?.user.is_moderator ? (
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => router.push('/settings/moderation')}
+            style={elevation.card}
+            className="mt-[10px] flex-row items-center justify-between rounded-[12px] border border-lhlMutedBorder bg-lhlSurface px-[14px] py-[14px]"
+          >
+            <View>
+              <Text className="font-roboto-semibold text-[15px] text-lhlInk">Moderation</Text>
+              <Text className="mt-[2px] font-roboto text-[11px] text-lhlSecondaryTextGrey">
+                Flagged accounts, appeals and posts that were held back.
+              </Text>
+            </View>
+            <Text className="font-roboto text-[18px] text-lhlSecondaryTextGrey">›</Text>
+          </Pressable>
+        ) : null}
 
         {/* --- Manage Organizations --- */}
         <Text className="font-['Roboto-Flex'] mt-[24px] text-[15px] font-semibold text-lhlInk">

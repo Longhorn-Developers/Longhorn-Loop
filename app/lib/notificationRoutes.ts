@@ -47,6 +47,8 @@ export function routeForNotification({ type, eventId, orgId }: NotificationTarge
     // LOOP-375: the invitation to answer the event's form.
     return eventId ? `/event/${eventId}/feedback` : null;
   }
+  // LOOP-402: suspended, or no longer. Settings says which, and until when.
+  if (type === 'account') return '/settings';
   if (type === 'moderation') {
     // LOOP-402: the post it is about, where its author can edit it.
     if (eventId) return `/event/${eventId}`;
@@ -55,4 +57,9 @@ export function routeForNotification({ type, eventId, orgId }: NotificationTarge
   if (EVENT_TYPES.has(type)) return eventId ? `/event/${eventId}` : null;
   if (isOrgNotification(type)) return orgId ? ORG_PATHS[type](orgId) : null;
   return null;
+}
+
+/** Screens on the root stack. Everything else a notification opens is in a tab. */
+export function isRootScreen(path: string): path is '/notifications' | '/settings' {
+  return path === '/notifications' || path === '/settings';
 }

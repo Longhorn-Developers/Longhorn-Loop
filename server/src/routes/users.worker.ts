@@ -53,7 +53,11 @@ import { buildingByCode, listBuildings } from '../lib/utBuildings';
 import { profileEventFilterClause } from '../lib/profileEventFilter';
 import { deleteUserR2Objects, runAfterResponse, userOwnedR2Keys } from '../lib/r2Cleanup';
 import { moderate } from '../lib/moderation';
-import { getState } from '../lib/moderation/state';
+import { emailModerators, refuseIfSuspended, suspensionOf } from '../lib/moderation/accounts';
+import { appealResponse, fileAppeal } from '../lib/moderation/appeals';
+import { isModerator } from '../lib/moderation/moderators';
+import { getState, moderationFor } from '../lib/moderation/state';
+import { MAX_APPEAL_LENGTH, suspensionText } from '../../../shared/moderation';
 import { EVENT_NOT_HIDDEN, isHiddenState } from '../lib/moderation/visibility';
 
 export const userRoutes = new Hono<{ Bindings: Env }>();
@@ -276,6 +280,11 @@ userRoutes.post('/me/profile', async (c) => {
   const user = await getAuthUser(c.req.header('Authorization'), c.env.JWT_SECRET);
   if (!user) return c.json({ error: 'UNAUTHORIZED' }, 401);
 
+  // Not only first-timers: anyone can call this again to change their name or photo.
+  const existingId = await getUserId(c.env.DB, user.email);
+  const suspended = existingId ? await refuseIfSuspended(c, existingId) : null;
+  if (suspended) return suspended;
+
   const submission = await readProfileSubmission(c.req.raw);
   if (!submission) return c.json({ error: 'INVALID_BODY' }, 400);
 
@@ -489,10 +498,19 @@ userRoutes.get('/me', async (c) => {
     .all();
 
   const counts = await getFollowCounts(c.env.DB, userId);
+  const suspension = await suspensionOf(c.env.DB, userId);
 
   return c.json({
     user: {
       ...dbUser,
+      is_moderator: await isModerator(c.env.DB, userId),
+      // LOOP-402. `text` is written here so the banner and the error a refused
+      // post gets can't drift apart.
+      suspension: suspension && {
+        text: suspensionText(suspension.until, suspension.reason),
+        review_requested: !!dbUser.suspension_review_at,
+      },
+      bio_moderation: await moderationFor(c.env.DB, 'profile', userId),
       // Stored as a JSON string by the onboarding upsert. Parse it here so
       // every consumer doesn't have to — and so a legacy plain-string value
       // still comes back as an array rather than exploding.
@@ -538,6 +556,8 @@ userRoutes.patch('/me/profile', async (c) => {
   // (AvatarDisplay), and keeping it means removing the photo later can fall
   // back to the Bevo the user built rather than to nothing.
   if ((c.req.header('Content-Type') ?? '').includes('multipart/form-data')) {
+    const suspended = await refuseIfSuspended(c, userId);
+    if (suspended) return suspended;
     const form = await c.req.raw.formData().catch(() => null);
     const photo = form?.get('photo');
     if (!photo || !isFileLike(photo) || photo.size === 0) {
@@ -598,6 +618,24 @@ userRoutes.patch('/me/profile', async (c) => {
     // client that ignores maxLength shouldn't be able to sneak past the cap by
     // padding with whitespace.
     if (bio.length > MAX_BIO) return c.json({ error: 'BIO_TOO_LONG', max: MAX_BIO }, 400);
+  }
+
+  // A suspended student can't put up new words (LOOP-402). Compared with what is
+  // saved because Edit Profile sends every field each time, and changing a major
+  // or an interest, or clearing a bio, is still fine.
+  const suspended = await refuseIfSuspended(c, userId);
+  if (suspended) {
+    const now = await c.env.DB.prepare('SELECT first_name, last_name, bio FROM users WHERE id = ?')
+      .bind(userId)
+      .first<{ first_name: string | null; last_name: string | null; bio: string | null }>();
+    const newBio = bio === undefined ? null : normalizeBio(bio as string | null);
+    if (
+      (first_name !== undefined && (first_name as string).trim() !== now?.first_name) ||
+      (last_name !== undefined && (last_name as string).trim() !== now?.last_name) ||
+      (newBio !== null && newBio !== now?.bio)
+    ) {
+      return suspended;
+    }
   }
 
   // Home building (LOOP-340): a code from GET /users/buildings, or null / ""
@@ -742,6 +780,9 @@ userRoutes.post('/me/socials', async (c) => {
 
   const userId = await getUserId(c.env.DB, user.email);
   if (!userId) return c.json({ error: 'USER_NOT_FOUND' }, 404);
+
+  const suspended = await refuseIfSuspended(c, userId);
+  if (suspended) return suspended;
 
   const body = await c.req.json().catch(() => null);
   const platform = body && typeof body.platform === 'string' ? body.platform : '';
@@ -1806,6 +1847,42 @@ userRoutes.get('/:userId/profile/events', async (c) => {
       past: Number(countRow?.past ?? 0),
     },
   });
+});
+
+// POST /users/me/appeal -- another look at a bio that was taken down (LOOP-402).
+userRoutes.post('/me/appeal', async (c) => {
+  const auth = await getAuthUser(c.req.header('Authorization'), c.env.JWT_SECRET);
+  if (!auth) return c.json({ error: 'UNAUTHORIZED' }, 401);
+  const userId = await getUserId(c.env.DB, auth.email);
+  if (!userId) return c.json({ error: 'USER_NOT_FOUND' }, 404);
+  const body = (await c.req.json().catch(() => null)) as { explanation?: unknown } | null;
+  return appealResponse(c, await fileAppeal(c, 'profile', userId, userId, body?.explanation));
+});
+
+// POST /users/me/suspension-review -- a suspended student asks for a person to
+// look again. Always a person: no AI is involved in suspensions. Body: { note }
+userRoutes.post('/me/suspension-review', async (c) => {
+  const auth = await getAuthUser(c.req.header('Authorization'), c.env.JWT_SECRET);
+  if (!auth) return c.json({ error: 'UNAUTHORIZED' }, 401);
+  const userId = await getUserId(c.env.DB, auth.email);
+  if (!userId) return c.json({ error: 'USER_NOT_FOUND' }, 404);
+  if (!(await suspensionOf(c.env.DB, userId))) return c.json({ error: 'NOT_SUSPENDED' }, 409);
+
+  const body = (await c.req.json().catch(() => null)) as { note?: unknown } | null;
+  const note = typeof body?.note === 'string' ? body.note.trim().slice(0, MAX_APPEAL_LENGTH) : '';
+  if (!note) return c.json({ error: 'MISSING_NOTE' }, 400);
+  const asked = await c.env.DB.prepare(
+    `UPDATE users SET suspension_review_note = ?, suspension_review_at = datetime('now')
+      WHERE id = ? AND suspension_review_at IS NULL
+      RETURNING first_name || ' ' || last_name AS name`,
+  )
+    .bind(note, userId)
+    .first<{ name: string }>();
+  if (!asked) return c.json({ error: 'ALREADY_REQUESTED' }, 409);
+  await emailModerators(c.env, 'A suspended student asked for a review', [
+    { title: asked.name, lines: [note] },
+  ]);
+  return c.json({ ok: true });
 });
 
 // POST /users/:userId/block -- the Block action on the Follow control.

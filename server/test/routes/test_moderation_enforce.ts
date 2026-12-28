@@ -150,7 +150,9 @@ describeOrSkip('moderation decisions', () => {
       expect(notes(U.editor.id)).toEqual(['moderation']);
       // A reader is not told; whoever can edit it is.
       expect((await get(`/events/${event.id}`)).body.moderation).toBeNull();
-      expect((await get(`/events/${event.id}`, U.editor)).body.moderation).toEqual(moderation);
+      expect((await get(`/events/${event.id}`, U.editor)).body.moderation).toMatchObject(
+        moderation,
+      );
     });
 
     it('reject: nobody but the people who can fix it', async () => {
