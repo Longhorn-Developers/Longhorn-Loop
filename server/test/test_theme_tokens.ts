@@ -79,6 +79,9 @@ const PAIRS: [string, string][] = [
   ['destructive-soft', 'destructiveSoft'],
   ['info', 'info'],
   ['cover', 'cover'],
+  ['success-fill', 'successFill'],
+  ['success-disc', 'successDisc'],
+  ['success-mark', 'successMark'],
 ];
 
 function srgb(c: number): number {
@@ -208,6 +211,12 @@ describe('theme meets WCAG AA', () => {
       // as a band rather than a smudge, and the white gear disc sits on it.
       it('the profile cover is distinguishable from the page', () => {
         expect(contrast(c.cover, c.background)).toBeGreaterThan(1.4);
+      });
+
+      it("text on the You're going banner clears 4.5:1, its tick 3:1", () => {
+        expect(contrast(c.ink, c.successFill)).toBeGreaterThanOrEqual(4.5);
+        expect(contrast(c.inkSecondary, c.successFill)).toBeGreaterThanOrEqual(4.5);
+        expect(contrast(c.successMark, c.successDisc)).toBeGreaterThanOrEqual(3);
       });
 
       it('a divider is visible against the page', () => {

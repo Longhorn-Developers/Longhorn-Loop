@@ -99,6 +99,7 @@ export default function ReviewPost() {
           showsVerticalScrollIndicator={false}
         >
           <CreateStepHeader
+            busy={isPending}
             variant="review"
             eyebrow="ALMOST DONE"
             title="Review & post"

@@ -11,6 +11,13 @@
 // "Cancel" still discards it. See the field's doc comment in
 // OnboardingContext.tsx.
 //
+// LAYOUT, from the original design: a white header, then Bevo on a stage, then the
+// options panel, which overlaps the bottom of the pedestal. The stage takes the
+// height the panel leaves, so the whole screen fits and nothing scrolls. The panel
+// is still a ScrollView, with no bounce, because at large accessibility text sizes
+// it can be taller than the phone. The stage is painted in the picture background
+// being chosen, so it previews the result.
+//
 // The warm cream/tan palette here (preview panel, tile chrome) is
 // deliberately fixed rather than themed — it's part of the Bevo illustration
 // world (same reasoning as BevoAvatarBadge's fixed background), not app UI
@@ -20,22 +27,28 @@ import BevoAvatar from '@/app/components/avatar/BevoAvatar';
 import { HAT_ART, PATTERN_TILES } from '@/app/components/avatar/bevoAccessories';
 import { useOnboarding } from '@/app/context/OnboardingContext';
 import IconButton from '@/app/components/buttons/IconButton';
-import { CONTROL_HEIGHT } from '@/app/lib/sizing';
+import { CONTROL_HEIGHT, MIN_TAP_TARGET } from '@/app/lib/sizing';
 import {
+  BEVO_BACKGROUND_COLORS,
+  BEVO_BACKGROUNDS,
   BEVO_PALETTES,
   BEVO_PATTERNS,
   BEVO_PALETTE_COLORS,
+  bevoBackgroundColor,
+  serializeAvatarConfig,
   type AvatarConfig,
+  type BevoBackground,
   type BevoHat,
   type BevoPalette,
   type BevoPattern,
 } from '@/shared/avatar';
 import { useRouter } from 'expo-router';
-import { ArrowClockwiseIcon, ArrowLeftIcon } from 'phosphor-react-native';
+import { StatusBar } from 'expo-status-bar';
+import { ArrowClockwiseIcon, ArrowLeftIcon, PaintBucketIcon } from 'phosphor-react-native';
 import React, { useState } from 'react';
 import { Image, Pressable, ScrollView, Text, useWindowDimensions, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import Svg, { Line, Path, Rect } from 'react-native-svg';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import Svg, { Line, Path } from 'react-native-svg';
 
 type Tab = 'skins' | 'colors' | 'accessories';
 
@@ -68,43 +81,54 @@ const HAT_LABELS: Record<BevoHat, string> = {
 
 const HAT_ORDER: BevoHat[] = ['none', 'headphones', 'topHat', 'cap', 'cowboyHat', 'ribbon'];
 
-const TAN_BG = '#F2E0BA'; // theme-exempt: fixed Bevo-world preview background, matches BEVO_PALETTE_COLORS.beige and the row badge
-const PAGE_BG = '#F5E6C8'; // theme-exempt: fixed Bevo-world page background, behind the card
-const CARD_BG = '#FAF1DC'; // theme-exempt: fixed Bevo-world card background, lighter than the page behind it
-const TILE_BORDER = '#D9B98A'; // theme-exempt: fixed Bevo-world thin border — unselected tile, inactive tab
-const TILE_LABEL_TEXT = '#5C3A21'; // theme-exempt: fixed Bevo-world body text on the cream card
-const BURNT_ORANGE = '#C1621F'; // theme-exempt: fixed Bevo-world tile-header and accent colour
-const BURNT_ORANGE_SELECTED = '#A84E15'; // theme-exempt: fixed Bevo-world selected-tile header, a shade darker than BURNT_ORANGE
-const INK = '#5C3A21'; // theme-exempt: fixed Bevo-world thick dark-brown border — panel edge, selected tile, active tab
-const DRAG_HANDLE = '#B08A4E'; // theme-exempt: fixed Bevo-world drag-handle indicator
+const HEADER_BG = '#FFFFFF'; // theme-exempt: fixed Bevo-world header, white in the design
+const PANEL_BG = '#FEFADF'; // theme-exempt: fixed Bevo-world options panel, pale yellow so it stands off the tan stage
+const CARD_BG = '#F2E0BA'; // theme-exempt: fixed Bevo-world card and active tab, the tan of the stage
+const TILE_BG = '#FEFADF'; // theme-exempt: fixed Bevo-world tile, same as the panel
+const TAB_INACTIVE_BG = '#DFAB74'; // theme-exempt: fixed Bevo-world unselected tab
+const TILE_LABEL_BG = '#A5653C'; // theme-exempt: fixed Bevo-world tile label strip; a shade darker than the design's #B5764F so its white label is readable
+const SWATCH_BORDER = '#B77A53'; // theme-exempt: fixed Bevo-world swatch outline and drag handle
+const BURNT_ORANGE = '#9D4B06'; // theme-exempt: fixed Bevo-world selected tile and Done button
+const SLASH = '#DF9A45'; // theme-exempt: fixed Bevo-world "none" slash
+const INK = '#5C3A21'; // theme-exempt: fixed Bevo-world text and dark-brown outline
+const RESET_BORDER = '#D9D9D9'; // theme-exempt: fixed Bevo-world Reset outline
+const RESET_IDLE_TEXT = '#757575'; // theme-exempt: fixed Bevo-world Reset label while there is nothing to reset
 const SKINS_ICON_COLOR = '#563427'; // theme-exempt: fixed Bevo-world tab icon colour, from the Figma icon source
 const TAB_ICON_COLOR = '#331400'; // theme-exempt: fixed Bevo-world tab icon colour, from the Figma icon source (Colors, Accessories)
 
-/** The universal "no selection" glyph — a rounded-square outline with a diagonal slash, matching Figma's None/Classic tiles. */
-function NoneGlyph() {
+/**
+ * The brown-outlined rounded box every option is drawn in, so a pattern, a colour
+ * and "None" all read as the same kind of thing.
+ */
+function SwatchBox({ fill, children }: { fill?: string; children?: React.ReactNode }) {
   return (
-    <Svg width="100%" height="100%" viewBox="0 0 40 40">
-      <Rect
-        x={3}
-        y={3}
-        width={34}
-        height={34}
-        rx={8}
-        ry={8}
-        fill={CARD_BG} // theme-exempt: fixed Bevo-world glyph fill
-        stroke={BURNT_ORANGE} // theme-exempt: fixed Bevo-world glyph colour
-        strokeWidth={2.5}
-      />
-      <Line
-        x1={11}
-        y1={29}
-        x2={29}
-        y2={11}
-        stroke={BURNT_ORANGE} // theme-exempt: fixed Bevo-world glyph colour
-        strokeWidth={2.5}
-        strokeLinecap="round"
-      />
-    </Svg>
+    <View
+      style={{
+        width: '100%',
+        maxWidth: 72,
+        aspectRatio: 1,
+        borderRadius: 14,
+        borderWidth: 1.5,
+        borderColor: SWATCH_BORDER,
+        backgroundColor: fill,
+        overflow: 'hidden',
+        alignItems: 'center',
+        justifyContent: 'center',
+      }}
+    >
+      {children}
+    </View>
+  );
+}
+
+/** "No selection": the empty box with a slash across it. */
+function NoneSwatch() {
+  return (
+    <SwatchBox>
+      <Svg width="100%" height="100%" viewBox="0 0 40 40">
+        <Line x1={3} y1={3} x2={37} y2={37} stroke={SLASH} strokeWidth={3} />
+      </Svg>
+    </SwatchBox>
   );
 }
 
@@ -120,9 +144,6 @@ function Tile({
   children: React.ReactNode;
 }) {
   return (
-    // Shadow lives on this outer, unclipped view — overflow:hidden (needed to
-    // clip the header/body corners below) would also clip the shadow itself
-    // if the two were combined on one view.
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
@@ -130,54 +151,34 @@ function Tile({
       onPress={onPress}
       style={{
         flex: 1,
-        borderRadius: 12,
-        borderWidth: selected ? 2.5 : 1.5,
-        borderColor: selected ? INK : TILE_BORDER, // theme-exempt: fixed Bevo-world tile border
-        backgroundColor: '#FFFFFF',
-        shadowColor: '#3A2410', // theme-exempt: fixed Bevo-world tile drop shadow
-        shadowOffset: { width: 0, height: 2 },
-        shadowOpacity: 0.15,
-        shadowRadius: 3,
-        elevation: 2,
+        borderRadius: 10,
+        // Always there, only coloured when selected, so picking a tile doesn't
+        // nudge its contents.
+        borderWidth: 2,
+        borderColor: selected ? BURNT_ORANGE : TILE_BG,
+        backgroundColor: TILE_BG,
+        overflow: 'hidden',
       }}
     >
-      <View style={{ borderRadius: 10, overflow: 'hidden' }}>
-        <View
-          style={{
-            alignItems: 'center',
-            paddingVertical: 6,
-            backgroundColor: selected ? BURNT_ORANGE_SELECTED : BURNT_ORANGE, // theme-exempt: fixed Bevo-world tile label chip
-          }}
+      <View style={{ alignItems: 'center', paddingVertical: 3, backgroundColor: TILE_LABEL_BG }}>
+        <Text
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          minimumFontScale={0.8}
+          style={{ fontFamily: 'Baloo2-Bold', fontSize: 12, color: '#FFFFFF' }}
         >
-          <Text
-            numberOfLines={1}
-            style={{
-              fontFamily: 'Baloo2-Bold',
-              fontSize: 11,
-              color: '#FFFFFF',
-            }}
-          >
-            {label}
-          </Text>
-        </View>
-        <View
-          style={{
-            aspectRatio: 1.35,
-            alignItems: 'center',
-            justifyContent: 'center',
-            backgroundColor: '#FFFFFF', // theme-exempt: fixed Bevo-world tile swatch ground
-            padding: 9,
-          }}
-        >
-          {children}
-        </View>
+          {label}
+        </Text>
+      </View>
+      <View style={{ alignItems: 'center', paddingHorizontal: 8, paddingVertical: 9 }}>
+        {children}
       </View>
     </Pressable>
   );
 }
 
 function TileRow({ children }: { children: React.ReactNode }) {
-  return <View style={{ flexDirection: 'row', gap: 10, marginBottom: 10 }}>{children}</View>;
+  return <View style={{ flexDirection: 'row', gap: 14 }}>{children}</View>;
 }
 
 /** Splits a list into rows of 3, padding the last row with invisible spacers so tiles keep their width. */
@@ -191,50 +192,67 @@ function chunk3<T>(items: T[]): (T | null)[][] {
   return rows;
 }
 
+// How each pattern is drawn in its 69pt box. `zoom` sizes the art so the marks are
+// about as large in every box, and past the blank margin some of the art has.
+// Line patterns are softened: at full strength a mesh of dark lines this small
+// looked far heavier than the hearts and dots beside it. Honey uses the larger
+// honeycomb Bevo wears, since the picker's own tile packs in twenty-odd cells
+// across, which turned to grey noise.
+const PATTERN_ART: Record<
+  Exclude<BevoPattern, 'none'>,
+  { src: number; zoom: number; opacity: number }
+> = {
+  heart: { src: PATTERN_TILES.heart.src, zoom: 1, opacity: 0.9 },
+  scales: { src: PATTERN_TILES.scales.src, zoom: 1.2, opacity: 0.6 },
+  stars: { src: PATTERN_TILES.stars.src, zoom: 1.1, opacity: 0.9 },
+  dots: { src: PATTERN_TILES.dots.src, zoom: 1, opacity: 0.9 },
+  honey: {
+    src: require('@/assets/images/bevo/pattern-layers/honeycomb.png'),
+    zoom: 1.15,
+    opacity: 0.5,
+  },
+};
+
 function PatternSwatch({ pattern }: { pattern: BevoPattern }) {
-  if (pattern === 'none') return <NoneGlyph />;
-  const tile = PATTERN_TILES[pattern];
+  if (pattern === 'none') return <NoneSwatch />;
+  const art = PATTERN_ART[pattern];
   return (
-    // Fills the tile to its edges, undoing the tile's padding. Inset, the repeat
-    // was cut off in mid-air and left sliced hearts and dots on white.
-    <View style={{ position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 }}>
+    <SwatchBox>
       <Image
         accessible={false}
         importantForAccessibility="no"
-        source={tile.src}
-        style={{ width: '100%', height: '100%' }}
+        source={art.src}
+        style={{
+          width: '100%',
+          height: '100%',
+          opacity: art.opacity,
+          transform: [{ scale: art.zoom }],
+        }}
         resizeMode="cover"
       />
-    </View>
+    </SwatchBox>
   );
 }
 
 function ColorSwatch({ palette }: { palette: BevoPalette }) {
-  if (palette === 'orange') return <NoneGlyph />;
-  return (
-    <View
-      style={{
-        width: '100%',
-        height: '100%',
-        borderRadius: 8,
-        backgroundColor: BEVO_PALETTE_COLORS[palette].body,
-      }}
-    />
-  );
+  if (palette === 'orange') return <NoneSwatch />;
+  return <SwatchBox fill={BEVO_PALETTE_COLORS[palette].body} />;
 }
 
 function HatSwatch({ hat }: { hat: BevoHat }) {
-  if (hat === 'none') return <NoneGlyph />;
+  if (hat === 'none') return <NoneSwatch />;
   // Two-piece accessories (the headphones) supply a `tile` that draws both pieces.
   const art = HAT_ART[hat].tile ?? HAT_ART[hat];
   return (
-    <Svg
-      width="90%"
-      height="90%"
-      viewBox={`${art.vb.x ?? 0} ${art.vb.y ?? 0} ${art.vb.w} ${art.vb.h}`}
-    >
-      {art.render}
-    </Svg>
+    <SwatchBox>
+      <Svg
+        width="80%"
+        height="80%"
+        viewBox={`${art.vb.x ?? 0} ${art.vb.y ?? 0} ${art.vb.w} ${art.vb.h}`}
+      >
+        {art.render}
+      </Svg>
+    </SwatchBox>
   );
 }
 
@@ -334,8 +352,8 @@ function TabButton({
     // top. The row that holds these overlaps the panel by PANEL_BORDER, and only
     // the active tab uses that overlap: it covers the panel's top line, so tab
     // and panel read as one continuous shape. Inactive tabs stop short of it and
-    // have no bottom border of their own, or their tan edge would paint over
-    // the panel's dark line and leave it broken into pieces.
+    // have no bottom border of their own: the panel's dark line is their bottom
+    // edge, and doubling it would show.
     <Pressable
       accessibilityRole="tab"
       accessibilityState={{ selected: active }}
@@ -344,7 +362,7 @@ function TabButton({
         flexDirection: 'row',
         alignItems: 'center',
         gap: 5,
-        paddingHorizontal: width < 360 ? 7 : 12,
+        paddingHorizontal: width < 360 ? 6 : width < 400 ? 9 : 11,
         paddingTop: active ? 10 : 8,
         paddingBottom: active ? 12 : 8,
         // The tab-row floor (app/lib/sizing.ts): the inactive tab's padding
@@ -353,11 +371,11 @@ function TabButton({
         minHeight: CONTROL_HEIGHT.default,
         borderTopLeftRadius: 12,
         borderTopRightRadius: 12,
-        borderWidth: active ? PANEL_BORDER : 1.5,
+        borderWidth: PANEL_BORDER,
         borderBottomWidth: 0,
         marginBottom: active ? 0 : PANEL_BORDER,
-        borderColor: active ? INK : TILE_BORDER, // theme-exempt: fixed Bevo-world tab border
-        backgroundColor: CARD_BG, // theme-exempt: fixed Bevo-world tab chip, same as the panel it sits on
+        borderColor: INK,
+        backgroundColor: active ? CARD_BG : TAB_INACTIVE_BG,
         zIndex: active ? 2 : 1,
       }}
     >
@@ -367,7 +385,7 @@ function TabButton({
         style={{
           fontFamily: 'Baloo2-Bold',
           fontSize: 14,
-          color: TILE_LABEL_TEXT, // theme-exempt: fixed Bevo-world tab label
+          color: INK,
         }}
       >
         {label}
@@ -389,7 +407,8 @@ function Pedestal({ width = 84 }: { width?: number }) {
       width={width}
       height={height}
       viewBox={`0 0 ${PEDESTAL_VB.w} ${PEDESTAL_VB.h}`}
-      style={{ marginTop: -14 }}
+      // Bevo's feet stand on the top face, not on its back edge.
+      style={{ marginTop: -width * 0.11 }}
     >
       <Path
         d="M189 115.334C189 116.175 188.709 116.929 188.153 117.481C182.045 123.562 150.766 151.727 95.5001 151.727C43.9114 151.727 9.86694 123.678 2.98059 117.484C2.34326 116.911 2.00016 116.095 2.00012 115.186V24.1553L189 22.7334V115.334Z"
@@ -407,8 +426,116 @@ function Pedestal({ width = 84 }: { width?: number }) {
   );
 }
 
+const BACKGROUND_LABELS: Record<BevoBackground, string> = {
+  cream: 'Cream',
+  sky: 'Sky blue',
+  pink: 'Pink',
+  mint: 'Mint',
+  grey: 'Grey',
+};
+
+/** The bucket and the five circles, each in a 44pt box, stacked. */
+const BACKGROUND_COLUMN = 6 * MIN_TAP_TARGET;
+
+/**
+ * The picture-background colours, down the right of the stage. The paint bucket
+ * tucks the circles away and brings them back.
+ */
+function BackgroundPicker({
+  selected,
+  onSelect,
+  twoColumns,
+}: {
+  selected: BevoBackground;
+  onSelect: (background: BevoBackground) => void;
+  /** A short phone's stage has no room for six in a column. */
+  twoColumns: boolean;
+}) {
+  const [open, setOpen] = useState(true);
+  return (
+    <View
+      style={{
+        position: 'absolute',
+        top: 8,
+        right: 8,
+        zIndex: 2,
+        // Fills the right column first, then a second one to its left.
+        flexDirection: 'column',
+        flexWrap: 'wrap-reverse',
+        height: twoColumns ? BACKGROUND_COLUMN / 2 : BACKGROUND_COLUMN,
+      }}
+      pointerEvents="box-none"
+    >
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Background colors"
+        accessibilityState={{ expanded: open }}
+        onPress={() => setOpen((o) => !o)}
+        style={{
+          width: MIN_TAP_TARGET,
+          height: MIN_TAP_TARGET,
+          alignItems: 'center',
+          justifyContent: 'center',
+        }}
+      >
+        <View
+          style={{
+            width: 38,
+            height: 38,
+            borderRadius: 19,
+            borderWidth: 1.5,
+            borderColor: INK,
+            backgroundColor: PANEL_BG,
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}
+        >
+          <PaintBucketIcon size={20} color={TAB_ICON_COLOR} weight="fill" />
+        </View>
+      </Pressable>
+      {open
+        ? BEVO_BACKGROUNDS.map((background) => {
+            const isSelected = background === selected;
+            return (
+              <Pressable
+                key={background}
+                accessibilityRole="button"
+                accessibilityLabel={`${BACKGROUND_LABELS[background]} background`}
+                accessibilityState={{ selected: isSelected }}
+                onPress={() => onSelect(background)}
+                style={{
+                  width: MIN_TAP_TARGET,
+                  height: MIN_TAP_TARGET,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <View
+                  style={{
+                    width: isSelected ? 34 : 28,
+                    height: isSelected ? 34 : 28,
+                    borderRadius: 17,
+                    borderWidth: isSelected ? 3.5 : 1.5,
+                    borderColor: INK,
+                    backgroundColor: BEVO_BACKGROUND_COLORS[background],
+                  }}
+                />
+              </Pressable>
+            );
+          })
+        : null}
+    </View>
+  );
+}
+
+/** How far the panel comes up over the stage: its rounded corners sit on it. */
+const PANEL_OVERLAP = 16;
+/** The stage never gets shorter than this; past it the panel scrolls instead. */
+const STAGE_MIN = 150;
+
 export default function CustomizeBevo() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const { data, update } = useOnboarding();
 
   // The screen's own working copy — nothing here touches OnboardingContext
@@ -420,6 +547,17 @@ export default function CustomizeBevo() {
   const setPalette = (palette: BevoPalette) => setDraft((d) => ({ ...d, palette }));
   const setPattern = (pattern: BevoPattern) => setDraft((d) => ({ ...d, pattern }));
   const setHat = (hat: BevoHat) => setDraft((d) => ({ ...d, hat }));
+  const setBackground = (background: BevoBackground) => setDraft((d) => ({ ...d, background }));
+
+  const canReset = serializeAvatarConfig(draft) !== serializeAvatarConfig(initial);
+
+  // Bevo is sized from the space the stage actually gets. In the design it is
+  // 205 tall on a 325pt stage, which leaves room above for the tallest hat.
+  const [stageHeight, setStageHeight] = useState(0);
+  const bevoHeight = Math.min(205, Math.round((stageHeight - PANEL_OVERLAP) * 0.66));
+  const { height: windowHeight } = useWindowDimensions();
+  const compact = windowHeight < 760;
+  const tileGap = compact ? 10 : 16;
 
   const handleReset = () => setDraft(initial);
 
@@ -429,81 +567,123 @@ export default function CustomizeBevo() {
   };
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: PAGE_BG }} edges={['top']}>
-      <View
-        style={{
-          flexDirection: 'row',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          paddingHorizontal: 16,
-          paddingVertical: 12,
-        }}
-      >
-        {/* 44 boxes (app/lib/sizing.ts) for the bare 22 / 20pt glyphs, pulled
-            back vertically so the header keeps its height. Both sides grow
-            alike, so the title stays centred. */}
-        <IconButton
-          accessibilityLabel="Back"
-          onPress={() => router.back()}
-          align="start"
-          className="-my-[11px]"
+    <View style={{ flex: 1, backgroundColor: PANEL_BG }}>
+      {/* The header is white in dark mode too, so its status bar is always dark. */}
+      <StatusBar style="dark" />
+      <SafeAreaView edges={['top']} style={{ backgroundColor: HEADER_BG }}>
+        <View
+          style={{
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            paddingHorizontal: 16,
+            paddingVertical: 12,
+          }}
         >
-          <ArrowLeftIcon size={22} color={TILE_LABEL_TEXT} />
-        </IconButton>
-        <Text style={{ fontFamily: 'Baloo2-Regular', fontSize: 17, color: TILE_LABEL_TEXT }}>
-          Customize Bevo
-        </Text>
-        <IconButton
-          accessibilityLabel="Reset"
-          onPress={handleReset}
-          align="end"
-          className="-my-[11px]"
-        >
-          <ArrowClockwiseIcon size={20} color={TILE_LABEL_TEXT} />
-        </IconButton>
-      </View>
-
-      <View
-        // 20 on top: the tallest hat stands ~12 above Bevo's own box, and at 8 it
-        // poked out of this panel into the header.
-        style={{ backgroundColor: TAN_BG, alignItems: 'center', paddingTop: 20, paddingBottom: 14 }}
-      >
-        {/* zIndex keeps Bevo painting over the pedestal in the overlap zone
-            below (Pedestal's own negative marginTop) — otherwise the
-            pedestal, being the later sibling, paints over Bevo's feet
-            instead of sitting behind them. */}
-        <View style={{ zIndex: 1 }}>
-          <BevoAvatar config={draft} height={128} />
+          {/* 44 boxes (app/lib/sizing.ts) for the bare 22 / 20pt glyphs, pulled
+              back vertically so the header keeps its height. Both sides grow
+              alike, so the title stays centred. */}
+          <IconButton
+            accessibilityLabel="Back"
+            onPress={() => router.back()}
+            align="start"
+            className="-my-[11px]"
+          >
+            <ArrowLeftIcon size={22} color={INK} />
+          </IconButton>
+          <Text style={{ fontFamily: 'Baloo2-Bold', fontSize: 17, color: INK }}>
+            Customize Bevo
+          </Text>
+          <IconButton
+            accessibilityLabel="Reset"
+            onPress={handleReset}
+            align="end"
+            className="-my-[11px]"
+          >
+            <ArrowClockwiseIcon size={20} color={INK} />
+          </IconButton>
         </View>
-        <Pedestal width={150} />
-      </View>
+      </SafeAreaView>
 
       <View
+        onLayout={(e) => setStageHeight(e.nativeEvent.layout.height)}
         style={{
-          width: 36,
-          height: 4,
-          borderRadius: 2,
-          backgroundColor: DRAG_HANDLE, // theme-exempt: fixed Bevo-world drag-handle indicator
-          alignSelf: 'center',
-          marginTop: 8,
-          marginBottom: 8,
+          flexGrow: 1,
+          flexShrink: 0,
+          flexBasis: STAGE_MIN,
+          backgroundColor: bevoBackgroundColor(draft),
+          overflow: 'hidden',
         }}
-      />
+      >
+        {stageHeight > 0 ? (
+          <>
+            {/* Hung from the top so that everything below the pedestal's upper part
+                runs off the stage, under the panel. */}
+            <View
+              style={{
+                position: 'absolute',
+                left: 0,
+                right: 0,
+                top: Math.round((stageHeight - PANEL_OVERLAP) * 0.17),
+                alignItems: 'center',
+              }}
+            >
+              {/* zIndex keeps Bevo painting over the pedestal where they overlap;
+                  the pedestal is the later sibling and would cover the feet. */}
+              <View style={{ zIndex: 1 }}>
+                <BevoAvatar config={draft} height={bevoHeight} />
+              </View>
+              <Pedestal width={bevoHeight * 0.93} />
+            </View>
+            <BackgroundPicker
+              selected={draft.background ?? 'cream'}
+              onSelect={setBackground}
+              twoColumns={stageHeight - PANEL_OVERLAP < BACKGROUND_COLUMN + 16}
+            />
+          </>
+        ) : null}
+      </View>
 
       <ScrollView
-        contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 16 }}
+        style={{
+          flexGrow: 0,
+          flexShrink: 1,
+          marginTop: -PANEL_OVERLAP,
+          borderTopLeftRadius: PANEL_OVERLAP,
+          borderTopRightRadius: PANEL_OVERLAP,
+          backgroundColor: PANEL_BG,
+        }}
+        contentContainerStyle={{
+          paddingHorizontal: 16,
+          paddingBottom: Math.max(insets.bottom, 16),
+        }}
+        bounces={false}
+        overScrollMode="never"
         showsVerticalScrollIndicator={false}
       >
+        <View
+          style={{
+            width: 84,
+            height: 4,
+            borderRadius: 2,
+            backgroundColor: SWATCH_BORDER,
+            alignSelf: 'center',
+            marginTop: 9,
+            marginBottom: compact ? 10 : 24,
+          }}
+        />
         {/* The tab row sits above the card and overlaps its top border by
             PANEL_BORDER (the card's own border width) so the active tab's
             open bottom edge paints over that border segment — zIndex above
             the card (a plain sibling here) is what makes that overlap render
-            on top instead of getting drawn over by the card. */}
+            on top instead of getting drawn over by the card. It starts past the
+            card's rounded corner, so the outline is unbroken beneath it. */}
         <View
           style={{
             flexDirection: 'row',
             alignItems: 'flex-end',
-            gap: 4,
+            gap: 5,
+            marginLeft: 14,
             marginBottom: -PANEL_BORDER,
             zIndex: 2,
           }}
@@ -530,15 +710,13 @@ export default function CustomizeBevo() {
 
         <View
           style={{
-            backgroundColor: CARD_BG, // theme-exempt: fixed Bevo-world card background
+            backgroundColor: CARD_BG,
             borderWidth: PANEL_BORDER,
-            borderColor: INK, // theme-exempt: fixed Bevo-world card border
-            borderRadius: 20,
-            // Square under the first tab. The tabs start at the panel's left edge,
-            // so a rounded corner here curved away beneath them and left a gap in
-            // the outline.
-            borderTopLeftRadius: 0,
-            padding: 14,
+            borderColor: INK,
+            borderRadius: 14,
+            paddingHorizontal: 18,
+            paddingVertical: compact ? 12 : 18,
+            gap: tileGap,
           }}
         >
           {tab === 'skins' &&
@@ -602,23 +780,31 @@ export default function CustomizeBevo() {
             ))}
         </View>
 
-        <View style={{ flexDirection: 'row', gap: 12, marginTop: 16 }}>
+        <View style={{ flexDirection: 'row', gap: 16, marginTop: compact ? 12 : 16 }}>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Reset"
+            accessibilityState={{ disabled: !canReset }}
+            disabled={!canReset}
             onPress={handleReset}
             style={{
               flex: 1,
-              minHeight: 48,
-              borderRadius: 16,
-              borderWidth: 1,
-              borderColor: TILE_BORDER, // theme-exempt: fixed Bevo-world button border
-              backgroundColor: CARD_BG, // theme-exempt: fixed Bevo-world button background
+              minHeight: 46,
+              borderRadius: 8,
+              borderWidth: 1.5,
+              borderColor: RESET_BORDER,
+              backgroundColor: HEADER_BG,
               alignItems: 'center',
               justifyContent: 'center',
             }}
           >
-            <Text style={{ fontFamily: 'Baloo2-Bold', fontSize: 15, color: TILE_LABEL_TEXT }}>
+            <Text
+              style={{
+                fontFamily: 'Baloo2-Bold',
+                fontSize: 15,
+                color: canReset ? INK : RESET_IDLE_TEXT,
+              }}
+            >
               Reset
             </Text>
           </Pressable>
@@ -628,9 +814,9 @@ export default function CustomizeBevo() {
             onPress={handleDone}
             style={{
               flex: 1,
-              minHeight: 48,
-              borderRadius: 16,
-              backgroundColor: BURNT_ORANGE, // theme-exempt: fixed Bevo-world primary action
+              minHeight: 46,
+              borderRadius: 8,
+              backgroundColor: BURNT_ORANGE,
               alignItems: 'center',
               justifyContent: 'center',
             }}
@@ -639,6 +825,6 @@ export default function CustomizeBevo() {
           </Pressable>
         </View>
       </ScrollView>
-    </SafeAreaView>
+    </View>
   );
 }

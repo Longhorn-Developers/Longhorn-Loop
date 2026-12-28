@@ -72,6 +72,10 @@ module.exports = {
         lhlFillWarm: 'rgb(var(--lhl-fill-warm) / <alpha-value>)',
         lhlSageFill: 'rgb(var(--lhl-sage-fill) / <alpha-value>)',
         lhlSageText: 'rgb(var(--lhl-sage-text) / <alpha-value>)',
+        // The green "You're going!" banner.
+        lhlSuccessFill: 'rgb(var(--lhl-success-fill) / <alpha-value>)',
+        lhlSuccessDisc: 'rgb(var(--lhl-success-disc) / <alpha-value>)',
+        lhlSuccessMark: 'rgb(var(--lhl-success-mark) / <alpha-value>)',
         // Points status tiers (LOOP-379): medal dots and the Gold card fill.
         lhlTierBronze: 'rgb(var(--lhl-tier-bronze) / <alpha-value>)',
         lhlTierSilver: 'rgb(var(--lhl-tier-silver) / <alpha-value>)',

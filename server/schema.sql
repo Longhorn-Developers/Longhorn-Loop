@@ -31,7 +31,10 @@ CREATE TABLE IF NOT EXISTS users (
   ut_eppn TEXT,
   -- 'hidden' keeps the bio from other people until it is changed (LOOP-402,
   -- migration 0060). See shared/moderation.ts.
-  moderation_state TEXT NOT NULL DEFAULT 'visible'
+  moderation_state TEXT NOT NULL DEFAULT 'visible',
+  -- Uploaded picture across the top of the profile (migration 0062). NULL =
+  -- the plain cover band.
+  cover_photo_url TEXT
 );
 CREATE UNIQUE INDEX IF NOT EXISTS idx_users_ut_eppn ON users(ut_eppn);
 

@@ -32,7 +32,7 @@ import { appendImageFile } from '@/app/lib/imageForm';
 import { user as userKeys } from '@/app/lib/queryKeys';
 import { useElevation } from '@/app/lib/elevation';
 import { useThemeColors } from '@/app/lib/themeColors';
-import { DEFAULT_AVATAR_CONFIG, type AvatarConfig } from '@/shared/avatar';
+import { bevoBackgroundColor, DEFAULT_AVATAR_CONFIG, type AvatarConfig } from '@/shared/avatar';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import * as ImagePicker from 'expo-image-picker';
 import { useRouter } from 'expo-router';
@@ -69,9 +69,6 @@ type Pending =
   | { kind: 'bevo'; config: AvatarConfig }
   | { kind: 'remove' }
   | null;
-
-// Same fixed Bevo-world tan as the onboarding screen and AvatarDisplay.
-const BEVO_PREVIEW_BG = '#F2E0BA'; // theme-exempt: fixed Bevo-world preview background
 
 const PREVIEW_SIZE = 160;
 
@@ -286,7 +283,7 @@ export default function EditProfilePicture() {
       return (
         <View
           className="h-full w-full items-center justify-center"
-          style={{ backgroundColor: BEVO_PREVIEW_BG }} // theme-exempt: fixed Bevo-world preview background
+          style={{ backgroundColor: bevoBackgroundColor(pending.config) }}
         >
           <BevoAvatar config={pending.config} crop="head" size={PREVIEW_SIZE} />
         </View>

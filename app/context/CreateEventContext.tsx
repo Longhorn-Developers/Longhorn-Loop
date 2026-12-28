@@ -189,6 +189,11 @@ interface CreateEventContextType {
   occurrences: Occurrence[];
   update: (partial: Partial<CreateEventData>) => void;
   reset: () => void;
+  /**
+   * Whether leaving now would lose anything typed or chosen. Who is posting
+   * doesn't count: step 1 can fill it in by itself, and it is one tap to redo.
+   */
+  hasProgress: boolean;
   /** Index into CREATE_EVENT_STEPS of the step currently shown. */
   stepIndex: number;
   step: CreateEventScreen;
@@ -263,6 +268,7 @@ const CreateEventContext = createContext<CreateEventContextType>({
   occurrences: [],
   update: () => {},
   reset: () => {},
+  hasProgress: false,
   stepIndex: 0,
   step: CREATE_EVENT_STEPS[0],
   goNext: () => {},
@@ -368,6 +374,7 @@ export function CreateEventProvider({ children }: { children: React.ReactNode })
         occurrences,
         update,
         reset,
+        hasProgress: JSON.stringify({ ...data, poster: null }) !== JSON.stringify(DEFAULT_DATA),
         stepIndex,
         step: CREATE_EVENT_SCREENS[stepIndex],
         goNext,

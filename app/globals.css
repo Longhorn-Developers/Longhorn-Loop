@@ -149,6 +149,11 @@
      on sage fill is ~6.4:1. */
   --lhl-sage-fill: 228 235 221; /* #E4EBDD */
   --lhl-sage-text: 62 91 59; /* #3E5B3B */
+  /* The "You're going!" banner (Figma "Confirmation Modal (Small)"): fill, the
+     disc on it, and the tick on the disc. Ink on the fill is ~18:1. */
+  --lhl-success-fill: 233 253 226; /* #E9FDE2 */
+  --lhl-success-disc: 153 228 145; /* #99E491 */
+  --lhl-success-mark: 12 97 16; /* #0C6110 */
   /* Points status tiers (LOOP-379 / LOOP-380, Points & Status 10463:42475):
      the medal dot beside each tier name, and the Gold card's fill. Bronze's
      card is lhlBrandTint and Silver's lhlDivider (#D2DEE0), both already
@@ -233,6 +238,10 @@
   /* A deep moss under a pale sage, the light pair inverted; ~7:1. */
   --lhl-sage-fill: 38 53 43; /* #26352B */
   --lhl-sage-text: 163 196 156; /* #A3C49C */
+  /* The banner has no dark frame in the Figma: the same green, taken down. */
+  --lhl-success-fill: 30 58 36; /* #1E3A24 */
+  --lhl-success-disc: 47 107 56; /* #2F6B38 */
+  --lhl-success-mark: 211 247 205; /* #D3F7CD */
   /* Medals a step brighter so they hold on the dark card; the gold fill a
      deep ochre that keeps ink text above 7:1. */
   --lhl-tier-bronze: 224 138 69; /* #E08A45 */

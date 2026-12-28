@@ -75,6 +75,7 @@ import {
   type ViewStyle,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useTabBarOverlap } from '@/app/lib/glassTabBar';
 import { MIN_TAP_TARGET, hitSlopFor } from '@/app/lib/sizing';
 import { MOTION } from '@/app/lib/motion';
 import Animated, {
@@ -372,6 +373,12 @@ export default function EventDetailScreen() {
   const elevation = useElevation();
   const styles = useMemo(() => makeStyles(colors, elevation), [colors, elevation]);
   const insets = useSafeAreaInsets();
+  // Space under the Save / RSVP buttons. When the floating glass tab bar covers
+  // the screen, insets.bottom ends exactly at the bar's top edge, so without the
+  // extra 12 the buttons sat right on it. Elsewhere the inset is only the home
+  // indicator, which already leaves room.
+  const tabBarOverlap = useTabBarOverlap();
+  const barInset = tabBarOverlap > 0 ? tabBarOverlap + 12 : Math.max(insets.bottom, 12);
   // `src` is the view-source hint (LOOP-376): which entry point opened this
   // screen, for the host org's "Where they found you". See eventHref.
   const { id, src } = useLocalSearchParams<{ id: string; src?: string }>();
@@ -832,9 +839,7 @@ export default function EventDetailScreen() {
         // +68 clears the check-in strip when it's showing (file header): its
         // 12pt top pad + 44pt buttons, plus 12 of breathing room (was 52 when
         // the buttons were 28).
-        contentContainerStyle={{
-          paddingBottom: 108 + (showCheckinStrip ? 68 : 0) + Math.max(insets.bottom, 12),
-        }}
+        // The padding itself is on the sheet (SHEET_OVERHANG), not here.
       >
         {/* Flat hero, as in the redesign (was a two-layer gradient). segmentTrack is
             the warm grey the design shows behind the flyer in either theme. */}
@@ -927,7 +932,15 @@ export default function EventDetailScreen() {
           </View>
         </SafeAreaView>
 
-        <View style={styles.sheet}>
+        <View
+          style={[
+            styles.sheet,
+            {
+              paddingBottom: 108 + (showCheckinStrip ? 68 : 0) + barInset + SHEET_OVERHANG,
+              marginBottom: -SHEET_OVERHANG,
+            },
+          ]}
+        >
           {held ? (
             <View className="mb-[16px] gap-[4px] rounded-[10px] bg-lhlBrandSoft p-[12px]">
               <Text className="font-roboto-semibold text-[14px] text-lhlInk">{held.title}</Text>
@@ -1055,7 +1068,7 @@ export default function EventDetailScreen() {
         and RSVP button". Now there is one: clear the indicator where there is one,
         fall back to 12 where there isn't.
       */}
-      <View style={[styles.actionBarWrapper, { paddingBottom: Math.max(insets.bottom, 12) }]}>
+      <View style={[styles.actionBarWrapper, { paddingBottom: barInset }]}>
         {showCheckinStrip ? (
           // Buttons at CONTROL_HEIGHT.default (app/lib/sizing.ts). The strip
           // was a fixed 40 with a 12 top pad, which drew them 28 tall.
@@ -1176,7 +1189,7 @@ export default function EventDetailScreen() {
       />
 
       {/* Sits above the bottom action bar. */}
-      <FadingNotice message={shareNotice} onHide={clearShareNotice} bottom={96} />
+      <FadingNotice message={shareNotice} onHide={clearShareNotice} bottom={barInset + 84} />
 
       {event.image_url ? (
         <FlyerFullscreenModal
@@ -1210,6 +1223,14 @@ export default function EventDetailScreen() {
 
 /** Space above the poster for the hero's button row: top 12 + 40 tall + 12 gap. */
 const HERO_BUTTON_ROW = 12 + 40 + 12;
+
+/**
+ * How far the sheet is drawn past the end of the scroll content. The sheet used
+ * to end above the RSVP bar, and its bottom edge and shadow showed as a line
+ * across the page. Now it runs behind the bar, and this much further, so
+ * pulling the page up past its end (iOS bounce) doesn't uncover the edge either.
+ */
+const SHEET_OVERHANG = 400;
 
 const makeStyles = (c: ThemeColors, elevation: Elevation) => ({
   // Bare arrow on the hero, no disc behind it, as in the redesign.

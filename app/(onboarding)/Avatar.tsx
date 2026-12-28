@@ -32,17 +32,13 @@ import { useRouter } from 'expo-router';
 import { CaretRightIcon, ImageIcon, TrashIcon, UploadSimpleIcon } from 'phosphor-react-native';
 import React, { useState } from 'react';
 import { ActionSheetIOS, Alert, Image, Platform, Pressable, Text, View } from 'react-native';
+import { bevoBackgroundColor } from '@/shared/avatar';
 
 interface PickedPhoto {
   uri: string;
   name: string | null;
   mimeType: string | null;
 }
-
-// Matches BEVO_PALETTE_COLORS.beige / the Customize Bevo preview panel — the
-// warm tan the confirmed-Bevo circle sits on in the Figma frame, deliberately
-// fixed rather than themed (part of the Bevo illustration world).
-const BEVO_PREVIEW_BG = '#F2E0BA'; // theme-exempt: fixed Bevo-world preview background
 
 function OptionRow({
   icon,
@@ -230,7 +226,7 @@ export default function AddProfilePicture() {
           ) : pendingBevo ? (
             <View
               className="h-full w-full items-center justify-center"
-              style={{ backgroundColor: BEVO_PREVIEW_BG }} // theme-exempt: fixed Bevo-world preview background
+              style={{ backgroundColor: bevoBackgroundColor(pendingBevo) }}
             >
               <BevoAvatar config={pendingBevo} crop="head" size={160} />
             </View>

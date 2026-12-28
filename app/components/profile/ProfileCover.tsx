@@ -25,8 +25,11 @@
 
 import { PreviewableAvatar, type PhotoPreviewSource } from '@/app/components/PhotoPreview';
 import { MIN_TAP_TARGET } from '@/app/lib/tapTarget';
+import { useThemeColors, withAlpha } from '@/app/lib/themeColors';
+import { Image } from 'expo-image';
+import { LinearGradient } from 'expo-linear-gradient';
 import React from 'react';
-import { Pressable, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 /** Cover height below the safe-area inset: 165 in the frame, minus its 62 inset. */
@@ -40,6 +43,8 @@ const CONTROL_CENTER_BELOW_INSET = 24.5;
 const CONTROL_DISC = 33;
 
 export interface ProfileCoverProps {
+  /** The person's own cover photo; without one the plain band shows. */
+  photoUrl?: string | null;
   /** The avatar graphic. Wrapped here in the circular frame. */
   avatar: React.ReactNode;
   /**
@@ -54,14 +59,40 @@ export interface ProfileCoverProps {
   right?: React.ReactNode;
 }
 
-export default function ProfileCover({ avatar, preview, left, right }: ProfileCoverProps) {
+export default function ProfileCover({
+  photoUrl,
+  avatar,
+  preview,
+  left,
+  right,
+}: ProfileCoverProps) {
   const insets = useSafeAreaInsets();
+  const colors = useThemeColors();
   const coverHeight = insets.top + COVER_BELOW_INSET;
   const controlTop = insets.top + CONTROL_CENTER_BELOW_INSET - MIN_TAP_TARGET / 2;
 
   return (
     <View>
-      <View className="w-full bg-lhlCover" style={{ height: coverHeight }} />
+      <View className="w-full overflow-hidden bg-lhlCover" style={{ height: coverHeight }}>
+        {photoUrl ? (
+          <>
+            <Image
+              accessible={false}
+              source={{ uri: photoUrl }}
+              style={StyleSheet.absoluteFill}
+              contentFit="cover"
+              transition={150}
+            />
+            {/* The clock and battery are drawn over the photo in the theme's own
+                ink, so the page colour is faded in behind them. */}
+            <LinearGradient
+              pointerEvents="none"
+              colors={[withAlpha(colors.background, 0.7), withAlpha(colors.background, 0)]}
+              style={{ position: 'absolute', top: 0, left: 0, right: 0, height: insets.top + 16 }}
+            />
+          </>
+        ) : null}
+      </View>
 
       {left ? (
         <View className="absolute left-[14px]" style={{ top: controlTop }}>

@@ -48,11 +48,33 @@ export type BevoHat = 'none' | 'cap' | 'headphones' | 'topHat' | 'cowboyHat' | '
 
 export const BEVO_HATS = ['none', 'cap', 'headphones', 'topHat', 'cowboyHat', 'ribbon'] as const;
 
+// What Bevo stands in front of in a profile picture. The colours are the row of
+// circles beside Bevo in the original "Customize Bevo" design; 'cream' is the tan
+// every Bevo picture had before this could be chosen.
+export type BevoBackground = 'cream' | 'sky' | 'pink' | 'mint' | 'grey';
+
+export const BEVO_BACKGROUNDS = ['cream', 'sky', 'pink', 'mint', 'grey'] as const;
+
+export const BEVO_BACKGROUND_COLORS: Record<BevoBackground, string> = {
+  cream: '#F2E0BA',
+  sky: '#C5EFEF',
+  pink: '#FDD2FA',
+  mint: '#CFFFDA',
+  grey: '#A4A4A4',
+};
+
 /** A fully-described avatar. Serialized to JSON in `users.avatar_config`. */
 export interface AvatarConfig {
   palette: BevoPalette;
   pattern?: BevoPattern;
   hat?: BevoHat;
+  /** Missing on avatars saved before backgrounds existed: read it as 'cream'. */
+  background?: BevoBackground;
+}
+
+/** The colour to paint behind a Bevo picture. */
+export function bevoBackgroundColor(config: AvatarConfig): string {
+  return BEVO_BACKGROUND_COLORS[config.background ?? 'cream'];
 }
 
 /** The starter Bevo shown before a user customizes. */
@@ -60,6 +82,7 @@ export const DEFAULT_AVATAR_CONFIG: AvatarConfig = {
   palette: 'orange',
   pattern: 'none',
   hat: 'none',
+  background: 'cream',
 };
 
 function isPalette(v: unknown): v is BevoPalette {
@@ -98,7 +121,11 @@ export function normalizeAvatarConfig(raw: unknown): AvatarConfig {
   const pattern = inList(BEVO_PATTERNS, candidate.pattern) ? candidate.pattern : 'none';
   const hat = inList(BEVO_HATS, candidate.hat) ? candidate.hat : 'none';
 
-  return { palette, pattern, hat };
+  const background = inList(BEVO_BACKGROUNDS, candidate.background)
+    ? candidate.background
+    : 'cream';
+
+  return { palette, pattern, hat, background };
 }
 
 /**

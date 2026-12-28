@@ -13,7 +13,7 @@
 
 import BevoAvatar from '@/app/components/avatar/BevoAvatar';
 import { getAvatarSource } from '@/app/components/profile/AvatarPickerModal';
-import type { AvatarConfig } from '@/shared/avatar';
+import { bevoBackgroundColor, type AvatarConfig } from '@/shared/avatar';
 import React from 'react';
 import { Image, View } from 'react-native';
 
@@ -22,12 +22,6 @@ export interface AvatarFields {
   avatar_config?: AvatarConfig | null;
   profile_photo_url?: string | null;
 }
-
-// Matches BEVO_PALETTE_COLORS.beige and the Customize Bevo preview panel —
-// the warm tan a rendered Bevo sits on in every Figma frame that shows one.
-// Fixed rather than themed: part of the Bevo illustration world, not app UI
-// chrome (same reasoning as BevoAvatarBadge's background).
-export const BEVO_PREVIEW_BG = '#F2E0BA'; // theme-exempt: fixed Bevo-world preview background
 
 /** True when there's anything to render — lets callers gate their own fallback (e.g. an initial letter). */
 export function hasAvatar(user: AvatarFields): boolean {
@@ -60,7 +54,7 @@ export function AvatarDisplay({ user, size }: { user: AvatarFields; size: number
           width: size,
           height: size,
           overflow: 'hidden',
-          backgroundColor: BEVO_PREVIEW_BG,
+          backgroundColor: bevoBackgroundColor(user.avatar_config),
         }}
       >
         {/* The head crop (LOOP-287): the whole head, horns and anything worn on it

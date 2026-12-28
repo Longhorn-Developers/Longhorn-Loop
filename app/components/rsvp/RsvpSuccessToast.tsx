@@ -1,7 +1,10 @@
-// "You're going!" toast shown after a successful RSVP.
+// "You're going!" banner shown after a successful RSVP.
 // Auto-dismisses after 3 seconds. X button dismisses early.
+//
+// Figma "Confirmation Modal (Small)" (10236:36889): 389 x 61 green banner, a
+// 35pt disc with a tick, a 16pt title over one 14pt line.
 
-import CelebrationIcon from '@/assets/images/celebration.svg';
+import CheckmarkIcon from '@/assets/images/checkmark.svg';
 import XCloseIcon from '@/assets/images/x-close.svg';
 import { type Elevation, useElevation } from '@/app/lib/elevation';
 import type { ThemeColors } from '@/app/lib/themeColors';
@@ -12,6 +15,7 @@ import { useAnimatedValue } from '@/app/lib/useAnimatedValue';
 import React, { useEffect, useMemo } from 'react';
 import { Animated, Easing, Pressable, Text, View } from 'react-native';
 import { motionMs, useReduceMotion } from '@/app/lib/motion';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 interface RsvpSuccessToastProps {
   visible: boolean;
@@ -28,6 +32,7 @@ export default function RsvpSuccessToast({ visible, eventTitle, onClose }: RsvpS
   const opacity = useAnimatedValue(0);
   const translateY = useAnimatedValue(20);
   const reduceMotion = useReduceMotion();
+  const insets = useSafeAreaInsets();
 
   useEffect(() => {
     if (!visible) return;
@@ -70,12 +75,22 @@ export default function RsvpSuccessToast({ visible, eventTitle, onClose }: RsvpS
       style={[
         styles.wrapper,
         {
+          top: Math.max(insets.top, 12),
           opacity,
           transform: [{ translateY }],
         },
       ]}
     >
-      <View style={styles.card}>
+      <View style={styles.card} accessibilityLiveRegion="polite">
+        <View style={styles.disc}>
+          <CheckmarkIcon width={26} height={26} color={colors.successMark} />
+        </View>
+        <View style={styles.text}>
+          <Text style={styles.headline}>You&rsquo;re going!</Text>
+          <Text numberOfLines={1} style={styles.body}>
+            RSVP&rsquo;d to &ldquo;{eventTitle}&rdquo;
+          </Text>
+        </View>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Close"
@@ -84,83 +99,61 @@ export default function RsvpSuccessToast({ visible, eventTitle, onClose }: RsvpS
         >
           <XCloseIcon width={14} height={15} color={colors.inkSecondary} />
         </Pressable>
-
-        <View style={styles.headlineRow}>
-          <Text style={styles.headline}>You&rsquo;re going!</Text>
-          <View style={{ marginLeft: 6 }}>
-            <CelebrationIcon width={26} height={26} />
-          </View>
-        </View>
-
-        <Text style={styles.body}>You&rsquo;re RSVP&rsquo;d to &ldquo;{eventTitle}&rdquo;.</Text>
-
-        <Text style={styles.subtext}>
-          You&rsquo;ll receive notifications if there are updates, reminders, or important changes
-          before the event.
-        </Text>
       </View>
     </Animated.View>
   );
 }
 
 const makeStyles = (c: ThemeColors, elevation: Elevation) => ({
+  // The 61pt banner is nearly the full width of the 402pt frame: 6 a side.
+  // `top` is set at render time, from the safe area.
   wrapper: {
     position: 'absolute' as const,
-    left: 16,
-    right: 16,
-    top: 60,
+    left: 6,
+    right: 6,
     zIndex: 100,
   },
   card: {
-    // The card surface, not the brandSoft orange tint: the Figma toast is
-    // white (LOOP-270 bug bash). Follows dark mode like every other card.
-    backgroundColor: c.surface,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: c.border,
-    paddingHorizontal: 18,
-    paddingTop: 16,
-    paddingBottom: 18,
+    minHeight: 61,
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    gap: 16,
+    backgroundColor: c.successFill,
+    borderRadius: 16,
+    paddingLeft: 12,
+    paddingRight: 2,
+    paddingVertical: 8,
     // floating: a toast over whatever is scrolling underneath.
     ...elevation.floating,
   },
-  // A 44 box (app/lib/sizing.ts) on the same centre the old 28pt box had
-  // (12 down, 14 in), so the cross doesn't move and no slop is needed.
-  closeButton: {
-    position: 'absolute' as const,
-    top: 4,
-    right: 6,
-    width: MIN_TAP_TARGET,
-    height: MIN_TAP_TARGET,
-    // Drawn first, so lift it over the headline its box now overlaps.
-    zIndex: 1,
+  disc: {
+    width: 35,
+    height: 35,
+    borderRadius: 17.5,
+    backgroundColor: c.successDisc,
     alignItems: 'center' as const,
     justifyContent: 'center' as const,
   },
-  headlineRow: {
-    flexDirection: 'row' as const,
+  text: { flex: 1 },
+  // A 44 box (app/lib/sizing.ts) around the 14pt cross.
+  closeButton: {
+    width: MIN_TAP_TARGET,
+    height: MIN_TAP_TARGET,
     alignItems: 'center' as const,
-    marginBottom: 8,
-    paddingRight: 28,
+    justifyContent: 'center' as const,
   },
   headline: {
     // A family, not fontWeight: a bare weight renders in the system font
     // (see typography.ts).
-    fontFamily: FONT.bold,
-    fontSize: 20,
+    fontFamily: FONT.semibold,
+    fontSize: 16,
+    lineHeight: 19,
     color: c.ink,
   },
   body: {
     fontFamily: FONT.regular,
-    fontSize: 16,
-    color: c.ink,
-    lineHeight: 22,
-    marginBottom: 12,
-  },
-  subtext: {
-    fontFamily: FONT.regular,
-    fontSize: 13,
+    fontSize: 14,
+    lineHeight: 19,
     color: c.inkSecondary,
-    lineHeight: 18,
   },
 });

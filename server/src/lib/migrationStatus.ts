@@ -88,6 +88,7 @@ export const EXPECTED_MIGRATIONS: readonly string[] = [
   '0058_add_moderation_checks.sql',
   '0059_add_moderation_state.sql',
   '0060_add_report_reviews.sql',
+  '0062_add_user_cover_photo.sql',
 ];
 
 export type MigrationStatus =

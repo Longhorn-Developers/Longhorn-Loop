@@ -37,13 +37,17 @@ export const TYPE = {
   pageTitle: { fontFamily: FONT.bold, fontSize: 32, lineHeight: 38 },
   /**
    * The "why this row is here" line above a section ("Because You Picked").
-   * colors.accent. 15 is iOS's subheadline; 11 and 13 both read as fine print.
+   * colors.accent. The Figma draws 11; 12 is this scale's smallest size.
    */
-  sectionEyebrow: { fontFamily: FONT.medium, fontSize: 15 },
-  /** A section's name, uppercased. colors.ink. 22 is iOS's title-2. */
-  sectionTitle: { fontFamily: FONT.bold, fontSize: 22, letterSpacing: 0.3 },
+  sectionEyebrow: { fontFamily: FONT.medium, fontSize: 12 },
+  /**
+   * A section's name, uppercased. colors.ink. 16 is the Figma's size, and the
+   * largest that fits "TECHNOLOGY & INNOVATION" beside "See all" on a 375pt
+   * phone; at 22 the long bucket names were cut off.
+   */
+  sectionTitle: { fontFamily: FONT.bold, fontSize: 16, letterSpacing: 0.3 },
   /** "See all", and other text links in a header row. colors.accent. */
-  sectionLink: { fontFamily: FONT.medium, fontSize: 15 },
+  sectionLink: { fontFamily: FONT.medium, fontSize: 13 },
   /** Name of an event, org or row in a list or card. colors.ink. */
   cardTitle: { fontFamily: FONT.semibold, fontSize: 16 },
   /** Supporting line under a title (date, place, description). colors.inkSecondary. */
