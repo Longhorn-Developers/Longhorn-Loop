@@ -60,9 +60,10 @@ export type CreateStepHeaderVariant = 'kept' | 'refreshed' | 'review';
  * left and vertically centred in the 29pt row. The asset points right, so it
  * is rotated here the same way.
  *
- * Step 1 draws the arrow too, but has nothing behind it. It keeps the 15pt
- * slot empty rather than collapsing it, so "Create an Event" sits at exactly
- * the same x on every step instead of jumping 29pt when you reach step 2.
+ * Step 1 has nothing behind it, so it draws no arrow and the title starts at the
+ * left edge, in line with "STEP 1 OF 5" below and with the titles on Explore and
+ * Orgs. An empty arrow slot there read as a mistake. From step 2 the title sits
+ * at x=29, after the arrow.
  */
 function HeaderRow({ onBack, busy }: { onBack: (() => void) | null; busy: boolean }) {
   const colors = useThemeColors();
@@ -94,9 +95,7 @@ function HeaderRow({ onBack, busy }: { onBack: (() => void) | null; busy: boolea
             />
           </View>
         </IconButton>
-      ) : (
-        <View className="w-[15px]" />
-      )}
+      ) : null}
       <Text
         accessibilityRole="header"
         // Shrinks rather than running into Cancel on a narrow phone or with
@@ -106,7 +105,7 @@ function HeaderRow({ onBack, busy }: { onBack: (() => void) | null; busy: boolea
         minimumFontScale={0.6}
         style={TYPE.pageTitle}
         // 14 = 29 (title x) - 15 (arrow width).
-        className="ml-[14px] shrink text-lhlInk"
+        className={`shrink text-lhlInk ${onBack ? 'ml-[14px]' : ''}`}
       >
         Create an Event
       </Text>
