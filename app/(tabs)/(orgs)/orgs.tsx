@@ -105,6 +105,7 @@ export default function OrgsScreen() {
                 ]}
                 value={tab}
                 onChange={onToggle}
+                highlight
               />
             </View>
 

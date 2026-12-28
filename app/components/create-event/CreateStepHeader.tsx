@@ -21,13 +21,16 @@
 //               the bar would start -- Review is not a numbered step.
 //
 // Font sizes are inferred from those boxes (Figma box height ~= line height)
-// and matched to the existing wizard where that was ambiguous: the header
-// title stays the 19pt it always was, the eyebrow the 12pt it always was.
+// and matched to the existing wizard where that was ambiguous: the eyebrow stays
+// the 12pt it always was. The one deliberate departure is "Create an Event": it is
+// TYPE.pageTitle (32pt), like Explore and Organizations, so every tab opens with
+// the same size title. Its row is 38 tall for that, where the Figma's is 29.
 
 import * as haptics from '@/app/lib/haptics';
 import { useCreateEvent, CREATE_EVENT_STEPS } from '@/app/context/CreateEventContext';
 import StepIndicator from '@/app/components/create-event/StepIndicator';
 import { useThemeColors } from '@/app/lib/themeColors';
+import { TYPE } from '@/app/lib/typography';
 import IconButton from '@/app/components/buttons/IconButton';
 import ArrowIcon from '@/assets/images/arrow-back.svg';
 import CancelCreateButton from '@/app/components/create-event/CancelCreateButton';
@@ -64,12 +67,12 @@ export type CreateStepHeaderVariant = 'kept' | 'refreshed' | 'review';
 function HeaderRow({ onBack, busy }: { onBack: (() => void) | null; busy: boolean }) {
   const colors = useThemeColors();
   return (
-    <View className="h-[29px] flex-row items-center">
+    <View className="h-[38px] flex-row items-center">
       {onBack ? (
         // A 44 box (app/lib/sizing.ts) instead of a slop-padded 15pt slot:
-        // Android drops the part of a hitSlop outside the 29pt row. The
-        // negative margins give back exactly the 15 x 29 the frame measures,
-        // so "Create an Event" stays at x=29.
+        // Android drops the part of a hitSlop outside the row. The negative
+        // margins give back exactly the 15 x 38 the slot measures, so "Create an
+        // Event" stays at x=29.
         <IconButton
           accessibilityLabel="Go back"
           onPress={() => {
@@ -77,7 +80,7 @@ function HeaderRow({ onBack, busy }: { onBack: (() => void) | null; busy: boolea
             onBack();
           }}
           align="start"
-          className="-my-[7.5px] -mr-[29px]"
+          className="-my-[3px] -mr-[29px]"
         >
           <View
             style={{ width: ARROW_SIZE, height: ARROW_SIZE }}
@@ -96,8 +99,14 @@ function HeaderRow({ onBack, busy }: { onBack: (() => void) | null; busy: boolea
       )}
       <Text
         accessibilityRole="header"
+        // Shrinks rather than running into Cancel on a narrow phone or with
+        // larger text switched on.
+        numberOfLines={1}
+        adjustsFontSizeToFit
+        minimumFontScale={0.6}
+        style={TYPE.pageTitle}
         // 14 = 29 (title x) - 15 (arrow width).
-        className="ml-[14px] font-roboto-semibold text-[19px] leading-[29px] tracking-[-0.5px] text-lhlInk"
+        className="ml-[14px] shrink text-lhlInk"
       >
         Create an Event
       </Text>
