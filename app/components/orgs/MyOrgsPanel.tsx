@@ -77,6 +77,7 @@ import {
 import { api } from '@/app/lib/api';
 import { useElevation } from '@/app/lib/elevation';
 import { org as orgKeys, user as userKeys } from '@/app/lib/queryKeys';
+import { useOpenRegisterOrg, useRunsNoOrg } from '@/app/lib/registerOrg';
 import { distanceMeters, walkMinutesFor } from '@/app/lib/useEventLocation';
 import { useGoingEventIds } from '@/app/lib/useGoingEventIds';
 import OpenLinkModal, { useOpenLinkGuard } from '@/app/components/modals/OpenLinkModal';
@@ -532,6 +533,8 @@ export default function MyOrgsPanel({
   onDiscover: () => void;
 }) {
   const elevation = useElevation();
+  const runsNoOrg = useRunsNoOrg(token);
+  const openRegister = useOpenRegisterOrg();
   const router = useRouter();
   const colors = useThemeColors();
   const [filter, setFilter] = useState<OrgFilter>('all');
@@ -626,6 +629,18 @@ export default function MyOrgsPanel({
             Discover orgs
           </Text>
         </Pressable>
+        {runsNoOrg ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Run an org? Register it"
+            onPress={() => openRegister()}
+            className="mt-[4px] min-h-tap items-center justify-center"
+          >
+            <Text className="font-roboto text-center text-control text-lhlSecondaryTextGrey">
+              Run an org? <Text className="font-roboto-semibold text-lhlAccent">Register it</Text>
+            </Text>
+          </Pressable>
+        ) : null}
       </View>
     );
   }

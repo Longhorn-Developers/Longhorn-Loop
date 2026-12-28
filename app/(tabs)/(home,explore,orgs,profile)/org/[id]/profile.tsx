@@ -60,7 +60,9 @@
 import type { ApiEvent } from '@/app/components/EventCard';
 import { PreviewableAvatar } from '@/app/components/PhotoPreview';
 import SettingsDrawer from '@/app/components/SettingsDrawer';
+import ClaimOrgCard from '@/app/components/org/ClaimOrgCard';
 import OfficerSummaryCard from '@/app/components/org/OfficerSummaryCard';
+import { useOpenRegisterOrg } from '@/app/lib/registerOrg';
 import OrgActionSheet from '@/app/components/org/OrgActionSheet';
 import MemberQuickActions from '@/app/components/org/MemberQuickActions';
 import PointsStatusCard from '@/app/components/org/points/PointsStatusCard';
@@ -408,6 +410,10 @@ export default function PublicOrgProfileScreen() {
   const data = profileQuery.data;
   const org = data?.org;
   const isFollowing = data?.is_following ?? false;
+  const openRegister = useOpenRegisterOrg();
+  // Unclaimed: the same test the server's claim check makes. `leadership` is absent
+  // from an older Worker, which reads as "unknown" and keeps the card hidden.
+  const isUnclaimed = !!token && !!org && !org.verified && data?.leadership?.length === 0;
   const isTeam = !!data?.is_member;
   const isMemberOrTeam = isTeam || data?.membership?.state === 'member';
   // The member's points (LOOP-380). Only asked of members and officers --
@@ -904,6 +910,12 @@ export default function PublicOrgProfileScreen() {
               <Text className="font-roboto mt-[8px] text-[12px] text-lhlDestructiveRed">
                 {actionError}
               </Text>
+            ) : null}
+
+            {isUnclaimed && org ? (
+              <View className="mt-[16px]">
+                <ClaimOrgCard onPress={() => openRegister({ org })} />
+              </View>
             ) : null}
 
             {/* --- Officer summary (10463:39258): the viewer's role and what is

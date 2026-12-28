@@ -15,6 +15,15 @@
 // still work as a deep link into a pre-selected org — see deepLinkedOrg's
 // definition — so nothing that pointed here before is broken.
 //
+// Where people come from, and how each way ends (app/lib/registerOrg.ts):
+//   - an org's own page  -> ?org=&name=&category=&picture=, so the org is already
+//                           picked and only the email is left to type
+//   - Create             -> ?from=create; success goes back to the event with the
+//                           org selected
+//   - Orgs, Settings     -> no params, search first
+// Skipping always goes back to wherever they were. Every exit used to land on
+// Settings, which made no sense from anywhere else.
+//
 // The states the two tickets name, and where they are below:
 //   - inactive button   -> Send Email / Verify stay outline-styled and disabled
 //                          until every field on the step is valid
@@ -28,8 +37,9 @@
 //                          two cases: no contact email on file at all, vs one
 //                          on file that doesn't match.
 //   - success           -> "Thank you for verifying!" + verified-now copy +
-//                          Exit. The org is verified on the spot (LOOP-242);
-//                          there is no review queue behind this screen.
+//                          the next step (console, or an event). The org is
+//                          verified on the spot (LOOP-242); there is no review
+//                          queue behind this screen.
 //
 // Generic UT email verification is still LOOP-134 and still not wired here.
 
@@ -40,6 +50,7 @@ import TextInputField from '@/app/components/inputs/TextInputField';
 import { useOnboarding } from '@/app/context/OnboardingContext';
 import { ApiError, api } from '@/app/lib/api';
 import { useElevation } from '@/app/lib/elevation';
+import { useOpenInTabs } from '@/app/lib/openInTabs';
 import { org as orgKeys } from '@/app/lib/queryKeys';
 import { useThemeColors } from '@/app/lib/themeColors';
 import LhlSearchIcon from '@/assets/icons/LhlSearchIcon';
@@ -49,6 +60,7 @@ import {
   ORG_EMAIL_MISMATCH,
   ORG_EMAIL_NOT_ON_FILE,
   ORG_SEARCH_MIN_QUERY,
+  isOrgCategory,
   type OrgClaimState,
 } from '@/shared/orgRegistration';
 import { isAllowedUTEmail } from '@/shared/utEmail';
@@ -159,7 +171,15 @@ export default function OrgRegisterScreen() {
   const colors = useThemeColors();
   const router = useRouter();
   const queryClient = useQueryClient();
-  const params = useLocalSearchParams<{ org?: string; name?: string }>();
+  const params = useLocalSearchParams<{
+    org?: string;
+    name?: string;
+    category?: string;
+    picture?: string;
+    from?: string;
+  }>();
+  const fromCreate = params.from === 'create';
+  const openInTabs = useOpenInTabs();
   const { data: onboarding } = useOnboarding();
   const token = onboarding.token || null;
 
@@ -167,8 +187,7 @@ export default function OrgRegisterScreen() {
 
   // --- form step state ----------------------------------------------------
   //
-  // Deep-link entry (?org=&name=). We only have the two values the caller
-  // passed, so claim state is unknown and assumed claimable; the 409 from
+  // Deep-link entry (?org=&name=...). We only have what the caller passed, so claim state is unknown and assumed claimable; the 409 from
   // /register/verify-president is the backstop. Searching for it here to learn
   // its real state would trade a guaranteed request for a rare one.
   //
@@ -180,19 +199,17 @@ export default function OrgRegisterScreen() {
       ? {
           id: Number(params.org),
           name: params.name ?? 'your organization',
-          profile_picture: null,
-          category: null,
+          profile_picture: params.picture ?? null,
+          category: isOrgCategory(params.category) ? params.category : null,
           verified: false,
           claim_state: 'available',
           claimable: true,
         }
       : null;
 
-  // The field shows the deep-linked name too, or it reads as empty next to an
-  // avatar that says otherwise.
-  const [query, setQuery] = useState(deepLinkedOrg?.name ?? '');
+  const [query, setQuery] = useState('');
   const [selectedOrg, setSelectedOrg] = useState<OrgSearchResult | null>(deepLinkedOrg);
-  const [category, setCategory] = useState('');
+  const [category, setCategory] = useState(deepLinkedOrg?.category ?? '');
   const [categoryOpen, setCategoryOpen] = useState(false);
   const [email, setEmail] = useState('');
 
@@ -218,6 +235,8 @@ export default function OrgRegisterScreen() {
   >(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [refreshNote, setRefreshNote] = useState<string | null>(null);
+  // "I can't open that inbox": the same panel, before a failed attempt.
+  const [helpOpen, setHelpOpen] = useState(false);
 
   const codeValue = code.join('');
 
@@ -270,17 +289,22 @@ export default function OrgRegisterScreen() {
 
   const pickOrg = (org: OrgSearchResult) => {
     setSelectedOrg(org);
-    setQuery(org.name);
     setError(null);
     // An org that already carries a category prefills it — the claimant is
-    // confirming what we know rather than retyping it.
-    if (org.category) setCategory(org.category);
+    // confirming what we know rather than retyping it. One without clears it, so
+    // the previous pick's category isn't sent for this org.
+    setCategory(isOrgCategory(org.category) ? org.category : '');
   };
 
-  const clearOrg = (text: string) => {
+  // "Change": back to the search, with everything said about the old org gone.
+  const changeOrg = () => {
     setSelectedOrg(null);
-    setQuery(text);
+    setCategory('');
+    setCategoryOpen(false);
     setError(null);
+    setEmailFailure(null);
+    setRefreshNote(null);
+    setHelpOpen(false);
   };
 
   // "Skip for now" — the acceptance criteria's escape hatch. Less load-bearing
@@ -288,10 +312,13 @@ export default function OrgRegisterScreen() {
   // effect of event ingestion, so an org that had never posted an event simply
   // could not be found here. The directory scrape means most orgs are now
   // present, and this is the exit for the ones that genuinely aren't — no
-  // HornsLink page, or one created since the last sync. Leaving on /settings
-  // rather than deeper into the flow, because there is nothing further to do
-  // without an org.
-  const skipForNow = () => router.replace('/settings');
+  // HornsLink page, or one created since the last sync. It goes
+  // back to wherever they came from; /settings only when a deep link opened this
+  // screen with nothing underneath.
+  const skipForNow = () => {
+    if (router.canGoBack()) router.back();
+    else router.replace('/settings');
+  };
 
   const sendEmail = async () => {
     if (!isFormValid || isSubmitting || !selectedOrg) return;
@@ -340,7 +367,7 @@ export default function OrgRegisterScreen() {
         // code is still the thing that decides.
         setError(null);
         setEmailFailure(null);
-        setRefreshNote('Found a contact email on HornsLink. Try sending the code again.');
+        setRefreshNote('Found a contact email on HornsLink. Enter it above and send the code.');
       } else if (res.reason === 'NO_SLUG') {
         setRefreshNote(
           'We don’t have a HornsLink page on file for this organization yet. It’ll be picked up in the next sync.',
@@ -368,7 +395,9 @@ export default function OrgRegisterScreen() {
         // is only persisted once the code proves who is asking.
         body: { org_id: selectedOrg.id, code: codeValue, category: category || undefined },
       });
-      queryClient.invalidateQueries({ queryKey: orgKeys.mine() });
+      // Everything about orgs, not just mine(): the org's page still offers to be
+      // claimed, and cached searches still list it as claimable.
+      queryClient.invalidateQueries({ queryKey: orgKeys.all });
       haptics.success();
       setStep('success');
     } catch (err) {
@@ -378,6 +407,9 @@ export default function OrgRegisterScreen() {
       setIsSubmitting(false);
     }
   };
+
+  // Create picks the org up from the param (usePostAsParam in (tabs)/create.tsx).
+  const postAsHref = `/(tabs)/create?postAs=${selectedOrg?.id}`;
 
   // --- Success (build step 1) ---------------------------------------------
   if (step === 'success') {
@@ -400,21 +432,33 @@ export default function OrgRegisterScreen() {
 
           <Text className="font-['Roboto-Flex'] mt-[10px] text-center text-[13px] leading-[19px] text-lhlSecondaryTextGrey">
             {orgName} is verified and you’re now an admin. You can post events and manage the
-            organization from your profile.
+            organization from the Orgs tab.
           </Text>
         </View>
 
-        <View className="px-[20px] pb-[16px] pt-[10px]">
+        {/* Each of these dismisses the whole registration flow (openInTabs) rather
+            than stepping back into the code screen, which is already spent. */}
+        <View className="gap-[10px] px-[20px] pb-[16px] pt-[10px]">
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Exit"
-            // Dismisses the whole registration flow rather than stepping back
-            // into the code screen, which is already spent.
-            onPress={() => router.replace('/settings')}
+            onPress={() => openInTabs(fromCreate ? postAsHref : `/org/${selectedOrg?.id}`)}
             className="min-h-[50px] items-center justify-center rounded-[10px] bg-lhlBurntOrange"
           >
-            <Text className="font-['Roboto-Flex'] text-[16px] font-semibold text-white">Exit</Text>
+            <Text className="font-['Roboto-Flex'] text-[16px] font-semibold text-white">
+              {fromCreate ? 'Back to my event' : 'Open console'}
+            </Text>
           </Pressable>
+          {fromCreate ? null : (
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => openInTabs(postAsHref)}
+              className="min-h-[50px] items-center justify-center rounded-[10px] border border-lhlMutedBorder bg-lhlSurface"
+            >
+              <Text className="font-['Roboto-Flex'] text-[16px] font-semibold text-lhlInk">
+                Post first event
+              </Text>
+            </Pressable>
+          )}
         </View>
       </SafeAreaView>
     );
@@ -422,6 +466,7 @@ export default function OrgRegisterScreen() {
 
   // --- Form + code steps ---------------------------------------------------
   const isFormStep = step === 'form';
+  const showHelp = !!emailFailure || helpOpen;
   const canSubmit = isFormStep ? isFormValid : isCodeValid;
   const claimNotice =
     selectedOrg && !selectedOrg.claimable && selectedOrg.claim_state !== 'available'
@@ -471,28 +516,49 @@ export default function OrgRegisterScreen() {
           {isFormStep ? (
             <>
               {/* --- Find your organization (Figma screen 1) --- */}
-              <View className="mt-[10px]">
-                <TextInputField
-                  label="Find your organization"
-                  placeholder="Search org name..."
-                  value={query}
-                  onChangeText={clearOrg}
-                  autoCapitalize="none"
-                  autoCorrect={false}
-                  clearable
-                  borderRadius={8}
-                  leftIcon={
-                    // Figma screen 3 swaps the magnifier for the picked org's
-                    // avatar, which is the only confirmation that the tap
-                    // registered on a field that still shows plain text.
-                    selectedOrg ? (
-                      <OrgAvatar org={selectedOrg} size={20} />
-                    ) : (
-                      <LhlSearchIcon size={14} color={colors.inkSecondary} />
-                    )
-                  }
-                />
-              </View>
+              {/* A picked org is a row with "Change", not text left in the search
+                  field, so coming from an org's page never looks like a search
+                  still to be done. */}
+              {selectedOrg ? (
+                <View className="mt-[10px]">
+                  <Text className="font-roboto-semibold text-[16px] text-lhlInk">
+                    Your organization
+                  </Text>
+                  <View className="mt-[6px] min-h-[56px] flex-row items-center gap-[10px] rounded-[8px] border border-lhlBorderColor bg-lhlSurface px-[12px]">
+                    <OrgAvatar org={selectedOrg} size={32} />
+                    <Text
+                      numberOfLines={2}
+                      className="font-roboto-medium flex-1 text-[14px] text-lhlInk"
+                    >
+                      {selectedOrg.name}
+                    </Text>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="Change organization"
+                      onPress={changeOrg}
+                      className="min-h-tap min-w-tap items-center justify-center"
+                    >
+                      <Text className="font-roboto-semibold text-control text-lhlAccent">
+                        Change
+                      </Text>
+                    </Pressable>
+                  </View>
+                </View>
+              ) : (
+                <View className="mt-[10px]">
+                  <TextInputField
+                    label="Find your organization"
+                    placeholder="Search org name..."
+                    value={query}
+                    onChangeText={setQuery}
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                    clearable
+                    borderRadius={8}
+                    leftIcon={<LhlSearchIcon size={14} color={colors.inkSecondary} />}
+                  />
+                </View>
+              )}
 
               {search.isFetching && searchEnabled ? (
                 <View className="mt-[10px] flex-row items-center gap-[8px]">
@@ -573,113 +639,133 @@ export default function OrgRegisterScreen() {
                 </View>
               ) : null}
 
-              {/* --- What best describes this organization? (screen 2) --- */}
-              <View className="mt-[18px]">
-                <DropdownSelectField
-                  label="What best describes this organization?"
-                  placeholder="Enter tags..."
-                  options={[...ORG_CATEGORIES]}
-                  selectedValue={category}
-                  onSelect={setCategory}
-                  isOpen={categoryOpen}
-                  onToggle={() => setCategoryOpen((open) => !open)}
-                  borderRadius={8}
-                />
-              </View>
+              {selectedOrg?.claimable ? (
+                <>
+                  {/* --- What best describes this organization? (screen 2) --- */}
+                  <View className="mt-[18px]">
+                    <DropdownSelectField
+                      label="What best describes this organization?"
+                      placeholder="Enter tags..."
+                      options={[...ORG_CATEGORIES]}
+                      selectedValue={category}
+                      onSelect={setCategory}
+                      isOpen={categoryOpen}
+                      onToggle={() => setCategoryOpen((open) => !open)}
+                      borderRadius={8}
+                    />
+                  </View>
 
-              {/* --- President's email (LOOP-185's step, now on this screen) --- */}
-              {/* The label reddens along with the field on an error, which is
+                  {/* --- President's email (LOOP-185's step, now on this screen) --- */}
+                  {/* The label reddens along with the field on an error, which is
                   what the frame's error state draws. Colour is not carrying
                   the message on its own — the field border moves too and the
                   reason is spelled out underneath — so this is emphasis, not
                   the only signal. */}
-              <Text
-                className={`font-roboto-semibold mt-[18px] text-[16px] ${
-                  error ? 'text-lhlDestructiveRed' : 'text-lhlInk'
-                }`}
-              >
-                Enter the &quot;@my.utexas.edu&quot; email for the primary contact listed on
-                HornsLink
-              </Text>
-              <Text className="font-['Roboto-Flex'] mt-[4px] text-[12px] leading-[18px] text-lhlSecondaryTextGrey">
-                We’ll send a verification code to the primary contact email currently listed on
-                HornsLink for {orgName}.
-              </Text>
+                  <Text
+                    className={`font-roboto-semibold mt-[18px] text-[16px] ${
+                      error ? 'text-lhlDestructiveRed' : 'text-lhlInk'
+                    }`}
+                  >
+                    Enter the &quot;@my.utexas.edu&quot; email for the primary contact listed on
+                    HornsLink
+                  </Text>
+                  <Text className="font-['Roboto-Flex'] mt-[4px] text-[12px] leading-[18px] text-lhlSecondaryTextGrey">
+                    We send a code there, so you need to be able to open that inbox.
+                  </Text>
 
-              <TextInput
-                value={email}
-                onChangeText={(text) => {
-                  setEmail(text);
-                  if (error) setError(null);
-                }}
-                placeholder="president@utexas.edu"
-                // inkMuted, not colors.placeholder: that token is the #D9D9D9
-                // avatar fill (~1.4:1 on white), unreadable as placeholder text.
-                placeholderTextColor={colors.inkMuted}
-                autoCapitalize="none"
-                autoCorrect={false}
-                keyboardType="email-address"
-                accessibilityLabel="President's email"
-                className="font-['Roboto-Flex'] mt-[10px] rounded-[8px] border bg-lhlSurface px-[12px] py-[12px] text-[14px] text-lhlInk"
-                // Build step 3: red border on mismatch, and the form stays
-                // editable so the user can correct and resubmit.
-                style={{ borderColor: error ? colors.destructive : colors.border }}
-              />
+                  <TextInput
+                    value={email}
+                    onChangeText={(text) => {
+                      setEmail(text);
+                      if (error) setError(null);
+                    }}
+                    placeholder="president@utexas.edu"
+                    // inkMuted, not colors.placeholder: that token is the #D9D9D9
+                    // avatar fill (~1.4:1 on white), unreadable as placeholder text.
+                    placeholderTextColor={colors.inkMuted}
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                    keyboardType="email-address"
+                    accessibilityLabel="President's email"
+                    className="font-['Roboto-Flex'] mt-[10px] rounded-[8px] border bg-lhlSurface px-[12px] py-[12px] text-[14px] text-lhlInk"
+                    // Build step 3: red border on mismatch, and the form stays
+                    // editable so the user can correct and resubmit.
+                    style={{ borderColor: error ? colors.destructive : colors.border }}
+                  />
 
-              {error ? (
-                <Text className="font-['Roboto-Flex'] mt-[6px] text-[12px] text-lhlDestructiveRed">
-                  {error}
-                </Text>
-              ) : null}
+                  {error ? (
+                    <Text className="font-['Roboto-Flex'] mt-[6px] text-[12px] text-lhlDestructiveRed">
+                      {error}
+                    </Text>
+                  ) : null}
 
-              {/* LOOP-244. Both email failures are fixed in the same place —
+                  {/* LOOP-244. Both email failures are fixed in the same place —
                   the org's HornsLink Contact Info — so the panel says where to
                   go and then offers to re-read it immediately, rather than
                   leaving the claimant to guess that a nightly sync exists. */}
-              {emailFailure ? (
-                <View
-                  className="mt-[10px] rounded-[8px] border border-lhlBorderColor bg-lhlSurface px-[12px] py-[12px]"
-                  style={elevation.card}
-                >
-                  <Text className="font-['Roboto-Flex'] text-[12px] leading-[18px] text-lhlSecondaryTextGrey">
-                    {emailFailure === ORG_EMAIL_NOT_ON_FILE
-                      ? 'We read this from your organization’s HornsLink page, and there’s no contact email listed there yet. Add one under Contact Info on HornsLink, then check again.'
-                      : 'We check against the contact email on your organization’s HornsLink page. If that’s out of date — a past officer, say — update it on HornsLink and check again.'}
-                  </Text>
-
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel="Check HornsLink again"
-                    accessibilityState={{ disabled: isRefreshing }}
-                    disabled={isRefreshing}
-                    onPress={refreshOrg}
-                    // Same 44pt text button as "Skip for now" above.
-                    className="-mt-[3px] min-h-tap justify-center self-start"
-                  >
-                    {isRefreshing ? (
-                      <ActivityIndicator color={colors.accent} />
-                    ) : (
-                      <Text className="font-['Roboto-Flex'] text-control font-semibold text-lhlAccent">
-                        Check HornsLink again
+                  {/* Also open on request, so someone who already knows they can't
+                  read that inbox doesn't have to fail first to learn the fix. */}
+                  {emailFailure ? null : (
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityState={{ expanded: helpOpen }}
+                      onPress={() => setHelpOpen((open) => !open)}
+                      className="min-h-tap justify-center self-start"
+                    >
+                      <Text className="font-roboto-semibold text-control text-lhlAccent">
+                        I can’t open that inbox
                       </Text>
-                    )}
-                  </Pressable>
+                    </Pressable>
+                  )}
 
-                  {refreshNote ? (
-                    <Text className="font-['Roboto-Flex'] mt-[8px] text-[12px] leading-[18px] text-lhlInk">
+                  {showHelp ? (
+                    <View
+                      className="rounded-[8px] border border-lhlBorderColor bg-lhlSurface px-[12px] py-[12px]"
+                      style={elevation.card}
+                    >
+                      <Text className="font-['Roboto-Flex'] text-[12px] leading-[18px] text-lhlSecondaryTextGrey">
+                        {!emailFailure
+                          ? 'Ask whoever can open it to send you the code. Or put your own email under Contact Info on your organization’s HornsLink page, then check again.'
+                          : emailFailure === ORG_EMAIL_NOT_ON_FILE
+                            ? 'We read this from your organization’s HornsLink page, and there’s no contact email listed there yet. Add one under Contact Info on HornsLink, then check again.'
+                            : 'We check against the contact email on your organization’s HornsLink page. If that’s out of date — a past officer, say — update it on HornsLink and check again.'}
+                      </Text>
+
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel="Check HornsLink again"
+                        accessibilityState={{ disabled: isRefreshing }}
+                        disabled={isRefreshing}
+                        onPress={refreshOrg}
+                        // Same 44pt text button as "Skip for now" above.
+                        className="-mt-[3px] min-h-tap justify-center self-start"
+                      >
+                        {isRefreshing ? (
+                          <ActivityIndicator color={colors.accent} />
+                        ) : (
+                          <Text className="font-['Roboto-Flex'] text-control font-semibold text-lhlAccent">
+                            Check HornsLink again
+                          </Text>
+                        )}
+                      </Pressable>
+
+                      {refreshNote ? (
+                        <Text className="font-['Roboto-Flex'] mt-[8px] text-[12px] leading-[18px] text-lhlInk">
+                          {refreshNote}
+                        </Text>
+                      ) : null}
+                    </View>
+                  ) : null}
+
+                  {/* A successful re-read clears `emailFailure`, so the note it
+                  leaves behind ("try sending the code again") would vanish
+                  with the panel. Render it on its own out here too. */}
+                  {!showHelp && refreshNote ? (
+                    <Text className="font-['Roboto-Flex'] mt-[10px] text-[12px] leading-[18px] text-lhlInk">
                       {refreshNote}
                     </Text>
                   ) : null}
-                </View>
-              ) : null}
-
-              {/* A successful re-read clears `emailFailure`, so the note it
-                  leaves behind ("try sending the code again") would vanish
-                  with the panel. Render it on its own out here too. */}
-              {!emailFailure && refreshNote ? (
-                <Text className="font-['Roboto-Flex'] mt-[10px] text-[12px] leading-[18px] text-lhlInk">
-                  {refreshNote}
-                </Text>
+                </>
               ) : null}
             </>
           ) : (
