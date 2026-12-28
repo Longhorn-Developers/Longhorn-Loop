@@ -34,7 +34,9 @@ export default function ReportSuccessScreen() {
           <Text style={styles.checkMark}>✓</Text>
         </View>
 
-        <Text style={styles.body}>We appreciate your report and will review this event soon!</Text>
+        <Text style={styles.body}>
+          Thanks for your report. We’re reviewing it, and we’ll let you know if we take it down.
+        </Text>
 
         <Pressable accessibilityRole="button" onPress={goHome} style={styles.button}>
           <Text style={styles.buttonText}>RETURN HOME</Text>

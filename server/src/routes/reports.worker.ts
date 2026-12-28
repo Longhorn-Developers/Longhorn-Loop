@@ -4,9 +4,11 @@
 //         description: string }
 //
 // Events are reported through POST /events/:id/report, which also feeds the
-// auto-hide. Nothing here hides anything from everyone: for a person or an org
-// that would let five accounts take someone down, so a person decides. What
-// the reporter gets straight away is that a post they reported leaves THEIR
+// auto-hide. The number of reports alone hides nothing from everyone here: for a
+// person or an org that would let five accounts take someone down. A post or a
+// bio can be hidden if the AI agrees that it breaks a rule (LOOP-402,
+// lib/moderation/reports.ts); an org is only ever judged by a person. What the
+// reporter gets straight away is that a post they reported leaves THEIR
 // feed (visibility() in lib/orgPosts.ts), and Block for a person.
 
 import { Hono } from 'hono';
@@ -16,6 +18,7 @@ import {
   isReportTarget,
   type ReportTarget,
 } from '../../../shared/reports';
+import { fileReport, type ReportInput } from '../lib/moderation/reports';
 import { sendReportAlert } from '../lib/reportAlert';
 import { getAuthUser, getUserId } from '../lib/utils';
 import type { Env } from '../worker';
@@ -30,8 +33,27 @@ const SNAPSHOT_SQL: Record<ReportTarget, string> = {
   org: `SELECT name || COALESCE(char(10) || bio, '') AS snapshot
           FROM organizations WHERE id = ?`,
   post: `SELECT COALESCE(title || char(10), '') || body AS snapshot
-           FROM org_posts WHERE id = ? AND published_at IS NOT NULL`,
+           FROM org_posts WHERE id = ? AND published_at IS NOT NULL
+            AND moderation_state IN ('visible', 'limited')`,
 };
+
+/** Stored for a person to read. Orgs are not reviewed automatically. */
+async function saveOrgReport(
+  db: D1Database,
+  orgId: number,
+  userId: number,
+  input: ReportInput,
+): Promise<{ alreadyReported: boolean; needsPerson: boolean }> {
+  const inserted = await db
+    .prepare(
+      `INSERT INTO content_reports (user_id, target_type, target_id, reasons, description, snapshot)
+       VALUES (?, 'org', ?, ?, ?, ?)
+       ON CONFLICT (user_id, target_type, target_id) DO NOTHING`,
+    )
+    .bind(userId, orgId, JSON.stringify(input.reasons), input.description, input.snapshot ?? null)
+    .run();
+  return { alreadyReported: inserted.meta.changes === 0, needsPerson: true };
+}
 
 reportRoutes.post('/', async (c) => {
   const auth = await getAuthUser(c.req.header('Authorization'), c.env.JWT_SECRET);
@@ -69,17 +91,14 @@ reportRoutes.post('/', async (c) => {
     .first<{ snapshot: string | null }>();
   if (!row) return c.json({ error: 'TARGET_NOT_FOUND' }, 404);
 
-  const inserted = await c.env.DB.prepare(
-    `INSERT INTO content_reports (user_id, target_type, target_id, reasons, description, snapshot)
-     VALUES (?, ?, ?, ?, ?, ?)
-     ON CONFLICT (user_id, target_type, target_id) DO NOTHING`,
-  )
-    .bind(userId, target, targetId, JSON.stringify(reasons), description, row.snapshot)
-    .run();
-
   // One report per person per thing. A repeat is a success to them, and sends
   // no second email.
-  if (inserted.meta.changes === 0) return c.json({ ok: true, alreadyReported: true });
+  const input = { reasons, description, snapshot: row.snapshot };
+  const { alreadyReported, needsPerson } =
+    target === 'org'
+      ? await saveOrgReport(c.env.DB, targetId, userId, input)
+      : await fileReport(c, target === 'post' ? 'org_post' : 'profile', targetId, userId, input);
+  if (alreadyReported) return c.json({ ok: true, alreadyReported: true });
 
   await sendReportAlert(c.env, {
     target,
@@ -87,6 +106,7 @@ reportRoutes.post('/', async (c) => {
     reasons,
     description,
     snapshot: row.snapshot,
+    needsPerson,
   });
   return c.json({ ok: true }, 201);
 });

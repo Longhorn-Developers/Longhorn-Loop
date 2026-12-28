@@ -30,3 +30,10 @@ export function decide(
   if (second?.verdict === 'violates') return { decision: 'reject', reason: rule ?? 'other' };
   return { decision: 'limit', reason: rule };
 }
+
+/** The larger model on its own: enough reports to leave feeds. */
+export function decideAlone(v: AiVerdict): { decision: Decision; reason: RuleCode | null } {
+  if (v.verdict === 'ok') return { decision: 'publish', reason: null };
+  if (v.verdict === 'violates') return { decision: 'reject', reason: v.rule ?? 'other' };
+  return { decision: 'limit', reason: v.rule };
+}

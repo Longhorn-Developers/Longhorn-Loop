@@ -28,7 +28,10 @@ CREATE TABLE IF NOT EXISTS users (
   home_building TEXT,
   -- UT eduPersonPrincipalName, lowercase (LOOP-408, migration 0050). Set by
   -- loop-auth on UT sign-in; how it finds the account when the email changes.
-  ut_eppn TEXT
+  ut_eppn TEXT,
+  -- 'hidden' keeps the bio from other people until it is changed (LOOP-402,
+  -- migration 0060). See shared/moderation.ts.
+  moderation_state TEXT NOT NULL DEFAULT 'visible'
 );
 CREATE UNIQUE INDEX IF NOT EXISTS idx_users_ut_eppn ON users(ut_eppn);
 
@@ -892,9 +895,9 @@ CREATE TABLE IF NOT EXISTS push_tickets (
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
--- Event reports -- user-submitted moderation reports. Once an event has
--- REPORT_HIDE_THRESHOLD (5) reports it is filtered from feeds for everyone.
--- The reporter also stops seeing it immediately regardless of the count.
+-- Event reports -- user-submitted moderation reports. What they add up to is in
+-- lib/moderation/reports.ts (LOOP-402). The reporter stops seeing the event
+-- immediately regardless.
 CREATE TABLE IF NOT EXISTS event_reports (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -902,6 +905,9 @@ CREATE TABLE IF NOT EXISTS event_reports (
   reasons TEXT NOT NULL,        -- JSON array of reason codes
   description TEXT NOT NULL,
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  points REAL NOT NULL DEFAULT 1, -- what it was worth when made (migration 0060)
+  outcome TEXT,                   -- NULL until reviewed: 'kept' | 'limited' | 'removed'
+  needs_person INTEGER NOT NULL DEFAULT 1, -- 1: the AI finding nothing wrong is no answer
   UNIQUE(user_id, event_id)     -- one report per user per event
 );
 
@@ -919,6 +925,10 @@ CREATE TABLE IF NOT EXISTS content_reports (
   description TEXT    NOT NULL,
   snapshot    TEXT,
   created_at  TEXT    NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  -- As on event_reports (LOOP-402, migration 0060).
+  points      REAL    NOT NULL DEFAULT 1,
+  outcome     TEXT,
+  needs_person INTEGER NOT NULL DEFAULT 1,
   UNIQUE (user_id, target_type, target_id)
 );
 CREATE INDEX IF NOT EXISTS idx_content_reports_target ON content_reports(target_type, target_id);

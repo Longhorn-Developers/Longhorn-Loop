@@ -23,7 +23,6 @@ import type { Env } from '../worker';
 
 export const feedRoutes = new Hono<{ Bindings: Env }>();
 
-const REPORT_HIDE_THRESHOLD = 5;
 // Cap the candidate pool we score in-memory. Well above the current event
 // volume; revisit with pagination if the catalog grows past this.
 const MAX_CANDIDATES = 500;
@@ -162,8 +161,8 @@ type PoolEvent = Record<string, unknown> &
 type FeedEvent = PoolEvent & { is_saved: boolean; is_rsvped: boolean; has_seen: boolean };
 
 // How long the shared pool is reused (LOOP-351). Until it expires, other
-// people's new and edited events don't show, and a cancelled, removed or newly
-// report-hidden one can linger.
+// people's new and edited events don't show, and a cancelled or removed one can
+// linger. One that moderation hides does not: see loadHeldIds.
 export const FEED_POOL_TTL_MS = 5 * 60 * 1000;
 
 // Held in the isolate's memory, so each isolate has its own. Keyed by the
@@ -179,8 +178,7 @@ const poolCache = new WeakMap<D1Database, { loadedAt: number; events: PoolEvent[
  */
 async function loadEvents(db: D1Database, authorId?: number): Promise<PoolEvent[]> {
   const authorSql = authorId === undefined ? '' : 'AND e.created_by_user_id = ?';
-  const params: unknown[] = [REPORT_HIDE_THRESHOLD];
-  if (authorId !== undefined) params.push(authorId);
+  const params: unknown[] = authorId === undefined ? [] : [authorId];
 
   const rows = await db
     .prepare(
@@ -196,7 +194,6 @@ async function loadEvents(db: D1Database, authorId?: number): Promise<PoolEvent[
          -- silently dropped from all three feeds -- while still appearing under
          -- Profile > My Events, which already coalesces.
          AND COALESCE(e.end_datetime, e.start_datetime) > ${SQL_NOW_ISO}
-         AND (SELECT COUNT(*) FROM event_reports er WHERE er.event_id = e.id) < ?
          ${authorSql}
        ORDER BY e.start_datetime ASC
        LIMIT ?`,

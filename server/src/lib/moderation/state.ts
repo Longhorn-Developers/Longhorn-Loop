@@ -17,9 +17,15 @@ export const TABLES: Record<ContentType, string> = {
   event: 'events',
   announcement: 'event_announcements',
   org_post: 'org_posts',
+  profile: 'users',
 };
 
-const NOUNS = { event: 'event', announcement: 'announcement', org_post: 'update' } as const;
+const NOUNS = {
+  event: 'event',
+  announcement: 'announcement',
+  org_post: 'update',
+  profile: 'bio',
+} as const;
 
 export const MODERATION_NOTIFICATION = 'moderation';
 
@@ -77,7 +83,7 @@ async function announce(db: D1Database, type: ContentType, id: number): Promise<
     await notifyFollowersOfNewEvent(db, id);
   } else if (type === 'announcement') {
     await notifyAnnouncement(db, id);
-  } else {
+  } else if (type === 'org_post') {
     const post = await db
       .prepare('SELECT org_id, author_user_id FROM org_posts WHERE id = ?')
       .bind(id)
@@ -124,6 +130,8 @@ async function subjectOf(db: D1Database, type: ContentType, id: number): Promise
                      FROM event_announcements a JOIN events e ON e.id = a.event_id WHERE a.id = ?`,
     org_post: `SELECT COALESCE(title, body) AS title, NULL AS event_id, org_id
                  FROM org_posts WHERE id = ?`,
+    profile: `SELECT COALESCE(bio, '') AS title, NULL AS event_id, NULL AS org_id
+                FROM users WHERE id = ?`,
   }[type];
   const row = await db
     .prepare(sql)
@@ -132,14 +140,31 @@ async function subjectOf(db: D1Database, type: ContentType, id: number): Promise
   return row ? { title: row.title.slice(0, 80), eventId: row.event_id, orgId: row.org_id } : null;
 }
 
+/** Who answers for it now. Null for a scraped event. */
+export async function authorOf(
+  db: D1Database,
+  type: ContentType,
+  id: number,
+): Promise<number | null> {
+  const sql = {
+    event: 'SELECT created_by_user_id AS id FROM events WHERE id = ?',
+    announcement: 'SELECT author_user_id AS id FROM event_announcements WHERE id = ?',
+    org_post: 'SELECT author_user_id AS id FROM org_posts WHERE id = ?',
+    profile: 'SELECT id FROM users WHERE id = ?',
+  }[type];
+  const row = await db.prepare(sql).bind(id).first<{ id: number | null }>();
+  return row?.id ?? null;
+}
+
 /** One line in the author's activity list about what happened to their post. */
 export async function notifyAuthor(
   db: D1Database,
-  userId: number,
+  userId: number | null,
   type: ContentType,
   id: number,
   message: { state: ModerationState; reason: string | null } | string,
 ): Promise<void> {
+  if (userId === null) return;
   const subject = await subjectOf(db, type, id);
   if (!subject) return;
   const text =
@@ -183,5 +208,7 @@ export async function moderationFor(
     )
     .bind(type, id, id, id)
     .first<{ reason: string | null }>();
-  return { state, reason: row?.reason ?? null };
+  // Limited, but the last check found nothing: reports are what is keeping it out.
+  const reason = row?.reason ?? (state === 'limited' ? 'reported' : null);
+  return { state, reason };
 }

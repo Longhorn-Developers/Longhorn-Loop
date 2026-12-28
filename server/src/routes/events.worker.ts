@@ -34,6 +34,7 @@ import { describeEventChanges, notifyEventChanged } from '../lib/eventChangeNoti
 import { getEventAudience, notifyUsers } from '../lib/eventAudience';
 import { moderate } from '../lib/moderation';
 import { initialState, isEnforcing } from '../lib/moderation/config';
+import { fileReport, parseReport } from '../lib/moderation/reports';
 import { getState, moderationFor } from '../lib/moderation/state';
 import { EVENT_IN_FEEDS, EVENT_NOT_HIDDEN, isHiddenState } from '../lib/moderation/visibility';
 import type { ModerationResult, ModerationState } from '../../../shared/moderation';
@@ -45,17 +46,6 @@ import { SQL_NOW_ISO } from '../lib/eventDatetime';
 
 export const eventRoutes = new Hono<{ Bindings: Env }>();
 
-// Once an event has this many reports it's filtered from feeds globally.
-//
-// Exported so the caller's own collections -- Saved (routes/saved.worker.ts)
-// and the profile's Going / Saved tabs (routes/users.worker.ts) -- hide at the
-// same count as the event page below. Those lists used to skip the report
-// filter entirely, so an event hidden from every feed and 404ing on its own
-// page still sat in your Saved list as a card that opened onto "not found".
-// (feed.worker.ts keeps its own copy of the 5; keep the two in step.)
-export const REPORT_HIDE_THRESHOLD = 5;
-
-const REPORT_REASONS = new Set(['violent_harmful', 'misinformation', 'troll_spam', 'other']);
 const USER_CREATED_SOURCE = 'user_created';
 const MAX_TITLE_LENGTH = 80;
 const MAX_DESCRIPTION_LENGTH = 500;
@@ -989,18 +979,13 @@ async function getCreatedEvent(
 }
 
 // Returns a SQL fragment + params that hide events the caller already
-// reported, any event over the global threshold, and (LOOP-180) any event
-// posted by someone the caller has blocked or who has blocked the caller.
+// reported and (LOOP-180) any event posted by someone the caller has blocked or who has blocked the caller.
 function buildVisibilityFilter(userId: number | null): {
   sql: string;
   params: any[];
 } {
-  const params: any[] = [REPORT_HIDE_THRESHOLD];
-  let sql = `
-    AND (
-      SELECT COUNT(*) FROM event_reports er WHERE er.event_id = e.id
-    ) < ?
-  `;
+  const params: any[] = [];
+  let sql = '';
   if (userId !== null) {
     sql += `
       AND NOT EXISTS (
@@ -2400,16 +2385,8 @@ eventRoutes.get('/:id', async (c) => {
     return c.json({ error: 'EVENT_NOT_FOUND' }, 404);
   }
 
-  // Hide events the caller already reported, or that crossed the global
-  // report threshold. Treat as not-found so the UI handles it cleanly.
-  const reportCount = await c.env.DB.prepare(
-    'SELECT COUNT(*) as c FROM event_reports WHERE event_id = ?',
-  )
-    .bind(id)
-    .first();
-  if (reportCount && (reportCount.c as number) >= REPORT_HIDE_THRESHOLD) {
-    return c.json({ error: 'EVENT_NOT_FOUND' }, 404);
-  }
+  // Hide events the caller already reported. Treat as not-found so the UI
+  // handles it cleanly.
   if (userId !== null) {
     const reportedByMe = await c.env.DB.prepare(
       'SELECT 1 FROM event_reports WHERE event_id = ? AND user_id = ?',
@@ -2982,7 +2959,7 @@ eventRoutes.post('/backfill-coordinates', async (c) => {
 
 // POST /events/:id/report -- user reports an event for moderation.
 // Body: { reasons: string[], description: string }
-// At REPORT_HIDE_THRESHOLD reports, the event is hidden from every feed.
+// What happens next is in lib/moderation/reports.ts.
 eventRoutes.post('/:id/report', async (c) => {
   const auth = await getAuthUser(c.req.header('Authorization'), c.env.JWT_SECRET);
   if (!auth) return c.json({ error: 'UNAUTHORIZED' }, 401);
@@ -2995,22 +2972,8 @@ eventRoutes.post('/:id/report', async (c) => {
     return c.json({ error: 'INVALID_EVENT_ID' }, 400);
   }
 
-  const body = await c.req.json().catch(() => ({}));
-  const reasons: unknown = (body as any).reasons;
-  const description: unknown = (body as any).description;
-
-  if (!Array.isArray(reasons) || reasons.length === 0) {
-    return c.json({ error: 'MISSING_REASONS' }, 400);
-  }
-  if (typeof description !== 'string' || description.trim().length === 0) {
-    return c.json({ error: 'MISSING_DESCRIPTION' }, 400);
-  }
-  const cleanReasons = reasons.filter(
-    (r): r is string => typeof r === 'string' && REPORT_REASONS.has(r),
-  );
-  if (cleanReasons.length === 0) {
-    return c.json({ error: 'INVALID_REASONS' }, 400);
-  }
+  const report = parseReport(await c.req.json().catch(() => null));
+  if ('error' in report) return c.json({ error: report.error }, 400);
 
   // Confirm the event exists (and is not a draft, LOOP-360) before recording
   // the report.
@@ -3018,20 +2981,14 @@ eventRoutes.post('/:id/report', async (c) => {
     return c.json({ error: 'EVENT_NOT_FOUND' }, 404);
   }
 
-  try {
-    await c.env.DB.prepare(
-      `INSERT INTO event_reports (user_id, event_id, reasons, description)
-       VALUES (?, ?, ?, ?)`,
-    )
-      .bind(userId, eventId, JSON.stringify(cleanReasons), description.trim())
-      .run();
-  } catch (err) {
-    // unique(user_id, event_id) -- ignore duplicate reports
-    if (String(err).includes('UNIQUE')) {
-      return c.json({ ok: true, alreadyReported: true });
-    }
-    throw err;
-  }
+  const { alreadyReported, needsPerson } = await fileReport(
+    c,
+    'event',
+    eventId,
+    userId,
+    report.value,
+  );
+  if (alreadyReported) return c.json({ ok: true, alreadyReported });
 
   const reported = await c.env.DB.prepare('SELECT title FROM events WHERE id = ?')
     .bind(eventId)
@@ -3039,11 +2996,10 @@ eventRoutes.post('/:id/report', async (c) => {
   await sendReportAlert(c.env, {
     target: 'event',
     targetId: eventId,
-    reasons: cleanReasons,
-    description: description.trim(),
+    ...report.value,
     snapshot: reported?.title,
+    needsPerson,
   });
-
   return c.json({ ok: true });
 });
 

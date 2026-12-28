@@ -5,7 +5,6 @@ import { EVENT_NOT_HIDDEN, isHiddenState } from '../lib/moderation/visibility';
 import { NOT_DRAFT_CONDITION } from '../lib/eventVisibility';
 import { getAuthUser, getUserId } from '../lib/utils';
 import type { Env } from '../worker';
-import { REPORT_HIDE_THRESHOLD } from './events.worker';
 
 export const savedRoutes = new Hono<{ Bindings: Env }>();
 
@@ -44,16 +43,15 @@ savedRoutes.get('/', async (c) => {
        -- everyone. Same two rules as loadCandidates in feed.worker.ts and GET
        -- /events/:id, which already 404s these -- without them here, reporting
        -- an event you had saved left it in your Saved list.
-       AND (SELECT COUNT(*) FROM event_reports er WHERE er.event_id = e.id) < ?
        AND NOT EXISTS (
          SELECT 1 FROM event_reports er2 WHERE er2.event_id = e.id AND er2.user_id = ?
        )
      ${blocked.sql}
      ORDER BY e.start_datetime ASC`,
   )
-    // Positional: s.user_id, the two report binds, then the block filter's.
+    // Positional: s.user_id, the report bind, then the block filter's.
     // The saved_events rows themselves are left alone, as with blocking above.
-    .bind(userId, REPORT_HIDE_THRESHOLD, userId, ...blocked.params)
+    .bind(userId, userId, ...blocked.params)
     .all();
 
   return c.json({ events: results });

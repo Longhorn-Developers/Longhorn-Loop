@@ -3,7 +3,7 @@
  *
  * Deleting an event (DELETE /events/:id) sets status = 'cancelled' (LOOP-277),
  * and reporting one hides it from the reporter, and from everyone once it has
- * REPORT_HIDE_THRESHOLD reports. The feeds already honoured all of that; these
+ * enough reports. The feeds already honoured all of that; these
  * read paths did not, so each one is asked in turn whether it can still see a
  * cancelled, self-reported or mass-reported event:
  *
@@ -20,7 +20,7 @@
  */
 
 import { beforeEach, describe, expect, it } from 'vitest';
-import { REPORT_HIDE_THRESHOLD } from '../../src/routes/events.worker';
+import { OFF_MODE_HIDE_COUNT } from '../../src/lib/moderation/config';
 import { createHarness, DatabaseSync, hoursFromNow, seedUsers, type Harness } from './harness';
 
 const describeOrSkip = DatabaseSync ? describe : describe.skip;
@@ -33,7 +33,7 @@ const U = {
   stranger: { id: 4, email: 'stranger@utexas.edu' },
 };
 // Enough distinct users to cross the global threshold without the fan.
-const REPORTERS = Array.from({ length: REPORT_HIDE_THRESHOLD }, (_, i) => ({
+const REPORTERS = Array.from({ length: OFF_MODE_HIDE_COUNT }, (_, i) => ({
   id: 100 + i,
   email: `reporter${i}@utexas.edu`,
 }));
@@ -57,13 +57,13 @@ describeOrSkip('cancelled and reported events stay hidden', () => {
       .run(userId, eventId);
   };
 
-  const report = (userId: number, eventId: number) =>
-    h.db
-      .prepare(
-        `INSERT INTO event_reports (user_id, event_id, reasons, description)
-         VALUES (?, ?, '["other"]', 'x')`,
-      )
-      .run(userId, eventId);
+  // Through the route, because reaching the count is what hides the event.
+  // Moderation is off here; test_moderation_reports.ts covers the rest.
+  const report = async (email: string, eventId: number) => {
+    const body = { reasons: ['other'], description: 'x' };
+    const res = await h.json(email, 'POST', `/events/${eventId}/report`, body);
+    expect(res.status).toBe(200);
+  };
 
   const cancel = async (eventId: number) => {
     const res = await h.json(U.host.email, 'DELETE', `/events/${eventId}`);
@@ -131,8 +131,8 @@ describeOrSkip('cancelled and reported events stay hidden', () => {
       addEvent(MASS_REPORTED, 'Mass reported');
       for (const id of [KEEP, CANCELLED, REPORTED_BY_ME, MASS_REPORTED]) saveAndGo(U.fan.id, id);
       await cancel(CANCELLED);
-      report(U.fan.id, REPORTED_BY_ME);
-      for (const r of REPORTERS) report(r.id, MASS_REPORTED);
+      await report(U.fan.email, REPORTED_BY_ME);
+      for (const r of REPORTERS) await report(r.email, MASS_REPORTED);
     });
 
     it('GET /saved drops cancelled, self-reported and mass-reported events', async () => {
@@ -148,11 +148,10 @@ describeOrSkip('cancelled and reported events stay hidden', () => {
     });
 
     it('GET /saved keeps an event one report short of the threshold', async () => {
-      // The global rule is "at least N reports", not "more than N" -- same as
-      // the feed's `< ?`. One short must stay listed.
+      // "At least N reports", not "more than N". One short must stay listed.
       addEvent(24, 'Almost');
       saveAndGo(U.fan.id, 24);
-      for (const r of REPORTERS.slice(1)) report(r.id, 24);
+      for (const r of REPORTERS.slice(1)) await report(r.email, 24);
       const res = await h.json(U.fan.email, 'GET', '/saved');
       expect(ids(res.body.events)).toEqual([KEEP, 24]);
     });
@@ -166,6 +165,14 @@ describeOrSkip('cancelled and reported events stay hidden', () => {
         expect(res.body.counts.saved).toBe(1);
       });
     }
+
+    it('a mass-reported event is off its org page and opens only for its host', async () => {
+      const page = await h.json(U.stranger.email, 'GET', `/orgs/${ORG}/profile/events`);
+      expect(ids(page.body.events)).not.toContain(MASS_REPORTED);
+      const open = (who: { email: string }) => h.json(who.email, 'GET', `/events/${MASS_REPORTED}`);
+      expect((await open(U.stranger)).status).toBe(404);
+      expect((await open(U.host)).status).toBe(200);
+    });
 
     it('leaves the host’s Posted tab its reported events, but not its cancelled one', async () => {
       // Posted is the host's record and where the Manage sheet (and Delete)

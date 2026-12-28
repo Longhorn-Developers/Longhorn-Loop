@@ -59,6 +59,19 @@ export async function loadContent(
     };
   }
 
+  if (type === 'profile') {
+    const row = await db
+      .prepare(`SELECT first_name || ' ' || last_name AS name, bio FROM users WHERE id = ?`)
+      .bind(id)
+      .first();
+    if (!row) return null;
+    // Labelled, or the policy model reads a bio as a very bad event.
+    return {
+      content: { title: `Student profile: ${text(row.name) ?? ''}`, body: text(row.bio) },
+      orgId: null,
+    };
+  }
+
   const row = await db
     .prepare('SELECT title, body, org_id FROM org_posts WHERE id = ?')
     .bind(id)

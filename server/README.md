@@ -196,12 +196,22 @@ models, plus a larger third one when they disagree. The result goes in
 | Mode      | What happens                                                                                                                |
 | --------- | --------------------------------------------------------------------------------------------------------------------------- |
 | `off`     | Nothing runs                                                                                                                |
-| `log`     | Checks run in the background. `decision` is what would have happened                                                        |
+| `log`     | Checks run in the background. New posts are never held back                                                                 |
 | `enforce` | Posting waits for the check. `limit` keeps a post out of feeds, `reject` hides it from everyone but its author and officers |
 
 Move to `enforce` only after reading what `log` would have rejected. Going back
 to `log` or `off` stops new decisions; posts still waiting on an outage are
 released, posts already limited or hidden stay that way.
+
+**Reports** (`reports.ts`) are acted on in both `log` and `enforce`. The first
+one has the AI check the post again, 5 points take it out of feeds while the
+larger model decides, and 10 keep it out of feeds whatever the AI says. Only the
+AI (or a moderator) can hide a post. In `off`, 5 reports hide it, as before.
+
+The AI only reads words. A report about a person, about anything with a picture,
+or for `misinformation` or `other` gets no "it doesn't break our rules" from it:
+`needs_person` is 1, `outcome` stays NULL, and the email to `MODERATION_EMAIL`
+says a person has to look.
 
 - If Workers AI is down, posts still go through (as `limited` in `enforce`) and
   the check is retried every 15 minutes, up to 8 times.
