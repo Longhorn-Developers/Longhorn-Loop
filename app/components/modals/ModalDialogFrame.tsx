@@ -80,7 +80,14 @@
 //    purpose: on Android an `aria-label` on a container becomes its
 //    contentDescription, which makes TalkBack read the card as one node — the
 //    very grouping bug this file exists to remove.
+//
+// 6. THE CARD'S EDGE LIVES HERE. Every dialog gets the same soft hairline and
+//    floating shadow, so no caller has to remember them: a white card over the
+//    white light-mode page, or a near-black one over the dark page, reads as
+//    flat without an edge. Callers' cardStyle comes last and can override it.
 
+import { useElevation } from '@/app/lib/elevation';
+import { useThemeColors } from '@/app/lib/themeColors';
 import React from 'react';
 import {
   Platform,
@@ -123,6 +130,8 @@ export default function ModalDialogFrame({
   cardStyle,
   children,
 }: ModalDialogFrameProps) {
+  const colors = useThemeColors();
+  const elevation = useElevation();
   // Note 5: web-only dialog semantics.
   const webDialogProps: ViewProps =
     Platform.OS === 'web' ? { role: 'dialog', 'aria-modal': true, 'aria-label': label } : {};
@@ -140,7 +149,12 @@ export default function ModalDialogFrame({
           accessibilityViewIsModal
           onAccessibilityEscape={onAccessibilityEscape}
           {...webDialogProps}
-          style={cardStyle}
+          // Note 6.
+          style={[
+            { borderWidth: 1, borderColor: colors.borderSoft },
+            elevation.floating,
+            cardStyle,
+          ]}
           className={cardClassName}
         >
           {children}

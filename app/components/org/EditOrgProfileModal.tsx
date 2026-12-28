@@ -17,6 +17,7 @@
 // Edit Profile screen uses — so an org bio and a user bio cannot end up with
 // two different limits.
 
+import ModalDialogFrame from '@/app/components/modals/ModalDialogFrame';
 import { api } from '@/app/lib/api';
 import { suspendedMessage } from '@/app/lib/moderationAlert';
 import { org as orgKeys } from '@/app/lib/queryKeys';
@@ -89,83 +90,91 @@ export default function EditOrgProfileModal({
 
   return (
     <Modal visible={visible} animationType="fade" transparent onRequestClose={onClose}>
-      <View className="flex-1 justify-end" style={{ backgroundColor: colors.scrim }}>
-        <View className="max-h-[80%] rounded-t-[16px] bg-lhlBackgroundColor px-[20px] pb-[28px] pt-[18px]">
-          <View className="flex-row items-center justify-between">
-            {/* 44x44 header text buttons (app/lib/sizing.ts) instead of a bare
+      {/* Outside taps close it only while there is nothing to lose. */}
+      <ModalDialogFrame
+        label="Edit profile"
+        onBackdropPress={isDirty || save.isPending ? undefined : onClose}
+        onAccessibilityEscape={onClose}
+        backdropStyle={{ backgroundColor: colors.scrim }}
+        containerClassName="justify-end"
+        cardClassName="max-h-[80%] rounded-t-[16px] bg-lhlBackgroundColor px-[20px] pb-[28px] pt-[18px]"
+        // A sheet: its bottom side sits on the screen's edge.
+        cardStyle={{ borderBottomWidth: 0 }}
+      >
+        <View className="flex-row items-center justify-between">
+          {/* 44x44 header text buttons (app/lib/sizing.ts) instead of a bare
                 label + slop; -my-[12px] keeps the header row its old height. */}
-            <Pressable
-              onPress={onClose}
-              accessibilityRole="button"
-              className="-my-[12px] min-h-tap min-w-tap items-start justify-center"
-            >
-              <Text className="font-['Roboto-Flex'] text-[14px] text-lhlSecondaryTextGrey">
-                Cancel
-              </Text>
-            </Pressable>
-
-            <Text className="font-['Roboto-Flex'] text-[15px] font-semibold text-lhlInk">
-              Edit Profile
+          <Pressable
+            onPress={onClose}
+            accessibilityRole="button"
+            className="-my-[12px] min-h-tap min-w-tap items-start justify-center"
+          >
+            <Text className="font-['Roboto-Flex'] text-[14px] text-lhlSecondaryTextGrey">
+              Cancel
             </Text>
+          </Pressable>
 
-            <Pressable
-              onPress={() => save.mutate()}
-              disabled={!isDirty || save.isPending}
-              accessibilityRole="button"
-              className="-my-[12px] min-h-tap min-w-tap items-end justify-center"
-              accessibilityState={{ disabled: !isDirty || save.isPending }}
+          <Text className="font-['Roboto-Flex'] text-[15px] font-semibold text-lhlInk">
+            Edit Profile
+          </Text>
+
+          <Pressable
+            onPress={() => save.mutate()}
+            disabled={!isDirty || save.isPending}
+            accessibilityRole="button"
+            className="-my-[12px] min-h-tap min-w-tap items-end justify-center"
+            accessibilityState={{ disabled: !isDirty || save.isPending }}
+          >
+            {save.isPending ? (
+              <ActivityIndicator color={colors.brand} />
+            ) : (
+              <Text
+                className="font-['Roboto-Flex'] text-[14px] font-semibold"
+                style={{ color: isDirty ? colors.brand : colors.inkMuted }}
+              >
+                Save
+              </Text>
+            )}
+          </Pressable>
+        </View>
+
+        <ScrollView keyboardShouldPersistTaps="handled" className="mt-[18px]">
+          <Text className="font-['Roboto-Flex'] text-[13px] font-semibold text-lhlInk">
+            Description
+          </Text>
+          <Text className="font-['Roboto-Flex'] mt-[2px] text-[11px] text-lhlSecondaryTextGrey">
+            Shown on your public org page and in search results.
+          </Text>
+
+          <View className="mt-[8px] rounded-[8px] border border-lhlMutedBorder bg-lhlSurface px-[12px] py-[10px]">
+            <TextInput
+              value={draft}
+              onChangeText={setDraft}
+              placeholder={'What is your org about?\nLine breaks are kept.'}
+              placeholderTextColor={colors.inkSecondary}
+              multiline
+              maxLength={MAX_BIO}
+              accessibilityLabel="Organization description"
+              className="font-['Roboto-Flex'] min-h-[80px] text-[13px] text-lhlInk"
+              style={{ textAlignVertical: 'top' }}
+            />
+            <Text
+              className="font-['Roboto-Flex'] text-right text-[10px]"
+              style={{
+                color: remaining <= BIO_WARN_REMAINING ? colors.destructive : colors.inkSecondary,
+              }}
             >
-              {save.isPending ? (
-                <ActivityIndicator color={colors.brand} />
-              ) : (
-                <Text
-                  className="font-['Roboto-Flex'] text-[14px] font-semibold"
-                  style={{ color: isDirty ? colors.brand : colors.inkMuted }}
-                >
-                  Save
-                </Text>
-              )}
-            </Pressable>
+              {draft.length} / {MAX_BIO}
+            </Text>
           </View>
 
-          <ScrollView keyboardShouldPersistTaps="handled" className="mt-[18px]">
-            <Text className="font-['Roboto-Flex'] text-[13px] font-semibold text-lhlInk">
-              Description
+          {error ? (
+            <Text className="font-['Roboto-Flex'] mt-[10px] text-[12px] text-lhlDestructiveRed">
+              {error}
             </Text>
-            <Text className="font-['Roboto-Flex'] mt-[2px] text-[11px] text-lhlSecondaryTextGrey">
-              Shown on your public org page and in search results.
-            </Text>
-
-            <View className="mt-[8px] rounded-[8px] border border-lhlMutedBorder bg-lhlSurface px-[12px] py-[10px]">
-              <TextInput
-                value={draft}
-                onChangeText={setDraft}
-                placeholder={'What is your org about?\nLine breaks are kept.'}
-                placeholderTextColor={colors.inkSecondary}
-                multiline
-                maxLength={MAX_BIO}
-                accessibilityLabel="Organization description"
-                className="font-['Roboto-Flex'] min-h-[80px] text-[13px] text-lhlInk"
-                style={{ textAlignVertical: 'top' }}
-              />
-              <Text
-                className="font-['Roboto-Flex'] text-right text-[10px]"
-                style={{
-                  color: remaining <= BIO_WARN_REMAINING ? colors.destructive : colors.inkSecondary,
-                }}
-              >
-                {draft.length} / {MAX_BIO}
-              </Text>
-            </View>
-
-            {error ? (
-              <Text className="font-['Roboto-Flex'] mt-[10px] text-[12px] text-lhlDestructiveRed">
-                {error}
-              </Text>
-            ) : null}
-          </ScrollView>
-        </View>
-      </View>
+          ) : null}
+        </ScrollView>
+      </ModalDialogFrame>
     </Modal>
   );
 }

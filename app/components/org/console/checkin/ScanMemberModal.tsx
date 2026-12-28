@@ -40,6 +40,7 @@
 //    last submitted pass is ignored for SAME_PASS_COOLDOWN_MS after Scan next
 //    (or until a different code is seen), with a hint to move on.
 
+import ModalDialogFrame from '@/app/components/modals/ModalDialogFrame';
 import { ConsoleButton, InitialsAvatar } from '@/app/components/org/console/ConsoleUi';
 import { personLine, type RosterUser } from '@/app/components/org/console/checkin/checkinTypes';
 import {
@@ -173,122 +174,126 @@ export default function ScanMemberModal({
       statusBarTranslucent
       onRequestClose={close}
     >
-      <View className="flex-1 items-center justify-center bg-lhlScrim/75 px-[24px]">
-        <View className="w-full items-center gap-[16px] rounded-[16px] border border-lhlBorderSoft bg-lhlSurface p-[24px]">
-          <Text className="font-roboto-semibold text-center text-[12px] text-lhlAccent">
-            SCAN A MEMBER
-          </Text>
+      {/* An outside tap is the same as Done, except while a scan is going
+          through: closing then would hide whether the member got checked in. */}
+      <ModalDialogFrame
+        label="Scan a member"
+        onBackdropPress={scan.isPending ? undefined : close}
+        onAccessibilityEscape={close}
+        backdropClassName="bg-lhlScrim/75"
+        containerClassName="items-center justify-center px-[24px]"
+        cardClassName="w-full items-center gap-[16px] rounded-[16px] bg-lhlSurface p-[24px]"
+      >
+        <Text className="font-roboto-semibold text-center text-[12px] text-lhlAccent">
+          SCAN A MEMBER
+        </Text>
 
-          {!permission ? (
-            <ActivityIndicator color={colors.brand} />
-          ) : !permission.granted ? (
-            <View className="w-full items-center gap-[12px]">
-              <Text className="font-roboto text-center text-[14px] text-lhlSecondaryTextGrey">
-                Loop uses the camera only to read the member’s check-in pass.
-              </Text>
-              <View className="w-full flex-row">
-                {permission.canAskAgain ? (
-                  <ConsoleButton
-                    label="Allow camera"
-                    variant="primary"
-                    size="large"
-                    onPress={() => void requestPermission()}
-                  />
-                ) : (
-                  <ConsoleButton
-                    label="Open Settings"
-                    variant="primary"
-                    size="large"
-                    onPress={() => void Linking.openSettings()}
-                  />
-                )}
-              </View>
-            </View>
-          ) : showingResult ? (
-            <View className="w-full items-center gap-[12px] py-[8px]">
-              {scan.isPending ? (
-                <ActivityIndicator color={colors.brand} />
-              ) : result ? (
-                <>
-                  {/* Note 4. */}
-                  {hasAvatar(result.user) ? (
-                    <View
-                      className="items-center justify-center overflow-hidden rounded-full border border-lhlBorderSoft"
-                      style={{ width: FACE_SIZE, height: FACE_SIZE }}
-                      accessible
-                      accessibilityRole="image"
-                      accessibilityLabel={`Profile photo of ${result.user.first_name}`.trim()}
-                    >
-                      <AvatarDisplay user={result.user} size={FACE_SIZE} />
-                    </View>
-                  ) : (
-                    <InitialsAvatar
-                      first={result.user.first_name}
-                      last={result.user.last_name}
-                      size={44}
-                      large
-                    />
-                  )}
-                  <Text className="font-roboto-semibold text-center text-[20px] text-lhlInk">
-                    {`${result.user.first_name} ${result.user.last_name}`.trim() ||
-                      result.user.email}
-                  </Text>
-                  {personLine(result.user) ? (
-                    <Text className="font-roboto text-center text-[14px] text-lhlSecondaryTextGrey">
-                      {personLine(result.user)}
-                    </Text>
-                  ) : null}
-                  <Text className="font-roboto text-center text-[12px] text-lhlSecondaryTextGrey">
-                    Check this is them before they go in.
-                  </Text>
-                  <View className="rounded-[4px] bg-lhlSageFill px-[8px] py-[4px]">
-                    <Text className="font-roboto-semibold text-[14px] text-lhlSageText">
-                      {result.already_checked_in
-                        ? 'Already checked in'
-                        : `Checked in${result.points_awarded > 0 ? ` · +${result.points_awarded} pts` : ''}`}
-                    </Text>
-                  </View>
-                </>
+        {!permission ? (
+          <ActivityIndicator color={colors.brand} />
+        ) : !permission.granted ? (
+          <View className="w-full items-center gap-[12px]">
+            <Text className="font-roboto text-center text-[14px] text-lhlSecondaryTextGrey">
+              Loop uses the camera only to read the member’s check-in pass.
+            </Text>
+            <View className="w-full flex-row">
+              {permission.canAskAgain ? (
+                <ConsoleButton
+                  label="Allow camera"
+                  variant="primary"
+                  size="large"
+                  onPress={() => void requestPermission()}
+                />
               ) : (
-                <Text className="font-roboto text-center text-[14px] text-lhlDestructiveRed">
-                  {describeScanError(scan.error)}
-                </Text>
+                <ConsoleButton
+                  label="Open Settings"
+                  variant="primary"
+                  size="large"
+                  onPress={() => void Linking.openSettings()}
+                />
               )}
             </View>
-          ) : visible ? (
-            // Only mounted while visible, so the camera is released on close.
-            <View
-              className="overflow-hidden rounded-[16px] border border-lhlBorderSoft"
-              style={{ width: CAMERA_SIZE, height: CAMERA_SIZE }}
-            >
-              <CameraView
-                style={{ flex: 1 }}
-                facing="back"
-                barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
-                onBarcodeScanned={onScanned}
-              />
-            </View>
-          ) : null}
-
-          {!showingResult && permission?.granted ? (
-            <Text className="font-roboto text-center text-[14px] text-lhlSecondaryTextGrey">
-              Ask them to open My check-in pass, then hold your phone over it.
-            </Text>
-          ) : null}
-          {hint ? (
-            <Text className="font-roboto text-center text-[12px] text-lhlDestructiveRed">
-              {hint}
-            </Text>
-          ) : null}
-
-          <View className="w-full flex-row gap-[12px]">
-            <ConsoleButton label="Done" size="large" onPress={close} />
-            {showingResult && !scan.isPending ? (
-              <ConsoleButton label="Scan next" variant="primary" size="large" onPress={scanNext} />
-            ) : null}
           </View>
+        ) : showingResult ? (
+          <View className="w-full items-center gap-[12px] py-[8px]">
+            {scan.isPending ? (
+              <ActivityIndicator color={colors.brand} />
+            ) : result ? (
+              <>
+                {/* Note 4. */}
+                {hasAvatar(result.user) ? (
+                  <View
+                    className="items-center justify-center overflow-hidden rounded-full border border-lhlBorderSoft"
+                    style={{ width: FACE_SIZE, height: FACE_SIZE }}
+                    accessible
+                    accessibilityRole="image"
+                    accessibilityLabel={`Profile photo of ${result.user.first_name}`.trim()}
+                  >
+                    <AvatarDisplay user={result.user} size={FACE_SIZE} />
+                  </View>
+                ) : (
+                  <InitialsAvatar
+                    first={result.user.first_name}
+                    last={result.user.last_name}
+                    size={44}
+                    large
+                  />
+                )}
+                <Text className="font-roboto-semibold text-center text-[20px] text-lhlInk">
+                  {`${result.user.first_name} ${result.user.last_name}`.trim() || result.user.email}
+                </Text>
+                {personLine(result.user) ? (
+                  <Text className="font-roboto text-center text-[14px] text-lhlSecondaryTextGrey">
+                    {personLine(result.user)}
+                  </Text>
+                ) : null}
+                <Text className="font-roboto text-center text-[12px] text-lhlSecondaryTextGrey">
+                  Check this is them before they go in.
+                </Text>
+                <View className="rounded-[4px] bg-lhlSageFill px-[8px] py-[4px]">
+                  <Text className="font-roboto-semibold text-[14px] text-lhlSageText">
+                    {result.already_checked_in
+                      ? 'Already checked in'
+                      : `Checked in${result.points_awarded > 0 ? ` · +${result.points_awarded} pts` : ''}`}
+                  </Text>
+                </View>
+              </>
+            ) : (
+              <Text className="font-roboto text-center text-[14px] text-lhlDestructiveRed">
+                {describeScanError(scan.error)}
+              </Text>
+            )}
+          </View>
+        ) : visible ? (
+          // Only mounted while visible, so the camera is released on close.
+          <View
+            className="overflow-hidden rounded-[16px] border border-lhlBorderSoft"
+            style={{ width: CAMERA_SIZE, height: CAMERA_SIZE }}
+          >
+            <CameraView
+              style={{ flex: 1 }}
+              facing="back"
+              barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
+              onBarcodeScanned={onScanned}
+            />
+          </View>
+        ) : null}
+
+        {!showingResult && permission?.granted ? (
+          <Text className="font-roboto text-center text-[14px] text-lhlSecondaryTextGrey">
+            Ask them to open My check-in pass, then hold your phone over it.
+          </Text>
+        ) : null}
+        {hint ? (
+          <Text className="font-roboto text-center text-[12px] text-lhlDestructiveRed">{hint}</Text>
+        ) : null}
+
+        <View className="w-full flex-row gap-[12px]">
+          <ConsoleButton label="Done" size="large" onPress={close} />
+          {showingResult && !scan.isPending ? (
+            <ConsoleButton label="Scan next" variant="primary" size="large" onPress={scanNext} />
+          ) : null}
         </View>
-      </View>
+      </ModalDialogFrame>
     </Modal>
   );
 }

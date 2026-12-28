@@ -36,6 +36,7 @@ import {
   View,
 } from 'react-native';
 import * as haptics from '@/app/lib/haptics';
+import ModalDialogFrame from '@/app/components/modals/ModalDialogFrame';
 
 /** Mirrors MAX_ANNOUNCEMENT_LENGTH on the server. Both are the Figma's 0/200. */
 export const MAX_ANNOUNCEMENT_LENGTH = 200;
@@ -77,8 +78,21 @@ export default function PostAnnouncementModal({
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onCancel}>
       <View style={styles.backdrop}>
-        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-          <View style={styles.card}>
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          style={styles.fill}
+        >
+          {/* The tint is on the View outside, not the frame's own scrim: the
+              frame shrinks above the keyboard and would leave a bright strip.
+              Tap-outside only closes while nothing is typed, because closing
+              clears the field. */}
+          <ModalDialogFrame
+            label="Post Announcement"
+            onBackdropPress={trimmed || submitting ? undefined : onCancel}
+            onAccessibilityEscape={onCancel}
+            containerStyle={styles.center}
+            cardStyle={styles.card}
+          >
             <Text accessibilityRole="header" style={styles.title}>
               Post Announcement
             </Text>
@@ -144,7 +158,7 @@ export default function PostAnnouncementModal({
             >
               <Text style={styles.secondaryLabel}>Cancel</Text>
             </Pressable>
-          </View>
+          </ModalDialogFrame>
         </KeyboardAvoidingView>
       </View>
     </Modal>
@@ -155,9 +169,14 @@ const makeStyles = (c: ThemeColors) =>
   StyleSheet.create({
     backdrop: {
       flex: 1,
+      backgroundColor: 'rgba(0,0,0,0.4)', // theme-exempt: scrim over both themes
+    },
+    fill: {
+      flex: 1,
+    },
+    center: {
       alignItems: 'center',
       justifyContent: 'center',
-      backgroundColor: 'rgba(0,0,0,0.4)', // theme-exempt: scrim over both themes
       paddingHorizontal: 20,
     },
     card: {
