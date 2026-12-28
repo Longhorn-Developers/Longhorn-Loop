@@ -6,15 +6,21 @@
 -- outcome: NULL until reviewed, then 'kept', 'limited' or 'removed'. 'kept' is
 --   what counts against the reporter's record. Reports about organizations stay
 --   NULL: only a person reads those (lib/reportAlert.ts).
+-- needs_person: 1 when the AI's "nothing wrong" is no answer, because it only
+--   reads words (needsPerson in lib/moderation/reports.ts). Such a report keeps
+--   outcome NULL until a person settles it. 1 is the default so that reports
+--   made before this, and reports about organizations, are never auto-answered.
 --
 -- users.moderation_state: 'hidden' hides the bio from other people until its
 -- owner changes it.
 
 ALTER TABLE event_reports ADD COLUMN points REAL NOT NULL DEFAULT 1;
 ALTER TABLE event_reports ADD COLUMN outcome TEXT;
+ALTER TABLE event_reports ADD COLUMN needs_person INTEGER NOT NULL DEFAULT 1;
 
 ALTER TABLE content_reports ADD COLUMN points REAL NOT NULL DEFAULT 1;
 ALTER TABLE content_reports ADD COLUMN outcome TEXT;
+ALTER TABLE content_reports ADD COLUMN needs_person INTEGER NOT NULL DEFAULT 1;
 
 ALTER TABLE users ADD COLUMN moderation_state TEXT NOT NULL DEFAULT 'visible';
 

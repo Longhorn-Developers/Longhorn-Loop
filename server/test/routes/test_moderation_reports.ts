@@ -11,7 +11,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { retryPending } from '../../src/lib/moderation';
 import { GUARD_MODEL, SECOND_LOOK_MODEL } from '../../src/lib/moderation/config';
-import { parseReport, reportPoints } from '../../src/lib/moderation/reports';
+import { needsPerson, parseReport, reportPoints } from '../../src/lib/moderation/reports';
 import { createHarness, DatabaseSync, hoursFromNow, seedUsers, type Harness } from './harness';
 
 const ORG = 700;
@@ -37,6 +37,15 @@ describe('report rules', () => {
     expect(reportPoints(3, ['kept', 'kept', 'kept'])).toBe(0);
     // One good report earns the weight back.
     expect(reportPoints(100, ['removed', 'kept', 'kept', 'kept'])).toBe(1);
+  });
+
+  it('what the AI finding nothing wrong does not answer', () => {
+    expect(needsPerson('event', ['troll_spam', 'violent_harmful'], false)).toBe(false);
+    expect(needsPerson('org_post', ['harassment'], false)).toBe(false);
+    expect(needsPerson('event', ['troll_spam'], true)).toBe(true);
+    expect(needsPerson('event', ['troll_spam', 'misinformation'], false)).toBe(true);
+    expect(needsPerson('event', ['other'], false)).toBe(true);
+    expect(needsPerson('profile', ['troll_spam'], false)).toBe(true);
   });
 
   it('needs a known reason and a description', () => {
@@ -287,6 +296,63 @@ describeOrSkip('reports', () => {
     expect(await bio()).toBe('Hi, I like robots');
   });
 
+  const outcomes = (table: string) =>
+    h.db
+      .prepare(`SELECT outcome FROM ${table} ORDER BY id`)
+      .all()
+      .map((r: any) => r.outcome);
+
+  it('reports about people wait for a person, and are never held against the reporter', async () => {
+    for (const u of CROWD.slice(0, 4)) await reportTo(U.reader, 'user', u.id);
+    expect(outcomes('content_reports')).toEqual([null, null, null, null]);
+    expect(told(U.reader)).toEqual([]);
+    const points = h.db.prepare('SELECT DISTINCT points AS p FROM content_reports').all();
+    expect(points.map((r: any) => r.p)).toEqual([1]);
+
+    // Unsure is no answer either: a bio has no feed to be taken out of.
+    answer = 'unsure';
+    await reportTo(U.reader, 'user', U.host.id);
+    expect(told(U.reader)).toEqual([]);
+    // A bad bio is an answer, and says what was done.
+    answer = 'violates';
+    await reportTo(U.reader, 'user', CROWD[5].id);
+    expect(told(U.reader)).toEqual([expect.stringContaining('Their bio broke our rules')]);
+  });
+
+  it('a flyer waits for a person, even if it is swapped out before the next report', async () => {
+    h.db.prepare(`UPDATE events SET image_url = 'https://x/flyer.png' WHERE id = ?`).run(EVENT);
+    await report(U.reader);
+    h.db.prepare('UPDATE events SET image_url = NULL WHERE id = ?').run(EVENT);
+    await crowd(0, 1);
+    expect(outcomes('event_reports')).toEqual([null, 'kept']);
+    expect(told(U.reader)).toEqual([]);
+
+    // Taken down later for its words: now there is something to say.
+    await crowd(1, 3);
+    answer = 'violates';
+    await crowd(3, 4);
+    expect(told(U.reader)).toEqual([expect.stringContaining('we’ve hidden it')]);
+  });
+
+  it('a photo on an org post waits for a person', async () => {
+    const { body } = await h.json(U.host.email, 'POST', `/orgs/${ORG}/posts`, { body: 'Hello' });
+    h.db.prepare(`UPDATE org_posts SET image_key = 'k' WHERE id = ?`).run(body.post.id);
+    await reportTo(U.reader, 'post', body.post.id);
+    expect(outcomes('content_reports')).toEqual([null]);
+    expect(told(U.reader)).toEqual([]);
+  });
+
+  it('a report from before reviews existed is not answered by a new one', async () => {
+    h.db
+      .prepare(
+        `INSERT INTO event_reports (user_id, event_id, reasons, description)
+         VALUES (?, ?, '["troll_spam"]', 'x')`,
+      )
+      .run(U.reader.id, EVENT);
+    await crowd(0, 1);
+    expect(outcomes('event_reports')).toEqual([null, 'kept']);
+  });
+
   it('organizations are saved for a person, never judged by the AI', async () => {
     await reportTo(U.reader, 'org', ORG);
     expect(await reportTo(U.reader, 'org', ORG, 200)).toEqual({ ok: true, alreadyReported: true });
@@ -303,5 +369,7 @@ describeOrSkip('reports', () => {
     const mails = log.mock.calls.filter((c) => String(c[0]).includes('Email to mods@example.org'));
     log.mockRestore();
     expect(mails).toHaveLength(2);
+    // The event's words were judged; a person has to read the one about a person.
+    expect(mails.map((m) => JSON.stringify(m).includes('needs a person'))).toEqual([false, true]);
   });
 });
