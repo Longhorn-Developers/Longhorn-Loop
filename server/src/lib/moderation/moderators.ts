@@ -13,11 +13,11 @@ import {
 import type { Env } from '../../worker';
 import { insertNotifications } from '../notifications';
 import { considerFlag, strikesOf, type Strike } from './accounts';
-import { overturn } from './appeals';
+import { answerWaitingAppeals, overturn } from './appeals';
 import { loadContent } from './content';
 import { reportsOf, settleReports } from './reports';
 import { authorOf, getState, notifyAuthor, release, setState, TABLES } from './state';
-import type { ContentType, RuleCode } from './types';
+import type { ContentType, ReportableType, RuleCode } from './types';
 
 export async function isModerator(db: D1Database, userId: number): Promise<boolean> {
   return !!(await db.prepare('SELECT 1 FROM moderators WHERE user_id = ?').bind(userId).first());
@@ -28,7 +28,7 @@ export async function isModerator(db: D1Database, userId: number): Promise<boole
 // ---------------------------------------------------------------------------
 
 /** Why it is on the list. 'none' only when one post is looked up directly. */
-export type QueueSection = 'appeal' | 'hidden' | 'limited' | 'rejected' | 'none';
+export type QueueSection = 'reports' | 'appeal' | 'hidden' | 'limited' | 'rejected' | 'none';
 
 export type QueueItem = {
   type: ContentType;
@@ -37,6 +37,8 @@ export type QueueItem = {
   body: string | null;
   author: string | null;
   org: string | null;
+  /** Where to look at it in the app: a report may be about a picture. */
+  page: string;
   state: ModerationState;
   section: QueueSection;
   reason: string | null;
@@ -50,22 +52,26 @@ const QUEUE_LIMIT = 50;
 
 const SOURCES: Record<ContentType, string> = {
   event: `SELECT t.id, t.title, t.description AS body, t.moderation_state AS state,
-                 t.series_id AS series, u.first_name || ' ' || u.last_name AS author, o.name AS org
+                 t.series_id AS series, u.first_name || ' ' || u.last_name AS author, o.name AS org,
+                 '/event/' || t.id AS page
             FROM events t LEFT JOIN users u ON u.id = t.created_by_user_id
             LEFT JOIN organizations o ON o.id = t.host_organization_id`,
   org_post: `SELECT t.id, COALESCE(t.title, 'Update') AS title, t.body, t.moderation_state AS state,
-                    NULL AS series, u.first_name || ' ' || u.last_name AS author, o.name AS org
+                    NULL AS series, u.first_name || ' ' || u.last_name AS author, o.name AS org,
+                    '/org/' || t.org_id AS page
                FROM org_posts t LEFT JOIN users u ON u.id = t.author_user_id
                LEFT JOIN organizations o ON o.id = t.org_id`,
   announcement: `SELECT t.id, 'Announcement: ' || e.title AS title, t.body,
                         t.moderation_state AS state, NULL AS series,
-                        u.first_name || ' ' || u.last_name AS author, o.name AS org
+                        u.first_name || ' ' || u.last_name AS author, o.name AS org,
+                        '/event/' || t.event_id AS page
                    FROM event_announcements t JOIN events e ON e.id = t.event_id
                    LEFT JOIN users u ON u.id = t.author_user_id
                    LEFT JOIN organizations o ON o.id = e.host_organization_id`,
   profile: `SELECT t.id, 'Profile: ' || t.first_name || ' ' || t.last_name AS title, t.bio AS body,
                    t.moderation_state AS state, NULL AS series,
-                   t.first_name || ' ' || t.last_name AS author, NULL AS org
+                   t.first_name || ' ' || t.last_name AS author, NULL AS org,
+                   '/user/' || t.id AS page
               FROM users t`,
 };
 
@@ -77,6 +83,9 @@ type SourceRow = {
   series: string | null;
   author: string | null;
   org: string | null;
+  page: string;
+  /** Has a report only a person can answer (needsPerson in reports.ts). */
+  open: number;
   last_check: string | null;
   appeal: string | null;
   reports: string | null;
@@ -101,6 +110,7 @@ function toItem(type: ContentType, r: SourceRow): QueueItem {
     else if (r.state === 'limited') section = 'limited';
     else section = byReports ? 'hidden' : 'rejected';
   }
+  if (section === 'none' && Number(r.open) === 1) section = 'reports';
   return {
     type,
     id: Number(r.id),
@@ -108,6 +118,7 @@ function toItem(type: ContentType, r: SourceRow): QueueItem {
     body: r.body,
     author: r.author,
     org: r.org,
+    page: r.page,
     state: r.state,
     section,
     reason: last?.reason ?? null,
@@ -122,7 +133,19 @@ function toItem(type: ContentType, r: SourceRow): QueueItem {
   };
 }
 
-/** Held-back content of one kind, or one post when `id` is given. */
+/** Ids of one kind with a report waiting for a person. */
+function openReports(type: ContentType): string | null {
+  if (type === 'announcement') return null;
+  const { table, on } = reportsOf(type);
+  const column = type === 'event' ? 'event_id' : 'target_id';
+  const kind = on.replace(`${column} = ?`, '1');
+  return `SELECT ${column} FROM ${table} WHERE ${kind} AND needs_person = 1 AND outcome IS NULL`;
+}
+
+/**
+ * Content of one kind that is held back or has a report waiting for a person, or
+ * one post when `id` is given.
+ */
 async function loadItems(db: D1Database, type: ContentType, id?: number): Promise<QueueItem[]> {
   // One statement with subqueries: a query per post would run into D1's
   // per-request query limit on a busy day.
@@ -132,6 +155,8 @@ async function loadItems(db: D1Database, type: ContentType, id?: number): Promis
       : `(SELECT json_group_array(json_object('reasons', r.reasons, 'description', r.description))
             FROM (SELECT reasons, description FROM ${reportsOf(type).table}
                    WHERE ${reportsOf(type).on.replace('?', 's.id')} ORDER BY id DESC LIMIT 20) r)`;
+  const open = openReports(type);
+  const isOpen = open ? `t.id IN (${open})` : '0';
   const { results } = await db
     .prepare(
       `SELECT s.*,
@@ -145,17 +170,26 @@ async function loadItems(db: D1Database, type: ContentType, id?: number): Promis
                 WHERE a.content_type = '${type}' AND a.content_id = s.id
                 ORDER BY a.id DESC LIMIT 1) AS appeal,
               ${reports} AS reports
-         FROM (${SOURCES[type]}
-                WHERE ${id === undefined ? `t.moderation_state IN ('hidden', 'limited')` : 't.id = ?'}
-                ORDER BY t.id DESC LIMIT ${QUEUE_LIMIT}) s`,
+         FROM (${SOURCES[type].replace('SELECT ', `SELECT ${isOpen} AS open, `)}
+                WHERE ${id === undefined ? `t.moderation_state IN ('hidden', 'limited') OR ${isOpen}` : 't.id = ?'}
+                ORDER BY open DESC, t.id DESC LIMIT ${QUEUE_LIMIT}) s`,
     )
     .bind(...(id === undefined ? [] : [id]))
     .all<SourceRow>();
 
   // Fifty-two dates of one series are one decision. The first date is the one
-  // that was checked, and rows come newest first, so the last one wins.
+  // that was checked, and rows come newest first, so the last one wins. Unless a date
+  // has reports waiting: they are only listed on, and answered for, that date.
   const byPost = new Map<string, SourceRow>();
-  for (const r of results) byPost.set(r.series ? `${r.series}:${r.title}` : `#${r.id}`, r);
+  for (const r of results) {
+    // Same words, as in setState: a date edited since is a decision of its own.
+    const key =
+      r.series && Number(r.open) !== 1 ? JSON.stringify([r.series, r.title, r.body]) : `#${r.id}`;
+    // A person decided on this date, and that covered the others.
+    const decided = byPost.get(key)?.last_check;
+    if (decided && (JSON.parse(decided) as { trigger: string }).trigger === 'moderator') continue;
+    byPost.set(key, r);
+  }
   return [...byPost.values()].map((r) => toItem(type, r));
 }
 
@@ -252,7 +286,7 @@ export async function loadQueue(db: D1Database): Promise<{
 // Actions
 // ---------------------------------------------------------------------------
 
-type ReportRow = { id: number; points: number; outcome: string | null };
+type ReportRow = { id: number; points: number; outcome: string | null; needs_person: number };
 type SuspensionColumns = {
   suspended_until: string | null;
   suspension_reason: string | null;
@@ -268,7 +302,25 @@ type Undo =
       checkId: number;
       overturned: number[];
     }
-  | { kind: 'account'; before: SuspensionColumns; flagId: number | null };
+  | { kind: 'account'; before: SuspensionColumns; flagId: number | null; reports: ReportRow[] };
+
+const reportRows = async (db: D1Database, type: ReportableType, id: number) => {
+  const { table, on } = reportsOf(type);
+  const { results } = await db
+    .prepare(`SELECT id, points, outcome, needs_person FROM ${table} WHERE ${on}`)
+    .bind(id)
+    .all<ReportRow>();
+  return results;
+};
+
+const restoreReports = (db: D1Database, type: ReportableType, rows: ReportRow[]) =>
+  rows.map((r) =>
+    db
+      .prepare(
+        `UPDATE ${reportsOf(type).table} SET points = ?, outcome = ?, needs_person = ? WHERE id = ?`,
+      )
+      .bind(r.points, r.outcome, r.needs_person, r.id),
+  );
 
 async function record(
   db: D1Database,
@@ -309,15 +361,7 @@ export async function actOnContent(
   if (!before || !loaded) return false;
   const author = await authorOf(db, type, id);
 
-  let reports: ReportRow[] = [];
-  if (type !== 'announcement') {
-    const { table, on } = reportsOf(type);
-    const rows = await db
-      .prepare(`SELECT id, points, outcome FROM ${table} WHERE ${on}`)
-      .bind(id)
-      .all<ReportRow>();
-    reports = rows.results;
-  }
+  const reports = type === 'announcement' ? [] : await reportRows(db, type, id);
 
   // A check still waiting for the AI must not come back later and overrule this.
   await db
@@ -358,7 +402,8 @@ export async function actOnContent(
       const { table, on } = reportsOf(type);
       await db
         .prepare(
-          `UPDATE ${table} SET points = 0${action === 'dismiss-reports' ? `, outcome = 'kept'` : ''}
+          // needs_person: a person has now looked, whichever button they chose.
+          `UPDATE ${table} SET points = 0, needs_person = 0${action === 'dismiss-reports' ? `, outcome = 'kept'` : ''}
             WHERE ${on}`,
         )
         .bind(id)
@@ -369,6 +414,8 @@ export async function actOnContent(
       await notifyAuthor(db, author, type, id, { state: 'visible', reason: null });
     }
   }
+
+  await answerWaitingAppeals(db, type, id, author, action === 'remove' ? 'upheld' : 'overturned');
 
   await record(db, moderatorId, action, type, id, input.reason, {
     kind: 'content',
@@ -441,6 +488,7 @@ export async function actOnAccount(
   const before = await readSuspension(db, userId);
   if (!before) return false;
 
+  const reports = action.kind === 'suspend' ? await reportRows(db, 'profile', userId) : [];
   // Lifting an old suspension says nothing about a new flag.
   let flagId: number | null = null;
   if (action.kind !== 'lift') {
@@ -468,6 +516,13 @@ export async function actOnAccount(
       suspension_reason: reason,
     });
     await tellUser(db, userId, 'Your account is suspended', suspensionText(until, reason));
+    await settleReports(
+      db,
+      'profile',
+      userId,
+      'reject',
+      'We reviewed it and took action on their account.',
+    );
   } else if (action.kind === 'lift') {
     await writeSuspension(db, userId, NOT_SUSPENDED);
     if (before.suspended_until) {
@@ -478,6 +533,7 @@ export async function actOnAccount(
     kind: 'account',
     before,
     flagId,
+    reports,
   });
   return true;
 }
@@ -520,6 +576,8 @@ export async function undoAction(env: Env, actionId: number): Promise<'ok' | 'go
         .bind(undo.flagId)
         .run();
     }
+    const restore = restoreReports(db, 'profile', undo.reports);
+    if (restore.length > 0) await db.batch(restore);
     return 'ok';
   }
 
@@ -530,13 +588,7 @@ export async function undoAction(env: Env, actionId: number): Promise<'ok' | 'go
     ...undo.overturned.map((checkId) =>
       db.prepare('UPDATE moderation_checks SET overturned_at = NULL WHERE id = ?').bind(checkId),
     ),
-    ...(type === 'announcement'
-      ? []
-      : undo.reports.map((r) =>
-          db
-            .prepare(`UPDATE ${reportsOf(type).table} SET points = ?, outcome = ? WHERE id = ?`)
-            .bind(r.points, r.outcome, r.id),
-        )),
+    ...(type === 'announcement' ? [] : restoreReports(db, type, undo.reports)),
   ];
   if (restore.length > 0) await db.batch(restore);
   await setState(db, type, id, undo.state);

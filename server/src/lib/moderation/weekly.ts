@@ -50,6 +50,12 @@ export async function buildWeeklySummary(db: D1Database): Promise<EmailSection[]
       accounts.map((a) => `${a.name}: ${a.flag ?? 'asked for a review of their suspension'}`),
     ),
     ...section(
+      'Reports waiting for a person',
+      items
+        .filter((i) => i.section === 'reports')
+        .map((i) => `${i.title}: ${[...new Set(i.reports.flatMap((r) => r.reasons))].join(', ')}`),
+    ),
+    ...section(
       'Appeals the AI turned down',
       items
         .filter((i) => i.section === 'appeal')

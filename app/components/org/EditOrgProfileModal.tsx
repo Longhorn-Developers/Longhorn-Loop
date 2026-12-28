@@ -18,6 +18,7 @@
 // two different limits.
 
 import { api } from '@/app/lib/api';
+import { suspendedMessage } from '@/app/lib/moderationAlert';
 import { org as orgKeys } from '@/app/lib/queryKeys';
 import { useThemeColors } from '@/app/lib/themeColors';
 import { BIO_WARN_REMAINING, MAX_BIO, normalizeBio } from '@/shared/bio';
@@ -79,8 +80,8 @@ export default function EditOrgProfileModal({
       queryClient.invalidateQueries({ queryKey: orgKeys.publicProfile(orgId) });
       onClose();
     },
-    onError: () => {
-      setError('Could not save. Check your connection and try again.');
+    onError: (err) => {
+      setError(suspendedMessage(err) ?? 'Could not save. Check your connection and try again.');
     },
   });
 

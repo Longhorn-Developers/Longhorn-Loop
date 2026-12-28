@@ -274,8 +274,13 @@ describeOrSkip('appeals and moderators', () => {
         ['POST', `/orgs/${ORG}/posts`],
         ['PATCH', `/orgs/${ORG}/posts/1`],
         ['PATCH', `/orgs/${ORG}/posts/scheduled/1`],
+        ['PATCH', '/users/me/profile'],
+        ['POST', '/users/me/profile'],
+        ['POST', '/users/me/socials'],
+        ['PATCH', `/orgs/${ORG}`],
+        ['POST', `/orgs/${ORG}/socials`],
       ]) {
-        const res = await as(U.author, method, path, { body: 'x', title: 'x' });
+        const res = await as(U.author, method, path, { body: 'x', title: 'x', bio: 'new' });
         expect([path, res.status, res.body.error]).toEqual([path, 403, 'ACCOUNT_SUSPENDED']);
       }
       expect((await as(U.author, 'POST', `/events/${id}/rsvp`)).status).toBe(200);
@@ -285,6 +290,18 @@ describeOrSkip('appeals and moderators', () => {
 
       h.db.exec(`UPDATE users SET suspended_until = datetime('now', '-1 minute')`);
       expect((await create()).status).toBe(201);
+    });
+
+    it('can still change the parts of a profile that are not words, or clear them', async () => {
+      h.db.prepare(`UPDATE users SET bio = 'old' WHERE id = 1`).run();
+      await account('suspend', { reason: 'Spam', days: 7 });
+      const save = (body: object) => as(U.author, 'PATCH', '/users/me/profile', body);
+      const { first_name, last_name } = (await as(U.author, 'GET', '/users/me')).body.user;
+      const form = { first_name, last_name, bio: 'old', tags: ['robotics'] };
+      expect((await save(form)).status).toBe(200);
+      expect((await save({ ...form, first_name: 'Rude' })).status).toBe(403);
+      expect((await save({ ...form, bio: 'new' })).status).toBe(403);
+      expect((await save({ bio: null })).status).toBe(200);
     });
 
     it('asking for a review reaches a person, once', async () => {
@@ -431,6 +448,137 @@ describeOrSkip('appeals and moderators', () => {
       await as(U.author, 'PATCH', `/events/${id}`, { title: 'New words' });
       expect(state(id)).toBe('visible');
     });
+  });
+
+  describe('reports only a person can answer', () => {
+    const reportUser = (reasons = ['harassment']) =>
+      as(U.reader, 'POST', '/reports', {
+        target_type: 'user',
+        target_id: U.author.id,
+        reasons,
+        description: 'rude messages',
+      });
+    const reportEvent = (id: number, reasons = ['other'], who = U.reader) =>
+      as(who, 'POST', `/events/${id}/report`, { reasons, description: 'x' });
+    const waiting = async () =>
+      (await queue()).items.map((i: any) => [i.type, i.id, i.section, i.state]);
+    const rows = (table: string) =>
+      h.db
+        .prepare(`SELECT points, outcome, needs_person FROM ${table} ORDER BY id`)
+        .all()
+        .map((r: any) => ({ ...r }));
+
+    it('are in the queue although nothing is held back, and in the weekly email', async () => {
+      const id = await post('ok');
+      await post('ok', 'Nobody reported this');
+      await reportEvent(id);
+      await reportUser();
+      expect(await waiting()).toEqual([
+        ['event', id, 'reports', 'visible'],
+        ['profile', U.author.id, 'reports', 'visible'],
+      ]);
+      const { items } = await queue();
+      expect(items.map((i: any) => i.page)).toEqual([`/event/${id}`, `/user/${U.author.id}`]);
+      const [section] = await buildWeeklySummary(h.env.DB);
+      expect(section.title).toBe('Reports waiting for a person (2)');
+      expect(section.lines[1]).toContain('harassment');
+    });
+
+    it('not the ones the AI did answer', async () => {
+      await reportEvent(await post('ok'), ['troll_spam']);
+      expect(await waiting()).toEqual([]);
+    });
+
+    it('keep: closed, not held against the reporter; undo reopens it', async () => {
+      const id = await post('ok');
+      await reportEvent(id);
+      await act(id, 'approve');
+      expect(await waiting()).toEqual([]);
+      expect(rows('event_reports')).toEqual([{ points: 0, outcome: null, needs_person: 0 }]);
+      await undoLast();
+      expect(await waiting()).toEqual([['event', id, 'reports', 'visible']]);
+      await act(id, 'dismiss-reports');
+      expect(rows('event_reports')[0].outcome).toBe('kept');
+      expect(await waiting()).toEqual([]);
+    });
+
+    it('suspending answers the reports about that person, and undo takes it back', async () => {
+      await reportUser();
+      await account('suspend', { reason: 'Harassment', days: 7 });
+      expect(await waiting()).toEqual([]);
+      const heard = () =>
+        h.db.prepare('SELECT subtitle FROM notifications WHERE user_id = ?').all(U.reader.id);
+      expect(heard()).toHaveLength(1);
+      expect((heard()[0] as any).subtitle).toContain('took action on their account');
+      await undoLast();
+      expect(await waiting()).toEqual([['profile', U.author.id, 'reports', 'visible']]);
+    });
+
+    it('about one date of a series are listed on that date', async () => {
+      const ids = await series();
+      await reportEvent(ids[1]);
+      expect(await waiting()).toEqual([['event', ids[1], 'reports', 'visible']]);
+      await act(ids[1], 'remove', { reason: 'x' });
+      expect(ids.map(state)).toEqual(['hidden', 'hidden', 'hidden']);
+      expect(await waiting()).toEqual([]);
+    });
+  });
+
+  const series = async (): Promise<number[]> => {
+    answer = 'ok';
+    const day = (n: number) => ({
+      start_datetime: hoursFromNow(24 * n),
+      end_datetime: hoursFromNow(24 * n + 1),
+    });
+    const res = await as(U.author, 'POST', '/events/create', {
+      title: 'Series',
+      ...day(1),
+      occurrences: [day(1), day(8), day(15)],
+    });
+    return res.body.event_ids;
+  };
+
+  describe('a series a moderator removed', () => {
+    it('cannot be appealed from another date', async () => {
+      const ids = await series();
+      await act(ids[0], 'remove', { reason: 'x' });
+      for (const id of ids) {
+        const mine = (await as(U.author, 'GET', `/events/${id}`)).body.moderation;
+        expect(mine).toMatchObject({ state: 'hidden', can_appeal: false });
+        expect((await appeal(id)).status).toBe(409);
+      }
+      expect(h.db.prepare('SELECT COUNT(*) AS n FROM moderation_appeals').get().n).toBe(0);
+      // Nor does rewording another date get around it.
+      await as(U.author, 'PATCH', `/events/${ids[1]}`, { title: 'New words' });
+      expect(state(ids[1])).toBe('hidden');
+    });
+
+    it('leaves a date with its own words alone, also when that one is edited again', async () => {
+      const ids = await series();
+      await as(U.author, 'PATCH', `/events/${ids[2]}`, { title: 'Finals special' });
+      await act(ids[0], 'remove', { reason: 'x' });
+      expect(state(ids[2])).toBe('visible');
+      await as(U.author, 'PATCH', `/events/${ids[2]}`, { title: 'Finals party' });
+      expect(state(ids[2])).toBe('visible');
+    });
+  });
+
+  it('a moderator deciding first answers an appeal still waiting for the AI', async () => {
+    const outcome = () => h.db.prepare('SELECT outcome FROM moderation_appeals').get().outcome;
+    const id = await post('violates');
+    larger = 'down';
+    expect((await appeal(id)).body.outcome).toBe('pending');
+    await act(id, 'remove', { reason: 'x' });
+    expect(outcome()).toBe('upheld');
+    expect(told(U.author)).toContain('We reviewed your appeal, and the decision stands');
+
+    h.db.exec('DELETE FROM moderation_appeals');
+    larger = null;
+    const other = await post('violates');
+    larger = 'down';
+    await appeal(other);
+    await act(other, 'approve');
+    expect(outcome()).toBe('overturned');
   });
 
   describe('weekly summary', () => {

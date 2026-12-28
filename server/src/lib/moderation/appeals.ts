@@ -9,25 +9,15 @@ import { MAX_APPEAL_LENGTH, type ModerationState } from '../../../../shared/mode
 import type { Env } from '../../worker';
 import { moderationMode } from './config';
 import { moderate } from './index';
-import { canAppeal, getState, lastDecision, notifyAuthor, SAME_CONTENT } from './state';
+import {
+  canAppeal,
+  getState,
+  lastDecision,
+  notifyAuthor,
+  removedByPerson,
+  SAME_CONTENT,
+} from './state';
 import type { ContentType, ModerationJob } from './types';
-
-/** The latest thing a moderator decided about it was to take it down. */
-export async function removedByPerson(
-  db: D1Database,
-  type: ContentType,
-  id: number,
-): Promise<boolean> {
-  const row = await db
-    .prepare(
-      `SELECT decision FROM moderation_checks
-        WHERE content_type = ? AND ${SAME_CONTENT} AND trigger = 'moderator'
-        ORDER BY id DESC LIMIT 1`,
-    )
-    .bind(type, id, id)
-    .first<{ decision: string }>();
-  return row?.decision === 'reject';
-}
 
 /** Stops counting this post's rejections against its author. Returns their ids. */
 export async function overturn(db: D1Database, type: ContentType, id: number): Promise<number[]> {
@@ -41,6 +31,38 @@ export async function overturn(db: D1Database, type: ContentType, id: number): P
     .bind(type, id, id)
     .all<{ id: number }>();
   return results.map((r) => Number(r.id));
+}
+
+const UPHELD = 'We reviewed your appeal, and the decision stands';
+
+/**
+ * A moderator decided while an appeal was still waiting for the AI, so that is
+ * its answer: the waiting check is dropped, and nothing else would ever settle
+ * it. Covers every date the decision did (setState), whichever was appealed.
+ */
+export async function answerWaitingAppeals(
+  db: D1Database,
+  type: ContentType,
+  id: number,
+  authorUserId: number | null,
+  outcome: 'overturned' | 'upheld',
+): Promise<void> {
+  const { results } = await db
+    .prepare(
+      `UPDATE moderation_appeals SET outcome = ?
+        WHERE content_type = ? AND outcome IS NULL
+          AND (content_id = ? OR (content_type = 'event' AND content_id IN (
+                 SELECT s.id FROM events s JOIN events e
+                     ON e.series_id = s.series_id AND e.title = s.title
+                    AND COALESCE(e.description, '') = COALESCE(s.description, '')
+                  WHERE e.id = ?)))
+        RETURNING id`,
+    )
+    .bind(outcome, type, id, id)
+    .all<{ id: number }>();
+  if (outcome === 'upheld' && results.length > 0) {
+    await notifyAuthor(db, authorUserId, type, id, UPHELD);
+  }
 }
 
 export async function settleAppeal(
@@ -60,13 +82,7 @@ export async function settleAppeal(
     await overturn(db, job.contentType, job.contentId);
     return; // The author hears that it is live from applyDecision.
   }
-  await notifyAuthor(
-    db,
-    job.authorUserId,
-    job.contentType,
-    job.contentId,
-    'We reviewed your appeal, and the decision stands',
-  );
+  await notifyAuthor(db, job.authorUserId, job.contentType, job.contentId, UPHELD);
 }
 
 export type AppealResult =
@@ -86,7 +102,9 @@ export async function fileAppeal(
   const before = await getState(db, type, id);
   if (before !== 'hidden' && before !== 'limited') return { error: 'NOT_HELD' };
   const last = await lastDecision(db, type, id);
-  if (!canAppeal(last)) return { error: 'CANNOT_APPEAL' };
+  // moderate() never asks the AI about something a person removed, so an appeal
+  // filed here would wait forever.
+  if (!canAppeal(last) || (await removedByPerson(db, type, id))) return { error: 'CANNOT_APPEAL' };
 
   const text = typeof explanation === 'string' ? explanation.trim() : '';
   const added = await db

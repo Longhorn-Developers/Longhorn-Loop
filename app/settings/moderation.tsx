@@ -2,8 +2,9 @@
 // server checks that on every request; hiding the row in Settings is only
 // tidiness.
 //
-// Everything here has already been handled automatically except the accounts at
-// the top: only a person suspends anyone. The rest is for fixing mistakes.
+// Two things here wait for a person: accounts (nothing else suspends anyone) and
+// reports the AI can't judge, such as one about a photo. The rest has already
+// been handled and is for fixing mistakes.
 //
 // ?type=event&id=5 also shows that one post, held back or not. The event page
 // links here with it, for a bad post the AI missed.
@@ -16,6 +17,7 @@ import {
 } from '@/app/components/org/console/ConsoleUi';
 import { useOnboarding } from '@/app/context/OnboardingContext';
 import { api } from '@/app/lib/api';
+import { useOpenInTabs } from '@/app/lib/openInTabs';
 import { useElevation } from '@/app/lib/elevation';
 import { moderation as moderationKeys, events, feed, user } from '@/app/lib/queryKeys';
 import { useThemeColors } from '@/app/lib/themeColors';
@@ -46,8 +48,9 @@ type Item = {
   body: string | null;
   author: string | null;
   org: string | null;
+  page: string;
   state: ModerationState;
-  section: 'appeal' | 'hidden' | 'limited' | 'rejected' | 'none';
+  section: 'reports' | 'appeal' | 'hidden' | 'limited' | 'rejected' | 'none';
   reason: string | null;
   ai: string[];
   reports: { reasons: string[]; description: string }[];
@@ -74,6 +77,7 @@ type Action = {
 type Queue = { accounts: Account[]; items: Item[]; actions: Action[] };
 
 const SECTIONS: { key: Item['section']; title: string }[] = [
+  { key: 'reports', title: 'Reports waiting for a person' },
   { key: 'appeal', title: 'Appeals turned down' },
   { key: 'hidden', title: 'Hidden after reports' },
   { key: 'limited', title: 'Limited' },
@@ -115,6 +119,7 @@ function Card({ children }: { children: React.ReactNode }) {
 export default function ModerationScreen() {
   const colors = useThemeColors();
   const queryClient = useQueryClient();
+  const openInTabs = useOpenInTabs();
   const { data: onboarding } = useOnboarding();
   const token = onboarding.token || null;
   const params = useLocalSearchParams<{ type?: string; id?: string }>();
@@ -162,6 +167,10 @@ export default function ModerationScreen() {
   const itemCard = (item: Item) => {
     const key = `${item.type}:${item.id}`;
     const base = `/moderation/content/${item.type}/${item.id}`;
+    const isProfile = item.type === 'profile';
+    const approve = item.state === 'visible' ? 'Keep' : 'Approve';
+    // All that "remove" can take from a person. Anything more is a suspension.
+    const remove = isProfile ? 'Hide bio' : 'Remove';
     return (
       <Card key={key}>
         <Text className="font-roboto-semibold text-[16px] text-lhlInk">{item.title}</Text>
@@ -184,18 +193,35 @@ export default function ModerationScreen() {
         ))}
         {form(key) ?? (
           <View className="flex-row flex-wrap gap-[8px]">
-            {item.state !== 'visible' ? (
+            <ConsoleButton label="View" onPress={() => openInTabs(item.page)} />
+            {item.state !== 'visible' || item.section === 'reports' ? (
               <ConsoleButton
-                label="Approve"
+                label={approve}
                 variant="primary"
-                onPress={() => start({ key, label: 'Approve', path: `${base}/approve` })}
+                onPress={() => start({ key, label: approve, path: `${base}/approve` })}
               />
             ) : null}
-            <ConsoleButton
-              label="Remove"
-              variant="destructive"
-              onPress={() => start({ key, label: 'Remove', path: `${base}/remove`, asks: 'rule' })}
-            />
+            {isProfile && !item.body ? null : (
+              <ConsoleButton
+                label={remove}
+                variant="destructive"
+                onPress={() => start({ key, label: remove, path: `${base}/remove`, asks: 'rule' })}
+              />
+            )}
+            {isProfile ? (
+              <ConsoleButton
+                label="Suspend"
+                variant="destructive"
+                onPress={() =>
+                  start({
+                    key,
+                    label: 'Suspend',
+                    path: `/moderation/users/${item.id}/suspend`,
+                    asks: 'length',
+                  })
+                }
+              />
+            ) : null}
             {item.reports.length > 0 ? (
               <ConsoleButton
                 label="Dismiss reports"

@@ -24,9 +24,9 @@ import {
 import { loadContent } from './content';
 import { decide, decideAlone, needsSecondLook } from './decide';
 import { considerFlag } from './accounts';
-import { removedByPerson, settleAppeal } from './appeals';
+import { settleAppeal } from './appeals';
 import { reportedAs, reportTotals, settleReports } from './reports';
-import { getState, moderationFor, notifyAuthor, release, setState } from './state';
+import { getState, moderationFor, notifyAuthor, release, removedByPerson, setState } from './state';
 import {
   AI_UNAVAILABLE,
   type AiCall,

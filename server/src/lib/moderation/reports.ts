@@ -272,6 +272,8 @@ export async function settleReports(
   type: ReportableType,
   id: number,
   decision: Decision,
+  /** What the reporters are told, when the usual line would be wrong. */
+  text?: string,
 ): Promise<void> {
   const outcome = OUTCOMES[decision];
   // Bios are not in feeds, so "limited" changes nothing anyone could be told.
@@ -294,9 +296,10 @@ export async function settleReports(
       title: 'Thanks for your report',
       // Only the bio goes, and they can see that the person is still there.
       subtitle:
-        type === 'profile'
+        text ??
+        (type === 'profile'
           ? 'Their bio broke our rules, so we’ve hidden it.'
-          : OUTCOME_TEXT[outcome],
+          : OUTCOME_TEXT[outcome]),
       avatarUrl: null,
       thumbnailUrl: null,
       // No link: whatever they reported is hidden from them.

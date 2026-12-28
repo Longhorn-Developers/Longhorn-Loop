@@ -53,7 +53,7 @@ import { buildingByCode, listBuildings } from '../lib/utBuildings';
 import { profileEventFilterClause } from '../lib/profileEventFilter';
 import { deleteUserR2Objects, runAfterResponse, userOwnedR2Keys } from '../lib/r2Cleanup';
 import { moderate } from '../lib/moderation';
-import { emailModerators, suspensionOf } from '../lib/moderation/accounts';
+import { emailModerators, refuseIfSuspended, suspensionOf } from '../lib/moderation/accounts';
 import { appealResponse, fileAppeal } from '../lib/moderation/appeals';
 import { isModerator } from '../lib/moderation/moderators';
 import { getState, moderationFor } from '../lib/moderation/state';
@@ -279,6 +279,11 @@ async function storeAvatarPhoto(
 userRoutes.post('/me/profile', async (c) => {
   const user = await getAuthUser(c.req.header('Authorization'), c.env.JWT_SECRET);
   if (!user) return c.json({ error: 'UNAUTHORIZED' }, 401);
+
+  // Not only first-timers: anyone can call this again to change their name or photo.
+  const existingId = await getUserId(c.env.DB, user.email);
+  const suspended = existingId ? await refuseIfSuspended(c, existingId) : null;
+  if (suspended) return suspended;
 
   const submission = await readProfileSubmission(c.req.raw);
   if (!submission) return c.json({ error: 'INVALID_BODY' }, 400);
@@ -551,6 +556,8 @@ userRoutes.patch('/me/profile', async (c) => {
   // (AvatarDisplay), and keeping it means removing the photo later can fall
   // back to the Bevo the user built rather than to nothing.
   if ((c.req.header('Content-Type') ?? '').includes('multipart/form-data')) {
+    const suspended = await refuseIfSuspended(c, userId);
+    if (suspended) return suspended;
     const form = await c.req.raw.formData().catch(() => null);
     const photo = form?.get('photo');
     if (!photo || !isFileLike(photo) || photo.size === 0) {
@@ -611,6 +618,24 @@ userRoutes.patch('/me/profile', async (c) => {
     // client that ignores maxLength shouldn't be able to sneak past the cap by
     // padding with whitespace.
     if (bio.length > MAX_BIO) return c.json({ error: 'BIO_TOO_LONG', max: MAX_BIO }, 400);
+  }
+
+  // A suspended student can't put up new words (LOOP-402). Compared with what is
+  // saved because Edit Profile sends every field each time, and changing a major
+  // or an interest, or clearing a bio, is still fine.
+  const suspended = await refuseIfSuspended(c, userId);
+  if (suspended) {
+    const now = await c.env.DB.prepare('SELECT first_name, last_name, bio FROM users WHERE id = ?')
+      .bind(userId)
+      .first<{ first_name: string | null; last_name: string | null; bio: string | null }>();
+    const newBio = bio === undefined ? null : normalizeBio(bio as string | null);
+    if (
+      (first_name !== undefined && (first_name as string).trim() !== now?.first_name) ||
+      (last_name !== undefined && (last_name as string).trim() !== now?.last_name) ||
+      (newBio !== null && newBio !== now?.bio)
+    ) {
+      return suspended;
+    }
   }
 
   // Home building (LOOP-340): a code from GET /users/buildings, or null / ""
@@ -755,6 +780,9 @@ userRoutes.post('/me/socials', async (c) => {
 
   const userId = await getUserId(c.env.DB, user.email);
   if (!userId) return c.json({ error: 'USER_NOT_FOUND' }, 404);
+
+  const suspended = await refuseIfSuspended(c, userId);
+  if (suspended) return suspended;
 
   const body = await c.req.json().catch(() => null);
   const platform = body && typeof body.platform === 'string' ? body.platform : '';

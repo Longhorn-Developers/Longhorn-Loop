@@ -35,6 +35,7 @@ import SearchablePillDropdownField from '@/app/components/inputs/SearchablePillD
 import { AvatarDisplay } from '@/app/components/profile/AvatarDisplay';
 import { useOnboarding } from '@/app/context/OnboardingContext';
 import { ApiError, api } from '@/app/lib/api';
+import { suspendedMessage } from '@/app/lib/moderationAlert';
 import { ALL_INTEREST_TAGS, INTEREST_CATEGORIES } from '@/app/lib/interestCategories';
 import { majorsForYear, normalizeMajors, partitionMajorsForYear } from '@/app/lib/majors';
 import { user as userKeys } from '@/app/lib/queryKeys';
@@ -49,6 +50,7 @@ import { useRouter } from 'expo-router';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -240,6 +242,11 @@ export default function EditProfileScreen() {
         },
       }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: userKeys.me() }),
+    onError: (err) =>
+      Alert.alert(
+        'Could not save your profile',
+        suspendedMessage(err) ?? 'Something went wrong. Please try again.',
+      ),
   });
 
   const addSocial = useMutation({
@@ -263,13 +270,12 @@ export default function EditProfileScreen() {
     router.back();
   };
 
-  const handleSave = async () => {
+  const handleSave = () => {
     if (!isNameValid) {
       setShowNameError(true);
       return;
     }
-    await saveProfile.mutateAsync();
-    router.back();
+    saveProfile.mutate(undefined, { onSuccess: () => router.back() });
   };
 
   const handleAddSocial = async (platform: SocialPlatformId, url: string) => {
@@ -804,9 +810,9 @@ export default function EditProfileScreen() {
             setShowNameError(true);
             return;
           }
-          await saveProfile.mutateAsync();
+          // Closed either way: iOS will not show an alert over an open modal.
           setShowLeaveModal(false);
-          router.back();
+          saveProfile.mutate(undefined, { onSuccess: () => router.back() });
         }}
         onDismiss={() => setShowLeaveModal(false)}
       />

@@ -1318,6 +1318,9 @@ orgRoutes.patch('/:orgId', async (c) => {
   if (!member.ok) return c.json({ error: member.error }, member.status);
   if (member.role !== 'admin') return c.json({ error: 'FORBIDDEN' }, 403);
 
+  const suspended = await refuseIfSuspended(c, member.userId);
+  if (suspended) return suspended;
+
   const body = await c.req.json().catch(() => null);
   if (!body || typeof body !== 'object') return c.json({ error: 'INVALID_BODY' }, 400);
 
@@ -2427,6 +2430,9 @@ orgRoutes.post('/:orgId/socials', async (c) => {
   const member = await resolveMembership(c);
   if (!member.ok) return c.json({ error: member.error }, member.status);
   if (member.role !== 'admin') return c.json({ error: 'FORBIDDEN' }, 403);
+
+  const suspended = await refuseIfSuspended(c, member.userId);
+  if (suspended) return suspended;
 
   const body = await c.req.json().catch(() => null);
   const platform = body && typeof body.platform === 'string' ? body.platform : '';

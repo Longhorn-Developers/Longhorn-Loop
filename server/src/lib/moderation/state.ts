@@ -189,6 +189,28 @@ export async function notifyAuthor(
 export const SAME_CONTENT = `(content_id = ? OR (content_type = 'event' AND content_id IN (
   SELECT s.id FROM events s JOIN events e ON e.series_id = s.series_id WHERE e.id = ?)))`;
 
+/**
+ * A moderator's latest decision about it was to take it down. For a date of a
+ * series that decision may be recorded on another date, and then it only counts
+ * while this one is hidden too: a date with its own words was never removed.
+ */
+export async function removedByPerson(
+  db: D1Database,
+  type: ContentType,
+  id: number,
+): Promise<boolean> {
+  const row = await db
+    .prepare(
+      `SELECT decision, content_id FROM moderation_checks
+        WHERE content_type = ? AND ${SAME_CONTENT} AND trigger = 'moderator'
+        ORDER BY id DESC LIMIT 1`,
+    )
+    .bind(type, id, id)
+    .first<{ decision: string; content_id: number }>();
+  if (row?.decision !== 'reject') return false;
+  return Number(row.content_id) === id || (await getState(db, type, id)) === 'hidden';
+}
+
 export type LastDecision = {
   id: number;
   trigger: Trigger;
@@ -250,5 +272,7 @@ export async function moderationFor(
     .first<{ reason: string | null }>();
   // Limited, but the last check found nothing: reports are what is keeping it out.
   const reason = row?.reason ?? (state === 'limited' ? 'reported' : null);
-  return { state, reason, can_appeal: canAppeal(await lastDecision(db, type, id)) };
+  const appealable =
+    canAppeal(await lastDecision(db, type, id)) && !(await removedByPerson(db, type, id));
+  return { state, reason, can_appeal: appealable };
 }

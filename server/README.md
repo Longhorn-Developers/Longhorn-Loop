@@ -219,6 +219,10 @@ not shown what the author wrote.
 **Accounts** (`accounts.ts`): three rejected posts in 30 days, or one threat,
 flags the account and emails moderators. Only a moderator can suspend anyone.
 
+Reports with `needs_person` = 1 wait at the top of the moderation screen. "Keep"
+closes them with nothing held against the reporters, "Dismiss reports" counts them
+as wrong. Reports about organizations are only emailed.
+
 **Moderators** use Settings > Moderation in the app, and get the emails (flags,
 threats, and a summary on Mondays at 9:00). While there are none, those go to
 `MODERATION_EMAIL`, which also gets an email for every report. Add one with:
