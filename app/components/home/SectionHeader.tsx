@@ -51,7 +51,7 @@ export default function SectionHeader({ eyebrow, title, onViewAll, style }: Sect
           {eyebrow ? (
             <Text
               // Sizes live in app/lib/typography.ts (TYPE.section*) so Explore and
-              // Orgs headers match this one; the reasoning for 12 / 16 is there.
+              // Orgs headers match this one; the reasoning for 15 / 22 is there.
               style={[TYPE.sectionEyebrow, { color: colors.accent, marginBottom: 2 }]}
             >
               {eyebrow}
@@ -62,9 +62,10 @@ export default function SectionHeader({ eyebrow, title, onViewAll, style }: Sect
           <Text
             accessibilityRole="header"
             numberOfLines={1}
-            // Larger text settings shrink a long name before cutting it off.
+            // A long name (TECHNOLOGY & INNOVATION) shrinks to fit beside "See all"
+            // instead of being cut off. 0.7 takes 22 down to about 15.
             adjustsFontSizeToFit
-            minimumFontScale={0.75}
+            minimumFontScale={0.7}
             style={[TYPE.sectionTitle, { color: colors.ink }]}
           >
             {title.toUpperCase()}

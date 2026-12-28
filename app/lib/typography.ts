@@ -51,17 +51,18 @@ export const TYPE = {
   pageTitle: { fontFamily: FONT.bold, fontSize: 32, lineHeight: 38 },
   /**
    * The "why this row is here" line above a section ("Because You Picked").
-   * colors.accent. The Figma draws 11; 12 is this scale's smallest size.
+   * colors.accent. 15 is iOS's subheadline; 11 to 13 all read as fine print.
    */
-  sectionEyebrow: { fontFamily: FONT.medium, fontSize: 12 },
+  sectionEyebrow: { fontFamily: FONT.medium, fontSize: 15 },
   /**
-   * A section's name, uppercased. colors.ink. 16 is the Figma's size, and the
-   * largest that fits "TECHNOLOGY & INNOVATION" beside "See all" on a 375pt
-   * phone; at 22 the long bucket names were cut off.
+   * A section's name, uppercased. colors.ink. 22 is iOS's title-2. The Figma's 16
+   * was tried and looked too small. Beside "See all", "TECHNOLOGY & INNOVATION"
+   * only fits a phone at about 16, so headers must let a long name shrink
+   * (adjustsFontSizeToFit, as in SectionHeader) or it is cut off.
    */
-  sectionTitle: { fontFamily: FONT.bold, fontSize: 16, letterSpacing: 0.3 },
+  sectionTitle: { fontFamily: FONT.bold, fontSize: 22, letterSpacing: 0.3 },
   /** "See all", and other text links in a header row. colors.accent. */
-  sectionLink: { fontFamily: FONT.medium, fontSize: 13 },
+  sectionLink: { fontFamily: FONT.medium, fontSize: 15 },
   /** Name of an event, org or row in a list or card. colors.ink. */
   cardTitle: { fontFamily: FONT.semibold, fontSize: 16 },
   /** Supporting line under a title (date, place, description). colors.inkSecondary. */
