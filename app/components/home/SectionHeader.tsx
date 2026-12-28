@@ -7,9 +7,12 @@
 // answering something they chose. It is optional because not every section has a
 // reason to give.
 //
-// Nothing under the title: the header has no rule, box or shadow. Whitespace and
-// the cards below do the separating, as in the Figma (a short orange line that
-// used to sit here was removed in design review).
+// Under the title, a short burnt-orange accent line marks where each section
+// starts. That and whitespace do the separating; the header itself has no box,
+// border or shadow -- the cards below carry the depth. 2pt, not the 1pt first
+// proposed: a hairline all but vanished on a phone at arm's length. 32 wide on
+// every section, at 75% so it reads as a mark rather than a rule. The Figma has
+// no line here; it was taken out to match, missed, and put back on purpose.
 //
 // One component for all of them so the sections can't drift apart again — Upcoming
 // used to carry a different header from the bucket carousels, with no arrow at all
@@ -32,6 +35,9 @@ interface SectionHeaderProps {
   /** Outer container, e.g. the horizontal inset a carousel needs. */
   style?: StyleProp<ViewStyle>;
 }
+
+const ACCENT_WIDTH = 32;
+const ACCENT_HEIGHT = 2;
 
 export default function SectionHeader({ eyebrow, title, onViewAll, style }: SectionHeaderProps) {
   const colors = useThemeColors();
@@ -90,6 +96,19 @@ export default function SectionHeader({ eyebrow, title, onViewAll, style }: Sect
           </SeeAllLink>
         ) : null}
       </View>
+      {/* The accent, 6 under the title. Decorative, so hidden from screen readers. */}
+      <View
+        accessible={false}
+        importantForAccessibility="no"
+        style={{
+          width: ACCENT_WIDTH,
+          height: ACCENT_HEIGHT,
+          borderRadius: ACCENT_HEIGHT / 2,
+          marginTop: 6,
+          backgroundColor: colors.brand,
+          opacity: 0.75,
+        }}
+      />
     </View>
   );
 }
