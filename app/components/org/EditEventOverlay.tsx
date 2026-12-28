@@ -41,7 +41,7 @@ import { checkExternalUrlInput, toExternalHttpUrl } from '@/shared/externalUrl';
 import LeaveWithoutSavingModal from '@/app/components/modals/LeaveWithoutSavingModal';
 import { ApiError, api } from '@/app/lib/api';
 import { INTEREST_CATEGORIES } from '@/app/lib/interestCategories';
-import { alertIfHeldBack, type Moderated } from '@/app/lib/moderationAlert';
+import { alertIfHeldBack, suspendedMessage, type Moderated } from '@/app/lib/moderationAlert';
 import {
   events as eventKeys,
   feed as feedKeys,
@@ -658,7 +658,9 @@ function describeSaveError(err: unknown): string {
   if (err instanceof ApiError) {
     if (err.isNetworkError) return err.message;
     if (err.status === 401) return 'Your session expired. Sign in again.';
-    if (err.status === 403) return 'You no longer have permission to edit this event.';
+    if (err.status === 403) {
+      return suspendedMessage(err) ?? 'You no longer have permission to edit this event.';
+    }
     if (err.status === 404) return 'That event no longer exists.';
 
     const body = err.body as { fields?: Record<string, string> } | null;

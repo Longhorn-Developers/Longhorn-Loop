@@ -174,13 +174,14 @@ async function saveReport(
 
 type LastReview = { decision: Decision | null; open: number };
 
-/** The newest report review of the words as they are now, if there is one. */
+/** The newest review of the words as they are now, if there is one. A moderator
+ * approving them counts, so one more report does not reopen it. */
 function lastReview(db: D1Database, type: ReportableType, id: number): Promise<LastReview | null> {
   return db
     .prepare(
       `SELECT decision, next_attempt_at IS NOT NULL AS open FROM moderation_checks
         WHERE content_type = ? AND content_id = ?
-          AND trigger IN ('report', 'report_threshold')
+          AND trigger IN ('report', 'report_threshold', 'moderator')
           AND id > COALESCE((SELECT MAX(id) FROM moderation_checks
                               WHERE content_type = ? AND content_id = ?
                                 AND trigger IN ('create', 'edit', 'publish')), 0)
@@ -271,6 +272,8 @@ export async function settleReports(
   type: ReportableType,
   id: number,
   decision: Decision,
+  /** What the reporters are told, when the usual line would be wrong. */
+  text?: string,
 ): Promise<void> {
   const outcome = OUTCOMES[decision];
   // Bios are not in feeds, so "limited" changes nothing anyone could be told.
@@ -293,9 +296,10 @@ export async function settleReports(
       title: 'Thanks for your report',
       // Only the bio goes, and they can see that the person is still there.
       subtitle:
-        type === 'profile'
+        text ??
+        (type === 'profile'
           ? 'Their bio broke our rules, so we’ve hidden it.'
-          : OUTCOME_TEXT[outcome],
+          : OUTCOME_TEXT[outcome]),
       avatarUrl: null,
       thumbnailUrl: null,
       // No link: whatever they reported is hidden from them.

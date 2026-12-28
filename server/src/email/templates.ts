@@ -124,6 +124,39 @@ export function orgInviteEmail(
   };
 }
 
+export type EmailSection = { title: string; lines: string[] };
+
+/**
+ * To moderators (LOOP-402). Every line can quote a student's post, and some of
+ * those were rejected for a reason, so all of it is escaped.
+ */
+export function moderatorEmail(
+  to: string,
+  subject: string,
+  sections: EmailSection[],
+  from: string,
+): EmailMessage {
+  const where = 'To act on these, open Longhorn Loop, then Settings, then Moderation.';
+  return {
+    to,
+    from,
+    subject,
+    html: shell(
+      'Longhorn Loop moderation',
+      sections
+        .map(
+          (s) =>
+            `<h3 style="margin: 20px 0 8px;">${escapeHtml(s.title)}</h3>` +
+            `<ul>${s.lines.map((l) => `<li>${escapeHtml(l)}</li>`).join('')}</ul>`,
+        )
+        .join('') + `<p>${where}</p>`,
+    ),
+    text:
+      sections.map((s) => `${s.title}\n${s.lines.map((l) => `- ${l}`).join('\n')}`).join('\n\n') +
+      `\n\n${where}\n`,
+  };
+}
+
 /**
  * Org names come from a scraped directory, so they are attacker-adjacent
  * input: whoever edits a HornsLink page controls this string, and it lands in

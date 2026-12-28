@@ -422,6 +422,13 @@ export default function EventDetailScreen() {
       !(err instanceof ApiError && err.status === 404) && failureCount < 1,
   });
 
+  // Already cached by the tab bar; only the moderator link reads it (LOOP-402).
+  const me = useQuery({
+    queryKey: userKeys.me(),
+    queryFn: () => api.get<{ user: { is_moderator?: boolean } }>('/users/me', { token }),
+    enabled: !!token,
+  });
+
   // Bookmark state and the toggle, from the hook every other bookmark uses.
   // This screen used to carry its own copy of the mutation, which only
   // invalidated the saved id set -- so saving here never reached Profile >
@@ -947,6 +954,15 @@ export default function EventDetailScreen() {
               <Text className="font-roboto text-[14px] leading-[20px] text-lhlInk">
                 {held.body}
               </Text>
+              {event.moderation?.can_appeal ? (
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  onPress={() => router.push(`/appeal?type=event&id=${event.id}`)}
+                  className="min-h-tap justify-center self-start"
+                >
+                  <Text className="font-roboto-semibold text-control text-lhlAccent">Appeal</Text>
+                </TouchableOpacity>
+              ) : null}
             </View>
           ) : null}
 
@@ -1057,6 +1073,17 @@ export default function EventDetailScreen() {
               Report this event
             </Text>
           </TouchableOpacity>
+          {me.data?.user.is_moderator ? (
+            <TouchableOpacity
+              accessibilityRole="button"
+              onPress={() => router.push(`/settings/moderation?type=event&id=${event.id}`)}
+              className="min-h-tap justify-center self-start"
+            >
+              <Text className="font-roboto-semibold text-control text-lhlAccent">
+                Moderate this event
+              </Text>
+            </TouchableOpacity>
+          ) : null}
         </View>
       </ScrollView>
 

@@ -18,7 +18,7 @@ import { useCreateEvent } from '@/app/context/CreateEventContext';
 import { useOnboarding } from '@/app/context/OnboardingContext';
 import { ApiError, api } from '@/app/lib/api';
 import * as haptics from '@/app/lib/haptics';
-import type { Moderated } from '@/app/lib/moderationAlert';
+import { suspendedMessage, type Moderated } from '@/app/lib/moderationAlert';
 import {
   events as eventsKeys,
   feed as feedKeys,
@@ -52,6 +52,8 @@ function getCreateEventErrorMessage(error: unknown): string {
     return 'Could not read the selected image. Try choosing it again.';
   }
   if (error instanceof ApiError) {
+    const refused = suspendedMessage(error);
+    if (refused) return refused;
     if (error.status === 401) return 'Please sign in again before posting this event.';
     if (error.body && typeof error.body === 'object' && 'fields' in error.body) {
       const fields = (error.body as { fields?: Record<string, string> }).fields;

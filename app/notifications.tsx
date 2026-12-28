@@ -27,7 +27,11 @@ import { useElevation } from '@/app/lib/elevation';
 import { API_BASE_URL } from '@/app/config/api';
 import { api } from '@/app/lib/api';
 import { useOpenInTabs } from '@/app/lib/openInTabs';
-import { isOrgNotification, routeForNotification } from '@/app/lib/notificationRoutes';
+import {
+  isOrgNotification,
+  isRootScreen,
+  routeForNotification,
+} from '@/app/lib/notificationRoutes';
 import { notifications as notificationKeys, org as orgKeys } from '@/app/lib/queryKeys';
 import { useQueryClient } from '@tanstack/react-query';
 import { hitSlopFor } from '@/app/lib/tapTarget';
@@ -435,7 +439,7 @@ export default function NotificationsScreen() {
       eventId: item.event_id,
       orgId: item.org_id,
     });
-    if (path) return () => openInTabs(path);
+    if (path) return () => (isRootScreen(path) ? router.push(path) : openInTabs(path));
     if (isOrgNotification(item.type) && !item.org_id) {
       return () => void openOrgNotification(item);
     }
