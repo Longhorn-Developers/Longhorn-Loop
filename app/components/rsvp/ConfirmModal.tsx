@@ -12,12 +12,12 @@
 //   - Primary button on bottom (filled; red when destructive)
 //   - ...or the other way round with `primaryFirst` (Cancel RSVP)
 
-import { useElevation } from '@/app/lib/elevation';
 import type { ThemeColors } from '@/app/lib/themeColors';
 import { useThemeColors } from '@/app/lib/themeColors';
 import React, { useMemo, useState } from 'react';
-import { Modal, Pressable, Text, View } from 'react-native';
+import { Modal, Pressable, Text } from 'react-native';
 import * as haptics from '@/app/lib/haptics';
+import ModalDialogFrame from '@/app/components/modals/ModalDialogFrame';
 
 interface ConfirmModalProps {
   visible: boolean;
@@ -91,7 +91,6 @@ export default function ConfirmModal({
   onDismissed,
 }: ConfirmModalProps) {
   const colors = useThemeColors();
-  const elevation = useElevation();
   const styles = useMemo(() => makeStyles(colors), [colors]);
 
   /**
@@ -169,41 +168,47 @@ export default function ConfirmModal({
       onRequestClose={onSecondary}
       onDismiss={onDismissed}
     >
-      <View style={styles.backdrop}>
-        {/* floating: the dialog sits above the page and the scrim, and white on
-            the white light-mode page, with no edge, read as flat and slightly
-            off. The shared shadow plus the soft hairline give it the same
-            lift as other things that float (toasts, sheets). */}
-        <View style={[styles.card, elevation.floating]}>
-          <Text accessibilityRole="header" style={styles.title}>
-            {title}
-          </Text>
+      {/* Tapping outside answers with the secondary button, which is always the
+          safe one ("Keep my RSVP", "Keep Event", "Cancel"). Off while the
+          primary action is in flight, so a stray tap can't hide a request that
+          is still going through. The border and shadow come from the frame. */}
+      <ModalDialogFrame
+        label={title}
+        onBackdropPress={primaryDisabled ? undefined : onSecondary}
+        onAccessibilityEscape={onSecondary}
+        backdropStyle={styles.scrim}
+        containerStyle={styles.center}
+        cardStyle={styles.card}
+      >
+        <Text accessibilityRole="header" style={styles.title}>
+          {title}
+        </Text>
 
-          {emphasisFirst && emphasis ? <Text style={styles.emphasis}>{emphasis}</Text> : null}
-          {body ? <Text style={styles.body}>{body}</Text> : null}
-          {!emphasisFirst && emphasis ? <Text style={styles.emphasis}>{emphasis}</Text> : null}
+        {emphasisFirst && emphasis ? <Text style={styles.emphasis}>{emphasis}</Text> : null}
+        {body ? <Text style={styles.body}>{body}</Text> : null}
+        {!emphasisFirst && emphasis ? <Text style={styles.emphasis}>{emphasis}</Text> : null}
 
-          {primaryFirst ? (
-            <>
-              {primaryButton}
-              {secondaryButton}
-            </>
-          ) : (
-            <>
-              {secondaryButton}
-              {primaryButton}
-            </>
-          )}
-        </View>
-      </View>
+        {primaryFirst ? (
+          <>
+            {primaryButton}
+            {secondaryButton}
+          </>
+        ) : (
+          <>
+            {secondaryButton}
+            {primaryButton}
+          </>
+        )}
+      </ModalDialogFrame>
     </Modal>
   );
 }
 
 const makeStyles = (c: ThemeColors) => ({
-  backdrop: {
-    flex: 1,
+  scrim: {
     backgroundColor: c.scrim,
+  },
+  center: {
     alignItems: 'center' as const,
     justifyContent: 'center' as const,
     paddingHorizontal: 24,
@@ -214,8 +219,6 @@ const makeStyles = (c: ThemeColors) => ({
     // to separate from it, which same-as-page would not do in dark.
     backgroundColor: c.surface,
     borderRadius: 18,
-    borderWidth: 1,
-    borderColor: c.borderSoft,
     paddingHorizontal: 24,
     paddingTop: 28,
     paddingBottom: 22,

@@ -744,6 +744,7 @@ export default function ProfileScreen() {
           primaryLabel="Delete Event"
           primaryDestructive
           emphasisFirst
+          primaryDisabled={deleteEvent.isPending}
           onSecondary={() => {
             // Back to the sheet, not out to the grid: backing out of a
             // confirmation should undo the confirmation, not the whole errand.

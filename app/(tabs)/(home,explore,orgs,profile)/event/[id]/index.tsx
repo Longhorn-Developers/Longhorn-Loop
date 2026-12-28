@@ -884,9 +884,9 @@ export default function EventDetailScreen() {
                 accessibilityRole="button"
                 accessibilityLabel="View flyer fullscreen"
                 onPress={() => setFlyerOpen(true)}
-                style={styles.expandButton}
+                style={[styles.expandButton, { backgroundColor: FULLSCREEN_GREY }]}
               >
-                <ExpandIcon width={20} height={20} color={colors.brand} />
+                <ExpandIcon width={20} height={20} color="#FFFFFF" />
               </TouchableOpacity>
             ) : null}
 
@@ -1250,6 +1250,12 @@ export default function EventDetailScreen() {
 
 /** Space above the poster for the hero's button row: top 12 + 40 tall + 12 gap. */
 const HERO_BUTTON_ROW = 12 + 40 + 12;
+
+/**
+ * Behind the white fullscreen icon. One grey for both themes: dark enough for the
+ * white icon (5.8:1), and it stands out from the hero whether that is light or dark.
+ */
+const FULLSCREEN_GREY = '#5F6670'; // theme-exempt: same in both, see above
 
 /**
  * How far the sheet is drawn past the end of the scroll content. The sheet used

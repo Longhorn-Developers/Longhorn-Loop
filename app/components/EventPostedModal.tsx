@@ -101,8 +101,9 @@ const makeStyles = (c: ThemeColors) =>
     card: {
       backgroundColor: c.surface,
       borderRadius: 6,
-      borderWidth: StyleSheet.hairlineWidth,
-      borderColor: c.inkSecondary,
+      // Same soft edge as every other dialog (modals/ModalDialogFrame).
+      borderWidth: 1,
+      borderColor: c.borderSoft,
       paddingTop: 15,
       paddingBottom: 15,
       paddingHorizontal: 14,

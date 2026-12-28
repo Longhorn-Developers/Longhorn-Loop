@@ -35,9 +35,9 @@ export default function CancelCreateButton({ disabled }: { disabled: boolean }) 
           if (hasProgress) setAsking(true);
           else leave();
         }}
-        // A 44 box (app/lib/sizing.ts) in the 29pt header row; the negative
+        // A 44 box (app/lib/sizing.ts) in the 38pt header row; the negative
         // margin keeps the row, and everything under it, where the Figma has it.
-        className="-my-[7.5px] ml-auto min-h-tap justify-center pl-[16px]"
+        className="-my-[3px] ml-auto shrink-0 min-h-tap justify-center pl-[16px]"
       >
         <Text className="font-roboto-medium text-[14px] text-lhlAccent">Cancel</Text>
       </Pressable>

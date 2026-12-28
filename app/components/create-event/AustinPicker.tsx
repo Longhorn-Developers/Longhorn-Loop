@@ -21,6 +21,7 @@
 // the picker shows (so accepting the default still saves it), and tapping
 // outside the card cancels.
 
+import { useElevation } from '@/app/lib/elevation';
 import * as haptics from '@/app/lib/haptics';
 import { EVENT_TIME_ZONE } from '@/shared/eventRecurrence';
 import DateTimePicker, { type DateTimePickerEvent } from '@react-native-community/datetimepicker';
@@ -50,6 +51,7 @@ function OpenPicker({
   onClose,
 }: AustinPickerProps & { mode: 'date' | 'time' }) {
   const [draft, setDraft] = useState(value);
+  const elevation = useElevation();
 
   // Time wheels are not date-bounded: a floor there would make times before
   // the floor's clock time unpickable on a perfectly valid later day.
@@ -82,7 +84,8 @@ function OpenPicker({
         <Pressable
           accessible={false}
           onPress={(e) => e.stopPropagation()}
-          className="w-full rounded-[12px] bg-lhlSurface p-[12px]"
+          className="w-full rounded-[12px] border border-lhlBorderSoft bg-lhlSurface p-[12px]"
+          style={elevation.floating}
         >
           <DateTimePicker
             value={draft}

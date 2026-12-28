@@ -16,6 +16,7 @@
 import * as haptics from '@/app/lib/haptics';
 import CalendarIcon from '@/assets/images/calendar-input.svg';
 import type { ThemeColors } from '@/app/lib/themeColors';
+import { useElevation } from '@/app/lib/elevation';
 import { useThemeColors } from '@/app/lib/themeColors';
 import { CONTROL_HEIGHT } from '@/app/lib/sizing';
 import DateTimePicker from '@react-native-community/datetimepicker';
@@ -96,6 +97,7 @@ export default function DateTimeField({
   fallbackIso,
 }: DateTimeFieldProps) {
   const colors = useThemeColors();
+  const elevation = useElevation();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const [picker, setPicker] = useState<PickerKind | null>(null);
 
@@ -193,7 +195,7 @@ export default function DateTimeField({
           <Pressable accessible={false} style={styles.modalBackdrop} onPress={closePicker}>
             <Pressable
               accessible={false}
-              style={styles.modalCard}
+              style={[styles.modalCard, elevation.floating]}
               onPress={(e) => e.stopPropagation()}
             >
               <DateTimePicker
@@ -283,6 +285,8 @@ const makeStyles = (c: ThemeColors) =>
       width: '100%',
       backgroundColor: c.surface,
       borderRadius: 12,
+      borderWidth: 1,
+      borderColor: c.borderSoft,
       padding: 12,
     },
     doneButton: {

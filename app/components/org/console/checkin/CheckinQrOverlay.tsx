@@ -89,7 +89,7 @@ export default function CheckinQrOverlay({
         onAccessibilityEscape={onClose}
         backdropClassName="bg-lhlScrim/75"
         containerClassName="items-center justify-center px-[30px]"
-        cardClassName="w-full items-center gap-[16px] rounded-[16px] border border-lhlBorderSoft bg-lhlSurface p-[24px]"
+        cardClassName="w-full items-center gap-[16px] rounded-[16px] bg-lhlSurface p-[24px]"
       >
         <Text className="font-roboto-semibold text-center text-[12px] text-lhlAccent">
           SELF CHECK-IN

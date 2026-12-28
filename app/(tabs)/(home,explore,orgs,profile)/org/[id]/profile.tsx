@@ -1169,7 +1169,8 @@ export default function PublicOrgProfileScreen() {
         <ProfileModal
           visible={requestOpen}
           onDismiss={() => setRequestOpen(false)}
-          dismissOnBackdropPress={false}
+          // Outside taps close it only until something is typed.
+          dismissOnBackdropPress={!answer.trim() && !joinMutation.isPending}
           wide
           title={`Request to join ${orgLabel}`}
           body={join?.question ?? undefined}

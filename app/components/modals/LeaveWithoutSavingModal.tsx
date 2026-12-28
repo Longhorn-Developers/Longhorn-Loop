@@ -33,7 +33,7 @@ export default function LeaveWithoutSavingModal({
     <ProfileModal
       visible={visible}
       onDismiss={handleDismiss}
-      dismissOnBackdropPress={Boolean(onDismiss)}
+      dismissOnBackdropPress={Boolean(onDismiss) && !isSaving}
       title="Leave without saving?"
       body="You're about to leave the editing page without saving."
       actions={

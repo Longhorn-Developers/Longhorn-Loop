@@ -21,10 +21,10 @@ import { useQuery } from '@tanstack/react-query';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import React from 'react';
 import { FlatList, ScrollView, Text, TouchableOpacity, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useThemeColors } from '@/app/lib/themeColors';
 import { useTabBarOverlap } from '@/app/lib/glassTabBar';
-import { TYPE } from '@/app/lib/typography';
+import { PAGE_HEADER, TYPE } from '@/app/lib/typography';
 import { MOTION } from '@/app/lib/motion';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import FadeInOnOpen from '@/app/components/FadeInOnOpen';
@@ -150,6 +150,7 @@ function variantFor(section: FeedSection, sections: FeedSection[]): SectionVaria
 
 export default function HomeScreen() {
   const colors = useThemeColors();
+  const insets = useSafeAreaInsets();
   const tabBarOverlap = useTabBarOverlap();
   const router = useRouter();
   const goToTab = useGoToTab();
@@ -232,7 +233,8 @@ export default function HomeScreen() {
         <View
           style={{
             paddingHorizontal: 20,
-            paddingTop: 90,
+            // The same height as the other tabs' titles (PAGE_HEADER).
+            paddingTop: insets.top + PAGE_HEADER.top,
             paddingBottom: 24,
             flexDirection: 'row',
             justifyContent: 'space-between',
@@ -249,7 +251,11 @@ export default function HomeScreen() {
                 {greeting.text.toUpperCase()}
               </Text>
             </View>
-            <Text style={[TYPE.pageTitle, { color: colors.ink, marginTop: 2 }]}>{firstName}</Text>
+            <Text
+              style={[TYPE.pageTitle, { color: colors.ink, marginTop: PAGE_HEADER.eyebrowGap }]}
+            >
+              {firstName}
+            </Text>
           </View>
 
           {/* Bell */}

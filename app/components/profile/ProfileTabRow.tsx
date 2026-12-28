@@ -40,17 +40,25 @@ export interface ProfileTabRowProps<K extends string> {
   tabs: ProfileTab<K>[];
   value: K;
   onChange: (key: K) => void;
+  /**
+   * Also fill the active tab with a light orange, above its underline. For Orgs,
+   * where the row switches the whole page; the profile rows keep the bare line.
+   * Its text is ink, so white in dark mode: orange on orange was hard to read.
+   */
+  highlight?: boolean;
 }
 
 export default function ProfileTabRow<K extends string>({
   tabs,
   value,
   onChange,
+  highlight = false,
 }: ProfileTabRowProps<K>) {
   return (
     <View accessibilityRole="tablist" className="flex-row border-b border-lhlDivider">
       {tabs.map((tab) => {
         const isActive = tab.key === value;
+        const isFilled = highlight && isActive;
         return (
           <Pressable
             key={tab.key}
@@ -65,7 +73,7 @@ export default function ProfileTabRow<K extends string>({
             // instead of stacking under it.
             className={`mb-[-1px] flex-1 flex-row items-center justify-center gap-[4px] border-b-2 ${
               isActive ? 'border-lhlBurntOrange' : 'border-transparent'
-            }`}
+            } ${isFilled ? 'rounded-t-[10px] bg-lhlBrandTint' : ''}`}
             style={{ height: TAB_ROW.height }}
           >
             <Text
@@ -76,7 +84,9 @@ export default function ProfileTabRow<K extends string>({
               {tab.label}
             </Text>
             {tab.count !== undefined ? (
-              <Text className="font-roboto text-control text-lhlSecondaryTextGrey">
+              <Text
+                className={`font-roboto text-control ${isFilled ? 'text-lhlInk' : 'text-lhlSecondaryTextGrey'}`}
+              >
                 {tab.count}
               </Text>
             ) : null}

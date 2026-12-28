@@ -256,7 +256,7 @@ export default function DragDismissSheet({
     <Animated.View
       style={[
         styles.sheet,
-        { backgroundColor: colors.surface },
+        { backgroundColor: colors.surface, borderColor: colors.borderSoft },
         sheetStyleOverride,
         animatedSheetStyle,
       ]}
@@ -308,6 +308,9 @@ const styles = StyleSheet.create({
     bottom: 0,
     borderTopLeftRadius: 14,
     borderTopRightRadius: 14,
+    // The dialogs' soft edge, minus the side that sits on the screen's edge.
+    borderWidth: 1,
+    borderBottomWidth: 0,
   },
   grabberArea: {
     // 12 above + 13 below is the Figma's spacing around the pill.
