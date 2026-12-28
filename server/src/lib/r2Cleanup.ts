@@ -125,6 +125,9 @@ async function column(db: KeyDb, sql: string, ...binds: unknown[]): Promise<stri
  */
 export const avatarPrefix = (userId: number): string => `users/avatars/${userId}/`;
 
+/** The same for their cover photos (users.cover_photo_url). */
+export const coverPrefix = (userId: number): string => `users/covers/${userId}/`;
+
 /**
  * R2 keys that belong to the departing user and nobody else. Read BEFORE the
  * cascade in lib/accountDeletion.ts, which deletes the rows that name them.
@@ -201,7 +204,7 @@ export async function orgR2Keys(db: KeyDb, orgId: number): Promise<string[]> {
   return [...files, ...photos, ...posts];
 }
 
-/** Deletes a departed user's own objects: proof photos plus every avatar. */
+/** Deletes a departed user's own objects: proof photos, avatars and covers. */
 export async function deleteUserR2Objects(
   bucket: R2CleanupBucket | undefined,
   userId: number,
@@ -209,6 +212,9 @@ export async function deleteUserR2Objects(
 ): Promise<void> {
   if (!bucket) return;
   const label = `account ${userId}`;
-  const avatars = await listR2Prefix(bucket, avatarPrefix(userId), label);
-  await deleteR2Keys(bucket, [...rowKeys, ...avatars], label);
+  const [avatars, covers] = await Promise.all([
+    listR2Prefix(bucket, avatarPrefix(userId), label),
+    listR2Prefix(bucket, coverPrefix(userId), label),
+  ]);
+  await deleteR2Keys(bucket, [...rowKeys, ...avatars, ...covers], label);
 }

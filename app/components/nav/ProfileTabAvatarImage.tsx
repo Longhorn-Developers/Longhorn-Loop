@@ -29,14 +29,11 @@
 // when there is no avatar at all, the caller shows the drawn profile glyph
 // instead, so the tab is never blank.
 
-import {
-  BEVO_PREVIEW_BG,
-  hasAvatar,
-  type AvatarFields,
-} from '@/app/components/profile/AvatarDisplay';
+import { hasAvatar, type AvatarFields } from '@/app/components/profile/AvatarDisplay';
 import { getAvatarSource } from '@/app/components/profile/AvatarPickerModal';
 import BevoAvatar from '@/app/components/avatar/BevoAvatar';
 import { useMyAvatarFields } from '@/app/components/ProfileTabIcon';
+import { bevoBackgroundColor } from '@/shared/avatar';
 import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { PixelRatio, View, type ImageSourcePropType } from 'react-native';
 import Svg, { Circle, ClipPath, Defs, G, Image as SvgImage, Rect } from 'react-native-svg';
@@ -213,7 +210,13 @@ function AvatarSnapshot({
       <G clipPath={`url(#${clipId})`}>
         {bevo ? (
           <>
-            <Rect x={0} y={0} width={AVATAR_SIZE} height={AVATAR_SIZE} fill={BEVO_PREVIEW_BG} />
+            <Rect
+              x={0}
+              y={0}
+              width={AVATAR_SIZE}
+              height={AVATAR_SIZE}
+              fill={bevoBackgroundColor(bevo)}
+            />
             <BevoAvatar config={bevo} crop="head" size={AVATAR_SIZE} />
           </>
         ) : imageHref ? (

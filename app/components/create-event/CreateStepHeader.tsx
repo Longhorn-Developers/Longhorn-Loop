@@ -30,6 +30,7 @@ import StepIndicator from '@/app/components/create-event/StepIndicator';
 import { useThemeColors } from '@/app/lib/themeColors';
 import IconButton from '@/app/components/buttons/IconButton';
 import ArrowIcon from '@/assets/images/arrow-back.svg';
+import CancelCreateButton from '@/app/components/create-event/CancelCreateButton';
 import React from 'react';
 import { Text, View } from 'react-native';
 
@@ -60,7 +61,7 @@ export type CreateStepHeaderVariant = 'kept' | 'refreshed' | 'review';
  * slot empty rather than collapsing it, so "Create an Event" sits at exactly
  * the same x on every step instead of jumping 29pt when you reach step 2.
  */
-function HeaderRow({ onBack }: { onBack: (() => void) | null }) {
+function HeaderRow({ onBack, busy }: { onBack: (() => void) | null; busy: boolean }) {
   const colors = useThemeColors();
   return (
     <View className="h-[29px] flex-row items-center">
@@ -100,6 +101,8 @@ function HeaderRow({ onBack }: { onBack: (() => void) | null }) {
       >
         Create an Event
       </Text>
+      {/* On every step, so leaving never means tapping Back to the start. */}
+      <CancelCreateButton disabled={busy} />
     </View>
   );
 }
@@ -115,6 +118,8 @@ export interface CreateStepHeaderProps {
   variant?: CreateStepHeaderVariant;
   /** 'review' only: the eyebrow in place of "STEP N OF 5". */
   eyebrow?: string;
+  /** The event is being posted: too late to cancel. */
+  busy?: boolean;
 }
 
 export default function CreateStepHeader({
@@ -122,6 +127,7 @@ export default function CreateStepHeader({
   subtitle,
   variant = 'kept',
   eyebrow: eyebrowOverride,
+  busy = false,
 }: CreateStepHeaderProps) {
   const { stepIndex, goBack } = useCreateEvent();
   const eyebrow = eyebrowOverride ?? `STEP ${stepIndex + 1} OF ${CREATE_EVENT_STEPS.length}`;
@@ -130,7 +136,7 @@ export default function CreateStepHeader({
     const review = variant === 'review';
     return (
       <View>
-        <HeaderRow onBack={stepIndex > 0 ? goBack : null} />
+        <HeaderRow onBack={stepIndex > 0 ? goBack : null} busy={busy} />
         {/* Title block at y=123, 24 under the 29pt row that starts at y=70. */}
         {review ? null : <StepIndicator style={{ marginTop: 24 }} />}
         {/* "t" at y=17 under a 5pt bar: 12. Eyebrow 14 / title 23 / subtitle
@@ -166,7 +172,7 @@ export default function CreateStepHeader({
 
   return (
     <View>
-      <HeaderRow onBack={stepIndex > 0 ? goBack : null} />
+      <HeaderRow onBack={stepIndex > 0 ? goBack : null} busy={busy} />
       {/* Frame 574 at y=125: 26 under the header row. */}
       <StepIndicator style={{ marginTop: 26 }} />
       {/* Frame 570 at y=23 under a 5pt bar: 18. */}

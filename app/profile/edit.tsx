@@ -21,7 +21,8 @@
 //      might never come. That's also why removing a social doesn't mark the
 //      form dirty — it's already persisted. The picture is the same idea one
 //      step further: it has its own screen (profile/edit-picture.tsx) that
-//      saves on its own, so this form's Save never sends it.
+//      saves on its own, so this form's Save never sends it. The cover photo
+//      (CoverPhotoEditor) saves on its own too.
 //   2. Everything else is deferred and diffed against the loaded profile, so
 //      Save only lights up on a real change and backing out with edits
 //      pending raises LeaveWithoutSavingModal (LOOP-182).
@@ -33,6 +34,7 @@ import OpenLinkModal, { useOpenLinkGuard } from '@/app/components/modals/OpenLin
 import PillDropdownField from '@/app/components/inputs/PillDropdownField';
 import SearchablePillDropdownField from '@/app/components/inputs/SearchablePillDropdownField';
 import { AvatarDisplay } from '@/app/components/profile/AvatarDisplay';
+import CoverPhotoEditor from '@/app/components/profile/CoverPhotoEditor';
 import { useOnboarding } from '@/app/context/OnboardingContext';
 import { ApiError, api } from '@/app/lib/api';
 import { suspendedMessage } from '@/app/lib/moderationAlert';
@@ -84,6 +86,7 @@ interface MeResponse {
     avatar: number | null;
     avatar_config: AvatarConfig | null;
     profile_photo_url: string | null;
+    cover_photo_url?: string | null;
     majors: string[];
     tags: string[];
     socials: LinkedSocial[];
@@ -154,8 +157,22 @@ export default function EditProfileScreen() {
 
   // Seed the form once the profile arrives. Keyed on the loaded values rather
   // than a ran-once flag so a background refetch that changes the server copy
-  // is still reflected.
+  // is still reflected. Only on the values this form edits: a cover photo or a
+  // linked social saves on its own and refetches the profile, and re-seeding
+  // then would throw away a name or bio still being typed.
   const loaded = data?.user;
+  const formSeed = loaded
+    ? JSON.stringify([
+        loaded.first_name,
+        loaded.last_name,
+        loaded.year_classification,
+        loaded.bio,
+        loaded.majors,
+        loaded.unique_classification,
+        loaded.tags,
+        loaded.home_building ?? null,
+      ])
+    : null;
   const bioNotice = moderationNotice(loaded?.bio_moderation, 'bio');
   useEffect(() => {
     if (!loaded) return;
@@ -172,7 +189,9 @@ export default function EditProfileScreen() {
     setUniqueClass(loaded.unique_classification ?? []);
     setTags(loaded.tags ?? []);
     setHomeBuilding(loaded.home_building ?? null);
-  }, [loaded]);
+    // formSeed stands in for `loaded`: see above.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [formSeed]);
 
   // The UT building list (LOOP-340) lives on the server; it changes when UT
   // adds a building, not during a session, so it is fetched once.
@@ -390,25 +409,27 @@ export default function EditProfileScreen() {
               Editing Profile
             </Text>
 
-            {/* Avatar + Edit photo */}
-            <View className="mt-[14px] items-center">
-              <View className="h-[92px] w-[92px] overflow-hidden rounded-full border-2 border-lhlInk bg-lhlPlaceholderGrey">
-                {loaded ? <AvatarDisplay user={loaded} size={92} /> : null}
-              </View>
-              {/* Opens Edit Profile Picture (LOOP-253), which replaced the
+            {/* Cover, then the avatar across its bottom edge, as on the profile. */}
+            <View className="mt-[14px]">
+              <CoverPhotoEditor photoUrl={loaded?.cover_photo_url ?? null} token={token}>
+                <View className="h-[92px] w-[92px] overflow-hidden rounded-full border-2 border-lhlInk bg-lhlPlaceholderGrey">
+                  {loaded ? <AvatarDisplay user={loaded} size={92} /> : null}
+                </View>
+                {/* Opens Edit Profile Picture (LOOP-253), which replaced the
                   six-preset grid that used to sit behind this button. */}
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Edit photo"
-                onPress={() => router.push('/profile/edit-picture')}
-                // Compact pill + slop to 44 (app/lib/sizing.ts); was ~26 / 12px.
-                hitSlop={hitSlopFor(CONTROL_HEIGHT.compact)}
-                className="mt-[10px] min-h-control-sm justify-center rounded-full border border-lhlInk bg-lhlSurface px-[16px]"
-              >
-                <Text className="font-['Roboto-Flex'] text-control font-medium text-lhlInk">
-                  Edit photo
-                </Text>
-              </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Edit photo"
+                  onPress={() => router.push('/profile/edit-picture')}
+                  // Compact pill + slop to 44 (app/lib/sizing.ts); was ~26 / 12px.
+                  hitSlop={hitSlopFor(CONTROL_HEIGHT.compact)}
+                  className="mt-[10px] min-h-control-sm justify-center rounded-full border border-lhlInk bg-lhlSurface px-[16px]"
+                >
+                  <Text className="font-['Roboto-Flex'] text-control font-medium text-lhlInk">
+                    Edit photo
+                  </Text>
+                </Pressable>
+              </CoverPhotoEditor>
             </View>
 
             {/* First / Last name */}

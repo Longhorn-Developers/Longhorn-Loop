@@ -51,7 +51,13 @@ import { SQL_NOW_ISO } from '../lib/eventDatetime';
 import { NOT_DRAFT_CONDITION } from '../lib/eventVisibility';
 import { buildingByCode, listBuildings } from '../lib/utBuildings';
 import { profileEventFilterClause } from '../lib/profileEventFilter';
-import { deleteUserR2Objects, runAfterResponse, userOwnedR2Keys } from '../lib/r2Cleanup';
+import {
+  avatarPrefix,
+  coverPrefix,
+  deleteUserR2Objects,
+  runAfterResponse,
+  userOwnedR2Keys,
+} from '../lib/r2Cleanup';
 import { moderate } from '../lib/moderation';
 import { emailModerators, refuseIfSuspended, suspensionOf } from '../lib/moderation/accounts';
 import { appealResponse, fileAppeal } from '../lib/moderation/appeals';
@@ -245,11 +251,12 @@ async function readProfileSubmission(request: Request): Promise<ProfileSubmissio
   };
 }
 
-/** Validates and stores an uploaded avatar photo under its own R2 prefix. */
-async function storeAvatarPhoto(
+/** Validates and stores an uploaded photo under `prefix` (avatarPrefix, coverPrefix). */
+async function storeUserPhoto(
   env: Env,
   userId: number,
   file: File,
+  prefix: string,
 ): Promise<{ url: string } | { error: string }> {
   if (!ALLOWED_IMAGE_MIME_TYPES.has(file.type)) {
     return { error: 'Must be a JPEG, PNG, GIF, or WebP image' };
@@ -263,7 +270,7 @@ async function storeAvatarPhoto(
 
   const bytes = new Uint8Array(await file.arrayBuffer());
   const extension = extensionForMimeType(file.type, file.name);
-  const key = `users/avatars/${userId}/${crypto.randomUUID()}.${extension}`;
+  const key = `${prefix}${crypto.randomUUID()}.${extension}`;
   await env.EVENT_IMAGES.put(key, bytes, {
     httpMetadata: { contentType: file.type || 'application/octet-stream' },
     customMetadata: { userId: String(userId) },
@@ -346,7 +353,7 @@ userRoutes.post('/me/profile', async (c) => {
   // but both are stored — removing the photo later should fall back to
   // whichever Bevo the user configured rather than to nothing.
   if (uploadedPhoto) {
-    const stored = await storeAvatarPhoto(c.env, userId, uploadedPhoto);
+    const stored = await storeUserPhoto(c.env, userId, uploadedPhoto, avatarPrefix(userId));
     if ('error' in stored) {
       return c.json({ error: 'INVALID_PHOTO', message: stored.error }, 400);
     }
@@ -547,10 +554,10 @@ userRoutes.patch('/me/profile', async (c) => {
   if (!userId) return c.json({ error: 'USER_NOT_FOUND' }, 404);
 
   // Edit Profile Picture's upload (LOOP-253). A photo can't ride in JSON, so a
-  // multipart PATCH carries exactly one thing — the `photo` part — and nothing
-  // else on the profile is read from it. The picture screen saves on its own,
-  // separately from the Edit Profile form, so there is never a bio or a major
-  // that needs to travel with it.
+  // multipart PATCH carries exactly one thing — the `photo` part, or `cover` for
+  // the cover photo — and nothing else on the profile is read from it. Both save
+  // on their own, separately from the Edit Profile form, so there is never a bio
+  // or a major that needs to travel with one.
   //
   // The Bevo in `avatar_config` is left alone: a photo outranks it on display
   // (AvatarDisplay), and keeping it means removing the photo later can fall
@@ -559,18 +566,25 @@ userRoutes.patch('/me/profile', async (c) => {
     const suspended = await refuseIfSuspended(c, userId);
     if (suspended) return suspended;
     const form = await c.req.raw.formData().catch(() => null);
-    const photo = form?.get('photo');
+    const cover = form?.get('cover');
+    const photo = cover ?? form?.get('photo');
     if (!photo || !isFileLike(photo) || photo.size === 0) {
       return c.json({ error: 'INVALID_PHOTO', message: 'Attach a photo to upload' }, 400);
     }
-    const stored = await storeAvatarPhoto(c.env, userId, photo);
+    const stored = await storeUserPhoto(
+      c.env,
+      userId,
+      photo,
+      cover ? coverPrefix(userId) : avatarPrefix(userId),
+    );
     if ('error' in stored) {
       return c.json({ error: 'INVALID_PHOTO', message: stored.error }, 400);
     }
-    await c.env.DB.prepare('UPDATE users SET profile_photo_url = ? WHERE id = ?')
+    const column = cover ? 'cover_photo_url' : 'profile_photo_url';
+    await c.env.DB.prepare(`UPDATE users SET ${column} = ? WHERE id = ?`)
       .bind(stored.url, userId)
       .run();
-    return c.json({ message: 'PROFILE_UPDATED', profile_photo_url: stored.url });
+    return c.json({ message: 'PROFILE_UPDATED', [column]: stored.url });
   }
 
   const body = await c.req.json().catch(() => null);
@@ -582,6 +596,7 @@ userRoutes.patch('/me/profile', async (c) => {
     avatar,
     avatar_config,
     profile_photo_url,
+    cover_photo_url,
     year_classification,
     unique_classification,
     bio,
@@ -596,6 +611,9 @@ userRoutes.patch('/me/profile', async (c) => {
   // image on their profile without it ever passing the type and size checks.
   if (profile_photo_url !== undefined && profile_photo_url !== null) {
     return c.json({ error: 'INVALID_PROFILE_PHOTO_URL' }, 400);
+  }
+  if (cover_photo_url !== undefined && cover_photo_url !== null) {
+    return c.json({ error: 'INVALID_COVER_PHOTO_URL' }, 400);
   }
 
   // Figma shows a red asterisk on the name field when it's empty or too long.
@@ -682,6 +700,10 @@ userRoutes.patch('/me/profile', async (c) => {
   }
   if (profile_photo_url !== undefined) {
     sets.push('profile_photo_url = ?');
+    binds.push(null);
+  }
+  if (cover_photo_url !== undefined) {
+    sets.push('cover_photo_url = ?');
     binds.push(null);
   }
   if (year_classification !== undefined) {
@@ -1625,7 +1647,7 @@ userRoutes.get('/me/blocks', async (c) => {
 
 /** The subset of a user row a stranger may see. Notably not `email`. */
 const PUBLIC_USER_COLUMNS =
-  'id, first_name, last_name, avatar, avatar_config, profile_photo_url, bio, year_classification, unique_classification, moderation_state';
+  'id, first_name, last_name, avatar, avatar_config, profile_photo_url, cover_photo_url, bio, year_classification, unique_classification, moderation_state';
 
 // GET /users/:userId/profile
 //

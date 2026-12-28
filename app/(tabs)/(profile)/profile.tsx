@@ -92,6 +92,7 @@ interface MeResponse {
     avatar: number | null;
     avatar_config: AvatarConfig | null;
     profile_photo_url: string | null;
+    cover_photo_url?: string | null;
     majors: string[];
     tags: string[];
     socials: LinkedSocial[];
@@ -425,6 +426,7 @@ export default function ProfileScreen() {
             }
           >
             <ProfileCover
+              photoUrl={profile?.cover_photo_url}
               avatar={profile ? <AvatarDisplay user={profile} size={PROFILE_AVATAR_SIZE} /> : null}
               preview={profile ? { kind: 'user', user: profile } : null}
               right={

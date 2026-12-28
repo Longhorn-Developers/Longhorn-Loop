@@ -110,6 +110,7 @@ interface PublicProfileResponse {
     avatar: number | null;
     avatar_config: AvatarConfig | null;
     profile_photo_url: string | null;
+    cover_photo_url?: string | null;
     bio: string | null;
     year_classification: string | null;
     unique_classification: string[];
@@ -419,6 +420,7 @@ export default function PublicUserProfileScreen() {
         contentContainerStyle={{ paddingBottom: 64 + tabBarOverlap }}
       >
         <ProfileCover
+          photoUrl={profile?.cover_photo_url}
           avatar={profile ? <AvatarDisplay user={profile} size={PROFILE_AVATAR_SIZE} /> : null}
           preview={profile ? { kind: 'user', user: profile } : null}
           left={

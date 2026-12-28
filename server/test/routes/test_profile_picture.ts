@@ -32,7 +32,7 @@ try {
 
 const JWT_SECRET = 'test-secret';
 const EMAIL = 'mwalker@utexas.edu';
-const BEVO = { palette: 'cyan', pattern: 'stars', hat: 'cap' };
+const BEVO = { palette: 'cyan', pattern: 'stars', hat: 'cap', background: 'mint' };
 
 class SqliteD1Statement {
   private params: unknown[] = [];
@@ -129,9 +129,9 @@ describeOrSkip('Edit Profile Picture saves (LOOP-253)', () => {
       env,
     );
 
-  const patchPhoto = async (file: File | null) => {
+  const patchPhoto = async (file: File | null, field: 'photo' | 'cover' = 'photo') => {
     const form = new FormData();
-    if (file) form.append('photo', file);
+    if (file) form.append(field, file);
     return userRoutes.request(
       'http://longhorn-loop.test/me/profile',
       {
@@ -145,7 +145,9 @@ describeOrSkip('Edit Profile Picture saves (LOOP-253)', () => {
 
   const row = () =>
     db
-      .prepare('SELECT avatar, avatar_config, profile_photo_url, bio FROM users WHERE email = ?')
+      .prepare(
+        'SELECT avatar, avatar_config, profile_photo_url, cover_photo_url, bio FROM users WHERE email = ?',
+      )
       .get(EMAIL);
   const majors = () =>
     db
@@ -212,11 +214,12 @@ describeOrSkip('Edit Profile Picture saves (LOOP-253)', () => {
   });
 
   it('normalizes a malformed Bevo rather than storing it raw', async () => {
-    await patchJson({ avatar_config: { palette: 'plaid', hat: 'crown' } });
+    await patchJson({ avatar_config: { palette: 'plaid', hat: 'crown', background: '#000' } });
     expect(JSON.parse(row().avatar_config)).toEqual({
       palette: 'orange',
       pattern: 'none',
       hat: 'none',
+      background: 'cream',
     });
   });
 
@@ -236,6 +239,36 @@ describeOrSkip('Edit Profile Picture saves (LOOP-253)', () => {
     expect(res.status).toBe(400);
     expect((await res.json()).error).toBe('INVALID_PROFILE_PHOTO_URL');
     expect(row().profile_photo_url).toBe('https://cdn.example.test/users/avatars/1/old.jpg');
+  });
+
+  it('uploads a cover photo to its own prefix and leaves the picture alone', async () => {
+    const res = await patchPhoto(
+      new File([new Uint8Array([1])], 'tower.png', { type: 'image/png' }),
+      'cover',
+    );
+
+    expect(res.status).toBe(200);
+    expect(bucket.puts[0].key).toMatch(/^users\/covers\/1\/.+\.png$/);
+    const after = row();
+    expect(after.cover_photo_url).toBe(`https://cdn.example.test/${bucket.puts[0].key}`);
+    expect(after.profile_photo_url).toBe('https://cdn.example.test/users/avatars/1/old.jpg');
+
+    const seen = await userRoutes.request(
+      'http://longhorn-loop.test/1/profile',
+      { headers: { Authorization: `Bearer ${await signJwt(EMAIL)}` } },
+      env,
+    );
+    expect((await seen.json()).user.cover_photo_url).toBe(after.cover_photo_url);
+  });
+
+  it('removes a cover photo, and refuses to SET one from JSON', async () => {
+    await patchPhoto(new File([new Uint8Array([1])], 'a.png', { type: 'image/png' }), 'cover');
+    const set = await patchJson({ cover_photo_url: 'https://evil.example/x.png' });
+    expect(set.status).toBe(400);
+    expect(row().cover_photo_url).toMatch(/users\/covers\/1\//);
+
+    expect((await patchJson({ cover_photo_url: null })).status).toBe(200);
+    expect(row().cover_photo_url).toBeNull();
   });
 
   it('never touches bio or majors, whichever save it is', async () => {

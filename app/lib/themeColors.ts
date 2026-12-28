@@ -71,6 +71,10 @@ export interface ThemeColors {
   sageFill: string;
   /** Text / icon colour on `sageFill`. */
   sageText: string;
+  /** The green "You're going!" banner: its fill, the disc on it, the tick. */
+  successFill: string;
+  successDisc: string;
+  successMark: string;
 }
 
 export const LIGHT_COLORS: ThemeColors = {
@@ -102,6 +106,9 @@ export const LIGHT_COLORS: ThemeColors = {
   fillWarm: '#EFE9DF',
   sageFill: '#E4EBDD',
   sageText: '#3E5B3B',
+  successFill: '#E9FDE2',
+  successDisc: '#99E491',
+  successMark: '#0C6110',
 };
 
 export const DARK_COLORS: ThemeColors = {
@@ -138,6 +145,9 @@ export const DARK_COLORS: ThemeColors = {
   fillWarm: '#2C323B',
   sageFill: '#26352B',
   sageText: '#A3C49C',
+  successFill: '#1E3A24',
+  successDisc: '#2F6B38',
+  successMark: '#D3F7CD',
 };
 
 /**

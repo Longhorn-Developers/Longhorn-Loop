@@ -111,8 +111,17 @@ export function SectionHeading({
 }) {
   const colors = useThemeColors();
   return (
-    <View className="flex-row items-end justify-between">
-      <View className="shrink">
+    // With `right` (Your Orgs' filter chips) the row may wrap: on a narrow phone,
+    // or with three-digit counts, the chips drop below the title instead of
+    // running into it.
+    <View
+      className={
+        right
+          ? 'flex-row flex-wrap items-center justify-between gap-x-[12px] gap-y-[8px]'
+          : 'flex-row items-end justify-between'
+      }
+    >
+      <View className={right ? '' : 'shrink'}>
         {eyebrow ? (
           // Home's SectionHeader roles (app/lib/typography.ts). Brand rather than
           // accent for the eyebrow and "See all", as on Home; accent stays on the
@@ -123,9 +132,8 @@ export function SectionHeading({
           </Text>
         ) : null}
         <View className="flex-row items-center gap-[6px]">
-          {/* One line, shrinking rather than wrapping: at 22pt, "YOUR ORGS" plus
-              its three filter chips is wider than a 375pt phone, and a title
-              broken over two lines pushes the whole header out of alignment. */}
+          {/* One line, shrinking rather than wrapping: a title broken over two
+              lines pushes the whole header out of alignment. */}
           <Text
             accessibilityRole="header"
             numberOfLines={1}

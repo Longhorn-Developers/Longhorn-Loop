@@ -36,7 +36,10 @@ CREATE TABLE IF NOT EXISTS users (
   suspended_until TEXT,
   suspension_reason TEXT,
   suspension_review_note TEXT,
-  suspension_review_at TEXT
+  suspension_review_at TEXT,
+  -- Uploaded picture across the top of the profile (migration 0062). NULL =
+  -- the plain cover band.
+  cover_photo_url TEXT
 );
 CREATE UNIQUE INDEX IF NOT EXISTS idx_users_ut_eppn ON users(ut_eppn);
 
