@@ -31,8 +31,8 @@ export const FONT = {
 } as const;
 
 /**
- * Where Explore, Orgs and Create put their title, measured from the bottom of the
- * status bar. One set of numbers, because each tab had its own and the title moved
+ * Where Home, Explore, Orgs and Create put their title, measured from the bottom of
+ * the status bar. One set of numbers, because each tab had its own and the title moved
  * as you switched between them.
  */
 export const PAGE_HEADER = {
