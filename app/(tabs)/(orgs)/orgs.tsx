@@ -89,7 +89,8 @@ export default function OrgsScreen() {
           >
             <View className="px-[20px]">
               <View
-                className="pb-[8px]"
+                // 18: the selected tab below is filled, so at 8 it crowded the title.
+                className="pb-[18px]"
                 style={{ paddingTop: PAGE_HEADER.top, gap: PAGE_HEADER.eyebrowGap }}
               >
                 {/* Home's page header (app/lib/typography.ts): brand, not accent, for
