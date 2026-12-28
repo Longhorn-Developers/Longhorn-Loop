@@ -2,6 +2,7 @@ import * as haptics from '@/app/lib/haptics';
 import CreateStepHeader from '@/app/components/create-event/CreateStepHeader';
 import { FieldError, RequiredMark } from '@/app/components/create-event/RequiredField';
 import CheckIcon from '@/assets/images/check-selected.svg';
+import ChevronRightIcon from '@/assets/images/chevron-right.svg';
 import PosterOrgIcon from '@/assets/images/poster-org.svg';
 import PosterPersonalIcon from '@/assets/images/poster-personal.svg';
 import { useCreateEvent } from '@/app/context/CreateEventContext';
@@ -10,6 +11,7 @@ import { useOnboarding } from '@/app/context/OnboardingContext';
 import { api } from '@/app/lib/api';
 import { type Elevation, useElevation } from '@/app/lib/elevation';
 import { org as orgKeys, user as userKeys } from '@/app/lib/queryKeys';
+import { useOpenRegisterOrg } from '@/app/lib/registerOrg';
 import type { ThemeColors } from '@/app/lib/themeColors';
 import { useThemeColors, withAlpha } from '@/app/lib/themeColors';
 import { useQuery } from '@tanstack/react-query';
@@ -97,6 +99,10 @@ export default function WhosPosting() {
 
     return [personal, ...orgs];
   }, [meQuery.data, orgsQuery.data, onboarding.firstName, onboarding.lastName]);
+
+  // Only once the list has loaded, so it never flashes up for an officer.
+  const runsNoOrg = orgsQuery.data?.organizations.length === 0;
+  const openRegister = useOpenRegisterOrg();
 
   const canContinue = selectedId !== null;
   const isLoading = meQuery.isLoading || orgsQuery.isLoading;
@@ -189,6 +195,33 @@ export default function WhosPosting() {
               </TouchableOpacity>
             );
           })}
+
+          {/* A way in, not a choice: dashed, with a chevron where the others have
+              a check. The form comes back here with the new org selected
+              (create.tsx's postAs), and backing out leaves the event as it was. */}
+          {runsNoOrg ? (
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel="Post as an organization. Register the org you run"
+              activeOpacity={0.85}
+              onPress={() => {
+                haptics.tap();
+                openRegister({ from: 'create' });
+              }}
+              style={styles.registerCard}
+            >
+              <View style={styles.avatar}>
+                <PosterOrgIcon width={20} height={20} color={colors.ink} />
+              </View>
+              <View style={styles.posterText}>
+                <Text style={styles.posterName}>Post as an organization</Text>
+                <Text style={styles.posterRole}>Register the org you run</Text>
+              </View>
+              <View style={styles.checkSlot}>
+                <ChevronRightIcon width={18} height={18} color={colors.inkSecondary} />
+              </View>
+            </TouchableOpacity>
+          ) : null}
         </View>
 
         <TouchableOpacity
@@ -248,6 +281,19 @@ const makeStyles = (c: ThemeColors, elevation: Elevation) =>
       borderColor: c.border,
       backgroundColor: c.surface,
       ...elevation.card,
+    },
+    // posterCard's geometry, without its fill and shadow.
+    registerCard: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 20,
+      minHeight: 65,
+      paddingLeft: 15,
+      paddingRight: 10,
+      borderRadius: 10,
+      borderWidth: 1,
+      borderStyle: 'dashed',
+      borderColor: c.border,
     },
     posterCardSelected: {
       borderColor: c.brand,

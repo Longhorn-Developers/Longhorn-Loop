@@ -20,10 +20,12 @@ import { useTabBarOverlap } from '@/app/lib/glassTabBar';
 import DiscoverPanel from '@/app/components/orgs/DiscoverPanel';
 import MyOrgsPanel, { useMyOrgs } from '@/app/components/orgs/MyOrgsPanel';
 import { useOnboarding } from '@/app/context/OnboardingContext';
+import { useOpenRegisterOrg, useRunsNoOrg } from '@/app/lib/registerOrg';
+import { CONTROL_HEIGHT, hitSlopFor } from '@/app/lib/sizing';
 import { PAGE_HEADER, TYPE } from '@/app/lib/typography';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useEffect, useState } from 'react';
-import { ScrollView, Text, View } from 'react-native';
+import { Pressable, ScrollView, Text, View } from 'react-native';
 import { GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
 import Animated from 'react-native-reanimated';
 import { useSwipeSwitch } from '@/app/lib/useSwipeSwitch';
@@ -40,6 +42,8 @@ export default function OrgsScreen() {
   // tab count costs no extra request.
   const { rows } = useMyOrgs(token);
   const tabBarOverlap = useTabBarOverlap();
+  const runsNoOrg = useRunsNoOrg(token);
+  const openRegister = useOpenRegisterOrg();
 
   const select = (next: OrgsTab) => {
     if (next === 'discover') setDiscoverVisited(true);
@@ -98,9 +102,25 @@ export default function OrgsScreen() {
                 <Text style={TYPE.pageEyebrow} className="text-lhlAccent">
                   FIND YOUR PLACE
                 </Text>
-                <Text accessibilityRole="header" style={TYPE.pageTitle} className="text-lhlInk">
-                  Organizations
-                </Text>
+                {/* Wraps, so with large text or on a narrow phone the pill drops
+                    under the title instead of squeezing it. */}
+                <View className="flex-row flex-wrap items-center justify-between gap-x-[12px] gap-y-[8px]">
+                  <Text accessibilityRole="header" style={TYPE.pageTitle} className="text-lhlInk">
+                    Organizations
+                  </Text>
+                  {/* Officers register another org from Manage instead. */}
+                  {runsNoOrg ? (
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="Register an organization you run"
+                      hitSlop={hitSlopFor(CONTROL_HEIGHT.compact)}
+                      onPress={() => openRegister()}
+                      className="min-h-control-sm justify-center rounded-full bg-lhlBrandTint px-[14px]"
+                    >
+                      <Text className="font-roboto text-control text-lhlAccent">+ Register</Text>
+                    </Pressable>
+                  ) : null}
+                </View>
               </View>
               <ProfileTabRow<OrgsTab>
                 tabs={[

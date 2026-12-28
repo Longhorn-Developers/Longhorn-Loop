@@ -11,9 +11,14 @@ import {
   useCreateEvent,
   type CreateEventScreen,
 } from '@/app/context/CreateEventContext';
+import { useOnboarding } from '@/app/context/OnboardingContext';
+import { api } from '@/app/lib/api';
 import { MOTION } from '@/app/lib/motion';
+import { org as orgKeys } from '@/app/lib/queryKeys';
 import { useThemeColors } from '@/app/lib/themeColors';
 import { useTabBarOverlap } from '@/app/lib/glassTabBar';
+import { useQuery } from '@tanstack/react-query';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -59,10 +64,56 @@ function resist(overshoot: number, dimension: number): number {
   return (1 - 1 / ((overshoot * 0.55) / dimension + 1)) * dimension;
 }
 
+/**
+ * `?postAs=<orgId>`: open on "Who's Posting?" with that org selected. Org
+ * registration sends people here when they finish, and it sits on the root stack,
+ * outside CreateEventProvider, so it can't set the poster itself.
+ *
+ * The org is looked up in /orgs/mine, not taken from the URL, so a link can only
+ * ever select an org you can really post as. Anything already typed is kept.
+ */
+function usePostAsParam() {
+  const router = useRouter();
+  const { postAs } = useLocalSearchParams<{ postAs?: string }>();
+  const { data: onboarding } = useOnboarding();
+  const token = onboarding.token || null;
+  const { update, goToStep, setPreviewing, setPosted } = useCreateEvent();
+  const mine = useQuery({
+    queryKey: orgKeys.mine(),
+    queryFn: () =>
+      api.get<{ organizations: { id: number; name: string; role: 'admin' | 'editor' }[] }>(
+        '/orgs/mine',
+        { token },
+      ),
+    enabled: !!token && !!postAs,
+  });
+  const org = postAs ? mine.data?.organizations.find((o) => String(o.id) === postAs) : undefined;
+
+  useEffect(() => {
+    if (!org) return;
+    setPosted(null);
+    setPreviewing(false);
+    goToStep(0);
+    update({
+      poster: {
+        kind: 'org',
+        id: String(org.id),
+        name: org.name,
+        role: org.role === 'admin' ? 'Admin' : 'Editor',
+      },
+    });
+    // Cleared so a later visit to the tab doesn't select it again.
+    router.setParams({ postAs: undefined });
+    // The context's functions are new every render; the org arriving is the trigger.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [org]);
+}
+
 // The create tab shows one step at a time. Because it lives under (tabs), the
 // tab bar stays mounted, and the step index lives in CreateEventContext, so
 // switching tabs and coming back lands on the same step with data intact.
 export default function CreateEventTab() {
+  usePostAsParam();
   const tabBarOverlap = useTabBarOverlap();
   const { step, stepIndex, goBack, previewing, stepDirection, posted } = useCreateEvent();
   const colors = useThemeColors();
