@@ -144,15 +144,14 @@ export default function ExploreOrgFilterSheet({
 
           <Text
             style={{
-              fontFamily: FONT.bold,
+              fontFamily: FONT.semibold,
               fontSize: 14,
               color: colors.inkSecondary,
-              textTransform: 'uppercase',
               marginTop: 18,
               marginBottom: 10,
             }}
           >
-            Organization type
+            Organization Type
           </Text>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
             {ORG_CATEGORIES.map((category: OrgCategory) => {

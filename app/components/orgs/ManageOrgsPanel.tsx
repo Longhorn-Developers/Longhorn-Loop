@@ -32,6 +32,7 @@ import {
   parseServerDate,
 } from '@/app/components/org/console/eventTiming';
 import { OrgLogo } from '@/app/components/orgs/OrgsUi';
+import SectionHeader from '@/app/components/SectionHeader';
 import { api } from '@/app/lib/api';
 import { useElevation } from '@/app/lib/elevation';
 import { org as orgKeys } from '@/app/lib/queryKeys';
@@ -285,21 +286,6 @@ function Group({ children }: { children: React.ReactNode[] }) {
   );
 }
 
-function Head({ title, right }: { title: string; right?: React.ReactNode }) {
-  return (
-    <View className="min-h-[22px] flex-row items-center justify-between gap-[8px]">
-      <Text
-        accessibilityRole="header"
-        numberOfLines={1}
-        className="font-roboto-semibold shrink text-[16px] leading-[19px] text-lhlInk"
-      >
-        {title}
-      </Text>
-      {right}
-    </View>
-  );
-}
-
 export default function ManageOrgsPanel({ token }: { token: string | null }) {
   const elevation = useElevation();
   const colors = useThemeColors();
@@ -324,8 +310,8 @@ export default function ManageOrgsPanel({ token }: { token: string | null }) {
   return (
     <View className="gap-[24px] px-[20px]">
       <View className="gap-[12px]">
-        <Head
-          title="Needs your attention"
+        <SectionHeader
+          title="Needs Your Attention"
           right={todo > 0 ? <Pill label={`${todo} to do`} tone="tint" /> : undefined}
         />
         {todo === 0 && reminders.length === 0 ? (
@@ -373,7 +359,7 @@ export default function ManageOrgsPanel({ token }: { token: string | null }) {
 
       {data.recent_updates.length > 0 ? (
         <View className="gap-[12px]">
-          <Head title="Recent updates" />
+          <SectionHeader title="Recent Updates" />
           <Group>
             {data.recent_updates.slice(0, 5).map((update, i) => {
               const d = describeUpdate(update);
@@ -401,8 +387,9 @@ export default function ManageOrgsPanel({ token }: { token: string | null }) {
       ) : null}
 
       <View className="gap-[12px]">
-        <Head
-          title="Your organizations"
+        <SectionHeader
+          // "Your Orgs", as on Member; the long form pushed the pill off a small phone.
+          title="Your Orgs"
           right={
             <Pressable
               accessibilityRole="button"

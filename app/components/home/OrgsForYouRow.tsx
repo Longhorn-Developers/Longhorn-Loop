@@ -25,7 +25,7 @@
 // refetch rather than vanishing under the user's thumb.
 
 import { HEADER_GAP, SECTION_GAP } from '@/app/components/home/layout';
-import SectionHeader from '@/app/components/home/SectionHeader';
+import SectionHeader from '@/app/components/SectionHeader';
 import { api } from '@/app/lib/api';
 import { cardLabel, NESTED_CONTROL_A11Y } from '@/app/lib/cardA11y';
 import { type Elevation, useElevation } from '@/app/lib/elevation';
@@ -195,7 +195,12 @@ function OrgCard({ org, token }: { org: OrgForYou; token: string | null }) {
         style={[styles.followButton, following ? styles.followButtonActive : null]}
       >
         {following ? <FollowCheckIcon width={12} height={9} color={colors.accent} /> : null}
-        <Text style={[styles.followText, following ? { color: colors.accent } : null]}>
+        <Text
+          // Shrinks to fit: "Following" at a large text size is wider than the button.
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          style={[styles.followText, following ? { color: colors.accent } : null]}
+        >
           {following ? 'Following' : 'Follow'}
         </Text>
       </Pressable>
@@ -224,8 +229,7 @@ export default function OrgsForYouRow({ token }: { token: string | null }) {
   return (
     <View style={{ marginBottom: SECTION_GAP }}>
       <SectionHeader
-        eyebrow="You Might Like"
-        title="Orgs For You"
+        title="Orgs for You"
         // The whole list, in Home's own stack like the events See all
         // (view-all.tsx, section=orgs), laid out as the Orgs tab's Your Orgs
         // rows. It used to jump to the Orgs tab's Discover panel, which left
@@ -233,7 +237,7 @@ export default function OrgsForYouRow({ token }: { token: string | null }) {
         onViewAll={() =>
           router.push({
             pathname: '/view-all' as any,
-            params: { section: 'orgs', title: 'Orgs For You' },
+            params: { section: 'orgs', title: 'Orgs for You' },
           })
         }
         style={{ paddingHorizontal: 20, marginBottom: HEADER_GAP }}
@@ -292,6 +296,11 @@ const makeStyles = (c: ThemeColors, elevation: Elevation) =>
       alignItems: 'center',
       justifyContent: 'center',
       gap: 3,
+      // Bounded by the card, so a long category at a large text size ends in an
+      // ellipsis instead of running over the card's edge. It borrows 6 of the
+      // card's 10 side padding, which is what "Technology" needs at normal size.
+      alignSelf: 'stretch',
+      marginHorizontal: -6,
       marginTop: 6,
       marginBottom: 10,
     },
@@ -312,6 +321,10 @@ const makeStyles = (c: ThemeColors, elevation: Elevation) =>
       borderColor: c.brand,
       backgroundColor: c.brand,
       minHeight: CONTROL_HEIGHT.compact,
+      // Pinned to the card's bottom edge. The row stretches every card to the
+      // tallest one, so the buttons stay level even when large text makes one
+      // card's name or category taller than the rest.
+      marginTop: 'auto',
     },
     followButtonActive: {
       borderColor: c.brand,
@@ -320,6 +333,7 @@ const makeStyles = (c: ThemeColors, elevation: Elevation) =>
     followText: {
       fontFamily: 'Roboto-Flex-SemiBold',
       fontSize: 14,
+      flexShrink: 1,
       color: '#FFFFFF', // theme-exempt: label on the filled brand button
     },
   });

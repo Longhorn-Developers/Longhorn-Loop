@@ -171,8 +171,8 @@ export default function CreateStepHeader({
           {title}
         </Text>
         {/* Short burnt-orange accent under the title, as under Home's section
-            headers (components/home/SectionHeader.tsx): 36 wide at 75%. 2pt, not
-            the 1pt hairline asked for -- 1pt all but vanished on a phone. */}
+            headers (components/SectionHeader.tsx), but 2pt and 36 wide: it is the
+            only mark on this page, where those repeat down a feed. */}
         <View
           accessible={false}
           importantForAccessibility="no"

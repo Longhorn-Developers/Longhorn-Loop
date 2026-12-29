@@ -8,7 +8,8 @@ import { OVERLAY_TEXT } from '@/app/components/home/overlay';
 import { formatDay, formatMonthDay, formatTime } from '@/app/components/home/when';
 import { useElevation } from '@/app/lib/elevation';
 import { useThemeColors } from '@/app/lib/themeColors';
-import SeeAllLink from '@/app/components/SeeAllLink';
+import { HEADER_GAP, SECTION_GAP } from '@/app/components/home/layout';
+import SectionHeader from '@/app/components/SectionHeader';
 import { FONT, TYPE } from '@/app/lib/typography';
 import { useRouter } from 'expo-router';
 import { eventHref } from '@/app/lib/signals';
@@ -25,7 +26,7 @@ import {
 } from 'react-native';
 
 /**
- * The "TRENDING THIS WEEK" carousel (LOOP-292, a carousel since LOOP-273):
+ * The "Trending This Week" carousel (LOOP-292, a carousel since LOOP-273):
  * big campus-wide events such as home games, career fairs and festivals, the
  * same for everyone. Wide photo cards, each with a POPULAR (or FEATURED) tag,
  * the title, and "Tonight • 7:00 PM • UT Main Mall".
@@ -137,23 +138,13 @@ export default function ExploreTrendingHero({ events, now, onSeeAll }: Props) {
   if (cards.length === 0) return null;
 
   return (
-    <View style={{ marginBottom: 20 }}>
-      <View
-        style={{
-          flexDirection: 'row',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          marginBottom: 12,
-        }}
-      >
-        <Text accessibilityRole="header" style={[TYPE.sectionTitle, { color: colors.ink }]}>
-          TRENDING THIS WEEK
-        </Text>
-        <SeeAllLink onPress={onSeeAll} accessibilityLabel="See all trending events">
-          <Text style={[TYPE.sectionLink, { color: colors.accent }]}>See all</Text>
-          <CaretRightIcon size={14} color={colors.accent} weight="bold" />
-        </SeeAllLink>
-      </View>
+    <View style={{ marginBottom: SECTION_GAP }}>
+      <SectionHeader
+        title="Trending This Week"
+        onViewAll={onSeeAll}
+        viewAllLabel="See all trending events"
+        style={{ marginBottom: HEADER_GAP }}
+      />
 
       <View onLayout={(e) => setTrackWidth(e.nativeEvent.layout.width)}>
         {trackWidth > 0 ? (

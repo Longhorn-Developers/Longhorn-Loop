@@ -3,9 +3,9 @@
 //
 // Figma: "Orgs - My Orgs Toggle", "Orgs - Discover Toggle", "Org Page (…)".
 // The two screens are drawn from the same parts -- the date-tile event row
-// appears on My Orgs' Upcoming list AND the org page's Events tab, the section
-// heading on every section of both -- so they live here once rather than as
-// near-copies in each screen.
+// appears on My Orgs' Upcoming list AND the org page's Events tab -- so they live
+// here once rather than as near-copies in each screen. The section heading is
+// app-wide: app/components/SectionHeader.tsx.
 //
 // Colours are lhl* tokens only. The frames' "LHL Light Orange Fill" (#F6E9DB)
 // is lhlBrandTint and "LHL Beige Border" (#E8E3DC) is lhlBorderSoft; see
@@ -18,7 +18,6 @@ import { useElevation } from '@/app/lib/elevation';
 import { eventHref } from '@/app/lib/signals';
 import { CONTROL_HEIGHT, hitSlopFor } from '@/app/lib/sizing';
 import { useThemeColors } from '@/app/lib/themeColors';
-import SeeAllLink from '@/app/components/SeeAllLink';
 import { TYPE } from '@/app/lib/typography';
 import { ChevronRightIcon } from '@/assets/icons/LhlOrgsIcons';
 import CheckIcon from '@/assets/images/check-selected.svg';
@@ -88,82 +87,6 @@ export function OrgLogo({
       >
         {label}
       </Text>
-    </View>
-  );
-}
-
-/**
- * Section heading: optional burnt-orange eyebrow ("Right Now on Campus"), the
- * uppercase title, an optional count badge (NEEDS YOU ②) and "See all ›".
- */
-export function SectionHeading({
-  eyebrow,
-  title,
-  count,
-  onSeeAll,
-  right,
-}: {
-  eyebrow?: string;
-  title: string;
-  count?: number;
-  onSeeAll?: () => void;
-  right?: React.ReactNode;
-}) {
-  const colors = useThemeColors();
-  return (
-    // With `right` (Your Orgs' filter chips) the row may wrap: on a narrow phone,
-    // or with three-digit counts, the chips drop below the title instead of
-    // running into it.
-    <View
-      className={
-        right
-          ? 'flex-row flex-wrap items-center justify-between gap-x-[12px] gap-y-[8px]'
-          : 'flex-row items-end justify-between'
-      }
-    >
-      <View className={right ? '' : 'shrink'}>
-        {eyebrow ? (
-          // Home's SectionHeader roles (app/lib/typography.ts). Brand rather than
-          // accent for the eyebrow and "See all", as on Home; accent stays on the
-          // chevron and on text that sits on the brand-tint fill, where it was
-          // chosen for contrast.
-          <Text style={TYPE.sectionEyebrow} className="text-lhlAccent">
-            {eyebrow}
-          </Text>
-        ) : null}
-        <View className="flex-row items-center gap-[6px]">
-          {/* One line, shrinking rather than wrapping: a title broken over two
-              lines pushes the whole header out of alignment. */}
-          <Text
-            accessibilityRole="header"
-            numberOfLines={1}
-            adjustsFontSizeToFit
-            minimumFontScale={0.75}
-            style={TYPE.sectionTitle}
-            className="uppercase text-lhlInk"
-          >
-            {title}
-          </Text>
-          {count ? (
-            <View className="h-[16px] min-w-[16px] items-center justify-center rounded-[8px] bg-lhlBurntOrange px-[4px]">
-              <Text className="font-roboto-bold text-[10px] text-white">{count}</Text>
-            </View>
-          ) : null}
-        </View>
-      </View>
-      {right}
-      {onSeeAll ? (
-        <SeeAllLink
-          accessibilityLabel={`See all ${title.toLowerCase()}`}
-          onPress={onSeeAll}
-          hitSlop={hitSlopFor(18)}
-        >
-          <Text style={TYPE.sectionLink} className="text-lhlAccent">
-            See all
-          </Text>
-          <ChevronRightIcon size={14} color={colors.accent} />
-        </SeeAllLink>
-      ) : null}
     </View>
   );
 }

@@ -1,8 +1,8 @@
 // Orgs tab → Discover (LOOP-332).
 //
 // Figma: "Orgs - Discover Toggle" (10022:36190). Search, a category chip row,
-// then three sections while browsing -- TRENDING THIS WEEK, BROWSE BY
-// CATEGORY, ALL ORGS -- collapsing to just the results list once the user
+// then three sections while browsing -- Trending This Week, Browse by
+// Category, All Orgs -- collapsing to just the results list once the user
 // searches or picks a category, because a trending hero above a filtered list
 // would be answering a question they didn't ask.
 //
@@ -28,12 +28,13 @@
 //   * The frame's filter-sheet button beside the search is left off: the
 //     category chips ARE the filter here. Explore keeps the full sheet.
 
+import SectionHeader from '@/app/components/SectionHeader';
 import TextInputField from '@/app/components/inputs/TextInputField';
 import OrgResultRow, {
   followerLabel,
   type OrgSearchResult,
 } from '@/app/components/explore/OrgResultRow';
-import { Chip, OrgLogo, SectionHeading } from '@/app/components/orgs/OrgsUi';
+import { Chip, OrgLogo } from '@/app/components/orgs/OrgsUi';
 import { api } from '@/app/lib/api';
 import { useElevation } from '@/app/lib/elevation';
 import { org as orgKeys } from '@/app/lib/queryKeys';
@@ -53,7 +54,15 @@ import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { ScrollView as GHScrollView } from 'react-native-gesture-handler';
 import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
-import { ActivityIndicator, Image, Keyboard, Pressable, Text, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Image,
+  Keyboard,
+  Pressable,
+  Text,
+  View,
+  type ImageSourcePropType,
+} from 'react-native';
 import type { SvgProps } from 'react-native-svg';
 import { CONTROL_HEIGHT, hitSlopFor } from '@/app/lib/sizing';
 import * as haptics from '@/app/lib/haptics';
@@ -138,7 +147,7 @@ function TrendingCard({ org, token }: { org: DiscoverOrg; token: string | null }
               </Text>
             ) : null}
             {weekly > 0 ? (
-              <View className="flex-row items-center gap-[3px] rounded-full border-[0.5px] border-lhlBurntOrange bg-lhlBrandTint px-[6px] py-[2px]">
+              <View className="flex-row items-center gap-[3px] rounded-full bg-lhlBrandTint px-[6px] py-[2px]">
                 <TrendUpIcon size={10} color={colors.accent} />
                 {/* A tag, not running text: Medium at 11 (the smallest Home step)
                     rather than a TYPE role, and accent because it sits on the tint. */}
@@ -185,10 +194,14 @@ function TrendingCard({ org, token }: { org: DiscoverOrg; token: string | null }
 // tint — swap in a picture here when design draws one.
 //
 // The three SVGs are Figma's own exports: a 32pt circle filled with an embedded
-// image. Athletics came out of Figma as a PNG, hence the one <Image>.
-const CATEGORY_ART: Partial<Record<OrgCategory, React.ComponentType<SvgProps> | number>> = {
-  Cultural: CreativeArtsArt,
+// image. Athletics came out of Figma as a PNG, hence the one <Image>, kept in
+// its own map: a required PNG is a number on native but an object on web, so
+// telling the two apart by `typeof` rendered it as a component and crashed web.
+const CATEGORY_PHOTO: Partial<Record<OrgCategory, ImageSourcePropType>> = {
   Sports: require('@/assets/images/org-categories/athletics.png'),
+};
+const CATEGORY_ART: Partial<Record<OrgCategory, React.ComponentType<SvgProps>>> = {
+  Cultural: CreativeArtsArt,
   Academic: AcademicArt,
   Professional: TechnologyArt,
 };
@@ -197,12 +210,13 @@ const CATEGORY_ART_SIZE = 32;
 
 function CategoryArt({ category, label }: { category: OrgCategory; label: string }) {
   const Art = CATEGORY_ART[category];
-  if (typeof Art === 'number') {
+  const photo = CATEGORY_PHOTO[category];
+  if (photo) {
     return (
       <Image
         accessible={false}
         importantForAccessibility="no"
-        source={Art}
+        source={photo}
         style={{
           width: CATEGORY_ART_SIZE,
           height: CATEGORY_ART_SIZE,
@@ -332,7 +346,7 @@ export default function DiscoverPanel({ token }: { token: string | null }) {
   for (let i = 0; i < ORG_CATEGORIES.length; i += 2) pairs.push(ORG_CATEGORIES.slice(i, i + 2));
 
   return (
-    <View className="gap-[20px] pt-[16px]">
+    <View className="gap-[24px] pt-[16px]">
       <View className="gap-[12px]">
         <View className="px-[20px]">
           <TextInputField
@@ -380,15 +394,15 @@ export default function DiscoverPanel({ token }: { token: string | null }) {
       </View>
 
       {browsing && hero ? (
-        <View className="gap-[10px] px-[20px]">
-          <SectionHeading eyebrow="Right Now on Campus" title="Trending This Week" />
+        <View className="gap-[12px] px-[20px]">
+          <SectionHeader title="Trending This Week" />
           <TrendingCard org={hero} token={token} />
         </View>
       ) : null}
 
       {browsing ? (
         <View className="gap-[12px] px-[20px]">
-          <SectionHeading eyebrow="Find Your Thing" title="Browse by Category" />
+          <SectionHeader title="Browse by Category" />
           <View className="gap-[8px]">
             {pairs.map((pair) => (
               <View key={pair.join()} className="flex-row gap-[8px]">
@@ -401,8 +415,9 @@ export default function DiscoverPanel({ token }: { token: string | null }) {
                     onPress={() => setCategory(c)}
                   />
                 ))}
-                {/* Odd count: a spacer keeps the last tile half-width. */}
-                {pair.length === 1 ? <View className="flex-1" /> : null}
+                {/* Odd count: a spacer keeps the last tile half-width. It has the
+                    tile's padding because flex shares out what is left after it. */}
+                {pair.length === 1 ? <View className="flex-1 p-[10px]" /> : null}
               </View>
             ))}
           </View>
@@ -410,8 +425,7 @@ export default function DiscoverPanel({ token }: { token: string | null }) {
       ) : null}
 
       <View className="gap-[12px] px-[20px]">
-        <SectionHeading
-          eyebrow={browsing ? 'Everything On Campus' : undefined}
+        <SectionHeader
           title={searching ? 'Results' : category ? `${CATEGORY_LABEL[category]} Orgs` : 'All Orgs'}
         />
         {list.isLoading ? (

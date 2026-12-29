@@ -251,17 +251,15 @@ function Crest({
   );
 }
 
-/** A group heading — "COLLEGE", "INTERESTS in Cockrell". */
+/** A group heading — "College", "Interests in Cockrell". */
 function GroupLabel({ text, context }: { text: string; context?: string }) {
   const colors = useThemeColors();
   return (
     <View style={{ flexDirection: 'row', alignItems: 'baseline', marginTop: 16, marginBottom: 8 }}>
       <Text
         style={{
-          fontFamily: FONT.bold,
-          fontSize: 12,
-          letterSpacing: 1.2,
-          textTransform: 'uppercase',
+          fontFamily: FONT.semibold,
+          fontSize: 14,
           color: colors.inkSecondary,
         }}
       >

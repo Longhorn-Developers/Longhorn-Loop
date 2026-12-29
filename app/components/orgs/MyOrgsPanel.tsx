@@ -67,13 +67,8 @@ import ManageOrgsPanel, {
   useMineAttention,
 } from '@/app/components/orgs/ManageOrgsPanel';
 import PeopleIcon from '@/assets/images/people.svg';
-import {
-  Chip,
-  OrgLogo,
-  RowCard,
-  SectionHeading,
-  UpcomingEventRow,
-} from '@/app/components/orgs/OrgsUi';
+import { Chip, OrgLogo, RowCard, UpcomingEventRow } from '@/app/components/orgs/OrgsUi';
+import SectionHeader from '@/app/components/SectionHeader';
 import { api } from '@/app/lib/api';
 import { useElevation } from '@/app/lib/elevation';
 import { org as orgKeys, user as userKeys } from '@/app/lib/queryKeys';
@@ -691,7 +686,7 @@ export default function MyOrgsPanel({
 
       {needsCount > 0 ? (
         <View className="gap-[12px] px-[20px]">
-          <SectionHeading title="Needs you" count={needsCount} />
+          <SectionHeader title="Needs You" count={needsCount} />
           {duesRows.map((due) => {
             const when = describeDueDate(due.due_date, localToday(now));
             const subtitle =
@@ -759,28 +754,26 @@ export default function MyOrgsPanel({
       ) : null}
 
       <View className="gap-[12px] px-[20px]">
-        <SectionHeading
-          title="Your Orgs"
-          right={
-            <View className="flex-row gap-[4px]">
-              <Chip
-                label={`All ${rows.length}`}
-                selected={filter === 'all'}
-                onPress={() => setFilter('all')}
-              />
-              <Chip
-                label={`Joined ${joinedCount}`}
-                selected={filter === 'joined'}
-                onPress={() => setFilter('joined')}
-              />
-              <Chip
-                label={`Following ${followingCount}`}
-                selected={filter === 'following'}
-                onPress={() => setFilter('following')}
-              />
-            </View>
-          }
-        />
+        <SectionHeader title="Your Orgs" />
+        {/* Their own row, not beside the title: next to it they only fit the
+            widest phones, so the layout changed with the device and the counts. */}
+        <View className="flex-row flex-wrap gap-[6px]">
+          <Chip
+            label={`All ${rows.length}`}
+            selected={filter === 'all'}
+            onPress={() => setFilter('all')}
+          />
+          <Chip
+            label={`Joined ${joinedCount}`}
+            selected={filter === 'joined'}
+            onPress={() => setFilter('joined')}
+          />
+          <Chip
+            label={`Following ${followingCount}`}
+            selected={filter === 'following'}
+            onPress={() => setFilter('following')}
+          />
+        </View>
         {visibleRows.length === 0 ? (
           <Text style={TYPE.body} className="text-lhlSecondaryTextGrey">
             {filter === 'joined'
@@ -814,10 +807,10 @@ export default function MyOrgsPanel({
         )}
       </View>
 
-      <View className="gap-[16px] px-[20px]">
-        <SectionHeading
+      <View className="gap-[12px] px-[20px]">
+        <SectionHeader
           title="Upcoming"
-          onSeeAll={
+          onViewAll={
             upcoming.length > UPCOMING_PREVIEW && !showAllUpcoming
               ? () => setShowAllUpcoming(true)
               : undefined
