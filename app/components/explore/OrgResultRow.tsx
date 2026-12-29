@@ -164,7 +164,10 @@ export default function OrgResultRow({ org }: Props) {
           {org.verified ? (
             // Unlabelled on purpose: the card's own accessibilityLabel already
             // says "verified", and the icon isn't a separate focus stop.
-            <SealCheckIcon size={15} color={colors.accent} weight="fill" />
+            // Held at full size: a long name squeezed it down to a dot.
+            <View style={{ flexShrink: 0 }}>
+              <SealCheckIcon size={15} color={colors.accent} weight="fill" />
+            </View>
           ) : null}
         </View>
 

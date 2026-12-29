@@ -7,17 +7,18 @@
 // from here now, so tuning it is one number.
 //
 // The values are measured off the Figma frame (402pt wide, drawn ~1:1): the last
-// card of a section to the next section's eyebrow is ~18–23pt, and a section's
+// card of a section to the next section's header is ~18–23pt, and a section's
 // title to its first card is ~12pt. An earlier pass set 36 from the written
 // "add space" instruction alone and came out visibly looser than the design.
 
 /**
  * Space below each section, i.e. between one section's content and the next
- * one's header. 28, up from the Figma's ~20: with the headers' accent line the
- * sections are told apart by whitespace rather than boxes, and 20 crowded the
- * next eyebrow against the cards above it.
+ * one's header. Sections are told apart by this whitespace and the header's
+ * accent, not by boxes. It was 28 while headers carried an orange line above the
+ * title; without that line 24 is as open. Explore reads it from here too, and
+ * the Orgs panels use the same 24 as a class.
  */
-export const SECTION_GAP = 28;
+export const SECTION_GAP = 24;
 
 /** Space between a section's header and its content. */
 export const HEADER_GAP = 12;

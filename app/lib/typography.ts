@@ -50,19 +50,18 @@ export const TYPE = {
   /** A tab's own title (the user's name on Home). colors.ink. */
   pageTitle: { fontFamily: FONT.bold, fontSize: 32, lineHeight: 38 },
   /**
-   * The "why this row is here" line above a section ("Because You Picked").
-   * colors.accent. 15 is iOS's subheadline; 11 to 13 all read as fine print.
+   * A section's name, in title case. colors.ink. 22 is iOS's title-2; the Figma's
+   * 16 was tried and looked too small. Semibold, not bold: without the caps it
+   * has the presence it needs, and bold competed with the page title. The line
+   * height is set because long names wrap (components/SectionHeader.tsx).
    */
-  sectionEyebrow: { fontFamily: FONT.medium, fontSize: 15 },
-  /**
-   * A section's name, uppercased. colors.ink. 22 is iOS's title-2. The Figma's 16
-   * was tried and looked too small. Beside "See all", "TECHNOLOGY & INNOVATION"
-   * only fits a phone at about 16, so headers must let a long name shrink
-   * (adjustsFontSizeToFit, as in SectionHeader) or it is cut off.
-   */
-  sectionTitle: { fontFamily: FONT.bold, fontSize: 22, letterSpacing: 0.3 },
+  sectionTitle: { fontFamily: FONT.semibold, fontSize: 22, lineHeight: 28 },
+  /** The one line introducing Home's interest rows ("Picked for You"). colors.inkSecondary. */
+  sectionIntro: { fontFamily: FONT.medium, fontSize: 14, lineHeight: 18 },
+  /** The number beside a section's name ("Needs You 2"). colors.accent, on the tint. */
+  sectionCount: { fontFamily: FONT.semibold, fontSize: 12, lineHeight: 16 },
   /** "See all", and other text links in a header row. colors.accent. */
-  sectionLink: { fontFamily: FONT.medium, fontSize: 15 },
+  sectionLink: { fontFamily: FONT.medium, fontSize: 14 },
   /** Name of an event, org or row in a list or card. colors.ink. */
   cardTitle: { fontFamily: FONT.semibold, fontSize: 16 },
   /** Supporting line under a title (date, place, description). colors.inkSecondary. */

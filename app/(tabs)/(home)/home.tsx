@@ -10,7 +10,7 @@ import FlyerCard from '@/app/components/home/FlyerCard';
 import EventPostedModal from '@/app/components/EventPostedModal';
 import { HEADER_GAP, SECTION_GAP } from '@/app/components/home/layout';
 import OrgsForYouRow from '@/app/components/home/OrgsForYouRow';
-import SectionHeader from '@/app/components/home/SectionHeader';
+import SectionHeader from '@/app/components/SectionHeader';
 import SpotlightMosaic from '@/app/components/home/SpotlightMosaic';
 import { useOnboarding } from '@/app/context/OnboardingContext';
 import { api } from '@/app/lib/api';
@@ -82,9 +82,6 @@ function CarouselSection({
   return (
     <View style={{ marginBottom: SECTION_GAP }}>
       <SectionHeader
-        // Bucket rows are there because the user picked that interest. Upcoming
-        // is not a pick, so it has no reason to give and carries no eyebrow.
-        eyebrow={section.bucketId ? 'Because You Picked' : undefined}
         title={section.label}
         onViewAll={onViewAll}
         style={{ paddingHorizontal: 20, marginBottom: HEADER_GAP }}
@@ -211,6 +208,9 @@ export default function HomeScreen() {
     ...feedSections.filter((s) => s.bucketId),
     ...feedSections.filter((s) => !s.bucketId),
   ];
+  // Where "Picked for You" goes: the first interest row that will actually draw
+  // (an empty one renders nothing, which would leave the line on its own).
+  const firstPickedKey = sections.find((s) => s.bucketId && s.events.length > 0)?.key;
   const spotlightEvents = sections.find((s) => s.key === 'upcoming')?.events.slice(0, 3) ?? [];
 
   return (
@@ -339,11 +339,7 @@ export default function HomeScreen() {
             than three events. */}
         {spotlightEvents.length >= 3 ? (
           <View style={{ paddingHorizontal: 20, marginBottom: SECTION_GAP }}>
-            <SectionHeader
-              eyebrow="Your Top Picks"
-              title="Spotlight"
-              style={{ marginBottom: HEADER_GAP }}
-            />
+            <SectionHeader title="Spotlight" style={{ marginBottom: HEADER_GAP }} />
             <SpotlightMosaic events={spotlightEvents} />
           </View>
         ) : null}
@@ -360,23 +356,38 @@ export default function HomeScreen() {
           </View>
         ) : (
           sections.map((section) => (
-            <CarouselSection
-              key={section.key}
-              section={section}
-              variant={variantFor(section, sections)}
-              savedIds={savedIds}
-              onToggleSave={handleToggleSave}
-              // Every section leads somewhere: a bucket to its ranked list,
-              // Upcoming to the same events from the home feed (see view-all.tsx).
-              onViewAll={() =>
-                router.push({
-                  pathname: '/view-all' as any,
-                  params: section.bucketId
-                    ? { title: section.label, bucketId: section.bucketId }
-                    : { title: section.label, section: section.key },
-                })
-              }
-            />
+            <React.Fragment key={section.key}>
+              {/* Said once, above the first interest row, instead of "Because
+                  You Picked" over every one. Quiet on purpose: it introduces
+                  the rows below and isn't a section of its own. */}
+              {section.key === firstPickedKey ? (
+                <Text
+                  accessibilityRole="header"
+                  style={[
+                    TYPE.sectionIntro,
+                    { color: colors.inkSecondary, paddingHorizontal: 20, marginBottom: 8 },
+                  ]}
+                >
+                  Picked for You
+                </Text>
+              ) : null}
+              <CarouselSection
+                section={section}
+                variant={variantFor(section, sections)}
+                savedIds={savedIds}
+                onToggleSave={handleToggleSave}
+                // Every section leads somewhere: a bucket to its ranked list,
+                // Upcoming to the same events from the home feed (see view-all.tsx).
+                onViewAll={() =>
+                  router.push({
+                    pathname: '/view-all' as any,
+                    params: section.bucketId
+                      ? { title: section.label, bucketId: section.bucketId }
+                      : { title: section.label, section: section.key },
+                  })
+                }
+              />
+            </React.Fragment>
           ))
         )}
 

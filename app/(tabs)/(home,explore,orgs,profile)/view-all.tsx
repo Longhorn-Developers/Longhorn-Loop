@@ -188,7 +188,7 @@ export default function ViewAllScreen() {
                 marginBottom: 4,
               }}
             >
-              {title || 'Orgs For You'}
+              {title || 'Orgs for You'}
             </Text>
           }
         />

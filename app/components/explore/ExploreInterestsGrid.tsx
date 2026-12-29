@@ -2,16 +2,16 @@ import * as haptics from '@/app/lib/haptics';
 import type { InterestCategory } from '@/app/lib/interestCategories';
 import { useElevation } from '@/app/lib/elevation';
 import { useThemeColors } from '@/app/lib/themeColors';
-import SeeAllLink from '@/app/components/SeeAllLink';
+import { HEADER_GAP, SECTION_GAP } from '@/app/components/home/layout';
+import SectionHeader from '@/app/components/SectionHeader';
 import { FONT, TYPE } from '@/app/lib/typography';
-import { CaretRightIcon } from 'phosphor-react-native';
 import { MOTION } from '@/app/lib/motion';
 import type { ReactNode } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
 /**
- * "BROWSE BY INTEREST" (LOOP-292): a 2-wide grid of interest tiles, each with
+ * "Browse by Interest" (LOOP-292): a 2-wide grid of interest tiles, each with
  * an icon, the bucket name and how many events it has.
  *
  * Values are the Figma `categories-pills-section`. The counts are the filter
@@ -39,26 +39,14 @@ export default function ExploreInterestGrid({ tiles, onSeeAll, onSelect }: Props
   for (let i = 0; i < tiles.length; i += 2) rows.push(tiles.slice(i, i + 2));
 
   return (
-    <View style={{ marginBottom: 20 }}>
+    <View style={{ marginBottom: SECTION_GAP }}>
       {onSeeAll ? (
-        <View
-          style={{
-            flexDirection: 'row',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            marginBottom: 12,
-          }}
-        >
-          {/* Home's section header roles (TYPE.section*), so this reads as the same
-              kind of heading as Home's carousels. */}
-          <Text accessibilityRole="header" style={[TYPE.sectionTitle, { color: colors.ink }]}>
-            BROWSE BY INTEREST
-          </Text>
-          <SeeAllLink onPress={() => onSeeAll?.()} accessibilityLabel="See all interests">
-            <Text style={[TYPE.sectionLink, { color: colors.accent }]}>See all</Text>
-            <CaretRightIcon size={14} color={colors.accent} weight="bold" />
-          </SeeAllLink>
-        </View>
+        <SectionHeader
+          title="Browse by Interest"
+          onViewAll={onSeeAll}
+          viewAllLabel="See all interests"
+          style={{ marginBottom: HEADER_GAP }}
+        />
       ) : null}
 
       <View style={{ gap: 8 }}>

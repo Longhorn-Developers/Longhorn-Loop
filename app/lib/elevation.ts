@@ -70,13 +70,14 @@ export const LIGHT_ELEVATION = {
  * strength changes. The 1px white rim (a zero-blur spread ring at a few
  * percent) is what actually outlines a raised surface on near-black -- the
  * shadow alone is close to invisible there. `card` gets no rim because every
- * card already has a hairline border in dark; featured and floating get one
+ * card already has a hairline border in dark; featured's shadow is no darker than
+ * a card's, since its raised fill already sets it apart; featured and floating get one
  * because they have to read as one step above everything else, and floating
  * things are often borderless.
  */
 export const DARK_ELEVATION = {
   featured: {
-    boxShadow: '0px 4px 16px rgba(0, 0, 0, 0.45), 0px 0px 0px 1px rgba(255, 255, 255, 0.06)',
+    boxShadow: '0px 4px 16px rgba(0, 0, 0, 0.3), 0px 0px 0px 1px rgba(255, 255, 255, 0.06)',
   },
   card: { boxShadow: '0px 2px 6px rgba(0, 0, 0, 0.3)' },
   control: { boxShadow: '0px 1px 4px rgba(0, 0, 0, 0.45)' },

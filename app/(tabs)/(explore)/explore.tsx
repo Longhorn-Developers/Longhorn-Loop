@@ -19,6 +19,8 @@ import ExploreToggles, {
   isOrgSelection,
   selectionKey,
 } from '@/app/components/explore/ExploreToggles';
+import { HEADER_GAP, SECTION_GAP } from '@/app/components/home/layout';
+import SectionHeader from '@/app/components/SectionHeader';
 import ExploreTrendingHero, { trendingEvents } from '@/app/components/explore/ExploreTrendingHero';
 import OrgResultRow, { OrgSearchResult } from '@/app/components/explore/OrgResultRow';
 import FlyerCard from '@/app/components/home/FlyerCard';
@@ -498,7 +500,7 @@ export default function ExploreScreen() {
     () =>
       router.push({
         pathname: '/view-all' as any,
-        params: { title: 'Trending this week', section: 'trending' },
+        params: { title: 'Trending This Week', section: 'trending' },
       }),
     [router],
   );
@@ -1109,13 +1111,8 @@ export default function ExploreScreen() {
   );
 
   const orgSection = showOrgSection ? (
-    <View style={{ paddingBottom: 8 }}>
-      <Text
-        accessibilityRole="header"
-        style={[TYPE.sectionTitle, { color: colors.ink, marginBottom: 4 }]}
-      >
-        ORGANIZATIONS
-      </Text>
+    <View style={{ paddingBottom: SECTION_GAP }}>
+      <SectionHeader title="Organizations" style={{ marginBottom: HEADER_GAP }} />
 
       {orgsQuery.isPending ? (
         <ActivityIndicator color={colors.accent} style={{ paddingVertical: 12 }} />
@@ -1169,44 +1166,34 @@ export default function ExploreScreen() {
     </View>
   ) : undefined;
 
-  let resultsHeading = 'UPCOMING';
+  let resultsHeading = 'Upcoming';
 
   if (selection.kind === 'trending') {
-    resultsHeading = 'TRENDING';
+    resultsHeading = 'Trending';
   } else if (selection.kind === 'all' && filters.interests.length === 1) {
     if (filters.interests[0] === 'social') {
-      resultsHeading = 'SOCIAL';
+      resultsHeading = 'Social';
     } else if (filters.interests[0] === 'education') {
-      resultsHeading = 'CAREER';
+      resultsHeading = 'Career';
     }
   }
 
-  // "UPCOMING" and how many events are in it (LOOP-292). It scrolls with the
+  // "Upcoming" and how many events are in it (LOOP-292). It scrolls with the
   // list: it holds no text input, so the pinned-header rule doesn't apply.
   const resultsHeader = (
-    <View
-      style={{
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-      }}
-    >
-      <Text accessibilityRole="header" style={[TYPE.sectionTitle, { color: colors.ink }]}>
-        {resultsHeading}
-      </Text>
-      <ExploreSortControl
-        count={listEvents.length}
-        sort={eventSort}
-        onChange={setEventSort}
-        categoryLabel={
-          resultsHeading === 'SOCIAL'
-            ? 'Social'
-            : resultsHeading === 'CAREER'
-              ? 'Career'
-              : undefined
-        }
-      />
-    </View>
+    <SectionHeader
+      title={resultsHeading}
+      right={
+        <ExploreSortControl
+          count={listEvents.length}
+          sort={eventSort}
+          onChange={setEventSort}
+          categoryLabel={
+            resultsHeading === 'Social' || resultsHeading === 'Career' ? resultsHeading : undefined
+          }
+        />
+      }
+    />
   );
 
   /**
